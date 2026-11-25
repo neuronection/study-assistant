@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ..domain.models import AiInteraction
 from ..services.platform.skills import SkillService
 from .gateway import LLMGateway, Message
+from .language import LanguageSelection, effective_selection, repair_reminder
 from .parsing import estimate_tokens, extract_json_object
 from .tokenizers import embedding_accounting
 
@@ -33,6 +34,14 @@ class TaskRunResult:
     model_label: str | None
     latency_ms: int
     output_text: str
+
+
+def _repair_feedback(task: str, language: LanguageSelection | None, feedback: str) -> str:
+    reminder = repair_reminder(effective_selection(task, language), task=task)
+    return (
+        f"Your previous attempt had these problems: {feedback}. "
+        f"Regenerate the complete output fixing every one. {reminder}"
+    ).strip()
 
 
 class TaskRunner:
@@ -74,6 +83,7 @@ class TaskRunner:
         error_type: type[ValueError] = ValueError,
         audit: AuditRef | None = None,
         schema: type[Any] | None = None,
+        language: LanguageSelection | None = None,
     ) -> TaskRunResult:
         if skill_key is not None:
             system_prompt, skill_version_id = self.resolve_system(
@@ -97,15 +107,19 @@ class TaskRunner:
                 messages.append(
                     Message(
                         role="system",
-                        content=f"Your previous attempt had these problems: {feedback}. "
-                        "Regenerate the complete output fixing every one.",
+                        content=_repair_feedback(task, language, feedback),
                     )
                 )
             messages.append(Message(role="user", content=prompt))
             if schema is not None:
-                structured_draft = self._gateway.generate_structured(
-                    task, messages, schema, course_id
-                )
+                if language is None:
+                    structured_draft = self._gateway.generate_structured(
+                        task, messages, schema, course_id
+                    )
+                else:
+                    structured_draft = self._gateway.generate_structured_with_language(
+                        task, messages, schema, course_id=course_id, language=language
+                    )
                 if structured_draft is not None:
                     draft = structured_draft
                     text = json.dumps(draft, ensure_ascii=False)
@@ -114,7 +128,12 @@ class TaskRunner:
                         break
                     feedback = "; ".join(str(problem) for problem in problems[:12])
                     continue
-            text = self._gateway.generate(task, messages, course_id=course_id)
+            if language is None:
+                text = self._gateway.generate(task, messages, course_id=course_id)
+            else:
+                text = self._gateway.generate_with_language(
+                    task, messages, course_id=course_id, language=language
+                )
             draft = extract_json_object(text, error_type)
             problems = validate(draft)
             if not problems:
@@ -161,6 +180,7 @@ class TaskRunner:
         render_vars: dict[str, Any] | None = None,
         max_rounds: int = DEFAULT_MAX_ROUNDS,
         audit: AuditRef | None = None,
+        language: LanguageSelection | None = None,
     ) -> TaskRunResult:
         if skill_key is not None:
             system_prompt, skill_version_id = self.resolve_system(
@@ -183,12 +203,16 @@ class TaskRunner:
                 messages.append(
                     Message(
                         role="system",
-                        content=f"Your previous attempt had these problems: {feedback}. "
-                        "Regenerate the complete output fixing every one.",
+                        content=_repair_feedback(task, language, feedback),
                     )
                 )
             messages.append(Message(role="user", content=prompt))
-            text = self._gateway.generate(task, messages, course_id=course_id)
+            if language is None:
+                text = self._gateway.generate(task, messages, course_id=course_id)
+            else:
+                text = self._gateway.generate_with_language(
+                    task, messages, course_id=course_id, language=language
+                )
             problems = validate(text)
             if not problems:
                 break
@@ -235,6 +259,7 @@ class TaskRunner:
         max_rounds: int = DEFAULT_MAX_ROUNDS,
         audit: AuditRef | None = None,
         stop: Callable[[], bool] | None = None,
+        language: LanguageSelection | None = None,
     ) -> Iterator[tuple[str, Any]]:
         """Yield stream events; the final event is ("result", TaskRunResult).
 
@@ -266,13 +291,19 @@ class TaskRunner:
                 messages.append(
                     Message(
                         role="system",
-                        content=f"Your previous attempt had these problems: {feedback}. "
-                        "Regenerate the complete output fixing every one.",
+                        content=_repair_feedback(task, language, feedback),
                     )
                 )
             messages.append(Message(role="user", content=prompt))
             round_parts: list[str] = []
-            for chunk in self._gateway.stream(task, messages, course_id=course_id):
+            chunks = (
+                self._gateway.stream(task, messages, course_id=course_id)
+                if language is None
+                else self._gateway.stream_with_language(
+                    task, messages, course_id=course_id, language=language
+                )
+            )
+            for chunk in chunks:
                 if stop is not None and stop():
                     stopped = True
                     break

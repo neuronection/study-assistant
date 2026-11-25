@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.domain.models import Profile
+from app.services.platform.profiles import last_used_profile
 
 # Every test here implements identity-auth §18.8 (profile binding) through
 # study's real middleware — the family contract drift gate.
@@ -72,6 +73,70 @@ def test_desktop_falls_back_to_last_used_profile(desktop_client: TestClient) -> 
     assert response.status_code == 200, response.text
     listed = desktop_client.get("/api/v1/profiles").json()
     assert listed and listed[0]["is_default"] is True
+
+
+def test_preferences_bind_the_active_profile(client: TestClient) -> None:
+    profiles = client.get("/api/v1/profiles").json()
+    first = profiles[0]["id"]
+    second = client.post("/api/v1/profiles", json={"name": "Second"}).json()["id"]
+
+    client.headers["X-Profile-Id"] = first
+    first_write = client.put(
+        "/api/v1/profiles/preferences", json={"ocr_image_max_edge": 1024}
+    )
+    assert first_write.status_code == 200
+    client.headers["X-Profile-Id"] = second
+    second_write = client.put(
+        "/api/v1/profiles/preferences", json={"ocr_image_max_edge": 2048}
+    )
+    assert second_write.status_code == 200
+
+    client.headers["X-Profile-Id"] = first
+    assert client.get("/api/v1/profiles/preferences").json()["ocr_image_max_edge"] == 1024
+    client.headers["X-Profile-Id"] = second
+    assert client.get("/api/v1/profiles/preferences").json()["ocr_image_max_edge"] == 2048
+
+    client.headers.pop("X-Profile-Id", None)
+    assert client.get("/api/v1/profiles/preferences").status_code == 400
+
+
+def test_preferences_reject_malformed_and_foreign_headers(
+    client: TestClient, owner: Any, db_session: Session
+) -> None:
+    for value in ("garbage", "9999"):
+        client.headers["X-Profile-Id"] = value
+        response = client.get("/api/v1/profiles/preferences")
+        assert response.status_code == 403, (value, response.text)
+    foreign = Profile(user_id=owner.id, name="Foreign", is_default=True)
+    db_session.add(foreign)
+    db_session.commit()
+    client.headers["X-Profile-Id"] = str(foreign.id)
+    response = client.get("/api/v1/profiles/preferences")
+    assert response.status_code == 403, response.text
+
+
+def test_last_used_profile_prefers_default_when_no_timestamps(
+    owner: Any, db_session: Session
+) -> None:
+    older = Profile(user_id=owner.id, name="Older", is_default=False)
+    default = Profile(user_id=owner.id, name="Default", is_default=True)
+    db_session.add_all([older, default])
+    db_session.commit()
+    resolved = last_used_profile(db_session, owner.id)
+    assert resolved is not None
+    assert resolved.id == default.id
+
+
+def test_desktop_preferences_work_without_header(desktop_client: TestClient) -> None:
+    desktop_client.headers.pop("X-Profile-Id", None)
+    response = desktop_client.get("/api/v1/profiles/preferences")
+    assert response.status_code == 200, response.text
+
+
+def test_desktop_preferences_reject_malformed_header(desktop_client: TestClient) -> None:
+    desktop_client.headers["X-Profile-Id"] = "garbage"
+    response = desktop_client.get("/api/v1/profiles/preferences")
+    assert response.status_code == 403, response.text
 
 
 def test_profile_resources_hide_foreign_ids(

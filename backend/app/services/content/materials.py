@@ -665,7 +665,15 @@ class MaterialsService:
             .limit(1)
         ).first()
 
-    def edit_extraction(self, material: Material, markdown: str) -> tuple[Extraction, list[str]]:
+    def edit_extraction(
+        self,
+        material: Material,
+        markdown: str,
+        *,
+        language: str | None = None,
+        reviewed: bool = True,
+        edited_by_user: bool = True,
+    ) -> tuple[Extraction, list[str]]:
         markdown = markdown.strip()
         if not markdown:
             raise ValueError("extraction markdown cannot be empty")
@@ -685,8 +693,9 @@ class MaterialsService:
             extractor=latest.extractor if latest is not None else "manual",
             blocks=extraction_to_blocks(markdown),
             markdown=markdown,
-            reviewed=True,
-            edited_by_user=True,
+            language=language,
+            reviewed=reviewed,
+            edited_by_user=edited_by_user,
         )
         self._session.add(extraction)
         self._session.flush()

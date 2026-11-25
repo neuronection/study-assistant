@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest'
 
 import de from './locales/de.json'
 import el from './locales/el.json'
+import es from './locales/es.json'
 import catalog from './locales/en.json'
 
 const literals: Record<string, unknown> = catalog
@@ -26,7 +27,7 @@ const COVERED_SURFACES = [
   'print',
 ] as const
 
-const SHIPPED_LOCALES: Record<string, unknown> = { el, de }
+const SHIPPED_LOCALES: Record<string, unknown> = { el, de, es }
 
 function resolveKey(path: string): boolean {
   let current: unknown = literals

@@ -3850,6 +3850,23 @@ export interface paths {
         patch: operations["edit_extraction_api_v1_materials__material_id__extraction_patch"];
         trace?: never;
     };
+    "/api/v1/materials/{material_id}/extraction/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Extraction */
+        post: operations["review_extraction_api_v1_materials__material_id__extraction_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/materials/{material_id}/extractions": {
         parameters: {
             query?: never;
@@ -4065,6 +4082,23 @@ export interface paths {
         put?: never;
         /** Transcribe Link Audio */
         post: operations["transcribe_link_audio_api_v1_materials__material_id__transcribe_audio_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/materials/{material_id}/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Translate Material */
+        post: operations["translate_material_api_v1_materials__material_id__translate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7538,6 +7572,8 @@ export interface components {
             node_id?: string | null;
             /** Note Ids */
             note_ids?: string[];
+            /** Output Language */
+            output_language?: string | null;
             /**
              * Regenerate
              * @default false
@@ -7815,6 +7851,8 @@ export interface components {
             hidden: boolean;
             /** Id */
             id: string;
+            /** Language */
+            language?: string | null;
             /** Level */
             level: string | null;
             /** Material Count */
@@ -7879,6 +7917,8 @@ export interface components {
             description?: string | null;
             /** Exam Date */
             exam_date?: string | null;
+            /** Language */
+            language?: string | null;
             /** Level */
             level?: string | null;
             /** Subject */
@@ -9412,6 +9452,8 @@ export interface components {
             /** Id */
             id: string;
             kind: components["schemas"]["MaterialKind"];
+            /** Language */
+            language?: string | null;
             /**
              * Link Count
              * @default 0
@@ -10075,6 +10117,8 @@ export interface components {
             node_id?: string | null;
             /** Note Ids */
             note_ids?: string[];
+            /** Output Language */
+            output_language?: string | null;
             /**
              * Scope
              * @default subtree
@@ -10700,6 +10744,8 @@ export interface components {
         };
         /** PreferencesIn */
         PreferencesIn: {
+            /** Ai Language */
+            ai_language?: string | null;
             daily_brief?: components["schemas"]["DailyBriefPrefsIn"] | null;
             discovery?: components["schemas"]["DiscoveryPrefsIn"] | null;
             /** Ocr Image Max Edge */
@@ -10709,6 +10755,11 @@ export interface components {
         };
         /** PreferencesOut */
         PreferencesOut: {
+            /**
+             * Ai Language
+             * @default auto
+             */
+            ai_language: string;
             daily_brief?: components["schemas"]["DailyBriefPrefsOut"];
             discovery?: components["schemas"]["DiscoveryPrefsOut"];
             /**
@@ -13710,6 +13761,11 @@ export interface components {
             /** Step Idx */
             step_idx: number;
         };
+        /** TranslateIn */
+        TranslateIn: {
+            /** Language */
+            language: string;
+        };
         /** TreeNodeCounts */
         TreeNodeCounts: {
             /**
@@ -14297,6 +14353,8 @@ export interface components {
             node_id?: string | null;
             /** Note Ids */
             note_ids?: string[];
+            /** Output Language */
+            output_language?: string | null;
             /** @default subtree */
             scope: components["schemas"]["ContextScope"];
             /**
@@ -14347,6 +14405,8 @@ export interface components {
             note_id?: string | null;
             /** Note Ids */
             note_ids?: string[];
+            /** Output Language */
+            output_language?: string | null;
             /** @default subtree */
             scope: components["schemas"]["ContextScope"];
             /**
@@ -14410,6 +14470,8 @@ export interface components {
             node_id?: string | null;
             /** Note Ids */
             note_ids?: string[];
+            /** Output Language */
+            output_language?: string | null;
             /** Question Types */
             question_types?: components["schemas"]["QuestionType"][] | null;
             /** @default subtree */
@@ -22517,6 +22579,37 @@ export interface operations {
             };
         };
     };
+    review_extraction_api_v1_materials__material_id__extraction_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_extraction_versions_api_v1_materials__material_id__extractions_get: {
         parameters: {
             query?: never;
@@ -22931,6 +23024,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MaterialJobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    translate_material_api_v1_materials__material_id__translate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialOut"];
                 };
             };
             /** @description Validation Error */

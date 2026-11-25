@@ -6,7 +6,12 @@ from nx_auth.deps import get_current_user
 from nx_auth.principal import Principal
 from sqlalchemy.orm import Session
 
-from ..core.profile_context import active_profile_id
+from ..core.profile_context import active_profile_id, active_user_id
+from ..services.platform.profiles import (
+    ensure_default_profile,
+    get_or_create_default,
+    last_used_profile,
+)
 from ..storage.object_storage import (
     InvalidObjectKey,
     ObjectNotFound,
@@ -84,6 +89,27 @@ def get_session(request: Request) -> Iterator[Session]:
     factory = request.app.state.session_factory
     with factory() as session:
         yield session
+
+
+def get_settings_profile_id(
+    request: Request,
+    session: Session = Depends(get_session),
+) -> str:
+    """Profile-scoped settings: require the header in server mode, but keep
+    desktop's headerless last-used/default fallback working."""
+    profile_id = active_profile_id()
+    if profile_id is not None:
+        return profile_id
+    kit = getattr(request.app.state, "auth", None)
+    if kit is not None and kit.config.identity_mode == "desktop":
+        user_id = active_user_id()
+        if user_id is not None:
+            profile = last_used_profile(session, user_id) or get_or_create_default(
+                session, user_id
+            )
+            return profile.id
+        return ensure_default_profile(session).id
+    raise HTTPException(status_code=400, detail="X-Profile-Id required")
 
 
 def get_profile_id(

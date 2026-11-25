@@ -25,6 +25,7 @@ def test_preferences_round_trip(client: TestClient) -> None:
             "length_minutes": 5,
             "voice": None,
         },
+        "ai_language": "auto",
     }
     off = client.put("/api/v1/profiles/preferences", json={"use_embeddings": False})
     assert off.status_code == 200
@@ -46,6 +47,7 @@ def test_preferences_round_trip(client: TestClient) -> None:
             "length_minutes": 5,
             "voice": None,
         },
+        "ai_language": "auto",
     }
     on = client.put("/api/v1/profiles/preferences", json={"use_embeddings": True})
     assert on.json() == {
@@ -66,7 +68,25 @@ def test_preferences_round_trip(client: TestClient) -> None:
             "length_minutes": 5,
             "voice": None,
         },
+        "ai_language": "auto",
     }
+
+
+def test_ai_language_preference_round_trip(client: TestClient) -> None:
+    updated = client.put("/api/v1/profiles/preferences", json={"ai_language": "es"})
+    assert updated.status_code == 200
+    assert updated.json()["ai_language"] == "es"
+    assert client.get("/api/v1/profiles/preferences").json()["ai_language"] == "es"
+
+    reset = client.put("/api/v1/profiles/preferences", json={"ai_language": "auto"})
+    assert reset.status_code == 200
+    assert reset.json()["ai_language"] == "auto"
+
+    for value in ("not a tag", "zz", "ar"):
+        rejected = client.put(
+            "/api/v1/profiles/preferences", json={"ai_language": value}
+        )
+        assert rejected.status_code == 422, (value, rejected.text)
 
 
 def test_ocr_image_max_edge_preference_round_trip(client: TestClient) -> None:

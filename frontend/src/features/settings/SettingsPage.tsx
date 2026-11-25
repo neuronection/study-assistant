@@ -20,6 +20,7 @@ import { DeveloperTab } from './DeveloperTab'
 import { DiscoveryCard } from './DiscoveryCard'
 import { GeneralTab } from './GeneralTab'
 import { IndexingSection } from './IndexingSection'
+import { LanguageSection } from './LanguageSection'
 import { ModelsTab } from './ModelsTab'
 import { ProvidersTab } from './ProvidersTab'
 import { WebSearchSection } from './WebSearchSection'
@@ -52,6 +53,7 @@ export const TOOLS_TAB_SECTIONS = [
   'web-sources',
   'connectors',
   'indexing',
+  'language',
   'skills',
 ] as const
 type ToolsSection = (typeof TOOLS_TAB_SECTIONS)[number]
@@ -200,6 +202,7 @@ export function SettingsPage() {
             <ConnectorsSection />
           ) : null}
           {activeTab === 'tools' && activeSection === 'indexing' ? <IndexingSection /> : null}
+          {activeTab === 'tools' && activeSection === 'language' ? <LanguageSection /> : null}
           {activeTab === 'tools' && activeSection === 'skills' ? <SkillsTab /> : null}
           {activeTab === 'data' ? <DataTab /> : null}
           {activeTab === 'users' ? <UsersTab /> : null}

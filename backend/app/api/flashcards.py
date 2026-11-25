@@ -12,6 +12,7 @@ from ..domain.models import (
     Exercise,
     Extraction,
     FsrsState,
+    Material,
     Mistake,
     Note,
     Question,
@@ -23,6 +24,7 @@ from ..pipelines.flashcards import FlashcardsError, FlashcardsService, validate_
 from ..scheduling import fsrs
 from ..services.knowledge.context import ContextError, ContextParams, ContextResolver
 from ..services.knowledge.tree import TreeError, TreeService
+from ..services.platform.generation_language import language_for_generation
 from ..services.platform.profiles import ensure_default_profile
 from ..services.study import fsrs_settings
 from ..services.study.cards import (
@@ -45,6 +47,9 @@ class GenerateIn(ContextParams):
     course_id: str
     node_id: str | None = None
     count: int = Field(default=8, ge=1, le=30)
+    output_language: str | None = Field(
+        default=None, pattern=r"^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$"
+    )
 
 
 class CardIn(BaseModel):
@@ -137,6 +142,9 @@ def _source_content(session: Session, profile_id: str, body: GenerateIn) -> str:
     if body.source == "material":
         if body.material_id is None:
             raise HTTPException(status_code=422, detail="material_id required for source=material")
+        material = session.get(Material, body.material_id)
+        if material is None or material.profile_id != profile_id:
+            raise HTTPException(status_code=404, detail="material not found")
         extraction = session.scalars(
             select(Extraction)
             .where(Extraction.material_id == body.material_id)
@@ -175,6 +183,16 @@ def generate_cards(
         raise HTTPException(status_code=422, detail="source must be one of {SOURCES}")
     profile = ensure_default_profile(session)
     try:
+        language = language_for_generation(
+            session,
+            course_id=body.course_id,
+            profile=profile,
+            request_value=body.output_language,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=f"output_language: {error}") from error
+    assert language is not None
+    try:
         node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
@@ -202,6 +220,7 @@ def generate_cards(
             ),
             content=content,
             context=context,
+            language=language,
         )
     except (FlashcardsError, TaskUnassigned, ProviderError) as error:
         session.rollback()

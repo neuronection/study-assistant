@@ -144,6 +144,21 @@ def test_generate_quiz_with_valid_metadata(quiz_client: TestClient) -> None:
     assert questions[0]["expected_time_sec"] == 60
 
 
+def test_unexpected_generation_failure_returns_500_without_orphan_activity(
+    quiz_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.pipelines.quizgen import QuizgenService
+
+    def boom(self: QuizgenService, *args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("generator exploded")
+
+    monkeypatch.setattr(QuizgenService, "generate", boom)
+    course_id = make_course(quiz_client)
+    with pytest.raises(RuntimeError):
+        quiz_client.post("/api/v1/quiz/generate", json={"course_id": course_id})
+    assert quiz_client.get("/api/v1/quiz/activities").json() == []
+
+
 def test_quizgen_repair_round_fixes_invalid_metadata() -> None:
     import tempfile
     from pathlib import Path
@@ -398,7 +413,10 @@ def test_quizgen_question_types_rejected_when_unknown(
         },
     )
     assert response.status_code == 422
-    assert "not_a_kind" in response.text
+    detail = response.json()["detail"]
+    assert detail and detail[0]["type"] == "enum"
+    assert "question_types" in detail[0]["loc"]
+    assert "not_a_kind" not in response.text
 
 
 def test_quizgen_off_type_draft_repairs() -> None:

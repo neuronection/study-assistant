@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { formatDateTime } from '@/lib/format'
 import {
   completeCalendarOAuth,
   createCalendarLink,
@@ -605,9 +606,13 @@ export function CalendarCard() {
                     </p>
                     <p className="text-muted-foreground text-xs">
                       {courseTitle(link.course_id)} · {link.direction} ·{' '}
-                      <span className={statusTone(link.status)}>{link.status}</span>
+                      <span className={statusTone(link.status)}>
+                        {t(`settings.calendar.status.${link.status}`, {
+                          defaultValue: link.status,
+                        })}
+                      </span>
                       {link.last_synced_at
-                        ? ` · ${t('settings.calendar.lastSync')} ${new Date(link.last_synced_at).toLocaleString()}`
+                        ? ` · ${t('settings.calendar.lastSync')} ${formatDateTime(link.last_synced_at)}`
                         : ''}
                     </p>
                     {needsAttention(link) && link.last_error ? (

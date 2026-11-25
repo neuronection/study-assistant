@@ -29,6 +29,50 @@ distribution/activation (101). The round was independently reviewed and revised 
 reports are held with the maintenance notes.
 The programme has an explicit go: slices 90-A (capture intake kernel + camera inbox), 90-B (document anchors + text highlights), 90-E (offline journal) 92-G (secure-context report + TLS guide) 92-A (PWA shell + mobile navigation) 99-A (study pace settings) and 99-B (review filters/preview/cap) and 99-C (adaptive weekly plan), 99-D (retention/workload), the diagram-label first cut of 95, the bank-paper first cut of 96 and the verified Problem Desk first cut of 97 and the Studio artifact first cut of 98 and the artifact registry/narrated-topic first cut of 90-D and the media-player first cut of 90-C and lecture recording (93-A), timestamped STT/text-only purge (93-B/F), lecture moments (93-D) and transcript editing/deep links (93-C) are implemented; 90-C/D and the rest of 91–101 remain proposed.
 
+**Language coverage & AI output language (plan 114, COMPLETE first wave
+2026-11-24):** Slice 0 fixed #29 — the diversified second round dedupes opaque
+chunk-id strings, fixtures use canonical dashed UUIDs, and FTS ids round-trip
+through `uuid.UUID`. Slice A shipped the gateway output-language policy:
+generated prose follows the material/request language, explicit targets win,
+structured identifiers/code/LaTeX stay canonical, OCR/STT/TTS are exempt, and
+Auto is the default. Slice B shipped `profiles.preferences.ai_language` with
+Settings → Tools → Language, a General summary link, and one shared transient
+content-language control in the quiz, exercise, flashcard, compose and note
+dialogs (`output_language`, profile default / forced Auto / fixed tag);
+composed materials persist the language and `{language, source}` provenance.
+`app.language` (interface) and `tools.language` (generated content) are aligned
+domains. `/profiles/preferences` requires a valid bound profile. Gates:
+backend 2773 passed; frontend 1723 passed, lint/typecheck/build/bundle/i18n
+green. **C1 is shipped**: Spanish is the fourth locale, `pnpm i18n` is a
+CI/`verify` gate, and the reviewed catalog is complete. C2 shipped:
+notification titles, job status/type labels, task descriptions, solve step
+kinds and calendar statuses are localized from stable codes (alert bodies, job
+stages and API details stay English). Repair rounds repeat the language
+directive; streaming passes the selection explicitly; 422 responses no longer
+echo input. **D1 shipped:** each course stores an optional content language
+(`NULL` inherit, `auto` force automatic, or a base tag) in `courses.language`
+(migration 0036), resolved between the per-generation override and the profile
+default, editable in Course → Settings → General and carried by
+`sa-course/v2`. **D2 shipped:** `SA_DEFAULT_CONTENT_LANGUAGE` seeds new
+profiles' `ai_language` (kit provisioning, POST /profiles, re-provisioning);
+existing profiles are untouched and desktop ignores it. **D3 shipped (v1,
+materials):** an explicit "Translate document" action writes a new extraction
+version with `translated_from` provenance, `needs_review`, and the original
+kept in history; no hidden translation. **D4 shipped:** per-language prompt
+profiles (de/el/es) add a mathematics glossary, register, prose number/date and
+script conventions to fixed-language output only. Audit hardening closed
+cross-profile generation reads, seeded the kit user-creation path, restricted
+search to the current extraction, added translation integrity guards, and
+completed the review loop with an explicit "Mark reviewed" action. D5 is
+intentionally not built: it is conditional on observed per-action divergence, which has no
+evidence, and the first wave explicitly rejected the matrix.
+Review hardening (`7a1aa88`, `ebd512b`) fixed desktop headerless preferences,
+422 override validation, fixed-language audit, content-first chat/editor
+policy, marker-free injection, profile defaults for flashcards/exercises/
+composed notes, async compose source attribution, and the missing Settings
+language-tab label. See
+plan 114 in the family plan index.
+
 **Onboarding setup polish (2026-11-13, COMPLETE as-built):**
 assistant-ui `0.87.0` ships `ProviderSetupForm.hideName` and
 `ProviderSetupManualTile.icon`; the wizard is deployment-aware, the
@@ -305,7 +349,7 @@ contract builders now include those constraints) |
 | **Packaging & release** | done (Linux + Windows artifacts shipped since v0.12.1) | `packaging/studyassistant.spec` (PyInstaller 6: SPA + alembic + sqlite-vec + per-platform pywebview backends; Linux `gi.overrides` + system typelibs `gi_typelibs` + glib schemas; `SA_ONEFILE`/`SA_CONSOLE`), `runtime_hook.py` (windowed logs, GI typelib/schema paths), `build-linux.sh` → `.deb` (system webkit deps) + self-contained `.AppImage` (ldd-closure bundling incl. WebKitGTK + pixbuf loaders); `.github/workflows/release.yml` tag `v*` → test gate → artifacts → draft GH release; Windows onefile `.exe` via the same spec (shipped since v0.12.1). The frozen bundle now also ships `contracts/` and the extension data set (manifests, per-extension docs, provider catalogs); `app/core/resources.py` resolves them from `sys._MEIPASS` in a bundle and `backend/app` in a container. `default_data_dir` platform-aware (APPDATA / macOS App Support / XDG). See `docs/dev/deployment.md` |
 | **Self-host release-bundle installer** | done | Source-free GitHub-release bundle (`study-compose-vX.Y.Z.tar.gz` + `manifest.json` schemaVersion 2 — `contractVersion`, `images.app` digest, bundle sha/bytes, per-file `sha256sums` — + `SHA256SUMS`), installed by the bundle's own `scripts/install.sh`: pre-flight (no root, Compose v2) → env file with five generated per-instance secrets (`SA_DB_OWNER_PASSWORD`, `SA_DB_PASSWORD`, `SA_SESSION_KEY`, `SA_REFRESH_KEY`, `SA_DATA_KEY` — umask 077, never printed, existing file kept; the `docker/.env` → root `.env` fallback is honored) → `STUDY_IMAGE` pin from the manifest (digest only, `:latest`/`:main` refused) → port pre-flight (`--http-port`/`--auto-ports`/`--no-ports`, exit 4 before pulling) → pull → study's `up_stack` (`up -d --no-build`) → `/api/v1/health` wait (exit 3 with compose table + migrate/app logs on failure). `scripts/update.sh` bumps the pin and keeps the previous one for rollback (no git, no rebuild); `scripts/backup.sh` gains age encryption (`SA_BACKUP_AGE_RECIPIENT`, family alias `BACKUP_AGE_RECIPIENT`) and `restore.sh` decrypts `.age` archives. `installer.json` is the canonical product config; the release workflow's `docker` job now needs `ci-gate` and `deploy-bundle` attaches `study-bootstrap-v<tag>.sh` + the version-free alias when the generated `scripts/bootstrap.sh` exists. Wall: `scripts/install.selftest.sh` (fake docker/curl, 125 assertions). Docs: [dev/deployment.md](dev/deployment.md), [docker/README.md](../docker/README.md) |
 | Backend skeleton (FastAPI, config, keyring, health) | done | `create_app()` factory, `GET /api/v1/health` (db-checking), pydantic-settings (`CA_*` env), keyring wrapper, structlog, in-process EventBus |
-| Frontend skeleton (Vite, Tailwind, shadcn, i18n harness) | done | React 19 + TS strict, Tailwind 4 tokens, shadcn (button/card + components.json), react-i18next with **en/el/de catalogs shipped** (locale switcher in Settings → General, locale-aware `lib/format.ts`, `lib/locales.ts` completeness gate; `no-literal-string` lint rule), TanStack Router/Query, Zustand, framer-motion (`lib/motion.ts` = single motion-preset source per). **Bundle split**: note editor behind `React.lazy` (tiptap in a lazy chunk); vendor chunks `react-vendor`/`framer-motion`/`katex` via rolldown `codeSplitting.groups`; entry 1,864 kB min / 509 kB gzip (measured 2026-11-06; grew with retrieval/practice features — split work is tracked in) |
+| Frontend skeleton (Vite, Tailwind, shadcn, i18n harness) | done | React 19 + TS strict, Tailwind 4 tokens, shadcn (button/card + components.json), react-i18next with **en/el/de/es catalogs shipped** (locale switcher in Settings → General, locale-aware `lib/format.ts`, `lib/locales.ts` completeness gate; `no-literal-string` lint rule), TanStack Router/Query, Zustand, framer-motion (`lib/motion.ts` = single motion-preset source per). **Bundle split**: note editor behind `React.lazy` (tiptap in a lazy chunk); vendor chunks `react-vendor`/`framer-motion`/`katex` via rolldown `codeSplitting.groups`; entry 1,864 kB min / 509 kB gzip (measured 2026-11-06; grew with retrieval/practice features — split work is tracked in) |
 | pywebview shell | done | `pnpm app` / `python -m studyassistant` opens the SPA in WebKitGTK — **user-verified on Linux Mint**, incl. env de-snapping (snap VS Code) and `private_mode=False` (localStorage). **Window geometry persisted** (2026-08-28): 1280×800 centered first run, then size/position/maximized restored from `<data_dir>/window-state.json` with work-area clamping + drift-free move tracking. **Native folder picker bridge** (2026-08-30): `js_api DesktopBridge.pick_folder` (GTK SELECT_FOLDER via `webview.FileDialog.FOLDER`) + root-contained `GET /desktop/folder|file` (see `api/desktop.py`) — *Upload folder…* works in WebKitGTK, which can't pick directories natively. **Browser-first pivot (see Open issues)**: `python -m studyassistant web` + `scripts/{webapp,dev,app}.sh` / `pnpm {webapp,dev,app}` are the launch paths; webapp mode serves the built SPA on `SA_PORT` (default 8000) and opens the default browser |
 | Design tokens & block renderers | done | Semantic palette (surface/subtle/border/primary/success/warning/danger, light+dark, OS-following theme), BlockRenderer for text(math)/math/diagram/chart/image/table/code/geo + unknown fallback |
 | Golden eval fixtures (scans + handwriting) | blocked on owner fixtures | The deterministic gate (`tests/evals/test_ocr_golden.py` + `ocr_thresholds.json`) and three synthetic fixtures landed; **still needs the author's real scans (~20 pages, ~10 handwriting)** in `backend/tests/fixtures/golden/` — see Open issues |

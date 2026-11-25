@@ -46,6 +46,11 @@ These are load-bearing — do not weaken them:
 | `db_session` | A `Session` over a fresh migrated database copied from the template — for service-level tests |
 | `migrated_db_template` | The shared migrated database file (session-scoped) |
 
+Synthetic ids are **canonical dashed UUIDs** when the code compares or
+dedupes them (`conftest.dashed_uid(n)`); a digit-only 32-hex string such as
+`f"{n:032x}"` accidentally satisfies numeric assumptions and hides id-format
+bugs (issue #29). Never coerce an entity id to `int`.
+
 ### Layout
 
 `backend/tests/` holds one `test_<area>.py` per feature area (chat, proposals,

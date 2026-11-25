@@ -147,10 +147,14 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
             settings.config_dir,
             pinned=(settings.session_key, settings.refresh_key, settings.data_key),
         ),
-        users=StudyUserStore(session_factory),
+        users=StudyUserStore(
+            session_factory, language_seed=settings.content_language_seed
+        ),
         sessions=StudySessionStore(session_factory),
         instance=instance_store,
-        profiles=StudyProfileStore(session_factory),
+        profiles=StudyProfileStore(
+            session_factory, language_seed=settings.content_language_seed
+        ),
         audit=StudyAuditSink(session_factory),
         shell_secret=shell_secret,
         # Navigation-served content (PDF iframes, <img>) cannot carry

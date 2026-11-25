@@ -73,7 +73,7 @@ is lazy too. `frontend/scripts/check-bundle-budget.mjs` fails CI when the entry
 chunk exceeds **300 kB gzip**, the initial JS (entry + modulepreloads) exceeds
 **900 kB gzip**, or a required route chunk disappears. The chat dock remains
 part of the shell on purpose, so its markdown/KaTeX payload counts as initial.
-Locale dictionaries: English is eager; German and Greek load on demand.
+Locale dictionaries: English is eager; German, Greek and Spanish load on demand.
 
 Budgets and the required route-chunk prefixes live in
 `frontend/bundle-budget.json` (`distDir` resolves relative to that file, not the

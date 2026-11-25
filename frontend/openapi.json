@@ -3177,6 +3177,18 @@
             "title": "Note Ids",
             "type": "array"
           },
+          "output_language": {
+            "anyOf": [
+              {
+                "pattern": "^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Language"
+          },
           "regenerate": {
             "default": false,
             "title": "Regenerate",
@@ -4094,6 +4106,17 @@
             "title": "Id",
             "type": "string"
           },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
           "level": {
             "anyOf": [
               {
@@ -4362,6 +4385,18 @@
               }
             ],
             "title": "Exam Date"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "pattern": "^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
           },
           "level": {
             "anyOf": [
@@ -8971,6 +9006,17 @@
           "kind": {
             "$ref": "#/components/schemas/MaterialKind"
           },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
           "link_count": {
             "default": 0,
             "title": "Link Count",
@@ -11200,6 +11246,18 @@
             "title": "Note Ids",
             "type": "array"
           },
+          "output_language": {
+            "anyOf": [
+              {
+                "pattern": "^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Language"
+          },
           "scope": {
             "default": "subtree",
             "title": "Scope",
@@ -13132,6 +13190,17 @@
       },
       "PreferencesIn": {
         "properties": {
+          "ai_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Language"
+          },
           "daily_brief": {
             "anyOf": [
               {
@@ -13180,6 +13249,11 @@
       },
       "PreferencesOut": {
         "properties": {
+          "ai_language": {
+            "default": "auto",
+            "title": "Ai Language",
+            "type": "string"
+          },
           "daily_brief": {
             "$ref": "#/components/schemas/DailyBriefPrefsOut"
           },
@@ -22154,6 +22228,20 @@
         "title": "TranscriptEntry",
         "type": "object"
       },
+      "TranslateIn": {
+        "properties": {
+          "language": {
+            "pattern": "^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$",
+            "title": "Language",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "title": "TranslateIn",
+        "type": "object"
+      },
       "TreeNodeCounts": {
         "properties": {
           "cards_due": {
@@ -23919,6 +24007,18 @@
             "title": "Note Ids",
             "type": "array"
           },
+          "output_language": {
+            "anyOf": [
+              {
+                "pattern": "^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Language"
+          },
           "scope": {
             "$ref": "#/components/schemas/ContextScope",
             "default": "subtree"
@@ -24079,6 +24179,18 @@
             },
             "title": "Note Ids",
             "type": "array"
+          },
+          "output_language": {
+            "anyOf": [
+              {
+                "pattern": "^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Language"
           },
           "scope": {
             "$ref": "#/components/schemas/ContextScope",
@@ -24275,6 +24387,18 @@
             },
             "title": "Note Ids",
             "type": "array"
+          },
+          "output_language": {
+            "anyOf": [
+              {
+                "pattern": "^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Language"
           },
           "question_types": {
             "anyOf": [
@@ -36010,6 +36134,48 @@
         ]
       }
     },
+    "/api/v1/materials/{material_id}/extraction/review": {
+      "post": {
+        "operationId": "review_extraction_api_v1_materials__material_id__extraction_review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Extraction",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
     "/api/v1/materials/{material_id}/extractions": {
       "get": {
         "operationId": "list_extraction_versions_api_v1_materials__material_id__extractions_get",
@@ -36643,6 +36809,58 @@
           }
         },
         "summary": "Transcribe Link Audio",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/materials/{material_id}/translate": {
+      "post": {
+        "operationId": "translate_material_api_v1_materials__material_id__translate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Translate Material",
         "tags": [
           "materials"
         ]

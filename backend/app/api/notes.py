@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..ai.contracts.contracts import Constraint, validate
 from ..ai.gateway import LLMGateway, Message, ProviderError, TaskUnassigned
+from ..ai.language import repair_reminder
 from ..ai.skills import NOTE_ACTION_SYSTEM, NOTE_COMPOSE_SYSTEM
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..domain.models import (
@@ -45,6 +46,7 @@ from ..services.content.notes import (
     validate_note_drawing_blocks,
 )
 from ..services.knowledge.tree import TreeError, TreeService
+from ..services.platform.generation_language import language_for_generation
 from ..services.platform.profiles import ensure_default_profile
 from ..services.platform.skills import SkillService
 from ..services.search import fuzzy_text_match
@@ -141,6 +143,9 @@ class NoteComposeIn(BaseModel):
     note_ids: list[str] = Field(default_factory=list)
     concept_ids: list[str] = Field(default_factory=list)
     context_hint: str | None = Field(default=None, max_length=2000)
+    output_language: str | None = Field(
+        default=None, pattern=r"^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$"
+    )
 
 
 def _validate_drawing_blocks(session: Session, note: Note) -> None:
@@ -274,18 +279,34 @@ def compose_note(
         constraints = [Constraint("max_words", {"n": 400})]
     output = ""
     feedback = ""
+    try:
+        language = language_for_generation(
+            session,
+            course_id=body.course_id,
+            profile=profile,
+            request_value=body.output_language,
+            allow_profile_fixed=True,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=f"output_language: {error}") from error
+    assert language is not None
     for _attempt in range(3):
         messages = [Message(role="system", content=system_prompt)]
         if feedback:
             messages.append(
                 Message(
                     role="system",
-                    content=f"Your previous answer broke a rule ({feedback}). Rewrite it.",
+                    content=(
+                        f"Your previous answer broke a rule ({feedback}). Rewrite it. "
+                        f"{repair_reminder(language, task='description')}"
+                    ).strip(),
                 )
             )
         messages.append(Message(role="user", content=prompt))
         try:
-            output = gateway.generate("description", messages, course_id=body.course_id)
+            output = gateway.generate_with_language(
+                "description", messages, course_id=body.course_id, language=language
+            )
         except (TaskUnassigned, ProviderError) as error:
             raise HTTPException(status_code=502, detail=str(error)) from error
         validation = validate(output, constraints, {})
@@ -319,7 +340,11 @@ def compose_note(
             input_tokens=token_count(prompt, accounting),
             output_tokens=token_count(output, accounting),
             latency_ms=None,
-            metadata_json=accounting.metadata(),
+            metadata_json={
+                **accounting.metadata(),
+                "language": language.audit_value,
+                "language_source": language.source,
+            },
         )
     )
     session.commit()

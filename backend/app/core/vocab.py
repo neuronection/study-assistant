@@ -15,6 +15,12 @@ class StrVocab(StrEnum):
             raise ValueError(f"unknown {cls.__name__} '{value}' (allowed: {allowed})") from None
 
 
+class LanguagePolicy(StrVocab):
+    CONTENT_FIRST = "content_first"
+    PREFERENCE_FIRST = "preference_first"
+    NONE = "none"
+
+
 class JobStatus(StrVocab):
     QUEUED = "queued"
     RUNNING = "running"

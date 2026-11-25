@@ -1,10 +1,11 @@
 import de from '@/locales/de.json'
 import el from '@/locales/el.json'
+import es from '@/locales/es.json'
 import en from '@/locales/en.json'
 
 export const MAX_MISSING_RATIO = 0.02
 
-const catalogs: Record<string, unknown> = { en, el, de }
+const catalogs: Record<string, unknown> = { en, el, de, es }
 
 function flattenKeys(value: unknown, prefix = ''): string[] {
   if (typeof value !== 'object' || value === null) return []

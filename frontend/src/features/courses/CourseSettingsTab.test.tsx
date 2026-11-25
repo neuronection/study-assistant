@@ -11,6 +11,7 @@ const assignCourseTask = vi.fn()
 const listCourseTaskDefaults = vi.fn()
 const assignCourseTaskDefault = vi.fn()
 const updateCourse = vi.fn()
+const getProfilePreferences = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -26,6 +27,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
         ...(args as [number, string, number | null, number | null])
       ),
     updateCourse: (...args: unknown[]) => updateCourse(...(args as [number, object])),
+    getProfilePreferences: () => getProfilePreferences(),
   }
 })
 
@@ -52,6 +54,41 @@ function renderTab(course: Course = COURSE) {
 }
 
 describe('CourseSettingsTab', () => {
+  test('language override saves a tag and shows the profile default', async () => {
+    getProfilePreferences.mockResolvedValue({ ai_language: 'en' })
+    updateCourse.mockResolvedValue(undefined)
+    renderTab()
+    const select = await screen.findByRole('combobox', { name: 'Content language' })
+    fireEvent.click(select)
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: /inherit from my profile \(english\)/i })).toBeInTheDocument()
+    )
+    fireEvent.click(await screen.findByRole('option', { name: /español/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() =>
+      expect(updateCourse).toHaveBeenCalledWith(
+        '3',
+        expect.objectContaining({ language: 'es' })
+      )
+    )
+  })
+
+  test('selecting inherit clears the course language', async () => {
+    getProfilePreferences.mockResolvedValue({ ai_language: 'es' })
+    updateCourse.mockResolvedValue(undefined)
+    renderTab({ ...COURSE, language: 'de' })
+    const select = await screen.findByRole('combobox', { name: 'Content language' })
+    fireEvent.click(select)
+    fireEvent.click(await screen.findByRole('option', { name: /inherit from my profile/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() =>
+      expect(updateCourse).toHaveBeenCalledWith(
+        '3',
+        expect.objectContaining({ language: null })
+      )
+    )
+  })
+
   test('general subtab edits title and description and saves via updateCourse', async () => {
     updateCourse.mockResolvedValue(undefined)
     renderTab()

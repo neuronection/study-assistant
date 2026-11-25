@@ -135,6 +135,7 @@ jobs:
         run: |
           pnpm --filter frontend exec openapi-typescript openapi.json -o src/lib/api-schema.d.ts
           git diff --exit-code -- frontend/src/lib/api-schema.d.ts
+      - run: pnpm --filter frontend i18n
       - run: pnpm --filter frontend lint
       - run: pnpm --filter frontend check:api-types
       - run: pnpm --filter frontend typecheck

@@ -17,7 +17,9 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 
 from . import __version__
@@ -192,6 +194,17 @@ def create_app(
         lifespan=lifespan,
         docs_url="/api/docs" if settings.debug else None,
     )
+    @app.exception_handler(RequestValidationError)
+    async def _sanitized_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        del request
+        detail = [
+            {key: value for key, value in error.items() if key in ("type", "loc", "msg")}
+            for error in exc.errors()
+        ]
+        return JSONResponse(status_code=422, content={"detail": detail})
+
     cors = [raw.strip().rstrip("/") for raw in settings.cors_origins.split(",") if raw.strip()]
     if cors:
         app.add_middleware(
@@ -221,6 +234,7 @@ def create_app(
         ProfileBindingMiddleware,
         session_factory=app.state.session_factory,
         identity_mode=settings.identity_mode,
+        content_language_seed=settings.content_language_seed,
     )
     install_identity(app, settings, app.state.session_factory)
 

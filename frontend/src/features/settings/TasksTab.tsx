@@ -75,6 +75,7 @@ const TASK_ICONS: Record<string, typeof ListChecks> = {
   compose: PenLine,
   editor_transform: Sparkles,
   transcribe: AudioLines,
+  material_translate: Languages,
 }
 
 interface DecisionKindRowProps {
@@ -360,7 +361,9 @@ export function TasksTab() {
     tasks: (tasks.data ?? []).map((task) => ({
       id: task.task,
       label: beautifyId(task.task),
-      description: task.description,
+      description: t(`settings.taskDescriptions.${task.task}`, {
+        defaultValue: task.description,
+      }),
       requires: task.requires,
       icon: TASK_ICONS[task.task],
     })),

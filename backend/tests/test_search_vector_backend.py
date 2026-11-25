@@ -81,6 +81,7 @@ def test_hybrid_search_cold_store_falls_back_to_lexical(db_session: Session, own
     rows = retrieve_chunks_hybrid(db_session, "derivative", _embed)
     assert rows
     assert {row["chunk_id"] for row in rows} == set(chunk_ids)
+    assert all(str(uuid.UUID(row["chunk_id"])) == row["chunk_id"] for row in rows)
 
     assert vectors.table_exists(db_session) is False
 

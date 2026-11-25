@@ -36,6 +36,10 @@ import {
 } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useCloseFloatings } from '@/lib/ui-overlays'
+import {
+  DEFAULT_GENERATION_LANGUAGE,
+  GenerationLanguageField,
+} from './GenerationLanguageField'
 
 export type GenerateTask = 'quiz' | 'exercise' | 'flashcards' | 'compose' | 'practice'
 
@@ -128,6 +132,7 @@ export function GenerateDialog({
     initial?.composeKind ?? 'study_guide'
   )
   const [instructions, setInstructions] = useState(initial?.instructions ?? '')
+  const [language, setLanguage] = useState(DEFAULT_GENERATION_LANGUAGE)
 
   const [count, setCount] = useState(initial?.count ?? 8)
   const [difficulty, setDifficulty] = useState(initial?.difficulty ?? 0)
@@ -355,6 +360,8 @@ export function GenerateDialog({
       const context = { ...specBody }
       delete context.query
       delete context.max_chunks
+      const outputLanguage =
+        language === DEFAULT_GENERATION_LANGUAGE ? undefined : language
       if (task === 'practice') {
         const requests: Promise<PracticeItem>[] = []
         if (quizTypes.length > 0) {
@@ -366,6 +373,7 @@ export function GenerateDialog({
               topic: topic.trim() || null,
               question_types: [...quizTypes],
               shuffle,
+              ...(outputLanguage ? { output_language: outputLanguage } : {}),
               ...context,
             })
           )
@@ -378,6 +386,7 @@ export function GenerateDialog({
               difficulty: difficulty > 0 ? difficulty : null,
               step_count: stepCount,
               kind,
+              ...(outputLanguage ? { output_language: outputLanguage } : {}),
               ...context,
             })
           )
@@ -397,6 +406,7 @@ export function GenerateDialog({
           ...(quizTypes.length > 0
             ? { question_types: [...quizTypes], shuffle }
             : {}),
+          ...(outputLanguage ? { output_language: outputLanguage } : {}),
           ...context,
         }) as Promise<GenerateResult>
       }
@@ -407,6 +417,7 @@ export function GenerateDialog({
           difficulty: difficulty > 0 ? difficulty : null,
           step_count: stepCount,
           kind: exerciseKind,
+          ...(outputLanguage ? { output_language: outputLanguage } : {}),
           ...context,
         }) as Promise<GenerateResult>
       }
@@ -418,6 +429,7 @@ export function GenerateDialog({
           instructions: instructions.trim() || null,
           regenerate: existing !== null || composed !== null ? true : undefined,
           include_unassigned: includeUnassigned || undefined,
+          ...(outputLanguage ? { output_language: outputLanguage } : {}),
           ...context,
         })
         setComposeJobId(queued.job_id)
@@ -450,6 +462,7 @@ export function GenerateDialog({
         node_id: scopeNodeId ?? null,
         count,
         context_hint: hint.trim() ? hint.trim() : null,
+        ...(outputLanguage ? { output_language: outputLanguage } : {}),
       }) as Promise<GenerateResult>
     },
     onSuccess: async (result) => {
@@ -1124,6 +1137,12 @@ export function GenerateDialog({
               </details>
             ) : null}
           </section>
+
+          <GenerationLanguageField
+            value={language}
+            onChange={setLanguage}
+            disabled={generate.isPending}
+          />
 
           <div className="flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={onClose}>

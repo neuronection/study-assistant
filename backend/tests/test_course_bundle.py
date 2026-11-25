@@ -584,7 +584,10 @@ def test_v2_full_fidelity_round_trip(tmp_path: Any) -> None:
         course_id = seed_course(client)
         patched = client.patch(
             f"/api/v1/courses/{course_id}",
-            json={"exam_date": str(date.today() + timedelta(days=14))},
+            json={
+                "exam_date": str(date.today() + timedelta(days=14)),
+                "language": "es",
+            },
         )
         assert patched.status_code == 200, patched.text
 
@@ -666,6 +669,7 @@ def test_v2_full_fidelity_round_trip(tmp_path: Any) -> None:
         assert cards_json[0]["state"] != "new"
         assert len(cards_json[0]["reviews"]) == 1
         assert json.loads(archive.read("course.json"))["exam_date"] is not None
+        assert json.loads(archive.read("course.json"))["language"] == "es"
         assert len(json.loads(archive.read("note-versions.json"))) == 1
 
         imported = client.post("/api/v1/courses/import?dry_run=false", content=exported.content)
@@ -692,6 +696,7 @@ def test_v2_full_fidelity_round_trip(tmp_path: Any) -> None:
             new_course = db.get(Course, new_course_id)
             assert new_course is not None
             assert new_course.exam_date is not None
+            assert new_course.language == "es"
 
             patterns = list(
                 db.scalars(select(ErrorPattern).where(ErrorPattern.key == "dropped_minus_import"))

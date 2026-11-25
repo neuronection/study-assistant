@@ -228,9 +228,12 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
 
 ### Courses & node tree
 - **courses**: id, profile_id, title, description, subject, level, goals, tags,
-  color, **exam_date?** (Date, 0029 — exam planner; cleared via explicit null
-  PATCH), archived_at, **origin** (0053: `manual | genesis | import | scratch`
-  — scratch = the per-profile hidden Scratchpad), **hidden** (0053)
+  color, **language?** (String(10), 0036 — `NULL` = inherit the profile,
+  `auto` = force content-derived, else a base language tag; cleared via
+  explicit null PATCH), **exam_date?** (Date, 0029 — exam planner; cleared via
+  explicit null PATCH), archived_at, **origin** (0053: `manual | genesis |
+  import | scratch` — scratch = the per-profile hidden Scratchpad), **hidden**
+  (0053)
 - **tree_nodes**: id, course_id (FK), parent_id (composite FK `(parent_id,
   course_id)` → self — intra-course parenting DB-enforced), title, summary?,
   objectives JSON, ai_hint? (0021 — instructions injected into every AI task in
@@ -500,6 +503,13 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
 
 ## Migration notes
 
+- **0036_course_language (plan 114 D1 / ADR-298)**: adds nullable
+  `courses.language` (String(10)). `NULL` inherits the profile default,
+  `'auto'` forces content-derived language for the course (short-circuiting the
+  profile), and a base tag forces that language. The value is validated and
+  normalized at the course PATCH edge (`zz`/RTL tags are rejected) and travels
+  in `sa-course/v2` `course.json`; unknown bundle values are rejected at import.
+  Downgrade drops the column.
 - **0032_lecture_transcribe_job**: widens `jobs.type` with
   `lecture_transcribe` and adds `lecture_sessions.audio_purged_at`. The job
   transcribes a finalized lecture once, persists timestamped `media_segments`

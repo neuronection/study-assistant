@@ -380,6 +380,8 @@ export {
   assignCourseMaterial,
   mirrorFolder,
   composeMaterial,
+  translateMaterial,
+  markMaterialReviewed,
   composeMaterialAsync,
   createLinkMaterial,
   parseLinkMaterial,

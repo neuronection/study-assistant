@@ -1081,7 +1081,7 @@ P0/P1/P2 refer to the product plan (vision tiers). "—" means not started; see
   **AI** (Providers · Models · Tasks · Skills · Integrations via a segmented
   sub-tab switcher) · Search & OCR · Data · Developer; URLs address both levels
   (`/settings?tab=ai&section=models`)
-- ✅ Light/dark/system theme; **UI languages en/el/de** — Settings → General switcher,
+- ✅ Light/dark/system theme; **UI languages en/el/de/es** — Settings → General switcher,
   instant apply, locale-aware date/number formatting, completeness-gated picker
   (`docs/user/language.md`) — I4/I8
 - ✅ CI mirroring the full verification suites (ruff, mypy strict, pytest; eslint,

@@ -1,25 +1,25 @@
 import re
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from nx_auth.deps import get_current_user
 from nx_auth.principal import Principal
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..core.vocab import DiscoveryKind
+from ..domain.models import Profile
 from ..domain.preferences import PreferencesError, validate_preferences
 from ..extensions.search.discovery import DEFAULT_ENABLED, DEFAULT_SITE_PRESETS
 from ..ocr.imaging import ALLOWED_IMAGE_MAX_EDGE, DEFAULT_IMAGE_MAX_EDGE
 from ..services.platform.profiles import (
     create_profile,
     delete_profile,
-    ensure_default_profile,
     get_owned_profile,
     list_profiles,
     set_default_profile,
 )
-from .deps import get_session
+from .deps import get_session, get_settings_profile_id
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
 
@@ -81,6 +81,7 @@ class PreferencesOut(BaseModel):
     ocr_image_max_edge: int = DEFAULT_IMAGE_MAX_EDGE
     discovery: DiscoveryPrefsOut = Field(default_factory=DiscoveryPrefsOut)
     daily_brief: DailyBriefPrefsOut = Field(default_factory=DailyBriefPrefsOut)
+    ai_language: str = "auto"
 
 
 class PreferencesIn(BaseModel):
@@ -88,6 +89,7 @@ class PreferencesIn(BaseModel):
     ocr_image_max_edge: int | None = None
     discovery: DiscoveryPrefsIn | None = None
     daily_brief: DailyBriefPrefsIn | None = None
+    ai_language: str | None = None
 
 
 def _discovery_prefs(prefs: dict[str, Any]) -> DiscoveryPrefsOut:
@@ -125,16 +127,30 @@ def _discovery_prefs(prefs: dict[str, Any]) -> DiscoveryPrefsOut:
     return DiscoveryPrefsOut(enabled=enabled, sites=sites)
 
 
+def _valid_language(value: str) -> bool:
+    from ..ai.languages import normalise_language_tag
+
+    try:
+        normalise_language_tag(value)
+    except ValueError:
+        return False
+    return True
+
+
 def _preferences(profile: Any) -> PreferencesOut:
     prefs = profile.preferences or {}
     max_edge = prefs.get("ocr_image_max_edge", DEFAULT_IMAGE_MAX_EDGE)
     if max_edge not in ALLOWED_IMAGE_MAX_EDGE:
         max_edge = DEFAULT_IMAGE_MAX_EDGE
+    language = prefs.get("ai_language", "auto")
+    if not isinstance(language, str) or (language != "auto" and not _valid_language(language)):
+        language = "auto"
     return PreferencesOut(
         use_embeddings=bool(prefs.get("use_embeddings", True)),
         ocr_image_max_edge=int(max_edge),
         discovery=_discovery_prefs(prefs),
         daily_brief=_daily_brief_prefs(prefs),
+        ai_language=language,
     )
 
 
@@ -183,15 +199,25 @@ def _validated_discovery(body: DiscoveryPrefsIn) -> dict[str, Any]:
 
 
 @router.get("/preferences", response_model=PreferencesOut)
-def get_preferences(session: Session = Depends(get_session)) -> PreferencesOut:
-    return _preferences(ensure_default_profile(session))
+def get_preferences(
+    session: Session = Depends(get_session),
+    _profile_id: str = Depends(get_settings_profile_id),
+) -> PreferencesOut:
+    profile = session.get(Profile, _profile_id)
+    if profile is None:
+        raise HTTPException(status_code=400, detail="profile not found")
+    return _preferences(profile)
 
 
 @router.put("/preferences", response_model=PreferencesOut)
 def update_preferences(
-    body: PreferencesIn, session: Session = Depends(get_session)
+    body: PreferencesIn,
+    session: Session = Depends(get_session),
+    _profile_id: str = Depends(get_settings_profile_id),
 ) -> PreferencesOut:
-    profile = ensure_default_profile(session)
+    profile = session.get(Profile, _profile_id)
+    if profile is None:
+        raise HTTPException(status_code=400, detail="profile not found")
     prefs = dict(profile.preferences or {})
     if body.use_embeddings is not None:
         prefs["use_embeddings"] = body.use_embeddings
@@ -208,6 +234,17 @@ def update_preferences(
         section: dict[str, Any] = dict(existing) if isinstance(existing, dict) else {}
         section.update(_validated_discovery(body.discovery))
         prefs["discovery"] = section
+    if body.ai_language is not None:
+        from ..ai.languages import normalise_language_tag
+
+        value = body.ai_language.strip()
+        if not value or value == "auto":
+            prefs["ai_language"] = "auto"
+        else:
+            try:
+                prefs["ai_language"] = normalise_language_tag(value)
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail=f"ai_language: {error}") from error
     if body.daily_brief is not None:
         existing = prefs.get("daily_brief")
         section = dict(existing) if isinstance(existing, dict) else {}
@@ -248,10 +285,17 @@ def get_profiles(
 @router.post("", response_model=ProfileOut, status_code=201)
 def add_profile(
     body: ProfileIn,
+    request: Request,
     user: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> ProfileOut:
-    profile = create_profile(session, user.user_id, body.name, body.color)
+    profile = create_profile(
+        session,
+        user.user_id,
+        body.name,
+        body.color,
+        language=request.app.state.settings.content_language_seed,
+    )
     session.commit()
     return _out(profile)
 
@@ -279,10 +323,19 @@ def patch_profile(
 @router.delete("/{profile_id}", status_code=204)
 def remove_profile(
     profile_id: str,
+    request: Request,
     user: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> None:
     """Delete an owned profile (identity-auth §12): profile-scoped rows
     cascade; deleting the last profile re-provisions Default."""
-    if delete_profile(session, user.user_id, profile_id) is None:
+    if (
+        delete_profile(
+            session,
+            user.user_id,
+            profile_id,
+            language=request.app.state.settings.content_language_seed,
+        )
+        is None
+    ):
         raise HTTPException(status_code=404, detail="profile not found")

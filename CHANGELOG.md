@@ -11,8 +11,112 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Added
+
+- **Generated content language is now a user setting.** Settings → Tools →
+  Language stores a profile default (`Automatic` or an explicit language) in
+  `profiles.preferences.ai_language`; Settings → General shows a summary link.
+  Quiz, exercise, flashcard, compose and note dialogs share one transient
+  content-language control (profile default, forced Automatic, or a fixed
+  language) sent as `output_language`; composed materials persist the language
+  and `{language, source}` provenance, and audit metadata records the resolved
+  language/source.
+- **Language profiles for generated content.** Fixed-language output now follows
+  a per-language profile: a 23-term mathematics glossary, one consistent
+  register, prose decimal/date conventions and script notes, with
+  machine-checked numbers kept dot-decimal.
+- **Searchable language pickers everywhere.** The generation dialog, course
+  settings and translate dialog now use the same searchable picker as Settings,
+  with the language's flag where the catalog provides one.
+- **Review a translation.** A translated document carries a "Needs review"
+  badge; **Mark reviewed** in the document's ⋯ menu records the review and
+  clears it.
+- **Translate an existing document.** Any text material can be translated into a
+  supported language from its ⋯ menu. The translation becomes a new extraction
+  version marked for review, with `translated_from` provenance; the original
+  stays in version history.
+- **Tenant default for new profiles.** A server deployment can set
+  `SA_DEFAULT_CONTENT_LANGUAGE` so newly created profiles start with that
+  generated-content language; existing profiles are untouched and desktop
+  ignores it.
+- **Course-level content language.** Each course can now inherit your profile
+  default, force automatic (match the material), or pin a language. The course
+  setting sits in Course → Settings → General and is included in `sa-course/v2`
+  bundles.
+- **Generated study content now follows the language of your material and
+  messages by default.** One gateway-level output-language policy covers
+  quizzes, exercises, flashcards, lessons, summaries, tutor hints, notes and
+  chat prose; it mirrors the source/request language instead of defaulting to
+  English, preserves JSON keys/enums/identifiers/code/LaTeX and keeps OCR,
+  transcription and TTS in their source language. Mixed content follows the
+  request language on a tie, and an explicit target (e.g. the editor translate
+  preset) wins. A deterministic task policy and audit metadata record what was
+  applied.
+- **Spanish interface.** The UI now ships four locales — English, Ελληνικά, Deutsch and Español — with a reviewed Spanish catalog, locale-aware formatting, and `pnpm i18n` enforced in CI and `verify`.
+
+- **Server-origin copy is localized.** Notification kinds, job type/status labels, settings task descriptions, Problem Desk step titles and calendar status labels now render through stable-code frontend keys in en/de/el/es. Unknown or future server values fall back to the original text; raw API error details remain English.
 ### Fixed
 
+- **Generation is scoped to the active profile.** Course resolution in the tree
+  and context seams now rejects a course owned by another profile, and a
+  flashcard material source is ownership-checked, closing a cross-profile read.
+- **New users get the configured language seed.** The kit's user-creation path
+  (not just profile creation) now writes `profiles.preferences.ai_language`
+  from `SA_DEFAULT_CONTENT_LANGUAGE`.
+- **Search reads only the current extraction.** FTS and chunk lookups constrain
+  both SQLite and PostgreSQL queries to the latest extraction version, so a
+  translated or edited document cannot surface stale chunks.
+- **Translation integrity guards.** Documents over 60k characters are refused,
+  truncated-looking output and dropped drawing/image references are rejected,
+  a concurrent edit returns 409, budget exhaustion returns 429, and a
+  code-only document keeps its fences.
+- **Course bundles omit translation lineage.** Export drops `translated_from`
+  rather than shipping a reference to a source version that is not bundled.
+- **Translations re-index correctly.** A translated document now queues the
+  postprocess job that drops the replaced chunk vectors and embeds the new
+  text, reanchors annotations, and returns a clear 422 when the model breaks a
+  drawing reference instead of failing with a 500.
+- **Solve step labels localize again.** The step-kind key namespace collided with
+  the existing "Verified steps" heading in `en.json`; JSON parsing silently kept
+  the string, so every locale fell back to the server's English titles. The
+  namespace is now `solve.stepKinds` with all 14 operations in en/de/el/es, and
+  `pnpm i18n` rejects duplicate JSON keys in any catalog.
+
+- **Per-generation and repair paths carry the language.** Repair rounds repeat
+  the effective language directive, streaming passes the selection explicitly
+  instead of holding a context variable across yields, and every generation
+  endpoint validates `output_language` with the same 422 rule.
+
+- **Validation errors no longer echo input.** 422 responses return only
+  `type`, `loc` and `msg`; a rejected `output_language` value is not reflected
+  back to the client.
+
+- **Preferences require a bound profile.** `/profiles/preferences` keeps the
+  desktop headerless fallback and web's 400, and now rejects a malformed or
+  foreign `X-Profile-Id` with 403 instead of silently using the default
+  profile.
+
+- **Quiz failures leave no orphan.** An unexpected generator failure deletes
+  the pre-created activity before returning 500.
+
+- **Dates follow the interface language.** Calendar sync and cost timestamps
+  format through the shared `Intl` helper instead of the OS locale.
+
+- **Language-policy hardening.** Profile-scoped preferences keep desktop's
+  headerless fallback while web still requires the active profile; output
+  language overrides are validated at the API edge (422, no orphan quiz);
+  fixed-language selections are recorded correctly in the audit ledger;
+  untrusted user content can no longer suppress the language directive; and
+  flashcards, exercises and composed notes follow the profile's generated
+  content language.
+- **Quiz generation no longer fails when the diversified second retrieval round
+  runs.** Chunk ids are UUID strings, but the second-round dedupe coerced them
+  with `int()`, raising `ValueError` and returning HTTP 500 whenever a scope had
+  at least eight materials and first-round coverage below 50%. The pass now
+  dedupes the opaque `str(chunk_id)` value, preserves first-round order and the
+  `max_chunks × 2` cap, and the regression fixtures use canonical dashed UUIDs
+  (digit-only ids had been hiding the bug). FTS/vector chunk ids are now
+  asserted to round-trip through `uuid.UUID`.
 - **Exam paper assembly now draws from a stable bank order.** The blueprint
   query had no `ORDER BY`, so the seeded shuffle depended on whatever row order
   the database returned (guaranteed on neither SQLite nor PostgreSQL after

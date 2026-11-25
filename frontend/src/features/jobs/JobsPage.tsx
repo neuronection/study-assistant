@@ -50,11 +50,12 @@ const TYPE_ICONS: Record<string, typeof Inbox> = {
 }
 
 function TypeChip({ type }: { type: string }) {
+  const { t } = useTranslation()
   const Icon = TYPE_ICONS[type] ?? Inbox
   return (
     <span className="bg-subtle text-muted-foreground flex w-fit shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px]">
       <Icon className="size-3" aria-hidden />
-      {type}
+      {t(`jobs.types.${type}`, { defaultValue: type })}
     </span>
   )
 }
@@ -107,7 +108,9 @@ function JobRow({
                 STATUS_STYLES[job.status] ?? 'bg-subtle text-muted-foreground'
               )}
             >
-              {job.stage && job.status !== 'done' ? `${job.status} · ${job.stage}` : job.status}
+              {job.stage && job.status !== 'done'
+                ? `${t(`jobs.status.${job.status}`, { defaultValue: job.status })} · ${job.stage}`
+                : t(`jobs.status.${job.status}`, { defaultValue: job.status })}
             </span>
             {job.stale ? (
               <span className="bg-danger/10 text-danger rounded-full px-2 py-0.5 text-[10px] font-medium">

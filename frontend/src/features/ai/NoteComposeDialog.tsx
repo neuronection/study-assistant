@@ -8,6 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { composeNote, type GenerateScope } from '@/lib/api'
 import { useCloseFloatings } from '@/lib/ui-overlays'
+import {
+  DEFAULT_GENERATION_LANGUAGE,
+  GenerationLanguageField,
+} from './GenerationLanguageField'
 
 export function NoteComposeDialog({
   courseId,
@@ -34,6 +38,7 @@ export function NoteComposeDialog({
   const [focus, setFocus] = useState(initialFocus ?? '')
   const [hint, setHint] = useState(initialHint ?? '')
   const [error, setError] = useState<string | null>(null)
+  const [language, setLanguage] = useState(DEFAULT_GENERATION_LANGUAGE)
 
   const compose = useMutation({
     mutationFn: () =>
@@ -44,6 +49,9 @@ export function NoteComposeDialog({
         title: title.trim() || null,
         instructions: focus.trim() || null,
         context_hint: hint.trim() || null,
+        ...(language === DEFAULT_GENERATION_LANGUAGE
+          ? {}
+          : { output_language: language }),
       }),
     onSuccess: (note) => {
       setError(null)
@@ -103,6 +111,11 @@ export function NoteComposeDialog({
               onChange={(event) => setHint(event.target.value)}
             />
           </label>
+          <GenerationLanguageField
+            value={language}
+            onChange={setLanguage}
+            disabled={compose.isPending}
+          />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={onClose}>
               {t('settings.cancel')}

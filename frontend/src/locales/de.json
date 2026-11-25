@@ -920,7 +920,17 @@
     "selectMoment": "Moment bei {{time}} auswählen",
     "makeMomentCards": "{{count}} Karten erstellen",
     "momentCardsCreated": "{{count}} Karten aus Momenten erstellt.",
-    "mediaSearchResults": "{{count}} Treffer"
+    "mediaSearchResults": "{{count}} Treffer",
+    "translate": "Dokument übersetzen…",
+    "translateTitle": "Dieses Dokument übersetzen",
+    "translateHint": "Erstellt eine neue Version in der Zielsprache und markiert sie zur Prüfung. Das Original bleibt im Versionsverlauf erhalten.",
+    "translateLanguage": "Zielsprache",
+    "translateAction": "Übersetzen",
+    "translateSuccess": "In {{language}} übersetzt. Prüfen Sie die neue Version, bevor Sie sich darauf verlassen.",
+    "translateReview": "Version prüfen",
+    "needsReview": "Prüfung erforderlich",
+    "needsReviewHint": "Öffnen Sie den Versionsverlauf, um diese Übersetzung zu prüfen",
+    "markReviewed": "Als überprüft markieren"
   },
   "home": {
     "title": "Heute",
@@ -1032,7 +1042,11 @@
     "courseDefaultsHint": "Lege für jede Fähigkeit einen kursweiten Standard fest — jede Aufgabe in diesem Kurs ohne spezifisches Modell verwendet ihn. Er hat Vorrang vor dem globalen Standard und der globalen Zuweisung pro Aufgabe.",
     "modelAria": "{{task}}-Kursmodell",
     "fallbackAria": "{{task}}-Kurs-Fallback-Modell",
-    "sub_general": "Allgemein"
+    "sub_general": "Allgemein",
+    "languageLabel": "Sprache der Inhalte",
+    "languageInherit": "Aus meinem Profil übernehmen ({{language}})",
+    "languageAuto": "Automatisch (wie das Lernmaterial)",
+    "languageHint": "Diese Sprache gilt für Quizze, Übungen, Lernkarten, Notizen und Zusammenfassungen in diesem Kurs."
   },
   "settings": {
     "title": "Einstellungen",
@@ -1051,6 +1065,7 @@
       "web-sources": "Webquellen",
       "connectors": "Integrationen",
       "indexing": "Suche & OCR",
+      "language": "Sprache",
       "skills": "Fähigkeiten",
       "diagnostics": "Diagnose",
       "storage": "Speicher"
@@ -1156,6 +1171,16 @@
     "secureDetailsBody": "Service Worker, Installations-Prompt, Share-Target, getUserMedia/MediaRecorder und Media Session benötigen einen sicheren Kontext. Ein vertrauenswürdiges Zertifikat ist nötig — ein selbstsigniertes, dem das Gerät nicht vertraut, gilt weiterhin als unsicher.",
     "languageLabel": "Sprache",
     "languageHint": "Wird sofort angewendet. Pro Gerät gespeichert, nicht in deinen Daten.",
+    "contentLanguageTitle": "Sprache für generierte Inhalte",
+    "contentLanguageDescription": "Wähle die Sprache für Quizze, Übungen, Karteikarten, Lektionen, Zusammenfassungen und verfasste Notizen.",
+    "contentLanguageLabel": "Sprache für generierte Inhalte",
+    "contentLanguagePlaceholder": "Sprache wählen…",
+    "contentLanguageHint": "Automatisch folgt deinem Material und deinen Nachrichten. Chat-Antworten folgen der Sprache, in der du schreibst. Die Oberflächensprache stellst du separat ein.",
+    "contentLanguageSummary": "Generierte Inhalte: {{language}}",
+    "languageAuto": "Automatisch (Material und Nachrichten folgen)",
+    "languageAutoDescription": "Der Sprache des Materials und deiner Anfrage folgen",
+    "languageAutoGroup": "Automatisch",
+    "languageAllGroup": "Alle Sprachen",
     "languagePlaceholder": "Sprache wählen…",
     "languageSearch": "Sprache suchen…",
     "languageEmpty": "Keine passende Sprache",
@@ -1724,7 +1749,15 @@
       "pickCalendar": "Kalender auswählen",
       "noCalendars": "Keine Kalender gefunden.",
       "pickedCalendar": "Verbunden: {{name}}",
-      "chooseCalendar": "Kalender wählen"
+      "chooseCalendar": "Kalender wählen",
+      "status": {
+        "ok": "Verbunden",
+        "needs-auth": "Anmeldung erforderlich",
+        "needs-secret": "Zugangsdaten erforderlich",
+        "failing": "Verbindungsfehler",
+        "stale": "Veraltet",
+        "disabled": "Deaktiviert"
+      }
     },
     "retrievalQualityTitle": "Abrufqualität",
     "retrievalQualityLoading": "Qualität wird geladen…",
@@ -1972,7 +2005,26 @@
     },
     "advancedTitle": "Erweitert — Überschreibungen pro Aufgabe",
     "advancedHint": "Nur ändern, wenn eine Aufgabe ein anderes Modell als ihr Standardmodell verwenden muss.",
-    "advancedCount": "{{count}} aktiv"
+    "advancedCount": "{{count}} aktiv",
+    "taskDescriptions": {
+      "ocr": "Text und Formeln aus Seitenbildern erkennen",
+      "notes_ocr": "Handschrift in Notizen und Antworten erkennen",
+      "description": "Materialien auf Karteikarten zusammenfassen",
+      "outline": "Kursgliederungen und die Einordnung von Materialien entwerfen",
+      "quizgen": "Quizfragen erstellen",
+      "exgen": "Übungsaufgaben erstellen",
+      "concepts": "Zentrale Konzepte erkennen und verknüpfen",
+      "tutor": "Gezielte Hilfestellungen geben",
+      "grade": "Freitextantworten bewerten",
+      "chat": "Fragen zum Kurs im Chat beantworten",
+      "flashcards": "Lernkarten erstellen",
+      "embeddings": "Embeddings für die semantische Suche erstellen",
+      "material_compose": "Lernhilfen und Zusammenfassungen erstellen",
+      "editor_transform": "Markierten Text im Editor umformulieren",
+      "transcribe": "Diktate transkribieren",
+      "tts": "Text vorlesen",
+      "material_translate": "Ein vorhandenes Lerndokument in eine Zielsprache übersetzen"
+    }
   },
   "genesis": {
     "title": "Kurs erstellen",
@@ -3141,7 +3193,13 @@
     "composeProgress": "Wird erstellt — {{progress}} %",
     "cancelCompose": "Abbrechen",
     "composeCancelled": "Erstellung abgebrochen.",
-    "composeFailed": "Erstellung fehlgeschlagen."
+    "composeFailed": "Erstellung fehlgeschlagen.",
+    "languageLabel": "Sprache der Inhalte",
+    "languageDefault": "Meine Standardsprache verwenden ({{language}})",
+    "languageAuto": "Automatisch (wie im Ausgangsmaterial)",
+    "languageHintDefault": "Die Standardsprache dieses Profils ist {{language}}.",
+    "languageHintAuto": "Richtet sich nach dem Material und Ihrer Anfrage.",
+    "languageHintFixed": "Für diese Generierung festgelegt; die Standardsprache Ihres Profils bleibt unverändert."
   },
   "ai": {
     "badge": {
@@ -3294,7 +3352,29 @@
     "deleteStale": "Einträge mit nicht mehr vorhandener Quelle löschen ({{count}})",
     "confirmDeleteStale_one": "{{count}} fehlgeschlagene Aufgabe verweist auf eine Datei oder Unterhaltung, die nicht mehr existiert. Diese Datensätze dauerhaft löschen?",
     "confirmDeleteStale_other": "{{count}} fehlgeschlagene Aufgaben verweisen auf Dateien oder Unterhaltungen, die nicht mehr existieren. Diese Datensätze dauerhaft löschen?",
-    "sourceRemoved": "Quelle entfernt"
+    "sourceRemoved": "Quelle entfernt",
+    "status": {
+      "queued": "In Warteschlange",
+      "running": "Läuft",
+      "failed": "Fehlgeschlagen",
+      "done": "Abgeschlossen",
+      "cancelled": "Abgebrochen"
+    },
+    "types": {
+      "ingest": "Datenaufnahme",
+      "postprocess": "Nachbearbeitung",
+      "chat_turn": "Chatrunde",
+      "drawing_ocr": "Zeichnungs-OCR",
+      "image_ocr": "Bild-OCR",
+      "genesis": "Kurserstellung",
+      "url_import": "URL-Import",
+      "compose": "Zusammenstellung",
+      "artifact_render": "Artefakt-Rendering",
+      "lecture_transcribe": "Vorlesungstranskription",
+      "VECTOR_REINDEX": "Vektor-Neuindexierung",
+      "VECTOR_MAINTENANCE": "Vektorwartung",
+      "VECTOR_CUTOVER": "Vektorumstellung"
+    }
   },
   "selection": {
     "count_one": "{{count}} ausgewählt",
@@ -3479,7 +3559,19 @@
     "pendingProposalsCount_other": "{{count}} Tutor-Vorschläge zur Überprüfung",
     "stagedImports": "Bereitliegende Importe",
     "stagedImportReady": "{{count}} Fragen",
-    "stagedImportInvalid": "Prüfung nötig"
+    "stagedImportInvalid": "Prüfung nötig",
+    "kinds": {
+      "retrieval_coverage_low": "Retrieval-Abdeckung unter dem Schwellenwert",
+      "retrieval_reindex_failed": "Retrieval-Neuindizierung fehlgeschlagen",
+      "retrieval_reindex_stalled": "Retrieval-Neuindizierung stockt",
+      "retrieval_quality_gate": "Retrieval-Qualität unter dem Mindestwert",
+      "retrieval_query_slo": "Latenz von Retrieval-Anfragen über dem Grenzwert",
+      "retrieval_degraded_rate": "Hoher Anteil beeinträchtigter Retrieval-Anfragen",
+      "retrieval_provider_unassigned": "Kein Embeddings-Anbieter zugewiesen",
+      "retrieval_index_missing": "Retrieval-Index fehlt",
+      "retrieval_budget_exhausted": "Token-Budget für Embeddings ausgeschöpft",
+      "retrieval_space_drop_pending": "Stillgelegter Retrieval-Space wartet auf Löschung"
+    }
   },
   "nudges": {
     "title": "{{count}} Karten fällig",
@@ -3758,7 +3850,23 @@
     "deleteEntry": "Lösung löschen",
     "homeBody": "Tippe, füge ein oder fotografiere eine Aufgabe und erhalte verifizierte Schritte plus drei ähnliche Aufgaben.",
     "open": "Problem-Schreibtisch öffnen",
-    "variantsEmpty": "Noch keine ähnlichen Aufgaben für diese Absicht."
+    "variantsEmpty": "Noch keine ähnlichen Aufgaben für diese Absicht.",
+    "stepKinds": {
+      "normalize": "Normieren",
+      "equivalence": "Äquivalenz prüfen",
+      "factor": "Faktorisieren",
+      "solve": "Lösen",
+      "substitution": "Substituieren",
+      "simplify": "Vereinfachen",
+      "expand": "Ausmultiplizieren",
+      "differentiate": "Differenzieren",
+      "derivative": "Ableitung",
+      "integrate": "Integrieren",
+      "antiderivative": "Stammfunktion",
+      "evaluate": "Auswerten",
+      "unsupported": "Nicht unterstützte Aufgabe",
+      "unverified": "Nicht überprüftes Ergebnis"
+    }
   },
   "studio": {
     "title": "Studio",

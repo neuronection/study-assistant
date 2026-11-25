@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
+import { languageDisplayName } from '@neuronection/assistant-ui/languages'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -14,13 +15,16 @@ import { TabActionBar } from '@/components/layout/TabActionBar'
 import {
   assignCourseTask,
   assignCourseTaskDefault,
+  getProfilePreferences,
   listCourseTaskDefaults,
   listCourseTasks,
   listModels,
   updateCourse,
   type Course,
 } from '@/lib/api'
+import { Combobox } from '@/components/ui/combobox'
 import { SegmentedControl } from '@/components/motion/SegmentedControl'
+import { contentLanguageOptions } from '@/lib/content-language'
 
 const SUB_TABS = ['general', 'tasks'] as const
 
@@ -66,16 +70,37 @@ function GeneralSection({
   courseId: string
   course: Course
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
+  const preferences = useQuery({
+    queryKey: ['profile-preferences'],
+    queryFn: getProfilePreferences,
+  })
   const [title, setTitle] = useState(course.title)
   const [description, setDescription] = useState(course.description ?? '')
+  const [language, setLanguage] = useState(course.language ?? 'inherit')
+  const uiLocale = i18n.resolvedLanguage ?? 'en'
+  const profileValue = preferences.data?.ai_language ?? 'auto'
+  const profileLabel =
+    profileValue === 'auto'
+      ? t('settings.languageAuto')
+      : languageDisplayName(profileValue, uiLocale)
+  const languageDirty = language !== (course.language ?? 'inherit')
 
-  const dirty = title.trim() !== course.title || description !== (course.description ?? '')
+  const dirty =
+    title.trim() !== course.title ||
+    description !== (course.description ?? '') ||
+    languageDirty
 
   const save = useMutation({
     mutationFn: () =>
-      updateCourse(courseId, { title: title.trim(), description }),
+      updateCourse(courseId, {
+        title: title.trim(),
+        description,
+        ...(languageDirty
+          ? { language: language === 'inherit' ? null : language }
+          : {}),
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['courses'] })
       await queryClient.invalidateQueries({ queryKey: ['tree'] })
@@ -124,6 +149,33 @@ function GeneralSection({
               aria-label={t('courseSettings.descriptionLabel')}
             />
           </label>
+          <div className="block space-y-1">
+            <Combobox
+              label={t('courseSettings.languageLabel')}
+              options={[
+                {
+                  value: 'inherit',
+                  label: t('courseSettings.languageInherit', { language: profileLabel }),
+                  group: t('settings.languageAutoGroup'),
+                },
+                {
+                  value: 'auto',
+                  label: t('courseSettings.languageAuto'),
+                  group: t('settings.languageAutoGroup'),
+                },
+                ...contentLanguageOptions(uiLocale, t('settings.languageAllGroup')),
+              ]}
+              value={language}
+              onChange={setLanguage}
+              placeholder={t('courseSettings.languageLabel')}
+              searchPlaceholder={t('settings.languageSearch')}
+              searchLabel={t('settings.languageSearch')}
+              emptyLabel={t('settings.languageEmpty')}
+            />
+            <span className="text-muted-foreground text-[11px]">
+              {t('courseSettings.languageHint')}
+            </span>
+          </div>
         </CardContent>
       </Card>
     </div>

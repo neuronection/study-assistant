@@ -249,6 +249,7 @@ export async function updateCourse(
     description?: string
     color?: string
     exam_date?: string | null
+    language?: string | null
   }
 ): Promise<void> {
   const response = await apiFetch(`/api/v1/courses/${id}`, {

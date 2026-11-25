@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.extensions.errors import ExtensionError
 
+from ...ai.languages import normalise_language_tag
 from ...domain.models import (
     Activity,
     Answer,
@@ -122,6 +123,18 @@ def import_course_bundle(
     if imported_title in existing_titles:
         imported_title = f"{title[:280]} (imported)"
 
+    raw_language = course_data.get("language")
+    language: str | None = None
+    if raw_language:
+        candidate = str(raw_language).strip().lower()
+        if candidate == "auto":
+            language = "auto"
+        else:
+            try:
+                language = normalise_language_tag(candidate)
+            except ValueError as error:
+                raise BundleError(f"invalid course language: {raw_language!r}") from error
+
     raw_exam_date = course_data.get("exam_date")
     exam_date = None
     if raw_exam_date:
@@ -142,6 +155,7 @@ def import_course_bundle(
         tags=course_data.get("tags"),
         color=course_data.get("color"),
         exam_date=exam_date,
+        language=language,
     )
     session.add(course)
     session.flush()

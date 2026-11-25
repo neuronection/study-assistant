@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { formatDateTime } from '@/lib/format'
 import {
   deletePrice,
   getCosts,
@@ -284,7 +285,7 @@ export function DataCostCard() {
                 {(costs.data?.recent ?? []).map((row) => (
                   <tr key={row.id} className="border-b border-border last:border-0">
                     <td className="whitespace-nowrap px-2 py-1">
-                      {new Date(row.created_at).toLocaleString()}
+                      {formatDateTime(row.created_at)}
                     </td>
                     <td className="px-2 py-1">{row.task ?? '—'}</td>
                     <td className="px-2 py-1 font-mono">{row.resolved_model ?? row.model ?? '—'}</td>

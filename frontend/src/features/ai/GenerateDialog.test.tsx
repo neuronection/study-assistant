@@ -19,6 +19,7 @@ const conceptGraph = vi.fn()
 const listCourses = vi.fn()
 const getNodeArtifacts = vi.fn()
 const getUnassignedMaterials = vi.fn()
+const getProfilePreferences = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -39,6 +40,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     listCourses: () => listCourses(),
     getNodeArtifacts: (id: string, kind?: string) => getNodeArtifacts(id, kind),
     getUnassignedMaterials: (courseId: string) => getUnassignedMaterials(courseId),
+    getProfilePreferences: () => getProfilePreferences(),
   }
 })
 
@@ -183,6 +185,7 @@ describe('GenerateDialog', () => {
       artifact: null,
     })
     getUnassignedMaterials.mockReset().mockResolvedValue({ count: 0, materials: [] })
+    getProfilePreferences.mockReset().mockResolvedValue({ ai_language: 'auto' })
     testHooks.materialIds = ['7']
     testHooks.noteEntries = [{ id: '11', title: 'My note' }]
   })
@@ -438,6 +441,28 @@ describe('GenerateDialog', () => {
     expect(composeMaterialAsync).toHaveBeenCalledWith(
       expect.not.objectContaining({ include_unassigned: true })
     )
+  })
+
+  test('a per-generation language choice is forwarded to the request', async () => {
+    renderDialog({ task: 'quiz' })
+    const language = await screen.findByRole('combobox', { name: 'Content language' })
+    await waitFor(() => expect(getProfilePreferences).toHaveBeenCalled())
+    fireEvent.click(language)
+    expect(await screen.findByRole('option', { name: /use my default/i })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('option', { name: /español/i }))
+    fireEvent.click(screen.getByRole('button', { name: /generate quiz/i }))
+    await waitFor(() => expect(generateQuiz).toHaveBeenCalled())
+    expect(generateQuiz).toHaveBeenCalledWith(
+      expect.objectContaining({ output_language: 'es' })
+    )
+  })
+
+  test('the profile default sends no language override', async () => {
+    renderDialog({ task: 'quiz' })
+    await screen.findByRole('combobox', { name: 'Content language' })
+    fireEvent.click(screen.getByRole('button', { name: /generate quiz/i }))
+    await waitFor(() => expect(generateQuiz).toHaveBeenCalled())
+    expect(generateQuiz.mock.calls[0]?.[0]).not.toHaveProperty('output_language')
   })
 
   test('quiz preset at a node: scope, preview, and excluded materials flow to the request', async () => {

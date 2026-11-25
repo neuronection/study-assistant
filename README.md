@@ -100,7 +100,7 @@ It is **beta** software, built for technical students first.
   See [docs/user/local-ai.md](docs/user/local-ai.md).
 - **Math answers aren't string-matched.** A deterministic equivalence chain grades typed
   math semantically, and a code-enforced leak guard proves hints never reveal the answer.
-- **English, Ελληνικά, Deutsch.** Switch the interface language in Settings → General —
+- **English, Ελληνικά, Deutsch, Español.** Switch the interface language in Settings → General —
   it applies instantly, and dates, times and numbers follow the chosen locale.
   See [docs/user/language.md](docs/user/language.md).
 
@@ -386,7 +386,7 @@ Honest boundaries — not every limitation is a bug:
   models; semantic search needs an embeddings model, else it is keyword-only.
 - **AI text needs review.** Graded math and hints are deterministic; AI-written material
   and AI-graded free-form answers are labeled as such and should be reviewed.
-- **English, Ελληνικά, Deutsch.** The UI ships in three languages (Settings → General);
+- **English, Ελληνικά, Deutsch, Español.** The UI ships in four languages (Settings → General);
   technical protocol tokens (CALC, SYMPY, OCR, LaTeX) stay recognizable and missing
   strings fall back to English.
 

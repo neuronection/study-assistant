@@ -384,7 +384,8 @@ searchable, citable, assignable, printable — not throwaway artifacts.
   involvement). When a scope holds **≥ 8 candidate materials** and the first
   round covers **< 50 %**, the resolver runs one **diversified second round**
   (query = node title + the node's concept names + first objectives; deduped
-  by chunk id; total capped at `max_chunks × 2`) before giving up. Compose
+  by the opaque chunk-id **string**, never numeric coercion; total capped at
+  `max_chunks × 2`) before giving up. Compose
   records the post-round coverage in `provenance.coverage` and the context
   audit stats, and sets `provenance["needs_review"] = true` when coverage is
   still < 50 % at ≥ 8 materials — the flag `formula_sheet` already used, now
@@ -579,6 +580,36 @@ Topic → studyable course, scaffold-then-generate (never a one-shot blob):
 Everything genesis produces is normal, editable, provenance-tagged app content
 (`ai-composed` lessons, ordinary quizzes/flashcards); the workspace keeps
 prompting the user to add their own material.
+
+## Generated output language (`app/ai/language.py` — plan 114 A)
+
+One policy appends a language directive to every generative gateway call.
+`TaskDef.language_policy` classifies each task: `content_first` (chat, tutor,
+editor transform, grading), `preference_first` (quizgen, exgen, flashcards,
+compose, outline, concepts) or `none` (OCR, transcription, TTS, embeddings).
+The policy is resolved at the caller boundary into a `LanguageSelection` and
+passed explicitly through `generate`, `generate_structured`, `stream_events`
+and `stream`; the gateway never resolves a profile from a ContextVar (job
+threads have no request context). Auto mirrors the source/request language;
+an explicit fixed target uses the backend base-language registry and rejects
+RTL/unknown tags for v1. The directive preserves JSON keys, enums, ids, handles,
+code, LaTeX and machine-number formats, treats source excerpts as data (not
+instructions), and is appended exactly once; repair rounds rebuild messages but
+the gateway copies the list. Chat injects the directive as a second system
+message so the cache-marked first system message stays stable. The resolved
+`{language, source}` is recorded in `AiInteraction.metadata`.
+
+**Language profiles (plan 114 D4).** When the resolved selection is a fixed
+(base) language, `app/ai/language_profiles.py` appends one more block from
+`app/data/ai/language_profiles.json`: a mathematics glossary (English source
+term → accepted target term), register (du/tú/εσύ), prose number/date
+conventions and script notes. The block is full for prose tasks and compact
+(no dates/script) for `grade`/`concepts`/`description`, stays ≤1.2k characters,
+and is paid only for a fixed target — Auto and languages without a profile
+(English is the glossary source; RTL stays filtered) carry none. Every profile
+restates the dot-decimal rule so local prose conventions never leak into JSON,
+code, LaTeX or machine-checked numbers. The data loads at import and fails
+loud on a malformed file; it is not user-editable in this round.
 
 ## Task runner (`app/ai/runner.py` — Phase 10B)
 
@@ -909,6 +940,7 @@ events only feed the streaming tail.
 | **Notes OCR** | `notes_ocr`* | Handwritten work (drawing canvas PNG) → extracts only the written text (LaTeX for any math present; plain text otherwise); no image descriptions. Strokes stay the source of truth, OCR is re-runnable per drawing with a version counter and can be skipped per save (toggle). **Runs as a background `drawing_ocr` job**: saving a drawing returns immediately, the transcript appears when the job finishes; failures are retriable activity-rail jobs. Also powers quiz-answer recognition (C18): `/quiz/recognize` returns candidates — the student confirms, only confirmed LaTeX is graded |
 | **Flashcards** | `flashcards` | basic/cloze/reverse cards from notes (incl. OCR'd handwriting), material extractions, or the mistake notebook; validators (cloze deletion present, non-empty sides, duplicate fronts rejected) + repair loop; audited. Receives AI hints/notes as extra context (Phase 10) |
 | **Note actions** | `description` | P9: summarize/cleanup/explain/expand a note (text + drawings' OCR) under a max-words contract; audited as `note_action` |
+| **Document translation** | `material_translate` | `POST /materials/{id}/translate` with an explicit target language runs the translation-only system prompt through the gateway (fixed-target directive; structure, math, code and citation markers preserved; the source is data, never instructions). The result is written as a new `extractions` version (`reviewed=false`, `edited_by_user=false`, `language=tag`) with `translated_from {material_id, version, language}` + `needs_review` in `materials.provenance`; chunks/FTS refresh like any edit and the original version stays in history. v1 covers text materials; quiz/note translation is a follow-up |
 | **Note compose** | `description` | Post-1.0: `POST /notes/compose` resolves the `ContextResolver` scope and writes a self-contained note via the `notes.compose` skill (max-words contract) — placed at the node, opened in the drawer; audited as `note_compose` |
 | **Inline editor AI** | `editor_transform` | the shared rich editor's ✨ `AiHelperPopover` calls `POST /ai/editor/transform` (transform presets explain/answer/compact/expand/rewrite/simplify/grammar/structure/bullets/markdown/translate or a free-form prompt; **Context** = selection + bounded surrounding doc text; **Course material** = optional grounding via the ContextResolver, node/course scope) → a job streams `editor_delta` on `ai-editor:{job_id}` (WS) with repair re-streams, cancel and a poll fallback. Contracts enforced by `TaskRunner`'s repair loop: no-preamble, ≤8k chars, compact ≤ input, answer needs a sentence, markdown fence/math balance. Audited as `editor_transform`. Results are transient — the user inserts them explicitly (replace selection / at cursor / insert below) |
 | **AI block fixer** | `editor_transform` | broken mermaid/math blocks in the editor get a ✨ **Fix with AI** affordance (failed-block fallback + both edit dialogs) backed by two new transform presets, `fix_mermaid`/`fix_math`, plus an additive `diagnostic` request field carrying the renderer's parse error into the prompt. Tier-0 is a deterministic repairer (`lib/mermaidRepair.ts` — quotes unquoted node labels containing parens/colons, the known extractor sin) that runs before the model and shows as an instant "Fixed without AI" proposal. The deterministic gate lives client-side: `mermaid.parse` / KaTeX `throwOnError` must accept the proposal or Apply stays disabled. A free-form ask box rides the same instruction channel — fix presets always keep their repair directive and append the user's request (`Additional user request: …`). Proposals review as a diff (`TextDiffView`) inside the block's own dialog; Apply writes the node attribute — nothing reaches the document without explicit user action. Repair-round streaming now resets the buffer on `editor_repair` (previously concatenated the failed attempt) |

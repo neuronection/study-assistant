@@ -127,6 +127,7 @@ class Course(Base):
     goals: Mapped[StringList | None] = mapped_column(JSON)
     tags: Mapped[StringList | None] = mapped_column(JSON)
     color: Mapped[str | None] = mapped_column(String(16))
+    language: Mapped[str | None] = mapped_column(String(10))
     exam_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     course_type_id: Mapped[str | None] = mapped_column(
         _UUID, ForeignKey("course_types.id", ondelete="SET NULL")

@@ -92,7 +92,7 @@ date, no history).
 | Entry | Contents |
 |---|---|
 | `manifest.json` | format, app version, created_at, course title, `options` (`include_history`/`include_note_versions`, v2), per-entity counts, `warnings` (see below) |
-| `course.json` | course meta (title/subject/level/description/goals/tags/color + **`exam_date` v2**) |
+| `course.json` | course meta (title/subject/level/description/goals/tags/color + **`exam_date` v2** + **`language` v2**: `null` inherit, `auto`, or a base tag) |
 | `tree.json` | nodes (parent/title/summary/objectives/ai_hint/order) — exactly one root |
 | `concepts.json` | concepts + links + per-node coverage |
 | `materials.json` | materials incl. latest extraction, index card, node links, provenance, `folder_path` (virtual-library location), **`drawings`** (strokes + OCR + `id` per material drawing; absent in pre-29 bundles, imports cleanly; `view` export-region metadata per 0046 — absent in pre-46 bundles, imports cleanly); v2 questions carry their `id` (for history remapping) |
