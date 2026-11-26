@@ -503,7 +503,7 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
 
 ## Migration notes
 
-- **0036_course_language (plan 114 D1 / ADR-298)**: adds nullable
+- **0036_course_language**: adds nullable
   `courses.language` (String(10)). `NULL` inherits the profile default,
   `'auto'` forces content-derived language for the course (short-circuiting the
   profile), and a base tag forces that language. The value is validated and

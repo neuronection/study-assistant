@@ -581,7 +581,7 @@ Everything genesis produces is normal, editable, provenance-tagged app content
 (`ai-composed` lessons, ordinary quizzes/flashcards); the workspace keeps
 prompting the user to add their own material.
 
-## Generated output language (`app/ai/language.py` — plan 114 A)
+## Generated output language (`app/ai/language.py`)
 
 One policy appends a language directive to every generative gateway call.
 `TaskDef.language_policy` classifies each task: `content_first` (chat, tutor,
@@ -599,7 +599,7 @@ the gateway copies the list. Chat injects the directive as a second system
 message so the cache-marked first system message stays stable. The resolved
 `{language, source}` is recorded in `AiInteraction.metadata`.
 
-**Language profiles (plan 114 D4).** When the resolved selection is a fixed
+**Language profiles.** When the resolved selection is a fixed
 (base) language, `app/ai/language_profiles.py` appends one more block from
 `app/data/ai/language_profiles.json`: a mathematics glossary (English source
 term → accepted target term), register (du/tú/εσύ), prose number/date

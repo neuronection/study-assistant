@@ -29,7 +29,7 @@ distribution/activation (101). The round was independently reviewed and revised 
 reports are held with the maintenance notes.
 The programme has an explicit go: slices 90-A (capture intake kernel + camera inbox), 90-B (document anchors + text highlights), 90-E (offline journal) 92-G (secure-context report + TLS guide) 92-A (PWA shell + mobile navigation) 99-A (study pace settings) and 99-B (review filters/preview/cap) and 99-C (adaptive weekly plan), 99-D (retention/workload), the diagram-label first cut of 95, the bank-paper first cut of 96 and the verified Problem Desk first cut of 97 and the Studio artifact first cut of 98 and the artifact registry/narrated-topic first cut of 90-D and the media-player first cut of 90-C and lecture recording (93-A), timestamped STT/text-only purge (93-B/F), lecture moments (93-D) and transcript editing/deep links (93-C) are implemented; 90-C/D and the rest of 91–101 remain proposed.
 
-**Language coverage & AI output language (plan 114, COMPLETE first wave
+**Language coverage & AI output language (COMPLETE first wave
 2026-11-24):** Slice 0 fixed #29 — the diversified second round dedupes opaque
 chunk-id strings, fixtures use canonical dashed UUIDs, and FTS ids round-trip
 through `uuid.UUID`. Slice A shipped the gateway output-language policy:
@@ -71,7 +71,7 @@ Review hardening (`7a1aa88`, `ebd512b`) fixed desktop headerless preferences,
 policy, marker-free injection, profile defaults for flashcards/exercises/
 composed notes, async compose source attribution, and the missing Settings
 language-tab label. See
-plan 114 in the family plan index.
+`docs/dev/ai.md` for the policy.
 
 **Onboarding setup polish (2026-11-13, COMPLETE as-built):**
 assistant-ui `0.87.0` ships `ProviderSetupForm.hideName` and
