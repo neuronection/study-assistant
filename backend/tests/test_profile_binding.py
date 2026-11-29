@@ -81,14 +81,10 @@ def test_preferences_bind_the_active_profile(client: TestClient) -> None:
     second = client.post("/api/v1/profiles", json={"name": "Second"}).json()["id"]
 
     client.headers["X-Profile-Id"] = first
-    first_write = client.put(
-        "/api/v1/profiles/preferences", json={"ocr_image_max_edge": 1024}
-    )
+    first_write = client.put("/api/v1/profiles/preferences", json={"ocr_image_max_edge": 1024})
     assert first_write.status_code == 200
     client.headers["X-Profile-Id"] = second
-    second_write = client.put(
-        "/api/v1/profiles/preferences", json={"ocr_image_max_edge": 2048}
-    )
+    second_write = client.put("/api/v1/profiles/preferences", json={"ocr_image_max_edge": 2048})
     assert second_write.status_code == 200
 
     client.headers["X-Profile-Id"] = first

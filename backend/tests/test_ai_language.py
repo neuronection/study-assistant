@@ -156,8 +156,7 @@ def test_gateway_injects_for_chat_but_not_ocr() -> None:
     ocr_body = ocr_captured["body"]
     assert isinstance(ocr_body, dict)
     assert all(
-        "language of the content" not in str(entry.get("content"))
-        for entry in ocr_body["messages"]
+        "language of the content" not in str(entry.get("content")) for entry in ocr_body["messages"]
     )
 
 
@@ -200,16 +199,13 @@ def test_streaming_wrapper_passes_language_explicitly(
 
     monkeypatch.setattr(gateway, "stream_events", fake_stream_events)
     selection = LanguageSelection.fixed("es", "request")
-    assert (
-        list(
-            gateway.stream_with_language(
-                "chat",
-                [Message(role="system", content="base")],
-                language=selection,
-            )
+    assert list(
+        gateway.stream_with_language(
+            "chat",
+            [Message(role="system", content="base")],
+            language=selection,
         )
-        == ["ok"]
-    )
+    ) == ["ok"]
     prepared = seen["messages"]
     assert isinstance(prepared, PreparedMessages)
     assert prepared.selection is selection

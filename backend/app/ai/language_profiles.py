@@ -23,9 +23,7 @@ def _load() -> dict[str, LanguageProfile]:
     payload = json.loads(_DATA_PATH.read_text(encoding="utf-8"))
     profiles: dict[str, LanguageProfile] = {}
     for tag, raw in payload["profiles"].items():
-        glossary = tuple(
-            (str(source), str(target)) for source, target in raw["glossary"].items()
-        )
+        glossary = tuple((str(source), str(target)) for source, target in raw["glossary"].items())
         profiles[str(tag)] = LanguageProfile(
             tag=str(tag),
             name=str(raw["name"]),

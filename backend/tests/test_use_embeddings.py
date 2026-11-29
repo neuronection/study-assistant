@@ -83,9 +83,7 @@ def test_ai_language_preference_round_trip(client: TestClient) -> None:
     assert reset.json()["ai_language"] == "auto"
 
     for value in ("not a tag", "zz", "ar"):
-        rejected = client.put(
-            "/api/v1/profiles/preferences", json={"ai_language": value}
-        )
+        rejected = client.put("/api/v1/profiles/preferences", json={"ai_language": value})
         assert rejected.status_code == 422, (value, rejected.text)
 
 

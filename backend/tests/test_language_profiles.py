@@ -49,18 +49,14 @@ def test_profile_directive_carries_conventions_and_glossary() -> None:
 
 
 def test_fixed_language_embeds_the_profile_and_auto_does_not() -> None:
-    fixed = language_directive(
-        LanguageSelection.fixed("es", "request"), task="quizgen"
-    )
+    fixed = language_directive(LanguageSelection.fixed("es", "request"), task="quizgen")
     assert "Language profile for Spanish (es)" in fixed
     assert "derivada" in fixed
 
     auto = language_directive(LanguageSelection.auto(), task="quizgen")
     assert "Language profile" not in auto
 
-    english = language_directive(
-        LanguageSelection.fixed("en", "request"), task="quizgen"
-    )
+    english = language_directive(LanguageSelection.fixed("en", "request"), task="quizgen")
     assert "Language profile" not in english
 
 

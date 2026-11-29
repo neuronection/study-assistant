@@ -52,9 +52,7 @@ class CourseUpdate(BaseModel):
     course_type_id: str | None = None
     archived: bool | None = None
     exam_date: date | None = None
-    language: str | None = Field(
-        default=None, pattern=r"^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$"
-    )
+    language: str | None = Field(default=None, pattern=r"^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$")
 
 
 class CourseOut(BaseModel):
@@ -273,9 +271,7 @@ def update_course(
             try:
                 course.language = normalise_language_tag(body.language)
             except ValueError as error:
-                raise HTTPException(
-                    status_code=422, detail=f"language: {error}"
-                ) from error
+                raise HTTPException(status_code=422, detail=f"language: {error}") from error
     if body.title is not None or body.description is not None:
         root = _tree(session).ensure_root(course_id)
         if body.title is not None:

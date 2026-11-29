@@ -53,9 +53,7 @@ def test_generation_rejects_a_foreign_course(
     course = Course(profile_id=foreign.id, title="Foreign course")
     db_session.add(course)
     db_session.commit()
-    response = client.post(
-        "/api/v1/quiz/generate", json={"course_id": str(course.id)}
-    )
+    response = client.post("/api/v1/quiz/generate", json={"course_id": str(course.id)})
     assert response.status_code in (404, 422), response.text
     assert "course not found" in response.text
 

@@ -445,9 +445,7 @@ class ComposeQueuedOut(BaseModel):
 
 
 class TranslateIn(BaseModel):
-    language: str = Field(
-        pattern=r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$"
-    )
+    language: str = Field(pattern=r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$")
 
 
 @router.post("/compose/async", response_model=ComposeQueuedOut)
@@ -1336,9 +1334,7 @@ def review_extraction(
     extraction.reviewed = True
     provenance = dict(material.provenance or {})
     if provenance.pop("needs_review", None) is not None:
-        material.provenance = (
-            cast(MaterialProvenance, provenance) if provenance else None
-        )
+        material.provenance = cast(MaterialProvenance, provenance) if provenance else None
     session.commit()
     return _to_out(material, has_extraction=True)
 

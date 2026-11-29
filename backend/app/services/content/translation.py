@@ -103,9 +103,7 @@ class MaterialTranslationService:
                 "the translation looks truncated or incomplete; try again or "
                 "translate a shorter document"
             )
-        missing = set(_REFERENCE_RE.findall(source)) - set(
-            _REFERENCE_RE.findall(translated)
-        )
+        missing = set(_REFERENCE_RE.findall(source)) - set(_REFERENCE_RE.findall(translated))
         if missing:
             raise TranslationError(
                 "the translation dropped a drawing or image reference; try again"

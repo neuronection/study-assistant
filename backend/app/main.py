@@ -194,6 +194,7 @@ def create_app(
         lifespan=lifespan,
         docs_url="/api/docs" if settings.debug else None,
     )
+
     @app.exception_handler(RequestValidationError)
     async def _sanitized_validation_error(
         request: Request, exc: RequestValidationError

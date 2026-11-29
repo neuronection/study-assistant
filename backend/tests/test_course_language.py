@@ -53,9 +53,7 @@ def test_course_language_patch_validates_and_normalizes(client: TestClient) -> N
     assert patched.json()["language"] == "es"
 
     for value in ("zz", "not a tag", "ar"):
-        response = client.patch(
-            f"/api/v1/courses/{course['id']}", json={"language": value}
-        )
+        response = client.patch(f"/api/v1/courses/{course['id']}", json={"language": value})
         assert response.status_code == 422, (value, response.text)
 
     cleared = client.patch(f"/api/v1/courses/{course['id']}", json={"language": None})

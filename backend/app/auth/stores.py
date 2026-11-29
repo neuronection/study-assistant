@@ -60,9 +60,7 @@ def _session(row: AuthSessionRow) -> SessionRecord:
 
 
 class StudyUserStore:
-    def __init__(
-        self, factory: sessionmaker[Session], *, language_seed: str | None = None
-    ) -> None:
+    def __init__(self, factory: sessionmaker[Session], *, language_seed: str | None = None) -> None:
         self._factory = factory
         self._create_lock = threading.Lock()
         self._language_seed = language_seed
@@ -218,9 +216,7 @@ class StudyUserStore:
 class StudyProfileStore:
     """`nx_auth.protocols.ProfileStore` adapter (kit-side provisioning)."""
 
-    def __init__(
-        self, factory: sessionmaker[Session], *, language_seed: str | None = None
-    ) -> None:
+    def __init__(self, factory: sessionmaker[Session], *, language_seed: str | None = None) -> None:
         self._factory = factory
         self._language_seed = language_seed
 

@@ -16,9 +16,7 @@ from app.services.content.materials import MaterialsService
 from app.services.platform.profiles import ensure_default_profile
 from app.services.search import retrieve_chunks_hybrid
 
-TRANSLATION = (
-    "# Límites\n\nUn límite describe cómo se acerca una función a un valor. El valor 42."
-)
+TRANSLATION = "# Límites\n\nUn límite describe cómo se acerca una función a un valor. El valor 42."
 
 
 class TranslateGateway(QuizGateway):
@@ -107,9 +105,7 @@ def test_translate_creates_a_reviewable_version_with_provenance(
 ) -> None:
     client, gateway = translate_client
     material_id = _seed_material(client)
-    response = client.post(
-        f"/api/v1/materials/{material_id}/translate", json={"language": "es"}
-    )
+    response = client.post(f"/api/v1/materials/{material_id}/translate", json={"language": "es"})
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["language"] == "es"
@@ -139,9 +135,7 @@ def test_translate_creates_a_reviewable_version_with_provenance(
         assert versions[1].reviewed is False
         assert versions[1].edited_by_user is False
         assert versions[1].language == "es"
-        chunks = list(
-            session.scalars(select(Chunk).where(Chunk.extraction_id == versions[1].id))
-        )
+        chunks = list(session.scalars(select(Chunk).where(Chunk.extraction_id == versions[1].id)))
         assert chunks
         job = session.scalars(
             select(Job).where(Job.type == "postprocess").order_by(Job.created_at.desc())
@@ -170,9 +164,7 @@ def test_review_completes_a_translation(
 ) -> None:
     client, _ = translate_client
     material_id = _seed_material(client)
-    translated = client.post(
-        f"/api/v1/materials/{material_id}/translate", json={"language": "es"}
-    )
+    translated = client.post(f"/api/v1/materials/{material_id}/translate", json={"language": "es"})
     assert translated.status_code == 200, translated.text
     reviewed = client.post(f"/api/v1/materials/{material_id}/extraction/review")
     assert reviewed.status_code == 200, reviewed.text
@@ -253,8 +245,7 @@ def test_translate_rejects_a_dropped_reference(tmp_path: Path) -> None:
         material_id = _seed_material(
             client,
             markdown=(
-                "![plot](sa-image://abc)\n\n# Limits\n\n"
-                "A limit describes approach. The value 42."
+                "![plot](sa-image://abc)\n\n# Limits\n\nA limit describes approach. The value 42."
             ),
         )
         response = client.post(
@@ -290,9 +281,7 @@ def test_translate_requires_text(
 ) -> None:
     client, _ = translate_client
     material_id = _seed_material(client, extraction=False)
-    response = client.post(
-        f"/api/v1/materials/{material_id}/translate", json={"language": "es"}
-    )
+    response = client.post(f"/api/v1/materials/{material_id}/translate", json={"language": "es"})
     assert response.status_code == 422, response.text
 
 
@@ -331,8 +320,6 @@ def test_translate_reports_an_unassigned_model(tmp_path: Path) -> None:
             material = session.get(Material, material_id)
             assert material is not None
             versions = list(
-                session.scalars(
-                    select(Extraction).where(Extraction.material_id == material_id)
-                )
+                session.scalars(select(Extraction).where(Extraction.material_id == material_id))
             )
             assert [entry.version for entry in versions] == [1]

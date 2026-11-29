@@ -43,9 +43,7 @@ def test_default_content_language_setting_normalises_and_rejects() -> None:
     assert Settings(default_content_language="").default_content_language is None
     assert Settings(default_content_language="auto").default_content_language is None
     assert Settings(default_content_language="es").content_language_seed == "es"
-    desktop = Settings(
-        identity_mode=IdentityMode.DESKTOP, default_content_language="es"
-    )
+    desktop = Settings(identity_mode=IdentityMode.DESKTOP, default_content_language="es")
     assert desktop.content_language_seed is None
     for value in ("zz", "ar", "not a tag"):
         with pytest.raises(ValidationError):
@@ -61,9 +59,7 @@ def test_request_scoped_creation_seeds_the_instance_language(tmp_path: Path) -> 
             token = set_content_language_seed(app.state.settings.content_language_seed)
             try:
                 seeded = create_profile(session, user.id, "Seeded")
-                explicit = create_profile(
-                    session, user.id, "Explicit", language="de"
-                )
+                explicit = create_profile(session, user.id, "Explicit", language="de")
                 session.commit()
             finally:
                 reset_content_language_seed(token)
@@ -77,12 +73,10 @@ def test_kit_provisioning_seeds_and_keeps_explicit_preferences(tmp_path: Path) -
         assert client.get("/api/v1/profiles").status_code == 200
         with app.state.session_factory() as session:
             user = session.scalars(select(User).limit(1)).one()
-            seeded = StudyProfileStore(
-                app.state.session_factory, language_seed="es"
-            ).create(user_id=user.id, name="Seeded", is_default=False)
-            explicit = StudyProfileStore(
-                app.state.session_factory, language_seed="es"
-            ).create(
+            seeded = StudyProfileStore(app.state.session_factory, language_seed="es").create(
+                user_id=user.id, name="Seeded", is_default=False
+            )
+            explicit = StudyProfileStore(app.state.session_factory, language_seed="es").create(
                 user_id=user.id,
                 name="Explicit",
                 is_default=False,
@@ -97,9 +91,7 @@ def test_real_user_creation_seeds_the_default_profile(tmp_path: Path) -> None:
     kit = app.state.auth
     user = kit.users.create(email="seed@test.local", password_hash=None)
     with app.state.session_factory() as session:
-        profile = session.scalars(
-            select(Profile).where(Profile.user_id == user.id)
-        ).one()
+        profile = session.scalars(select(Profile).where(Profile.user_id == user.id)).one()
         assert profile.preferences == {"ai_language": "es"}
 
 
@@ -115,9 +107,7 @@ def test_new_profiles_via_api_seed_and_existing_profiles_stay(tmp_path: Path) ->
         assert (_profile_prefs(app, existing_id) or {}).get("ai_language") == "de"
 
 
-def test_desktop_ignores_the_instance_seed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_desktop_ignores_the_instance_seed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SA_SHELL", "1")
     settings = _settings(
         tmp_path,
@@ -127,9 +117,7 @@ def test_desktop_ignores_the_instance_seed(
     )
     assert settings.content_language_seed is None
     app = create_app(settings)
-    with AuthedTestClient(
-        app, headers={"X-Shell-Token": "test-shell-secret"}
-    ) as client:
+    with AuthedTestClient(app, headers={"X-Shell-Token": "test-shell-secret"}) as client:
         default_id = client.get("/api/v1/profiles").json()[0]["id"]
         prefs = _profile_prefs(app, default_id) or {}
         assert prefs.get("ai_language") is None

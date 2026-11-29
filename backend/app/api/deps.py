@@ -104,9 +104,7 @@ def get_settings_profile_id(
     if kit is not None and kit.config.identity_mode == "desktop":
         user_id = active_user_id()
         if user_id is not None:
-            profile = last_used_profile(session, user_id) or get_or_create_default(
-                session, user_id
-            )
+            profile = last_used_profile(session, user_id) or get_or_create_default(session, user_id)
             return profile.id
         return ensure_default_profile(session).id
     raise HTTPException(status_code=400, detail="X-Profile-Id required")

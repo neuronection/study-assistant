@@ -98,8 +98,10 @@ def language_directive(
             f"Write every human-readable string in {name} ({selection.tag}), "
             "even when the source material is in another language."
         )
-        body = f"{first} {_SHORT_FIXED_TAIL}" if short else (
-            f"{first}\n\n{_FIXED_TAIL}\n\n{_STRUCTURED_CLAUSE}"
+        body = (
+            f"{first} {_SHORT_FIXED_TAIL}"
+            if short
+            else (f"{first}\n\n{_FIXED_TAIL}\n\n{_STRUCTURED_CLAUSE}")
         )
         profile = language_profile(selection.tag)
         if profile is not None:
