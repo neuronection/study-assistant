@@ -189,7 +189,11 @@
     "confirmDeleteSelection_other": "¿Eliminar {{count}} cuestionarios?",
     "shuffleLabel": "Orden aleatorio",
     "shuffleHint": "Cambiar el orden de las preguntas y respuestas al azar para este intento",
-    "timeRemaining": "Tiempo restante"
+    "timeRemaining": "Tiempo restante",
+    "confirmDeleteSelection_many": "¿Eliminar {{count}} cuestionarios?",
+    "inboxValid_many": "{{count}} preguntas válidas — listas para importar",
+    "metaQuestions_many": "{{count}} preguntas",
+    "questionCount_many": "{{count}} preguntas"
   },
   "footer": {
     "partOf": "Parte de",
@@ -202,7 +206,8 @@
     "appCount_one": "{{count}} aplicación",
     "appCount_other": "{{count}} aplicaciones",
     "fund": "Financiar",
-    "version": "v{{version}}"
+    "version": "v{{version}}",
+    "appCount_many": "{{count}} aplicaciones"
   },
   "sponsor": {
     "title": "Ayude a que Study Assistant siga creciendo"
@@ -288,7 +293,12 @@
     "confirmDelete": "¿Eliminar el ejercicio \"{{title}}\"? También se eliminarán sus pasos y sesiones.",
     "renameTitle": "Cambiar el nombre del ejercicio",
     "confirmDeleteSelection_one": "¿Eliminar {{count}} ejercicio?",
-    "confirmDeleteSelection_other": "¿Eliminar {{count}} ejercicios?"
+    "confirmDeleteSelection_other": "¿Eliminar {{count}} ejercicios?",
+    "confirmDeleteSelection_many": "¿Eliminar {{count}} ejercicios?",
+    "occurrences_many": "{{count}} errores",
+    "spotted_many": "{{count}} detectados",
+    "stepCount_many": "{{count}} pasos",
+    "stepOption_many": "{{count}} pasos"
   },
   "scores": {
     "title": "Resultados",
@@ -559,7 +569,9 @@
     "quizKey": "Clave de respuestas",
     "flashcardSheet_one": "Hoja de tarjetas recortables · {{count}} tarjeta",
     "flashcardSheet_other": "Hoja de tarjetas recortables · {{count}} tarjetas",
-    "weekSheet": "Plan de estudio — semana del {{week}}"
+    "weekSheet": "Plan de estudio — semana del {{week}}",
+    "flashcardSheet_many": "Hoja de tarjetas recortables · {{count}} tarjetas",
+    "quizPaper_many": "Hoja de examen · {{count}} preguntas"
   },
   "courses": {
     "title": "Cursos",
@@ -604,7 +616,9 @@
     "exportBundle": "Exportar paquete del curso",
     "searchPlaceholder": "Buscar cursos…",
     "noMatch": "Ningún curso coincide con la búsqueda",
-    "duplicate": "Duplicar curso"
+    "duplicate": "Duplicar curso",
+    "draftMaterials_many": "{{count}} materiales",
+    "materialCount_many": "{{count}} materiales"
   },
   "captureInbox": {
     "menuEntry": "Tomar foto…",
@@ -930,7 +944,19 @@
     "translateReview": "Revisar versión",
     "needsReview": "Pendiente de revisión",
     "needsReviewHint": "Abra el historial de versiones para revisar esta traducción",
-    "markReviewed": "Marcar como revisado"
+    "markReviewed": "Marcar como revisado",
+    "nodeFolderCount_many": "{{count}} carpetas",
+    "placements_many": "{{count}} ubicaciones en el árbol del curso",
+    "previewReading_many": "{{count}} min de lectura",
+    "searchResults_many": "{{count}} resultados",
+    "selectedCount_many": "{{count}} elementos seleccionados — haga clic para deseleccionar",
+    "courseCount_many": "{{count}} cursos",
+    "deriveBatchSaved_many": "Se guardaron {{count}} materiales",
+    "fileCount_many": "{{count}} archivos",
+    "folderCount_many": "{{count}} subcarpetas",
+    "ingestAll_many": "Procesar {{count}} archivos",
+    "materialCount_many": "{{count}} materiales",
+    "needsPlacement_many": "{{count}} materiales por ubicar"
   },
   "home": {
     "emptyCourses": "Aún no hay cursos. Los materiales y su procesamiento llegarán en la fase 1.",
@@ -980,7 +1006,10 @@
     "coachProviderTitle": "Conecte un proveedor de IA",
     "coachProviderBody": "Acceda a tutorías, resúmenes y generación de preguntas.",
     "coachProviderCta": "Abrir configuración de IA",
-    "coachDismiss": "Descartar “{{title}}”"
+    "coachDismiss": "Descartar “{{title}}”",
+    "studyNowCards_many": "{{count}} tarjetas pendientes",
+    "studyNowPlan_many": "{{count}} elementos del plan",
+    "studyNowWeak_many": "{{count}} temas por reforzar"
   },
   "planner": {
     "hint": "Un plan para este curso que tiene en cuenta los plazos — marque las tareas como completadas, arrástrelas de un día a otro o genere un borrador que distribuya el estudio hasta la fecha del examen.",
@@ -1055,7 +1084,8 @@
     "titleLabel": "Título del curso",
     "chapterLabel": "Título del capítulo {{number}}",
     "sectionLabel": "Capítulo {{chapter}} — título de la sección {{number}}",
-    "back": "Atrás"
+    "back": "Atrás",
+    "estimate_many": "≈{{count}} tareas de generación — se ejecutan en segundo plano; si una falla, no bloquea las demás."
   },
   "scratchpad": {
     "promoteMenuItem": "Convertir en curso…",
@@ -2062,7 +2092,11 @@
       "transcribe": "Transcribir audio dictado",
       "tts": "Leer texto en voz alta",
       "material_translate": "Traducir un documento de estudio existente al idioma deseado"
-    }
+    },
+    "addAll_many": "Añadir los {{count}}",
+    "bulkAdded_many": "Se añadieron {{count}} modelos.",
+    "confirmAddAll_many": "¿Desea añadir {{count}} modelos a este proveedor?",
+    "selectedCount_many": "{{count}} modelos"
   },
   "widgets": {
     "numberlineHint": "Haga clic para marcar puntos",
@@ -2289,7 +2323,9 @@
     "studyAlongside": "Estudiar en paralelo",
     "confirmDeleteSelection_one": "¿Eliminar {{count}} nota?",
     "confirmDeleteSelection_other": "¿Eliminar {{count}} notas?",
-    "ocrPending": "Transcribiendo…"
+    "ocrPending": "Transcribiendo…",
+    "confirmDeleteSelection_many": "¿Eliminar {{count}} notas?",
+    "vaultNoteCount_many": "{{count}} notas"
   },
   "cards": {
     "title": "Fichas de estudio",
@@ -2328,7 +2364,9 @@
     "ankiExport": "Exportar mazo de Anki",
     "ankiImported_one": "{{count}} tarjeta importada del mazo de Anki.",
     "ankiImported_other": "{{count}} tarjetas importadas del mazo de Anki.",
-    "sourceMaterial": "Del material"
+    "sourceMaterial": "Del material",
+    "ankiImported_many": "{{count}} tarjetas importadas del mazo de Anki.",
+    "dueCount_many": "{{count}} fichas pendientes"
   },
   "today": {
     "days": "días",
@@ -2379,7 +2417,9 @@
     "goalUnit": "Unidad de la meta",
     "goalUnit_answers": "Respuestas",
     "goalUnit_minutes": "Minutos",
-    "goalValue": "Valor de la meta"
+    "goalValue": "Valor de la meta",
+    "coursesCount_many": "{{count}} cursos",
+    "heatmapAnswers_many": "{{count}} respuestas"
   },
   "onboarding": {
     "title": "Bienvenido a Study Assistant",
@@ -2445,7 +2485,9 @@
     "doneYes": "configurado",
     "doneNotYet": "todavía no",
     "openCourse": "Abrir {{course}}",
-    "goHome": "Ir a Hoy"
+    "goHome": "Ir a Hoy",
+    "enabledCount_many": "{{count}} modelos activados",
+    "uploadedCount_many": "{{count}} archivos añadidos:"
   },
   "profiles": {
     "select": "Perfil",
@@ -2583,7 +2625,20 @@
     "mirrorSkipped": "Niveles más profundos que permanecen en sus carpetas: {{count}} — todo su contenido sigue asignado",
     "viaFolderTitle": "Asignado mediante la carpeta “{{name}}” — saque el archivo de la carpeta o desasigne la carpeta para quitarlo",
     "resizeTree": "Cambiar el tamaño del panel de estructura",
-    "narrate": "Narrar este tema"
+    "narrate": "Narrar este tema",
+    "folderMembers_many": "{{count}} materiales de esta carpeta se asignan a este nodo",
+    "materialCount_many": "{{count}} materiales",
+    "mirrorCreated_many": "{{count}} nodos creados",
+    "mirrorReused_many": "{{count}} nodos reutilizados",
+    "needsPlacement_many": "{{count}} materiales pendientes de asignar",
+    "objectiveCount_many": "{{count}} objetivos",
+    "treeCount_exercises_many": "{{count}} ejercicios",
+    "treeCount_materials_many": "{{count}} materiales",
+    "treeCount_notes_many": "{{count}} notas",
+    "treeCount_quizzes_many": "{{count}} cuestionarios",
+    "treeDue_many": "{{count}} tarjetas pendientes",
+    "treeMatches_many": "{{count}} coincidencias",
+    "treeNodeCount_many": "{{count}} nodos"
   },
   "materialPicker": {
     "title": "Asignar materiales",
@@ -2612,7 +2667,13 @@
     "allocateFolders_one": "Asignar carpeta",
     "allocateFolders_other": "Asignar {{count}} carpetas",
     "add_one": "Añadir material",
-    "add_other": "Añadir {{count}} materiales"
+    "add_other": "Añadir {{count}} materiales",
+    "add_many": "Añadir {{count}} materiales",
+    "allocate_many": "Asignar {{count}} materiales",
+    "allocateFolders_many": "Asignar {{count}} carpetas",
+    "selectAllShown_many": "Seleccionar los visibles ({{count}})",
+    "selectFolder_many": "Seleccionar {{count}} materiales de esta carpeta",
+    "selectedCount_many": "{{count}} materiales seleccionados"
   },
   "notePicker": {
     "title": "Añadir notas",
@@ -2624,7 +2685,10 @@
     "add_one": "Añadir nota",
     "add_other": "Añadir {{count}} notas",
     "empty": "Este curso aún no tiene notas. Escriba una en la pestaña Notas.",
-    "emptyFilter": "Ninguna nota coincide con este filtro."
+    "emptyFilter": "Ninguna nota coincide con este filtro.",
+    "add_many": "Añadir {{count}} notas",
+    "selectAllShown_many": "Seleccionar las notas mostradas ({{count}})",
+    "selectedCount_many": "{{count}} notas seleccionadas"
   },
   "errors": {
     "openSettings": "Abrir configuración"
@@ -2647,7 +2711,9 @@
     "mirrorDisabled": "Recreación de la estructura de subdirectorios desactivada",
     "mirrorBackfilled_one": "Sincronización inicial: {{count}} archivo colocado en su carpeta",
     "mirrorBackfilled_other": "Sincronización inicial: {{count}} archivos colocados en sus carpetas",
-    "needsCourse": "Seleccione un curso en la barra lateral para vincular una carpeta."
+    "needsCourse": "Seleccione un curso en la barra lateral para vincular una carpeta.",
+    "materialCount_many": "{{count}} archivos",
+    "mirrorBackfilled_many": "Sincronización inicial: {{count}} archivos colocados en sus carpetas"
   },
   "skills": {
     "back": "Volver",
@@ -2739,7 +2805,9 @@
     "draftNoteHint": "Genere con IA un borrador de apuntes de estudio a partir del material de este nodo",
     "cheatsheetRegenerate": "Volver a generar la hoja de repaso",
     "cheatsheetGenerate": "Generar hoja de repaso",
-    "reviewHistory": "Revisiones anteriores"
+    "reviewHistory": "Revisiones anteriores",
+    "materialCount_many": "{{count}} materiales",
+    "noteCount_many": "{{count}} notas"
   },
   "concepts": {
     "summary": "{{concepts}} conceptos · {{links}} relaciones",
@@ -2761,7 +2829,8 @@
     "canvasNode": "{{name}} — {{count}} temas",
     "canvasAria_one": "Grafo con {{count}} concepto",
     "canvasAria_other": "Grafo con {{count}} conceptos",
-    "relation_inverse": "relacionado en sentido inverso con"
+    "relation_inverse": "relacionado en sentido inverso con",
+    "canvasAria_many": "Grafo con {{count}} conceptos"
   },
   "capture": {
     "title": "Captura rápida",
@@ -2953,7 +3022,13 @@
         "image_one": "{{count}} imagen",
         "image_other": "{{count}} imágenes",
         "text_one": "{{count}} párrafo",
-        "text_other": "{{count}} párrafos"
+        "text_other": "{{count}} párrafos",
+        "codeBlock_many": "{{count}} bloques de código",
+        "diagram_many": "{{count}} diagramas",
+        "formula_many": "{{count}} fórmulas",
+        "image_many": "{{count}} imágenes",
+        "table_many": "{{count}} tablas",
+        "text_many": "{{count}} párrafos"
       },
       "tryFix": "Intentar corregir",
       "appliesAsMarkdown": "Se aplica como markdown",
@@ -3004,7 +3079,8 @@
       "structure": "Mejorar estructura",
       "bullets": "Lista con viñetas",
       "markdown": "Dar formato en Markdown",
-      "translate": "Traducir"
+      "translate": "Traducir",
+      "summaryLines_many": "{{count}} líneas"
     }
   },
   "launcher": {
@@ -3199,7 +3275,8 @@
     "languageAuto": "Automático (según el material original)",
     "languageHintDefault": "El idioma predeterminado de este perfil es {{language}}.",
     "languageHintAuto": "Se adapta al material y a su solicitud.",
-    "languageHintFixed": "Se usará para esta generación, sin cambiar el idioma predeterminado de su perfil."
+    "languageHintFixed": "Se usará para esta generación, sin cambiar el idioma predeterminado de su perfil.",
+    "materialsInScopeHint_many": "Se incluyen los {{count}} materiales de este ámbito."
   },
   "ai": {
     "mentions": {
@@ -3302,21 +3379,26 @@
     "folderCount_other": "{{count}} carpetas — todo su contenido se añadirá al nodo",
     "courseLevel": "nivel del curso",
     "empty": "Aún no hay nodos",
-    "assign": "Asignar"
+    "assign": "Asignar",
+    "folderCount_many": "{{count}} carpetas — todo su contenido se añadirá al nodo",
+    "materialCount_many": "{{count}} materiales"
   },
   "selection": {
     "count_one": "{{count}} seleccionado",
     "count_other": "{{count}} seleccionados",
-    "clear": "Borrar selección"
+    "clear": "Borrar selección",
+    "count_many": "{{count}} seleccionados"
   },
   "moveToNode": {
     "count_one": "{{count}} elemento",
     "count_other": "{{count}} elementos",
-    "confirm": "Mover"
+    "confirm": "Mover",
+    "count_many": "{{count}} elementos"
   },
   "drag": {
     "items_one": "{{count}} elemento",
-    "items_other": "{{count}} elementos"
+    "items_other": "{{count}} elementos",
+    "items_many": "{{count}} elementos"
   },
   "practice": {
     "title": "Práctica",
@@ -3398,7 +3480,10 @@
       "VECTOR_REINDEX": "Reindexación de vectores",
       "VECTOR_MAINTENANCE": "Mantenimiento de vectores",
       "VECTOR_CUTOVER": "Transición de vectores"
-    }
+    },
+    "confirmDeleteFailed_many": "¿Eliminar {{count}} registros de tareas fallidas? Esta acción no se puede deshacer.",
+    "confirmDeleteStale_many": "{{count}} tareas fallidas hacen referencia a archivos o conversaciones que ya no existen. ¿Eliminar estos registros de forma permanente?",
+    "retryAll_many": "Reintentar las {{count}} tareas fallidas"
   },
   "diff": {
     "noChanges": "Sin cambios",
@@ -3413,7 +3498,9 @@
     "formatted": "Con formato",
     "raw": "Sin formato",
     "unchangedBlocks_one": "{{count}} bloque sin cambios",
-    "unchangedBlocks_other": "{{count}} bloques sin cambios"
+    "unchangedBlocks_other": "{{count}} bloques sin cambios",
+    "unchangedBlocks_many": "{{count}} bloques sin cambios",
+    "unchangedLines_many": "{{count}} líneas sin cambios"
   },
   "importUrl": {
     "title": "Importar desde una URL",
@@ -3443,7 +3530,8 @@
     "confirm": "Volver a extraer",
     "menuEntry": "Volver a extraer…",
     "preprocess": "Mejorar la calidad de las fotos (automático)",
-    "preprocessDesc": "Endereza fotos inclinadas de pizarras, aumenta el contraste cuando es bajo y recorta los bordes oscuros antes de aplicar OCR. Desactive esta opción para enviar la imagen original sin modificar."
+    "preprocessDesc": "Endereza fotos inclinadas de pizarras, aumenta el contraste cuando es bajo y recorta los bordes oscuros antes de aplicar OCR. Desactive esta opción para enviar la imagen original sin modificar.",
+    "ocrCost_many": "{{count}} páginas procesadas por el modelo de visión"
   },
   "focusTimer": {
     "focus": "Concentración",
@@ -3507,7 +3595,8 @@
     "allClearTitle": "Todo al día",
     "allClearBody": "No tiene tarjetas pendientes en la cola de repetición espaciada. Aparecerán nuevas tarjetas cuando sea el momento de repasarlas.",
     "batchDone": "Lote completado.",
-    "loadNext": "Cargar siguiente lote"
+    "loadNext": "Cargar siguiente lote",
+    "queuedRatings_many": "{{count}} calificaciones guardadas sin conexión"
   },
   "session": {
     "title": "Sesión de estudio guiada",
@@ -3542,7 +3631,11 @@
     "practiceTitle": "Temas por reforzar — {{count}} encontrados",
     "practiceCell": "Practicar: {{concept}}",
     "practiceEvidence": "{{n}} respuestas · {{percent}}% correctas",
-    "practiceOpen": "Practicar este tema"
+    "practiceOpen": "Practicar este tema",
+    "wrapPlanned_many": "{{count}} tareas del plan completadas",
+    "wrapPractice_many": "{{count}} series de ejercicios iniciadas",
+    "wrapReviewed_many": "{{count}} fichas repasadas",
+    "wrapTime_many": "{{count}} minutos registrados"
   },
   "notifications": {
     "label": "Notificaciones",
@@ -3571,7 +3664,8 @@
       "retrieval_index_missing": "Falta el índice de recuperación",
       "retrieval_budget_exhausted": "Presupuesto de tokens para embeddings agotado",
       "retrieval_space_drop_pending": "Espacio de recuperación retirado pendiente de eliminación"
-    }
+    },
+    "pendingProposalsCount_many": "{{count}} sugerencias del tutor pendientes de revisión"
   },
   "nudges": {
     "title": "{{count}} tarjetas por repasar",
