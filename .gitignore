@@ -71,3 +71,5 @@ logs/
 # deployment artifacts — never committed
 docker/backups/
 backups/
+
+.translations-state/
