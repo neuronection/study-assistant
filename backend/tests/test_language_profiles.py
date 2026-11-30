@@ -41,7 +41,7 @@ def test_profile_directive_carries_conventions_and_glossary() -> None:
     full = language_profile_directive(profile, short=False)
     assert "derivada" in full
     assert "dot-decimal" in full
-    assert "tú" in full
+    assert "usted" in full
     assert "25/11/2026" in full
     assert "final sigma" not in full
 

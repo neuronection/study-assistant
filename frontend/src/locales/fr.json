@@ -3923,7 +3923,7 @@
     "subtitle": "Saisissez, collez ou prenez en photo un problème. Chaque étape affichée ici a été vérifiée par un système automatique. Si une étape ne peut pas être vérifiée, seule la réponse s’affiche.",
     "mode": {
       "typed": "Saisie",
-      "paste": "Saisie",
+      "paste": "Coller",
       "photo": "Photo"
     },
     "mathHint": "Utilisez MathLive ou saisissez du LaTeX. Ctrl/Cmd+Entrée pour résoudre.",
@@ -3959,7 +3959,7 @@
     "historyEmpty": "Aucune résolution pour l’instant.",
     "deleteEntry": "Supprimer cette résolution",
     "homeBody": "Saisissez, collez ou photographiez un problème pour obtenir des étapes vérifiées et trois problèmes similaires.",
-    "open": "Ouvrir Problem Desk",
+    "open": "Ouvrir l’espace de résolution",
     "variantsEmpty": "Aucun problème similaire pour ce type de problème pour l’instant."
   },
   "studio": {

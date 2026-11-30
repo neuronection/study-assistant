@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { MAX_MISSING_RATIO, missingRatio } from './locale-audit'
+import { MAX_MISSING_RATIO, computeMissingRatio, missingRatio } from './locale-audit'
 import { LOCALES, availableLocales } from './locales'
 import de from '@/locales/de.json'
 import el from '@/locales/el.json'
@@ -107,10 +107,35 @@ describe('locale manifest', () => {
     expect(missingRatio('el')).toBeLessThanOrEqual(MAX_MISSING_RATIO)
     expect(missingRatio('de')).toBeLessThanOrEqual(MAX_MISSING_RATIO)
     expect(missingRatio('es')).toBeLessThanOrEqual(MAX_MISSING_RATIO)
+    expect(missingRatio('fr')).toBeLessThanOrEqual(MAX_MISSING_RATIO)
+    expect(missingRatio('zh-Hans')).toBeLessThanOrEqual(MAX_MISSING_RATIO)
     const codes = availableLocales().map((locale) => locale.code)
     expect(codes).toContain('el')
     expect(codes).toContain('de')
     expect(codes).toContain('es')
+    expect(codes).toContain('fr')
+    expect(codes).toContain('zh-Hans')
+  })
+
+  test('a missing _many counts, and an absent _one in zh-Hans does not', () => {
+    // English has no _many, so only a synthesized requirement can catch a
+    // deleted French/Spanish category (plan 73 §8.5, §11).
+    const frWithoutMany = structuredClone(fr) as Record<string, unknown>
+    const quiz = frWithoutMany.quiz as Record<string, unknown>
+    delete quiz.questionCount_many
+    expect(computeMissingRatio(en, frWithoutMany, 'fr')).toBeGreaterThan(0)
+
+    const esWithoutMany = structuredClone(es) as Record<string, unknown>
+    const esQuiz = esWithoutMany.quiz as Record<string, unknown>
+    delete esQuiz.questionCount_many
+    expect(computeMissingRatio(en, esWithoutMany, 'es')).toBeGreaterThan(0)
+
+    // zh-Hans never needs _one or _many; only _other.
+    const zhWithoutOne = structuredClone(zhHans) as Record<string, unknown>
+    const zhQuiz = zhWithoutOne.quiz as Record<string, unknown>
+    delete zhQuiz.questionCount_one
+    delete zhQuiz.questionCount_many
+    expect(computeMissingRatio(en, zhWithoutOne, 'zh-Hans')).toBe(0)
   })
 
   test('shipped catalogs have no missing keys', () => {

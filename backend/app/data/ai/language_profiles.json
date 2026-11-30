@@ -68,7 +68,7 @@
     },
     "es": {
       "name": "Spanish",
-      "register": "Use neutral international Spanish and address the student with 'tú' consistently; avoid regionalisms and do not switch to 'usted'.",
+      "register": "Use neutral international Spanish and address the student with 'usted' consistently; avoid regionalisms and do not switch to 'tú'.",
       "numbers": "In prose, write decimals with a comma and thousands with a period or thin space (3,14; 1.000). Keep machine-checked numbers, JSON values, code and LaTeX in dot-decimal form (0.5, not 0,5).",
       "dates": "Write prose dates as day/month/year (25/11/2026); keep machine timestamps in ISO 8601.",
       "script": "Use Spanish orthography, including á é í ó ú, ñ, ü, ¿ and ¡.",
