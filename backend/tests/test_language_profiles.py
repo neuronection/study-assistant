@@ -11,7 +11,7 @@ from app.ai.types import Message
 
 
 def test_shipped_locales_have_complete_profiles() -> None:
-    assert {"de", "el", "es"} <= set(LANGUAGE_PROFILES)
+    assert {"de", "el", "es", "fr", "zh"} <= set(LANGUAGE_PROFILES)
     for tag, profile in LANGUAGE_PROFILES.items():
         assert tag in SUPPORTED_LANGUAGES
         assert profile.tag == tag
@@ -27,6 +27,10 @@ def test_shipped_locales_have_complete_profiles() -> None:
 def test_profile_lookup_normalises_and_skips_unknown() -> None:
     assert language_profile("es-419") is not None
     assert language_profile("ES") is not None
+    # The UI locale is zh-Hans; the AI tag is zh and the lookup strips the
+    # script/region subtag.
+    assert language_profile("zh-Hans") is not None
+    assert language_profile("zh-Hans") is LANGUAGE_PROFILES["zh"]
     assert language_profile("en") is None
     assert language_profile("ar") is None
     assert language_profile(None) is None
@@ -46,6 +50,34 @@ def test_profile_directive_carries_conventions_and_glossary() -> None:
     assert "dot-decimal" in short
     assert "25/11/2026" not in short
     assert "Script:" not in short
+
+
+def test_french_profile_conventions() -> None:
+    profile = LANGUAGE_PROFILES["fr"]
+    full = language_profile_directive(profile, short=False)
+    assert "vous" in full
+    assert "dérivée" in full
+    assert "25/11/2026" in full
+    assert "guillemets" in full or "«" in full
+
+
+def test_chinese_profile_conventions() -> None:
+    profile = LANGUAGE_PROFILES["zh"]
+    full = language_profile_directive(profile, short=False)
+    assert "您" in full
+    assert "不要在全文中混用" in full
+    assert "导数" in full
+    assert "2026/11/25" in full
+    assert "简体中文" in full
+    short = language_profile_directive(profile, short=True)
+    assert "2026/11/25" not in short
+    assert "Script:" not in short
+
+
+def test_zh_hans_ui_locale_selects_the_chinese_profile() -> None:
+    directive = language_directive(LanguageSelection.fixed("zh-Hans", "request"), task="quizgen")
+    assert "Language profile for Chinese (zh)" in directive
+    assert "导数" in directive
 
 
 def test_fixed_language_embeds_the_profile_and_auto_does_not() -> None:

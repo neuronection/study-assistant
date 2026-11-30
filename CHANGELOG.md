@@ -13,6 +13,14 @@ Release history from before the public launch lives in the
 
 ### Added
 
+- **French and Simplified Chinese interface locales.** The interface now ships
+  six catalogs (en/el/de/es/fr/zh-Hans). French carries the full CLDR plural set
+  (`_one`/`_many`/`_other`); zh-Hans uses `_other` only, and the completeness
+  audit treats an absent `_one` as correct rather than missing.
+- **French and Chinese AI output profiles.** Fixed-language generation for `fr`
+  and `zh` now carries the same 23-term mathematics glossary, register, prose
+  number/date and script conventions as de/el/es; the UI locale `zh-Hans`
+  resolves to the `zh` AI tag.
 - **Generated content language is now a user setting.** Settings → Tools →
   Language stores a profile default (`Automatic` or an explicit language) in
   `profiles.preferences.ai_language`; Settings → General shows a summary link.

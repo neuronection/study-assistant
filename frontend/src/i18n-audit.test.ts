@@ -5,7 +5,10 @@ import { describe, expect, test } from 'vitest'
 import de from './locales/de.json'
 import el from './locales/el.json'
 import es from './locales/es.json'
+import fr from './locales/fr.json'
+import zhHans from './locales/zh-Hans.json'
 import catalog from './locales/en.json'
+import { isKeyRequiredFor } from './lib/locale-audit'
 
 const literals: Record<string, unknown> = catalog
 
@@ -27,7 +30,7 @@ const COVERED_SURFACES = [
   'print',
 ] as const
 
-const SHIPPED_LOCALES: Record<string, unknown> = { el, de, es }
+const SHIPPED_LOCALES: Record<string, unknown> = { el, de, es, fr, 'zh-Hans': zhHans }
 
 function resolveKey(path: string): boolean {
   let current: unknown = literals
@@ -87,6 +90,8 @@ describe('translation catalog completeness', () => {
         const sourceKeys = flatten(catalog[surface] ?? {}, surface)
         const targetKeys = new Set(flatten(target[surface] ?? {}, surface))
         for (const key of sourceKeys) {
+          // zh-Hans uses only `other`; a `_one` key is not required there.
+          if (!isKeyRequiredFor(key, locale)) continue
           if (!targetKeys.has(key)) missing.push(`${locale}: ${key}`)
         }
       }

@@ -6,8 +6,10 @@ import de from '@/locales/de.json'
 import el from '@/locales/el.json'
 import en from '@/locales/en.json'
 import es from '@/locales/es.json'
+import fr from '@/locales/fr.json'
+import zhHans from '@/locales/zh-Hans.json'
 
-const catalogsForTest: Record<string, unknown> = { en, el, de, es }
+const catalogsForTest: Record<string, unknown> = { en, el, de, es, fr, 'zh-Hans': zhHans }
 
 const STABLE_CODE_KEYS: Record<string, string[]> = {
   'notifications.kinds': [
@@ -112,7 +114,7 @@ describe('locale manifest', () => {
   })
 
   test('shipped catalogs have no missing keys', () => {
-    for (const code of ['el', 'de', 'es']) {
+    for (const code of ['el', 'de', 'es', 'fr', 'zh-Hans']) {
       expect(missingRatio(code), code).toBe(0)
     }
   })
@@ -120,7 +122,7 @@ describe('locale manifest', () => {
   test('solve step kinds are translated for every operation', () => {
     const operations = Object.keys(solveSteps(en))
     expect(operations.length).toBeGreaterThan(0)
-    for (const code of ['el', 'de', 'es']) {
+    for (const code of ['el', 'de', 'es', 'fr', 'zh-Hans']) {
       const translated = solveSteps(catalogsForTest[code])
       for (const operation of operations) {
         expect(translated[operation], `${code}.${operation}`).toBeTruthy()
@@ -131,7 +133,7 @@ describe('locale manifest', () => {
   test('every stable server code has a translated string in each locale', () => {
     for (const [namespace, codes] of Object.entries(STABLE_CODE_KEYS)) {
       for (const code of codes) {
-        for (const locale of ['en', 'el', 'de', 'es']) {
+        for (const locale of ['en', 'el', 'de', 'es', 'fr', 'zh-Hans']) {
           const value = lookup(catalogsForTest[locale], `${namespace}.${code}`)
           expect(
             typeof value === 'string' && value.trim().length > 0,
@@ -144,7 +146,7 @@ describe('locale manifest', () => {
 
   test('shipped catalogs stay within their size budgets', () => {
     const sourceSize = JSON.stringify(en).length
-    const budgets: Record<string, number> = { de: 1.25, el: 1.75, es: 1.25 }
+    const budgets: Record<string, number> = { de: 1.25, el: 1.75, es: 1.25, fr: 1.3, 'zh-Hans': 1.0 }
     for (const [code, budget] of Object.entries(budgets)) {
       const size = JSON.stringify(catalogsForTest[code]).length
       expect(size / sourceSize, code).toBeLessThanOrEqual(budget)

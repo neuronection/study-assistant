@@ -36,3 +36,9 @@ name = "German"
 
 [locales.es]
 name = "Spanish"
+
+[locales.fr]
+name = "French"
+
+[locales.zh-Hans]
+name = "Chinese (Simplified)"

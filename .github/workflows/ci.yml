@@ -136,6 +136,8 @@ jobs:
           pnpm --filter frontend exec openapi-typescript openapi.json -o src/lib/api-schema.d.ts
           git diff --exit-code -- frontend/src/lib/api-schema.d.ts
       - run: pnpm --filter frontend i18n
+      # H3 substitute gate (plan 73 P4; H3 waived by H12).
+      - run: node scripts/check-zh-hans.mjs --self-test && node scripts/check-zh-hans.mjs
       - run: pnpm --filter frontend lint
       - run: pnpm --filter frontend check:api-types
       - run: pnpm --filter frontend typecheck

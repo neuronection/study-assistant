@@ -42,9 +42,13 @@ dialogs (`output_language`, profile default / forced Auto / fixed tag);
 composed materials persist the language and `{language, source}` provenance.
 `app.language` (interface) and `tools.language` (generated content) are aligned
 domains. `/profiles/preferences` requires a valid bound profile. Gates:
-backend 2773 passed; frontend 1723 passed, lint/typecheck/build/bundle/i18n
-green. **C1 is shipped**: Spanish is the fourth locale, `pnpm i18n` is a
-CI/`verify` gate, and the reviewed catalog is complete. C2 shipped:
+backend 2776 passed; frontend 1725 passed, lint/typecheck/build/bundle/i18n
+green. **C1 is shipped**: Spanish, French and Simplified Chinese are the fourth,
+fifth and sixth interface locales (en/el/de/es/fr/zh-Hans); `pnpm i18n` is a
+CI/`verify` gate, `check-zh-hans.mjs` is the H3-substitute gate, and every
+reviewed catalog is complete. `missingRatio` is CLDR-complete: French needs
+`_one`/`_many`/`_other`, zh-Hans needs `_other` only, so an absent `_one` is
+not a gap. C2 shipped:
 notification titles, job status/type labels, task descriptions, solve step
 kinds and calendar statuses are localized from stable codes (alert bodies, job
 stages and API details stay English). Repair rounds repeat the language
@@ -59,7 +63,7 @@ existing profiles are untouched and desktop ignores it. **D3 shipped (v1,
 materials):** an explicit "Translate document" action writes a new extraction
 version with `translated_from` provenance, `needs_review`, and the original
 kept in history; no hidden translation. **D4 shipped:** per-language prompt
-profiles (de/el/es) add a mathematics glossary, register, prose number/date and
+profiles (de/el/es/fr/zh) add a mathematics glossary, register, prose number/date and
 script conventions to fixed-language output only. Audit hardening closed
 cross-profile generation reads, seeded the kit user-creation path, restricted
 search to the current extraction, added translation integrity guards, and
