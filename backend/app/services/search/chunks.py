@@ -1,3 +1,4 @@
+import logging
 import time
 from collections.abc import Callable
 from typing import Any
@@ -12,6 +13,8 @@ from .fusion import RRF_K
 from .matching import Match, or_terms_match, trigram_match
 from .scoring import fuzzy_text_match
 from .types import EmbedQuery
+
+logger = logging.getLogger(__name__)
 
 _CHUNK_SELECT = (
     "SELECT chunks.id AS chunk_id, chunks.text AS chunk_text, chunks.ordinal, "
@@ -38,7 +41,7 @@ _CHUNK_SELECT_PG = (
     "JOIN chunks ON chunks.extraction_id = extractions.id "
     "WHERE {where} {course_filter} "
     "AND extractions.id = (SELECT e2.id FROM extractions e2 "
-    "WHERE replace(e2.material_id::text, '-', '') = materials.id "
+    "WHERE replace(e2.material_id::text, '-', '') = replace(materials.id::text, '-', '') "
     "ORDER BY e2.version DESC LIMIT 1) {extra} "
     "ORDER BY {order} LIMIT :limit"
 )
@@ -173,6 +176,7 @@ def _fts_chunk_rows(
     try:
         fts_rows = session.execute(statement, params).mappings()
     except Exception:
+        logger.warning("chunk FTS query failed; returning no rows", exc_info=True)
         return []
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()

@@ -25,7 +25,6 @@ from sqlalchemy.pool import NullPool
 from alembic import command
 from app.domain.models import (
     Chunk,
-    Course,
     Extraction,
     Material,
     Profile,
@@ -134,12 +133,21 @@ def _seed_v1_store(engine: Engine) -> dict[str, Any]:
         profile = Profile(user_id=user.id, name="Default", is_default=True)
         session.add(profile)
         session.flush()
-        course = Course(profile_id=profile.id, title="PostgreSQL migration")
-        session.add(course)
+        # Seed with raw SQL, not the ORM: the fixture must run at 0011, but the
+        # current Course model carries columns added later (0036 language).
+        course_id = uuid.uuid4()
+        session.execute(
+            text(
+                "INSERT INTO courses "
+                "(id, profile_id, title, origin, hidden, created_at, updated_at) "
+                "VALUES (:id, :profile_id, :title, 'manual', false, now(), now())"
+            ),
+            {"id": course_id, "profile_id": profile.id, "title": "PostgreSQL migration"},
+        )
         session.flush()
         material = Material(
             profile_id=profile.id,
-            course_id=course.id,
+            course_id=course_id,
             kind="md",
             title="Notes",
             filename="notes.md",
