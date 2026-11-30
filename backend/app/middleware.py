@@ -24,8 +24,10 @@ from .core.config import Settings
 from .core.profile_context import (
     reset_active_profile,
     reset_active_user,
+    reset_content_language_seed,
     set_active_profile,
     set_active_user,
+    set_content_language_seed,
 )
 from .services.platform.profiles import (
     get_or_create_default,
@@ -115,6 +117,8 @@ def mount_rate_limiting(app: FastAPI, settings: Settings) -> None:
     )
 
 
+PROFILE_BIND_SCOPED_PREFIXES = ("/api/v1/profiles/preferences",)
+
 PROFILE_BIND_EXEMPT_PREFIXES = (
     "/api/v1/auth",
     "/api/v1/me",
@@ -167,10 +171,18 @@ class ProfileBindingMiddleware:
       beacon, desktop/shell plumbing) work without the header.
     """
 
-    def __init__(self, app: Any, *, session_factory: Any, identity_mode: str) -> None:
+    def __init__(
+        self,
+        app: Any,
+        *,
+        session_factory: Any,
+        identity_mode: str,
+        content_language_seed: str | None = None,
+    ) -> None:
         self.app = app
         self.session_factory = session_factory
         self.identity_mode = identity_mode
+        self.content_language_seed = content_language_seed
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         if scope["type"] != "http":
@@ -187,7 +199,9 @@ class ProfileBindingMiddleware:
         principal = scope.get("state", {}).get("nx_principal")
         user_id: str | None = principal.user_id if principal is not None else None
         raw = headers.get("x-profile-id")
-        exempt = any(path.startswith(prefix) for prefix in PROFILE_BIND_EXEMPT_PREFIXES)
+        exempt = any(
+            path.startswith(prefix) for prefix in PROFILE_BIND_EXEMPT_PREFIXES
+        ) and not any(path.startswith(prefix) for prefix in PROFILE_BIND_SCOPED_PREFIXES)
         profile_id: str | None = None
         with self.session_factory() as session:
             if raw:
@@ -213,9 +227,11 @@ class ProfileBindingMiddleware:
                 touch_last_used(session, profile_id)
         user_token = set_active_user(user_id)
         profile_token = set_active_profile(profile_id)
+        seed_token = set_content_language_seed(self.content_language_seed)
         try:
             await self.app(scope, receive, send)
         finally:
+            reset_content_language_seed(seed_token)
             reset_active_profile(profile_token)
             reset_active_user(user_token)
 

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from conftest import uid
+from conftest import dashed_uid, uid
 from pytest import fixture
 from sqlalchemy.orm import Session
 from test_chat_api import ScriptedGateway
@@ -98,11 +98,14 @@ def test_resolver_second_round_fires_below_gate(
     ) -> list[dict[str, Any]]:
         queries.append(query)
         if len(queries) == 1:
-            return [chunk(material_ids[0], uid(1)), chunk(material_ids[1], uid(2))]
+            return [
+                chunk(material_ids[0], dashed_uid(1)),
+                chunk(material_ids[1], dashed_uid(2)),
+            ]
         return [
-            chunk(material_ids[2], uid(3)),
-            chunk(material_ids[0], uid(1)),
-            chunk(material_ids[3], uid(4)),
+            chunk(material_ids[2], dashed_uid(3)),
+            chunk(material_ids[0], dashed_uid(1)),
+            chunk(material_ids[3], dashed_uid(4)),
         ]
 
     monkeypatch.setattr("app.services.knowledge.context.retrieve_chunks_hybrid", fake_retrieve)
@@ -122,6 +125,45 @@ def test_resolver_second_round_fires_below_gate(
     assert bundle.coverage["covered"] == 4
     assert sorted(bundle.coverage["missing_ids"]) == sorted(material_ids[4:])
     assert len(bundle.chunks) == 4
+
+
+def test_resolver_second_round_dedupes_and_caps_realistic_ids(
+    db_session: Session, monkeypatch: Any, owner: Any
+) -> None:
+    _profile_id, course_id, node_id, material_ids = _scoped_course(db_session, 8, owner.id)
+    queries: list[str] = []
+    first = [chunk(material_ids[0], dashed_uid(1)), chunk(material_ids[1], dashed_uid(2))]
+
+    def fake_retrieve(
+        session: Session, query: str, embed_query: Any, **kwargs: Any
+    ) -> list[dict[str, Any]]:
+        queries.append(query)
+        if len(queries) == 1:
+            return list(first)
+        return [
+            chunk(material_ids[index % len(material_ids)], dashed_uid(100 + index))
+            for index in range(10)
+        ] + [chunk(material_ids[0], dashed_uid(1))]
+
+    monkeypatch.setattr("app.services.knowledge.context.retrieve_chunks_hybrid", fake_retrieve)
+    resolver = ContextResolver(db_session, lambda query: None)
+    bundle = resolver.resolve(
+        ContextSpec(
+            course_id=course_id,
+            node_id=node_id,
+            scope=ContextScope.node,
+            include_material_ids=material_ids,
+            query="limits",
+            max_chunks=3,
+        )
+    )
+    assert len(queries) == 2
+    assert len(bundle.chunks) == 6
+    assert [entry["chunk_id"] for entry in bundle.chunks[:2]] == [
+        dashed_uid(1),
+        dashed_uid(2),
+    ]
+    assert len({entry["chunk_id"] for entry in bundle.chunks}) == len(bundle.chunks)
 
 
 def test_resolver_second_round_skipped_at_exact_gate(

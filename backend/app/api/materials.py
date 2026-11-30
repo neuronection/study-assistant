@@ -34,7 +34,7 @@ from ..domain.models import (
     Profile,
     utcnow,
 )
-from ..domain.payloads import StrokeList
+from ..domain.payloads import MaterialProvenance, StrokeList
 from ..jobs.payloads import UrlImportPayload
 from ..jobs.runner import JobRunner
 from ..services.content.bibliography import BibliographyError
@@ -60,6 +60,7 @@ from ..services.content.materials import (
 )
 from ..services.knowledge.courses import CourseError, StructureService
 from ..services.knowledge.tree import TreeError, TreeService
+from ..services.platform.generation_language import language_for_generation
 from ..services.platform.profiles import ensure_default_profile
 from ..storage.object_storage import ObjectNotFound, StorageError
 from .courses_schemas import ViaFolderOut
@@ -164,6 +165,7 @@ def _to_out(material: Material, has_extraction: bool = False, link_count: int = 
         folder_id=material.folder_id,
         blob_sha=material.blob_sha,
         provenance=cast(dict[str, Any] | None, material.provenance),
+        language=material.language,
         created_at=material.created_at,
         source_url=material.source_url,
         has_extraction=has_extraction,
@@ -338,6 +340,9 @@ class ComposeIn(BaseModel):
     context_hint: str | None = Field(default=None, max_length=2000)
     regenerate: bool = False
     include_unassigned: bool = False
+    output_language: str | None = Field(
+        default=None, pattern=r"^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$"
+    )
 
 
 @router.post("/compose", response_model=MaterialUploadOut)
@@ -400,6 +405,15 @@ def compose_material(
         ).first()
         existing_md = extraction.markdown if extraction is not None else None
     try:
+        language = language_for_generation(
+            session,
+            course_id=body.course_id,
+            profile=profile,
+            request_value=body.output_language,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=f"output_language: {error}") from error
+    try:
         material = ComposeService(session, request.app.state.gateway).compose(
             profile_id=profile.id,
             course_id=body.course_id,
@@ -412,6 +426,7 @@ def compose_material(
             blobs=request.app.state.blobs,
             existing=live,
             existing_md=existing_md,
+            language=language,
         )
     except ComposeError as error:
         message = str(error)
@@ -427,6 +442,10 @@ def compose_material(
 
 class ComposeQueuedOut(BaseModel):
     job_id: str
+
+
+class TranslateIn(BaseModel):
+    language: str = Field(pattern=r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$")
 
 
 @router.post("/compose/async", response_model=ComposeQueuedOut)
@@ -478,6 +497,15 @@ def compose_material_async(
                 "replace it with a new version"
             ),
         )
+    try:
+        job_language = language_for_generation(
+            session,
+            course_id=body.course_id,
+            profile=profile,
+            request_value=body.output_language,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=f"output_language: {error}") from error
     job = JobRunner.enqueue(
         session,
         "compose",
@@ -497,6 +525,8 @@ def compose_material_async(
             context_hint=body.context_hint,
             regenerate=body.regenerate,
             include_unassigned=body.include_unassigned,
+            output_language=job_language.audit_value,
+            output_language_source=job_language.source,
         ),
     )
     session.commit()
@@ -1121,6 +1151,59 @@ def move_material(
     return _to_out(material, has_extraction=service.latest_extraction(material.id) is not None)
 
 
+@router.post("/{material_id}/translate", response_model=MaterialOut)
+def translate_material(
+    material_id: str,
+    body: TranslateIn,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> MaterialOut:
+    from ..ai.gateway import BudgetExceeded
+    from ..ai.language import LanguageSelection
+    from ..services.content.translation import (
+        MaterialTranslationService,
+        TranslationConflict,
+        TranslationError,
+    )
+
+    profile = ensure_default_profile(session)
+    service = MaterialsService(session, request.app.state.blobs)
+    material = service.get(material_id, profile_id=profile.id)
+    if material is None:
+        raise HTTPException(status_code=404, detail="material not found")
+    try:
+        language = LanguageSelection.fixed(body.language, "request")
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=f"language: {error}") from error
+    try:
+        result = MaterialTranslationService(
+            session, request.app.state.gateway, request.app.state.blobs
+        ).translate(profile=profile, material=material, language=language)
+    except TranslationConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except TranslationError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except BudgetExceeded as error:
+        raise HTTPException(status_code=429, detail=str(error)) from error
+    except (TaskUnassigned, ProviderError) as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    from ..services.content.annotations import reanchor_material
+
+    reanchor_material(session, material.id)
+    JobRunner.enqueue(
+        session,
+        "postprocess",
+        {
+            "material_id": material.id,
+            "extraction_id": result.extraction_id,
+            "replaced_chunk_ids": result.replaced_chunk_ids,
+        },
+    )
+    session.commit()
+    request.app.state.jobs.wake()
+    return _to_out(result.material, has_extraction=True)
+
+
 @router.post("/{material_id}/copy", response_model=MaterialOut, status_code=201)
 def copy_material(
     request: Request,
@@ -1232,6 +1315,28 @@ def _extraction_to_out(extraction: Any) -> ExtractionOut:
         markdown=extraction.markdown,
         blocks=extraction.blocks,
     )
+
+
+@router.post("/{material_id}/extraction/review", response_model=MaterialOut)
+def review_extraction(
+    material_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> MaterialOut:
+    service = _service(request, session)
+    profile = ensure_default_profile(session)
+    material = service.get(material_id, profile_id=profile.id)
+    if material is None:
+        raise HTTPException(status_code=404, detail="material not found")
+    extraction = service.latest_extraction(material.id)
+    if extraction is None:
+        raise HTTPException(status_code=422, detail="material has no extraction")
+    extraction.reviewed = True
+    provenance = dict(material.provenance or {})
+    if provenance.pop("needs_review", None) is not None:
+        material.provenance = cast(MaterialProvenance, provenance) if provenance else None
+    session.commit()
+    return _to_out(material, has_extraction=True)
 
 
 @router.patch("/{material_id}/extraction", response_model=ExtractionOut)

@@ -45,6 +45,7 @@ from ..services.knowledge.context import (
 )
 from ..services.knowledge.tree import TreeError, TreeService
 from ..services.platform.chat.service import ChatService
+from ..services.platform.generation_language import language_for_generation
 from ..services.platform.profiles import ensure_default_profile
 from ..services.study.elo import EloService, rating_to_difficulty
 from ..services.study.exercise_rubric import (
@@ -73,6 +74,9 @@ class GenerateIn(ContextParams):
     question_types: list[QuestionType] | None = None
     shuffle: bool = False
     time_limit_sec: int | None = Field(default=None, ge=60, le=14400)
+    output_language: str | None = Field(
+        default=None, pattern=r"^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$"
+    )
 
 
 class QuestionOut(BaseModel):
@@ -289,6 +293,15 @@ def generate_quiz(
         rating = EloService(session).student_rating(profile.id, focus_concept or "", body.skill)
         if rating is not None:
             body.difficulty = rating_to_difficulty(rating)
+    try:
+        language = language_for_generation(
+            session,
+            course_id=body.course_id,
+            profile=profile,
+            request_value=body.output_language,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=f"output_language: {error}") from error
     activity = Activity(
         profile_id=profile.id,
         course_id=body.course_id,
@@ -322,6 +335,7 @@ def generate_quiz(
             skill=body.skill,
             question_types=body.question_types,
             shuffle=body.shuffle,
+            language=language,
         )
     except QuizgenError as error:
         session.delete(activity)
@@ -331,6 +345,10 @@ def generate_quiz(
         session.delete(activity)
         session.commit()
         raise HTTPException(status_code=502, detail=str(error)) from error
+    except Exception:
+        session.delete(activity)
+        session.commit()
+        raise
     session.commit()
     return _activity_out(activity, len(questions))
 

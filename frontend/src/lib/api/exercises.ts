@@ -149,6 +149,7 @@ export async function generateExercise(body: {
   difficulty?: number | null
   step_count?: number
   kind?: string
+  output_language?: string
 } & GenerateContext): Promise<ExerciseInfo> {
   const response = await apiFetch('/api/v1/exercises/generate', {
     method: 'POST',

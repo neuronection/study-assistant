@@ -5,7 +5,9 @@ import {
   ExternalLink,
   FileDown,
   FileOutput,
+  BadgeCheck,
   History,
+  Languages,
   Link2,
   MoreHorizontal,
   NotebookPen,
@@ -31,6 +33,7 @@ import {
   getJob,
   getMaterial,
   getMaterialLinks,
+  markMaterialReviewed,
   listCourses,
   listStudyStates,
   parseLinkMaterial,
@@ -41,6 +44,7 @@ import {
 
 import { AskAiPopover } from './AskAiPopover'
 import { ExtractionHistoryDialog } from './ExtractionHistoryDialog'
+import { TranslateMaterialDialog } from './TranslateMaterialDialog'
 import { ExtractionView } from './ExtractionView'
 import { OriginalView } from './OriginalView'
 import { RawTextView } from './RawTextView'
@@ -95,6 +99,8 @@ export function MaterialDetailBody({
   const [printing, setPrinting] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [reExtractOpen, setReExtractOpen] = useState(false)
+  const [translateOpen, setTranslateOpen] = useState(false)
+  const [translatedTo, setTranslatedTo] = useState<string | null>(null)
   const [derived, setDerived] = useState<{
     id: string
     title: string
@@ -229,6 +235,15 @@ export function MaterialDetailBody({
     },
   })
 
+  const review = useMutation({
+    mutationFn: () => markMaterialReviewed(materialId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['material', materialId] })
+      await queryClient.invalidateQueries({ queryKey: ['materials'] })
+      setTranslatedTo(null)
+    },
+  })
+
   const derive = useMutation({
     mutationFn: () => deriveMaterial(materialId, { nodeId: scopeNodeId ?? null }),
     onSuccess: async (result) => {
@@ -314,6 +329,15 @@ export function MaterialDetailBody({
         open={reExtractOpen}
         onClose={() => setReExtractOpen(false)}
       />
+      <TranslateMaterialDialog
+        materialId={materialId}
+        open={translateOpen}
+        onClose={() => setTranslateOpen(false)}
+        onTranslated={(language) => {
+          setTranslateOpen(false)
+          setTranslatedTo(language)
+        }}
+      />
       <StudyPaneHeader
         title={showTitle ? material.title : null}
         meta={
@@ -329,6 +353,16 @@ export function MaterialDetailBody({
             >
               {material.status}
             </span>
+            {material.provenance?.needs_review ? (
+              <button
+                type="button"
+                className="bg-warning/15 text-warning rounded-full px-2 py-0.5 text-[11px]"
+                title={t('library.needsReviewHint')}
+                onClick={() => setHistoryOpen(true)}
+              >
+                {t('library.needsReview')}
+              </button>
+            ) : null}
             {isLink ? (
               <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]">
                 <Link2 className="size-3" aria-hidden />
@@ -525,6 +559,23 @@ export function MaterialDetailBody({
                 ...(material.provenance?.kind === 'mindmap'
                   ? []
                   : [
+                      ...(material.provenance?.needs_review
+                        ? [
+                            {
+                              key: 'review',
+                              label: t('library.markReviewed'),
+                              icon: BadgeCheck,
+                              pending: review.isPending,
+                              onSelect: () => review.mutate(),
+                            },
+                          ]
+                        : []),
+                      {
+                        key: 'translate',
+                        label: t('library.translate'),
+                        icon: Languages,
+                        onSelect: () => setTranslateOpen(true),
+                      },
                       {
                         key: 'history',
                         label: t('library.extractionHistory'),
@@ -541,6 +592,25 @@ export function MaterialDetailBody({
       />
 
       {deriveFeedback}
+
+      {translatedTo !== null ? (
+        <div className="bg-warning/10 border-warning/40 flex items-center justify-between gap-2 rounded-md border p-2 text-xs" role="status">
+          <p>{t('library.translateSuccess', { language: translatedTo })}</p>
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="sm" onClick={() => setHistoryOpen(true)}>
+              {t('library.translateReview')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={t('common.dismiss')}
+              onClick={() => setTranslatedTo(null)}
+            >
+              <X aria-hidden />
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {isLink && detail.data?.extraction === null ? (

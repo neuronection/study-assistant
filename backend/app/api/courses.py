@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..ai.languages import normalise_language_tag
 from ..core.vocab import CourseOrigin, StudyStatus
 from ..domain.models import (
     Course,
@@ -51,6 +52,7 @@ class CourseUpdate(BaseModel):
     course_type_id: str | None = None
     archived: bool | None = None
     exam_date: date | None = None
+    language: str | None = Field(default=None, pattern=r"^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$")
 
 
 class CourseOut(BaseModel):
@@ -63,6 +65,7 @@ class CourseOut(BaseModel):
     course_type_id: str | None = None
     archived_at: datetime | None
     exam_date: date | None = None
+    language: str | None = None
     material_count: int
     origin: CourseOrigin = CourseOrigin.MANUAL
     hidden: bool = False
@@ -117,6 +120,7 @@ def _course_out(session: Session, course: Course) -> CourseOut:
         course_type_id=course.course_type_id,
         archived_at=course.archived_at,
         exam_date=course.exam_date,
+        language=course.language,
         material_count=count,
         origin=CourseOrigin(course.origin),
         hidden=course.hidden,
@@ -260,6 +264,14 @@ def update_course(
         course.archived_at = utcnow() if body.archived else None
     if "exam_date" in body.model_fields_set:
         course.exam_date = body.exam_date
+    if "language" in body.model_fields_set:
+        if body.language is None or body.language == "auto":
+            course.language = body.language
+        else:
+            try:
+                course.language = normalise_language_tag(body.language)
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail=f"language: {error}") from error
     if body.title is not None or body.description is not None:
         root = _tree(session).ensure_root(course_id)
         if body.title is not None:

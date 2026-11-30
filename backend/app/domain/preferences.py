@@ -10,6 +10,8 @@ from typing import Any, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..ai.languages import normalise_language_tag
+
 
 class DiscoverySitePreference(TypedDict, total=False):
     site: str
@@ -39,6 +41,7 @@ class ProfilePreferences(TypedDict, total=False):
     discovery: DiscoveryPreferences
     planner_capacity: PlannerCapacityPreference
     daily_brief: DailyBriefPreference
+    ai_language: str
     genesis_task_cap: int
     mcp: dict[str, Any]
     search_providers: list[dict[str, Any]]
@@ -86,6 +89,7 @@ class PreferencesDocument(BaseModel):
     discovery: _DiscoveryDocument | None = None
     planner_capacity: _PlannerCapacityDocument | None = None
     daily_brief: _DailyBriefDocument | None = None
+    ai_language: str | None = None
 
 
 class PreferencesError(ValueError):
@@ -104,4 +108,10 @@ def validate_preferences(document: dict[str, Any]) -> dict[str, Any]:
         and any(minute < 0 or minute > 720 for minute in capacity.minutes)
     ):
         raise PreferencesError("planner minutes must be between 0 and 720")
+    language = parsed.ai_language
+    if language is not None and language != "auto":
+        try:
+            normalise_language_tag(language)
+        except ValueError as error:
+            raise PreferencesError(f"ai_language: {error}") from error
     return document

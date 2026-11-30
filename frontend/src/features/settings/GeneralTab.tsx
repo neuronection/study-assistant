@@ -1,3 +1,5 @@
+import { findLanguage } from '@neuronection/assistant-ui/languages'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { LanguagePicker } from '@/components/LanguagePicker'
@@ -9,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { getProfilePreferences } from '@/lib/api'
 import { useReviewNudgeSetting } from '@/lib/review-nudges'
 import { useInterfacePrefsStore, type InterfacePrefKey } from '@/lib/interface-prefs'
 import { AccountCard } from './AccountCard'
@@ -30,6 +33,15 @@ export function GeneralTab() {
   const { t } = useTranslation()
   const { enabled, permission, setEnabled } = useReviewNudgeSetting()
   const { prefs, setPref } = useInterfacePrefsStore()
+  const profilePreferences = useQuery({
+    queryKey: ['profile-preferences'],
+    queryFn: getProfilePreferences,
+  })
+  const contentLanguage = profilePreferences.data?.ai_language ?? 'auto'
+  const contentLanguageLabel =
+    contentLanguage === 'auto'
+      ? t('settings.languageAuto')
+      : (findLanguage(contentLanguage)?.nativeName ?? contentLanguage)
 
   return (
     <div className="space-y-4">
@@ -41,6 +53,12 @@ export function GeneralTab() {
         <CardContent className="max-w-sm space-y-2">
           <LanguagePicker />
           <p className="text-muted-foreground text-[11px]">{t('settings.languageHint')}</p>
+          <a
+            className="text-primary block text-xs underline-offset-2 hover:underline"
+            href="/settings?tab=tools&section=language"
+          >
+            {t('settings.contentLanguageSummary', { language: contentLanguageLabel })}
+          </a>
         </CardContent>
       </Card>
       <FsrsSettingsCard />

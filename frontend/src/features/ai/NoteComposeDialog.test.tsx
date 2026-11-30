@@ -5,12 +5,14 @@ import { describe, beforeEach, expect, test, vi } from 'vitest'
 import { NoteComposeDialog } from './NoteComposeDialog'
 
 const composeNote = vi.fn()
+const getProfilePreferences = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
   return {
     ...actual,
     composeNote: (body: unknown) => composeNote(body),
+    getProfilePreferences: () => getProfilePreferences(),
   }
 })
 
@@ -31,6 +33,7 @@ function renderDialog(props: { nodeId: string; rootNodeId: string; onSuccess?: (
 
 describe('NoteComposeDialog', () => {
   beforeEach(() => {
+    getProfilePreferences.mockReset().mockResolvedValue({ ai_language: 'es' })
     composeNote.mockReset().mockResolvedValue({
       id: '42',
       title: 'Limits note',
@@ -63,6 +66,21 @@ describe('NoteComposeDialog', () => {
       })
     )
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('42'))
+  })
+
+  test('a forced content language is sent with the compose request', async () => {
+    renderDialog({ nodeId: '5', rootNodeId: '1' })
+    const language = await screen.findByRole('combobox', { name: 'Content language' })
+    fireEvent.click(language)
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: /usar mi idioma|use my default/i })).toBeInTheDocument()
+    )
+    fireEvent.click(await screen.findByRole('option', { name: /español/i }))
+    fireEvent.click(screen.getByRole('button', { name: /create note/i }))
+    await waitFor(() => expect(composeNote).toHaveBeenCalled())
+    expect(composeNote).toHaveBeenCalledWith(
+      expect.objectContaining({ output_language: 'es' })
+    )
   })
 
   test('at the root there is no scope picker and course scope is sent', async () => {

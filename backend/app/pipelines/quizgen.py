@@ -4,6 +4,7 @@ from typing import Any, cast
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import LLMGateway
+from ..ai.language import LanguageSelection
 from ..ai.runner import AuditRef, TaskRunner
 from ..ai.skills import QUIZGEN_SYSTEM
 from ..ai.structured import QuizgenOut
@@ -177,6 +178,7 @@ class QuizgenService:
         skill: str | None = None,
         question_types: list[QuestionType] | None = None,
         shuffle: bool = False,
+        language: LanguageSelection | None = None,
     ) -> tuple[list[Question], list[str]]:
         count = max(1, min(count, 30))
         prompt = _build_prompt(
@@ -214,6 +216,7 @@ class QuizgenService:
             error_type=QuizgenError,
             audit=AuditRef("quizgen", activity.id, "generate questions"),
             schema=QuizgenOut,
+            language=language,
         )
         drafts = result.draft.get("questions", [])[:count]
         problems = result.problems

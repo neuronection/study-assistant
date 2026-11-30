@@ -3,6 +3,7 @@ import os
 import socket
 import sqlite3
 import tempfile
+import uuid
 from collections.abc import Iterator, Sequence
 from functools import lru_cache
 from pathlib import Path
@@ -108,6 +109,15 @@ def _fresh_atrest_key_material() -> Iterator[None]:
 def uid(n: int) -> str:
     """Deterministic UUID-shaped id for synthetic fixtures: `uid(1)`."""
     return f"{n:032x}"
+
+
+def dashed_uid(n: int) -> str:
+    """Canonical dashed UUID for id-format-sensitive fixtures."""
+    if n == 0:
+        raise ValueError("dashed_uid must be non-nil")
+    value = str(uuid.UUID(int=n))
+    assert str(uuid.UUID(value)) == value
+    return value
 
 
 def _block_network() -> None:

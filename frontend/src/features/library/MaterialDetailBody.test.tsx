@@ -13,6 +13,7 @@ const deriveMaterial = vi.fn()
 const parseLinkMaterial = vi.fn()
 const getJob = vi.fn()
 const transcribeLinkAudio = vi.fn()
+const markMaterialReviewed = vi.fn()
 const navigate = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -29,6 +30,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     parseLinkMaterial: (id: string) => parseLinkMaterial(id),
     getJob: (jobId: string) => getJob(jobId),
     transcribeLinkAudio: (id: string) => transcribeLinkAudio(id),
+    markMaterialReviewed: (id: string) => markMaterialReviewed(id),
   }
 })
 
@@ -40,6 +42,10 @@ vi.mock('./OriginalView', () => ({
 }))
 vi.mock('./ExtractionHistoryDialog', () => ({
   ExtractionHistoryDialog: () => <div data-testid="extraction-history-dialog" />,
+}))
+vi.mock('./TranslateMaterialDialog', () => ({
+  TranslateMaterialDialog: ({ open }: { open: boolean }) =>
+    open ? <div data-testid="translate-material-dialog" /> : null,
 }))
 vi.mock('@/components/print/MarkdownPrintDoc', () => ({
   MarkdownPrintDoc: () => <div data-testid="markdown-print-doc" />,
@@ -449,6 +455,42 @@ describe('MaterialDetailBody take-notes', () => {
     expect(await screen.findByTestId('extraction-history-dialog')).toBeInTheDocument()
   })
 
+  test('Translate document opens the translation dialog (plan 114 D3)', async () => {
+    getMaterial.mockResolvedValue(EXTRACTION_FIXTURE)
+    renderBody()
+    await openMoreMaterialActions()
+    fireEvent.click(await screen.findByRole('menuitem', { name: /translate document/i }))
+    expect(await screen.findByTestId('translate-material-dialog')).toBeInTheDocument()
+  })
+
+  test('Mark reviewed completes the review from the menu', async () => {
+    getMaterial.mockResolvedValue({
+      ...EXTRACTION_FIXTURE,
+      material: {
+        ...EXTRACTION_FIXTURE.material,
+        provenance: { source: 'ai-composed', needs_review: true },
+      },
+    })
+    markMaterialReviewed.mockReset().mockResolvedValue({})
+    renderBody()
+    await openMoreMaterialActions()
+    fireEvent.click(await screen.findByRole('menuitem', { name: /mark reviewed/i }))
+    await waitFor(() => expect(markMaterialReviewed).toHaveBeenCalledWith('5'))
+  })
+
+  test('a translation needing review shows the badge and opens history', async () => {
+    getMaterial.mockResolvedValue({
+      ...EXTRACTION_FIXTURE,
+      material: {
+        ...EXTRACTION_FIXTURE.material,
+        provenance: { source: 'ai-composed', needs_review: true },
+      },
+    })
+    renderBody()
+    fireEvent.click(await screen.findByRole('button', { name: 'Needs review' }))
+    expect(await screen.findByTestId('extraction-history-dialog')).toBeInTheDocument()
+  })
+
   test('mindmap materials get Print and Save as material but no History (plan 62-E)', async () => {
     getMaterial.mockResolvedValue({
       ...EXTRACTION_FIXTURE,
@@ -462,6 +504,8 @@ describe('MaterialDetailBody take-notes', () => {
     expect(await screen.findByRole('menuitem', { name: 'Print' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Save as material' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'History' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /translate document/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /mark reviewed/i })).not.toBeInTheDocument()
   })
 
   test('derives a new material and offers to open it (plan 62-E)', async () => {

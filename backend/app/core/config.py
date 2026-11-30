@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     auth_mode: str = ""
     demo_mode: bool = False
     shell_secret: str | None = None
+    # Deployment-wide seed for NEW profiles (plan 114 D2): unset/auto keeps
+    # the app default; a base tag seeds `profiles.preferences.ai_language`.
+    # Existing profiles are never changed, and desktop ignores it.
+    default_content_language: str | None = None
     cors_origins: str = ""
     fs_roots: str = ""
     # T3 stdio MCP launch allowlist (plan 37 Phase 6.3): comma-separated
@@ -213,6 +217,24 @@ class Settings(BaseSettings):
     def _fail_closed_identity_mode(cls, value: object) -> IdentityMode:
         """Unknown entrypoint values fail closed to `server` (§4)."""
         return parse_identity_mode(None if value is None else str(value))
+
+    @field_validator("default_content_language", mode="before")
+    @classmethod
+    def _normalise_default_content_language(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        raw = str(value).strip().lower()
+        if not raw or raw in {"auto", "inherit"}:
+            return None
+        from ..ai.languages import normalise_language_tag
+
+        return normalise_language_tag(raw)
+
+    @property
+    def content_language_seed(self) -> str | None:
+        if self.identity_mode is IdentityMode.DESKTOP:
+            return None
+        return self.default_content_language
 
     @field_validator(
         "public_url",

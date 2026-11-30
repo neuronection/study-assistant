@@ -95,6 +95,7 @@ export async function composeNote(body: {
   note_ids?: string[]
   concept_ids?: string[]
   context_hint?: string | null
+  output_language?: string
 }): Promise<NoteDetailInfo> {
   const response = await apiFetch('/api/v1/notes/compose', {
     method: 'POST',

@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import LLMGateway
+from ..ai.language import LanguageSelection
 from ..ai.parsing import blocks_to_md
 from ..ai.runner import AuditRef, TaskRunner
 from ..ai.skills import FLASHCARDS_SYSTEM
@@ -60,6 +61,7 @@ class FlashcardsService:
         source_ref: str | None = None,
         content: str,
         context: ContextBundle | None = None,
+        language: LanguageSelection | None = None,
     ) -> tuple[list[Exercise], list[str]]:
         count = max(1, min(count, MAX_CARDS))
         prompt = (
@@ -103,6 +105,7 @@ class FlashcardsService:
             error_type=FlashcardsError,
             audit=AuditRef("flashcards", None, f"generate {count} cards from {source}"),
             schema=FlashcardsOut,
+            language=language,
         )
         problems = result.problems
         if problems:

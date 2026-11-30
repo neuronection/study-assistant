@@ -133,7 +133,7 @@ describe('CalendarCard', () => {
     renderCard()
     expect(await screen.findByText(/My calendar/)).toBeTruthy()
     expect(screen.getByText(/Calculus I/)).toBeTruthy()
-    expect(screen.getByText(/needs-auth/)).toBeTruthy()
+    expect(screen.getByText(/needs sign-in/i)).toBeTruthy()
   })
 
   test('sync runs through the API', async () => {

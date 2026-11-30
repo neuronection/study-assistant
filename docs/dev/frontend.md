@@ -177,8 +177,14 @@ file runs in its own vitest worker (`pnpm vitest workspace/__tests__/MaterialsTa
 ## i18n
 
 The app uses `react-i18next` with catalogs in `frontend/src/locales/` (English,
-Greek, German). English is the source catalog; every user-facing string is a
+Greek, German, Spanish). English is the source catalog; every user-facing string is a
 key. An ESLint rule errors on hardcoded strings and
 `scripts/translations/check_translations.py` (run via `pnpm i18n`) gates
-completeness. Locale formatting uses the platform `Intl` APIs rather than
-translated formats.
+completeness. Server-origin user copy (notification titles, job status/type,
+task descriptions, solve step kinds, calendar status) is rendered from stable
+codes through frontend keys, with the server text as the unknown-value
+fallback; retrieval alert bodies, job stage/error text and API error details
+stay English. Locale formatting uses the platform `Intl` APIs rather than
+translated formats. Generation dialogs share one transient content-language
+control (`GenerationLanguageField`): profile default, forced Auto, or a fixed
+tag, forwarded as `output_language`; the choice is never persisted.

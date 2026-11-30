@@ -67,6 +67,7 @@ class BundleCourseMap(TypedDict, total=False):
     tags: list[str] | None
     color: str | None
     exam_date: str | None
+    language: str | None
 
 
 class BundleTreeRow(TypedDict, total=False):
@@ -396,6 +397,12 @@ class CoverageReport(TypedDict, total=False):
     missing_ids: list[str]
 
 
+class TranslatedFrom(TypedDict, total=False):
+    material_id: str
+    version: int
+    language: str | None
+
+
 class MaterialProvenance(TypedDict, total=False):
     generator: str
     source: str
@@ -414,6 +421,9 @@ class MaterialProvenance(TypedDict, total=False):
     duration_sec: int
     parse_note: str
     note: str
+    language: str | None
+    language_source: str
+    translated_from: TranslatedFrom
 
 
 class ExtractionConfidence(TypedDict, total=False):

@@ -4,6 +4,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import LLMGateway
+from ..ai.language import LanguageSelection
 from ..ai.runner import AuditRef, TaskRunner
 from ..ai.skills import EXGEN_SYSTEM
 from ..ai.structured import ExerciseOut
@@ -284,6 +285,7 @@ class ExgenService:
         pattern_description: str | None = None,
         pattern_example: str | None = None,
         subject: str | None = None,
+        language: LanguageSelection | None = None,
     ) -> tuple[Exercise, list[str]]:
         if kind in STRUCTURAL_KINDS and source is None and pattern is None:
             return self._generate_structural(
@@ -294,6 +296,7 @@ class ExgenService:
                 difficulty=difficulty,
                 kind=kind,
                 context=context,
+                language=language,
             )
         if kind in RUBRIC_KINDS and source is None and pattern is None:
             return self._generate_structural(
@@ -304,6 +307,7 @@ class ExgenService:
                 difficulty=difficulty,
                 kind=kind,
                 context=context,
+                language=language,
             )
         step_count = max(1, min(step_count, MAX_STEPS))
         prompt = self._build_prompt(
@@ -353,6 +357,7 @@ class ExgenService:
             error_type=ExgenError,
             audit=AuditRef("exgen", None, direction),
             schema=ExerciseOut,
+            language=language,
         )
         draft = result.draft
         problems = result.problems
@@ -428,6 +433,7 @@ class ExgenService:
         difficulty: float | None,
         kind: str,
         context: ContextBundle | None,
+        language: LanguageSelection | None = None,
     ) -> tuple[Exercise, list[str]]:
         prompt = self._build_structural_prompt(
             topic=topic, difficulty=difficulty, kind=kind, context=context
@@ -449,6 +455,7 @@ class ExgenService:
             error_type=ExgenError,
             audit=AuditRef("exgen", None, f"generate {kind} exercise"),
             schema=ExerciseOut,
+            language=language,
         )
         if result.problems:
             raise ExgenError(
@@ -503,6 +510,7 @@ class ExgenService:
         pattern_example: str | None,
         subject: str | None,
         detection: Mapping[str, Any] | None = None,
+        language: LanguageSelection | None = None,
     ) -> Exercise:
         seed_directive = _seed_directive(detection)
         sections = [
@@ -544,6 +552,7 @@ class ExgenService:
             error_type=ExgenError,
             audit=AuditRef("exgen", None, f"error-spot drill {pattern}"),
             schema=ExerciseOut,
+            language=language,
         )
         if result.problems:
             raise ExgenError(

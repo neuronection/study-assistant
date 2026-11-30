@@ -89,6 +89,7 @@ def _export_course(session: Session, course: Course) -> BundleCourseMap:
         "tags": course.tags,
         "color": course.color,
         "exam_date": course.exam_date.isoformat() if course.exam_date else None,
+        "language": course.language,
     }
 
 
@@ -407,6 +408,14 @@ def _export_concepts(session: Session, course_id: str) -> BundleConceptsMap:
     }
 
 
+def _bundled_provenance(value: Any) -> dict[str, Any] | None:
+    if not value:
+        return None
+    provenance = dict(value)
+    provenance.pop("translated_from", None)
+    return provenance
+
+
 def _export_materials(session: Session, course_id: str) -> tuple[list[BundleMaterialRow], set[str]]:
     materials = list(
         session.scalars(
@@ -485,7 +494,7 @@ def _export_materials(session: Session, course_id: str) -> tuple[list[BundleMate
                 "pages": material.pages,
                 "language": material.language,
                 "blob_sha": material.blob_sha,
-                "provenance": material.provenance,
+                "provenance": _bundled_provenance(material.provenance),
                 "source_url": material.source_url,
                 "source_url_norm": material.source_url_norm,
                 "tags": material.tags,

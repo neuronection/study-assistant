@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import i18next from 'i18next'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { SolvePage } from './SolvePage'
@@ -109,9 +110,25 @@ describe('SolvePage', () => {
       input_text: 'x^2 - 5x + 6 = 0',
       input_kind: 'pasted',
     })
-    expect(await screen.findByText('Factor the quadratic')).toBeInTheDocument()
+    expect(await screen.findByText('Factor')).toBeInTheDocument()
     expect(screen.getAllByText('Verified').length).toBeGreaterThan(0)
     expect(screen.getAllByText('(x - 3)(x - 2) = 0').length).toBeGreaterThan(0)
+  })
+
+  test('step labels follow a live language switch', async () => {
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Paste' }))
+    fireEvent.change(screen.getByLabelText('Problem text'), {
+      target: { value: 'x^2 - 5x + 6 = 0' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Solve' }))
+    await screen.findByText('Factor')
+    try {
+      await i18next.changeLanguage('es')
+      expect(await screen.findByText('Factorizar')).toBeInTheDocument()
+    } finally {
+      await i18next.changeLanguage('en')
+    }
   })
 
   test('generates and checks three similar problems', async () => {
@@ -121,7 +138,7 @@ describe('SolvePage', () => {
       target: { value: 'x^2 - 5x + 6 = 0' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Solve' }))
-    await screen.findByText('Factor the quadratic')
+    await screen.findByText('Factor')
 
     fireEvent.click(screen.getByRole('button', { name: 'Practise this' }))
     await waitFor(() => expect(solveVariants).toHaveBeenCalledWith('entry-1'))
@@ -144,7 +161,7 @@ describe('SolvePage', () => {
       target: { value: 'x^2 - 5x + 6 = 0' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Solve' }))
-    await screen.findByText('Factor the quadratic')
+    await screen.findByText('Factor')
 
     fireEvent.click(screen.getByRole('button', { name: 'Keep as note' }))
     await waitFor(() => expect(saveSolveNote).toHaveBeenCalledWith('entry-1'))

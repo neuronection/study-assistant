@@ -13,9 +13,9 @@
     "coverage": "vitest run --coverage",
     "api:types": "(cd ../backend && uv run python ../scripts/export-openapi.py) && openapi-typescript openapi.json -o src/lib/api-schema.d.ts",
     "check:api-types": "node scripts/check-api-types.mjs",
-    "verify": "pnpm check:api-types && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:bundle",
+    "verify": "pnpm check:api-types && pnpm lint && pnpm typecheck && pnpm test && pnpm i18n && pnpm build && pnpm check:bundle",
     "e2e": "playwright test",
-    "i18n": "python3 ../scripts/translations/check_translations.py",
+    "i18n": "python3 ../scripts/translations/check_translations.py && node scripts/check-locale-dupes.mjs",
     "i18n:review": "python3 ../scripts/translations/check_translations.py --review",
     "check:bundle": "node scripts/check-bundle-budget.mjs"
   },

@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import LLMGateway, ProviderError
+from ..ai.language import LanguageSelection, profile_selection, selection_for_request
 from ..ai.runner import AuditRef, TaskRunner
 from ..ai.skills import COMPOSE_SYSTEM, PRACTICE_SET_SYSTEM
 from ..ai.structured import PracticeSetOut
@@ -16,6 +17,7 @@ from ..domain.models import (
     Material,
     MaterialLink,
     Note,
+    Profile,
     TreeNode,
 )
 from ..domain.payloads import MaterialProvenance
@@ -400,6 +402,7 @@ class ComposeService:
         blobs: BlobStore | None = None,
         existing: Material | None = None,
         existing_md: str | None = None,
+        language: LanguageSelection | None = None,
     ) -> Material:
         if kind not in KINDS:
             raise ComposeError(f"unknown kind '{kind}' — one of {sorted(KINDS)}")
@@ -470,6 +473,7 @@ class ComposeService:
                     error_type=ComposeError,
                     audit=AuditRef("compose", course_id, f"compose {kind}"),
                     schema=PracticeSetOut,
+                    language=language,
                 )
                 if result.problems:
                     raise ComposeError(
@@ -490,6 +494,7 @@ class ComposeService:
                     course_id=course_id,
                     max_rounds=MAX_REPAIR_ROUNDS,
                     audit=AuditRef("compose", course_id, f"compose {kind}"),
+                    language=language,
                 )
                 if result.problems:
                     raise ComposeError(
@@ -537,6 +542,11 @@ class ComposeService:
                 updated["needs_review"] = True
             else:
                 updated.pop("needs_review", None)
+            if language is not None:
+                updated["language"] = language.audit_value
+                updated["language_source"] = language.source
+                if language.tag:
+                    existing.language = language.tag
             existing.provenance = cast(MaterialProvenance, updated)
             self._session.flush()
             return existing
@@ -551,6 +561,11 @@ class ComposeService:
             "kind": kind,
             "model": result.model_label,
         }
+        if language is not None:
+            provenance["language"] = language.audit_value
+            provenance["language_source"] = language.source
+            if language.tag:
+                material.language = language.tag
         if coverage is not None:
             provenance["coverage"] = coverage
         if practice_items is not None:
@@ -687,6 +702,14 @@ def make_compose_handler(gateway: LLMGateway, blobs: BlobStore, embed: Any) -> J
         if is_cancel_requested(job.id):
             raise JobCancelled()
         report(30, "compose")
+        profile = session.get(Profile, str(payload.get("profile_id") or course.profile_id))
+        prefs = (profile.preferences if profile is not None else {}) or {}
+        fallback = profile_selection(prefs.get("ai_language", "auto"))
+        language = selection_for_request(
+            payload.get("output_language"),
+            source=str(payload.get("output_language_source") or "request"),
+            fallback=fallback,
+        )
         material = ComposeService(session, gateway).compose(
             profile_id=str(payload.get("profile_id") or course.profile_id),
             course_id=course_id,
@@ -699,6 +722,7 @@ def make_compose_handler(gateway: LLMGateway, blobs: BlobStore, embed: Any) -> J
             blobs=blobs,
             existing=live,
             existing_md=existing_md,
+            language=language,
         )
         if is_cancel_requested(job.id):
             raise JobCancelled()

@@ -268,6 +268,12 @@ of the host running the backend. A root `.env` is honored but not required
 (`scripts/install.sh` prefers `docker/.env` and falls back to a root `.env`
 from a source-checkout install).
 
+`SA_DEFAULT_CONTENT_LANGUAGE` (optional; `auto` or a base tag such as `es`)
+seeds the generated-content language for **new** profiles on a server
+deployment. Existing profiles are never changed, desktop ignores it, and it is
+not a forced runtime override. Invalid, unsupported or RTL values fail the
+boot; changing it requires a restart and affects only profiles created after.
+
 ## TLS
 
 The default `nginx.conf` is HTTP-only — use it only on loopback or behind a

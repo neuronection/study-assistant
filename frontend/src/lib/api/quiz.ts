@@ -37,6 +37,7 @@ export async function generateQuiz(body: {
   question_types?: string[]
   shuffle?: boolean
   time_limit_sec?: number | null
+  output_language?: string
 } & GenerateContext): Promise<QuizActivity> {
   const response = await apiFetch('/api/v1/quiz/generate', {
     method: 'POST',

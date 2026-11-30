@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,8 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
-from app.domain.models import Chunk, Course, Extraction, Material, Profile, User
+from app.core.ids import hex_id
+from app.domain.models import Chunk, Extraction, Material, Profile, User
 from app.storage import vectors
 from app.storage.db import make_engine, make_session_factory
 from app.storage.vector_contract import content_hash
@@ -46,12 +48,19 @@ def _seed_v1_store(factory: sessionmaker[Session]) -> list[str]:
         profile = Profile(user_id=user.id, name="Default", is_default=True)
         session.add(profile)
         session.flush()
-        course = Course(profile_id=profile.id, title="Migration")
-        session.add(course)
-        session.flush()
+        now = datetime.now(UTC).isoformat(sep=" ")
+        course_id = uuid.uuid4().hex
+        session.execute(
+            text(
+                "INSERT INTO courses (id, profile_id, title, origin, hidden, "
+                "created_at, updated_at) VALUES (:id, :profile_id, 'Migration', "
+                "'manual', 0, :now, :now)"
+            ),
+            {"id": course_id, "profile_id": hex_id(profile.id), "now": now},
+        )
         material = Material(
             profile_id=profile.id,
-            course_id=course.id,
+            course_id=course_id,
             kind="md",
             title="Notes",
             filename="notes.md",

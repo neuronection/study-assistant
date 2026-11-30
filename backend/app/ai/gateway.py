@@ -26,6 +26,12 @@ from .chat_models import (
     to_langchain_messages,
     usage_from_message,
 )
+from .language import (
+    LanguageSelection,
+    PreparedMessages,
+    apply_language,
+    effective_selection,
+)
 from .model_pricing import resolve_price
 from .model_pricing_data import MODEL_PRICING_COMPILED, MODEL_PRICING_ROWS
 from .speech import (
@@ -158,6 +164,14 @@ def _resolve_model(session: Session, model_id: str) -> tuple[AiModel, Provider]:
     if provider is None or not provider.enabled:
         raise TaskUnassigned(model.external_id)
     return model, provider
+
+
+def _prepared_messages(
+    messages: list[Message], task: str, language: LanguageSelection
+) -> PreparedMessages:
+    prepared = PreparedMessages(apply_language(messages, task=task, language=language))
+    prepared.selection = effective_selection(task, language)
+    return prepared
 
 
 class LLMGateway:
@@ -427,6 +441,14 @@ class LLMGateway:
             raise _provider_failure(resolved, RuntimeError("no response"))
         return text_from_content(response.content).strip(), usage_from_message(response)
 
+    def _prepare_language(
+        self, task: str, messages: list[Message]
+    ) -> tuple[LanguageSelection, list[Message]]:
+        if isinstance(messages, PreparedMessages):
+            return messages.selection, messages
+        selection = effective_selection(task, None)
+        return selection, apply_language(messages, task=task, language=selection)
+
     def generate(
         self,
         task: str,
@@ -434,23 +456,28 @@ class LLMGateway:
         model: ResolvedModel | None = None,
         course_id: str | None = None,
     ) -> str:
+        selection, effective_messages = self._prepare_language(task, messages)
         self._check_budget(task)
         chain = self._resolve_chain(task, model, course_id)
         started = time.monotonic()
         last_error: ProviderError | None = None
         for resolved in chain:
             try:
-                output, usage = self._invoke_model(resolved, messages)
+                output, usage = self._invoke_model(resolved, effective_messages)
             except ProviderError as error:
                 last_error = error
                 continue
             self._ledger(
                 task,
                 resolved,
-                _flatten(messages),
+                _flatten(effective_messages),
                 output,
                 int((time.monotonic() - started) * 1000),
                 usage=usage,
+                metadata={
+                    "language": selection.audit_value,
+                    "language_source": selection.source,
+                },
             )
             return output
         assert last_error is not None
@@ -463,7 +490,7 @@ class LLMGateway:
         schema: type[Any],
         course_id: str | None = None,
     ) -> dict[str, Any] | None:
-
+        selection, effective_messages = self._prepare_language(task, messages)
         self._check_budget(task)
         started = time.monotonic()
         last_error: ProviderError | None = None
@@ -479,7 +506,7 @@ class LLMGateway:
                 if not structured_output_supported(chat_model):
                     continue
                 structured = chat_model.with_structured_output(schema, include_raw=True)
-                langchain_messages = to_langchain_messages(messages)
+                langchain_messages = to_langchain_messages(effective_messages)
                 result: Any = None
                 for attempt in range(self._retry_attempts):
                     try:
@@ -497,10 +524,14 @@ class LLMGateway:
                 self._ledger(
                     task,
                     resolved,
-                    _flatten(messages),
+                    _flatten(effective_messages),
                     json.dumps(data, ensure_ascii=False)[:2000],
                     int((time.monotonic() - started) * 1000),
                     usage=usage,
+                    metadata={
+                        "language": selection.audit_value,
+                        "language_source": selection.source,
+                    },
                 )
                 return data
             except ProviderError as error:
@@ -511,6 +542,54 @@ class LLMGateway:
         if last_error is not None:
             raise last_error
         return None
+
+    def generate_with_language(
+        self,
+        task: str,
+        messages: list[Message],
+        *,
+        language: LanguageSelection,
+        model: ResolvedModel | None = None,
+        course_id: str | None = None,
+    ) -> str:
+        prepared = _prepared_messages(messages, task, language)
+        return self.generate(task, prepared, model, course_id)
+
+    def generate_structured_with_language(
+        self,
+        task: str,
+        messages: list[Message],
+        schema: type[Any],
+        *,
+        language: LanguageSelection,
+        course_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        prepared = _prepared_messages(messages, task, language)
+        return self.generate_structured(task, prepared, schema, course_id)
+
+    def stream_with_language(
+        self,
+        task: str,
+        messages: list[Message],
+        *,
+        language: LanguageSelection,
+        model: ResolvedModel | None = None,
+        course_id: str | None = None,
+    ) -> Iterator[str]:
+        prepared = _prepared_messages(messages, task, language)
+        return self.stream(task, prepared, model, course_id)
+
+    def stream_events_with_language(
+        self,
+        task: str,
+        messages: list[Message],
+        *,
+        language: LanguageSelection,
+        model: ResolvedModel | None = None,
+        course_id: str | None = None,
+    ) -> Iterator[StreamChunk]:
+        prepared = _prepared_messages(messages, task, language)
+        return self.stream_events(task, prepared, model, course_id)
 
     def transcribe(
         self,
@@ -682,6 +761,7 @@ class LLMGateway:
         model: ResolvedModel | None = None,
         course_id: str | None = None,
     ) -> Iterator[StreamChunk]:
+        selection, effective_messages = self._prepare_language(task, messages)
         self._check_budget(task)
         chain = self._resolve_chain(task, model, course_id)
         started = time.monotonic()
@@ -698,7 +778,7 @@ class LLMGateway:
                 try:
                     for chunk in self._stream_model(
                         resolved,
-                        messages,
+                        effective_messages,
                         holder,
                         cache_prefix=task in _CACHED_TASK_NAMES,
                     ):
@@ -718,10 +798,14 @@ class LLMGateway:
             self._ledger(
                 task,
                 completed if completed is not None else active,
-                _flatten(messages),
+                _flatten(effective_messages),
                 "".join(buffer),
                 int((time.monotonic() - started) * 1000),
                 usage=usage,
+                metadata={
+                    "language": selection.audit_value,
+                    "language_source": selection.source,
+                },
             )
         if last_error is not None:
             raise last_error

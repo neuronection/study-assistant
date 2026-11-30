@@ -204,7 +204,9 @@ export function NotificationBell() {
                   />
                   <span className="min-w-0 flex-1">
                     <span className="text-foreground block truncate font-medium">
-                      {alert.title}
+                      {t(`notifications.kinds.${alert.kind.replaceAll('.', '_')}`, {
+                        defaultValue: alert.title,
+                      })}
                     </span>
                     {alert.body ? (
                       <span className="text-muted-foreground block line-clamp-2 text-[10px]">

@@ -48,7 +48,11 @@ function StepRow({ step }: { step: NonNullable<SolveEntry['result']['steps']>[nu
   return (
     <li className="border-border rounded-md border p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">{step.title ?? step.op}</span>
+        <span className="text-sm font-medium">
+          {step.op
+            ? t(`solve.stepKinds.${step.op}`, { defaultValue: step.title ?? step.op })
+            : step.title ?? '—'}
+        </span>
         {step.verified ? (
           <span className="bg-success/10 text-success inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]">
             <Check className="size-3" aria-hidden />

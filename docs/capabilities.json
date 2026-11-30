@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "study",
-  "updated": "2026-11-12",
+  "updated": "2026-11-25",
   "capabilities": [
     {
       "id": "material-to-practice",
@@ -16,7 +16,7 @@
       },
       "proofs": [
         "Scanned pages OCR into searchable markdown with LaTeX math",
-        "Quizzes, exercises and flashcards are generated from your own material",
+        "Quizzes, exercises and flashcards are generated from your own material, in its language by default",
         "Whiteboard photos get contrast, skew and border preprocessing before OCR",
         "Typed math answers grade through a deterministic equivalence chain (2x = x*2)",
         "Hint-ladder levels 1-4 are code-proven not to reveal the answer; level 5 shows the worked solution"
@@ -30,6 +30,35 @@
           "kind": "source",
           "href": "https://github.com/neuronection/study-assistant",
           "label": "GitHub"
+        }
+      ],
+      "platforms": [
+        "web",
+        "desktop"
+      ]
+    },
+    {
+      "id": "language-coverage",
+      "verb": "Study in your language, with practice generated in it",
+      "summary": "The interface ships in English, Greek, German and Spanish; generated quizzes, exercises, flashcards, notes and summaries follow your material, profile or course language instead of defaulting to English.",
+      "category": "ai",
+      "status": "shipped",
+      "order": 25,
+      "metric": {
+        "value": "4",
+        "label": "interface languages"
+      },
+      "proofs": [
+        "English, Ελληνικά, Deutsch and Español interfaces, with locale-aware dates and numbers",
+        "Generated study content mirrors the material and your message instead of defaulting to English",
+        "Profile, per-course and per-generation controls; new profiles can start from a deployment default",
+        "OCR, transcription and text-to-speech keep the source language",
+        "Translate an existing lesson or summary, with the original kept in history"
+      ],
+      "links": [
+        {
+          "kind": "guide",
+          "href": "docs/study/user/language"
         }
       ],
       "platforms": [

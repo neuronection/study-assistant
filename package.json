@@ -12,6 +12,8 @@
     "dev:frontend": "pnpm --filter frontend dev",
     "verify:backend": "uv run --directory backend ruff check . && uv run --directory backend mypy . && uv run --directory backend pytest",
     "verify:frontend": "pnpm --filter frontend verify",
-    "webapp": "bash scripts/webapp.sh"
+    "webapp": "bash scripts/webapp.sh",
+    "zh:check": "node scripts/check-zh-hans.mjs",
+    "zh:self-test": "node scripts/check-zh-hans.mjs --self-test"
   }
 }

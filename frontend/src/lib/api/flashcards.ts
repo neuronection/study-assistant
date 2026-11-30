@@ -83,6 +83,7 @@ export async function generateFlashcards(body: {
   course_id: string
   node_id?: string | null
   count?: number
+  output_language?: string
 } & GenerateContext): Promise<FlashcardInfo[]> {
   const response = await apiFetch('/api/v1/flashcards/generate', {
     method: 'POST',

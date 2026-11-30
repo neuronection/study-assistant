@@ -38,7 +38,7 @@ tour below. For the exhaustive list of everything the app does, see the
 | [Add a search provider](add-a-search-provider.md) | The web search behind chat research and Discover |
 | [Add an MCP connector](add-an-mcp-connector.md) | External MCP servers as discovery or parser tools |
 | [Manage web sources](manage-web-sources.md) | Feeds, YouTube and site searches that suggest material |
-| [Language](language.md) | English, Ελληνικά, Deutsch |
+| [Language](language.md) | English, Ελληνικά, Deutsch, Español |
 | [Printing & PDF export](printing.md) | Print any view, math included |
 | [Backups, trash & restore](backup.md) | Automatic backups, the trash, restoring |
 | [Desktop app](desktop-app.md) | The native window and how it differs from the browser |

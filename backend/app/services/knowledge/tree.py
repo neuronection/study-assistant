@@ -8,6 +8,7 @@ from sqlalchemy import text as sa_text
 from sqlalchemy import update as sa_update
 from sqlalchemy.orm import Session
 
+from ...core.profile_context import active_profile_id
 from ...core.vocab import MaterialKind, StudyStatus, applicable_extraction_modes
 from ...domain.models import (
     Activity,
@@ -105,15 +106,22 @@ class TreeService:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def _ensure_course_owner(self, course_id: str) -> Course:
+        course = self._session.get(Course, course_id)
+        if course is None:
+            raise TreeError("course not found")
+        owner = active_profile_id()
+        if owner is not None and str(course.profile_id) != str(owner):
+            raise TreeError("course not found")
+        return course
+
     def ensure_root(self, course_id: str, node_id: str | None = None) -> TreeNode:
+        course = self._ensure_course_owner(course_id)
         root = self._session.scalars(
             select(TreeNode).where(TreeNode.course_id == course_id, TreeNode.is_root.is_(True))
         ).first()
         if root is not None:
             return root
-        course = self._session.get(Course, course_id)
-        if course is None:
-            raise TreeError("course not found")
         root = TreeNode(
             id=node_id or new_uuid(),
             course_id=course_id,
@@ -141,6 +149,7 @@ class TreeService:
     def placement_node(self, course_id: str | None, node_id: str | None) -> str | None:
         if node_id is not None:
             node = self.get(node_id)
+            self._ensure_course_owner(node.course_id)
             if course_id is not None and node.course_id != course_id:
                 raise TreeError("node belongs to a different course")
             return node.id

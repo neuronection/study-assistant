@@ -4,7 +4,11 @@ import { describe, expect, test } from 'vitest'
 
 import de from './locales/de.json'
 import el from './locales/el.json'
+import es from './locales/es.json'
+import fr from './locales/fr.json'
+import zhHans from './locales/zh-Hans.json'
 import catalog from './locales/en.json'
+import { requiredKeysFor } from './lib/locale-audit'
 
 const literals: Record<string, unknown> = catalog
 
@@ -24,17 +28,37 @@ const COVERED_SURFACES = [
   'settings',
   'onboarding',
   'print',
+  'studio',
+  'quiz',
+  'exams',
+  'solve',
+  'sources',
+  'skills',
+  'lectures',
+  'audio',
 ] as const
 
-const SHIPPED_LOCALES: Record<string, unknown> = { el, de }
+const SHIPPED_LOCALES: Record<string, unknown> = { el, de, es, fr, 'zh-Hans': zhHans }
 
 function resolveKey(path: string): boolean {
+  // Some catalogs carry literal dotted keys (`studio.kind.slide_deck` beside
+  // `studio.kind`), so match the longest key at each level before descending.
+  const segments = path.split('.')
   let current: unknown = literals
-  for (const segment of path.split('.')) {
-    if (typeof current !== 'object' || current === null) {
-      return false
+  for (let i = 0; i < segments.length; ) {
+    if (typeof current !== 'object' || current === null) return false
+    const entry = current as Record<string, unknown>
+    let matched = false
+    for (let end = segments.length; end > i; end -= 1) {
+      const key = segments.slice(i, end).join('.')
+      if (Object.prototype.hasOwnProperty.call(entry, key)) {
+        current = entry[key]
+        i = end
+        matched = true
+        break
+      }
     }
-    current = (current as Record<string, unknown>)[segment]
+    if (!matched) return false
   }
   return current !== undefined
 }
@@ -81,13 +105,15 @@ describe('translation catalog completeness', () => {
     'covered surfaces are fully translated in %s',
     (locale) => {
       const target = SHIPPED_LOCALES[locale] as Record<string, unknown>
+      const targetKeys = new Set(flatten(target, ''))
+      const required = requiredKeysFor(catalog, locale)
       const missing: string[] = []
-      for (const surface of COVERED_SURFACES) {
-        const sourceKeys = flatten(catalog[surface] ?? {}, surface)
-        const targetKeys = new Set(flatten(target[surface] ?? {}, surface))
-        for (const key of sourceKeys) {
-          if (!targetKeys.has(key)) missing.push(`${locale}: ${key}`)
-        }
+      for (const key of required) {
+        const covered = COVERED_SURFACES.some(
+          (surface) => key === surface || key.startsWith(`${surface}.`),
+        )
+        if (!covered) continue
+        if (!targetKeys.has(key)) missing.push(`${locale}: ${key}`)
       }
       expect(missing.sort()).toEqual([])
     },
@@ -95,10 +121,10 @@ describe('translation catalog completeness', () => {
 })
 
 function flatten(value: unknown, prefix: string): string[] {
-  if (typeof value === 'string') return [prefix]
+  if (typeof value === 'string') return prefix ? [prefix] : []
   if (value && typeof value === 'object') {
     return Object.entries(value).flatMap(([key, child]) =>
-      flatten(child, `${prefix}.${key}`),
+      flatten(child, prefix ? `${prefix}.${key}` : key),
     )
   }
   return []

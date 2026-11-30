@@ -9,7 +9,7 @@ overview](README.md).
 
 ## General
 
-- **Language** — switch the interface between English, Ελληνικά and Deutsch;
+- **Language** — switch the interface between English, Ελληνικά, Deutsch and Español;
   it applies instantly (see [Language](language.md)).
 - **Reminders** — opt in to browser notifications for due reviews. The browser
   asks for permission the first time; if it is denied, the app says so and the

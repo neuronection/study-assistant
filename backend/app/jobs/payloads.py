@@ -17,9 +17,11 @@ class PostprocessPayload(TypedDict, total=False):
     extraction_id: str
 
 
-class ChatTurnPayload(TypedDict):
-    chat_session_id: str
-    user_message_id: str
+class ChatTurnPayload(TypedDict, total=False):
+    chat_session_id: Required[str]
+    user_message_id: Required[str]
+    output_language: str | None
+    output_language_source: str | None
 
 
 class DrawingOcrPayload(TypedDict, total=False):
@@ -58,6 +60,8 @@ class ArtifactRenderPayload(TypedDict, total=False):
 class ComposePayload(TypedDict, total=False):
     course_id: Required[str]
     profile_id: str | None
+    output_language: str | None
+    output_language_source: str | None
     node_id: str | None
     kind: str | None
     title: str | None

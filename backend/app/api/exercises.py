@@ -8,6 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import ProviderError, TaskUnassigned
+from ..ai.language import LanguageSelection, profile_selection
 from ..ai.parsing import blocks_to_md as _blocks_to_md
 from ..core.vocab import ExerciseKind
 from ..domain.models import (
@@ -17,6 +18,7 @@ from ..domain.models import (
     Exercise,
     ExerciseSession,
     ExerciseStep,
+    Profile,
     ReviewLog,
     StepAttempt,
 )
@@ -26,6 +28,7 @@ from ..pipelines.exgen import ExgenError, ExgenService
 from ..services.knowledge.context import ContextBundle, ContextError, ContextParams, ContextResolver
 from ..services.knowledge.tree import TreeError, TreeService
 from ..services.platform.chat.service import ChatService
+from ..services.platform.generation_language import language_for_generation
 from ..services.platform.profiles import ensure_default_profile
 from ..services.study.exercise_kinds import GENERATABLE_KINDS
 from ..services.study.exercise_rubric import (
@@ -127,6 +130,9 @@ class GenerateIn(ContextParams):
     difficulty: float | None = Field(default=None, ge=1, le=5)
     step_count: int = Field(default=4, ge=1, le=8)
     kind: str = "multi_step"
+    output_language: str | None = Field(
+        default=None, pattern=r"^(auto|[a-z]{2,3}(?:-[a-z0-9]{2,8})?)$"
+    )
 
 
 class DrillIn(BaseModel):
@@ -191,7 +197,12 @@ def _run_exgen(
     pattern_example: str | None = None,
     subject: str | None = None,
     kind: str = "multi_step",
+    language: LanguageSelection | None = None,
 ) -> Exercise:
+    profile = session.get(Profile, profile_id)
+    profile_prefs = (profile.preferences if profile is not None else None) or {}
+    if language is None:
+        language = profile_selection(profile_prefs.get("ai_language", "auto"))
     try:
         service = ExgenService(session, request.app.state.gateway)
         exercise, _problems = service.generate(
@@ -208,6 +219,7 @@ def _run_exgen(
             pattern_description=pattern_description,
             pattern_example=pattern_example,
             subject=subject,
+            language=language,
         )
     except (ExgenError, TaskUnassigned, ProviderError) as error:
         session.rollback()
@@ -353,6 +365,15 @@ def generate_exercise(
         raise HTTPException(status_code=422, detail=str(error)) from error
     if body.kind not in GENERATABLE_KINDS:
         raise HTTPException(status_code=422, detail=f"kind must be one of {GENERATABLE_KINDS}")
+    try:
+        language = language_for_generation(
+            session,
+            course_id=body.course_id,
+            profile=profile,
+            request_value=body.output_language,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=f"output_language: {error}") from error
     exercise = _run_exgen(
         request,
         session,
@@ -364,6 +385,7 @@ def generate_exercise(
         step_count=body.step_count,
         kind=body.kind,
         context=context,
+        language=language,
     )
     session.commit()
     return _exercise_out(exercise, len(exercise.steps))
@@ -379,9 +401,10 @@ def similar_exercise(
     source = session.get(Exercise, exercise_id)
     if source is None or source.profile_id != profile.id:
         raise HTTPException(status_code=404, detail="exercise not found")
+    language = profile_selection((profile.preferences or {}).get("ai_language", "auto"))
     try:
         service = ExgenService(session, request.app.state.gateway)
-        exercise, _problems = service.generate(profile.id, source=source)
+        exercise, _problems = service.generate(profile.id, source=source, language=language)
     except (ExgenError, TaskUnassigned, ProviderError) as error:
         session.rollback()
         raise HTTPException(
@@ -476,6 +499,7 @@ def start_drill(
     if pattern is None or not pattern.is_active or pattern.key not in resolved:
         raise HTTPException(status_code=422, detail="unknown error pattern")
     course = session.get(Course, body.course_id)
+    language = profile_selection((profile.preferences or {}).get("ai_language", "auto"))
     try:
         exgen = ExgenService(session, request.app.state.gateway)
         exercise = exgen.generate_error_spot_drill(
@@ -487,6 +511,7 @@ def start_drill(
             pattern_example=pattern.example,
             subject=course.subject if course is not None else None,
             detection=pattern.detection,
+            language=language,
         )
     except (ExgenError, TaskUnassigned, ProviderError) as error:
         session.rollback()

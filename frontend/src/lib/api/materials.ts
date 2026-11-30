@@ -339,6 +339,25 @@ export async function deleteMaterial(id: string): Promise<{ deleted_item_id: str
   return json<{ deleted_item_id: string }>(response)
 }
 
+export async function translateMaterial(
+  id: string,
+  body: { language: string }
+): Promise<Material> {
+  const response = await apiFetch(`/api/v1/materials/${id}/translate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return json<Material>(response)
+}
+
+export async function markMaterialReviewed(id: string): Promise<Material> {
+  const response = await apiFetch(`/api/v1/materials/${id}/extraction/review`, {
+    method: 'POST',
+  })
+  return json<Material>(response)
+}
+
 export async function getMaterial(id: string): Promise<MaterialDetail> {
   const response = await apiFetch(`/api/v1/materials/${id}`)
   return json<MaterialDetail>(response)
@@ -512,6 +531,7 @@ export async function composeMaterial(body: {
   context_hint?: string | null
   regenerate?: boolean
   include_unassigned?: boolean
+  output_language?: string
 }): Promise<ComposedMaterial> {
   const response = await apiFetch('/api/v1/materials/compose', {
     method: 'POST',

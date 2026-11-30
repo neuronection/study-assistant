@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...ai.mentions import MentionRegistry
+from ...core.profile_context import active_profile_id
 from ...domain.models import (
     Concept,
     Course,
@@ -588,6 +589,9 @@ class ContextResolver:
         course = self._session.get(Course, spec.course_id)
         if course is None:
             raise ContextError("course not found")
+        owner = active_profile_id()
+        if owner is not None and str(course.profile_id) != str(owner):
+            raise ContextError("course not found")
         node = self._node(spec)
         material_ids, materials = self._resolve_material_ids(spec, node)
         notes = self._resolve_notes(spec)
@@ -649,10 +653,11 @@ class ContextResolver:
             use_embeddings=use_embeddings,
             embedding_warning=embedding_warning,
         )
-        seen = {int(chunk["chunk_id"]) for chunk in chunks}
+        seen = {str(chunk["chunk_id"]) for chunk in chunks}
         merged = list(chunks)
         for chunk in extra:
-            if int(chunk["chunk_id"]) not in seen:
-                seen.add(int(chunk["chunk_id"]))
+            chunk_id = str(chunk["chunk_id"])
+            if chunk_id not in seen:
+                seen.add(chunk_id)
                 merged.append(chunk)
         return merged[: spec.max_chunks * 2]

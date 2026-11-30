@@ -14,7 +14,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ...core.profile_context import active_profile_id, active_user_id
+from ...core.profile_context import (
+    active_content_language_seed,
+    active_profile_id,
+    active_user_id,
+)
 from ...domain.models import Profile
 
 _TOUCH_LAST_USED_MIN_INTERVAL = timedelta(seconds=60)
@@ -38,12 +42,16 @@ def create_profile(
     color: str | None = None,
     *,
     is_default: bool = False,
+    language: str | None = None,
 ) -> Profile:
+    seed = language if language is not None else active_content_language_seed()
+    seed = seed if seed and seed != "auto" else None
     profile = Profile(
         user_id=user_id,
         name=name.strip() or "Profile",
         color=color,
         is_default=is_default,
+        preferences={"ai_language": seed} if seed else None,
     )
     session.add(profile)
     session.flush()
@@ -122,7 +130,13 @@ def set_default_profile(session: Session, user_id: str, profile_id: str) -> Prof
     return profile
 
 
-def delete_profile(session: Session, user_id: str, profile_id: str) -> Profile | None:
+def delete_profile(
+    session: Session,
+    user_id: str,
+    profile_id: str,
+    *,
+    language: str | None = None,
+) -> Profile | None:
     """Delete an owned profile (profile-scoped rows cascade — §12).
 
     Deleting the last profile re-provisions Default (§6); losing the
@@ -137,7 +151,7 @@ def delete_profile(session: Session, user_id: str, profile_id: str) -> Profile |
     session.flush()
     remaining = list_profiles(session, user_id)
     if not remaining:
-        create_profile(session, user_id, "Default", is_default=True)
+        create_profile(session, user_id, "Default", is_default=True, language=language)
     elif was_default:
         remaining[0].is_default = True
     session.commit()
@@ -169,6 +183,11 @@ def last_used_profile(session: Session, user_id: str) -> Profile | None:
     return session.scalars(
         select(Profile)
         .where(Profile.user_id == user_id)
-        .order_by(Profile.last_used_at.desc().nulls_last(), Profile.created_at, Profile.id)
+        .order_by(
+            Profile.last_used_at.desc().nulls_last(),
+            Profile.is_default.desc(),
+            Profile.created_at,
+            Profile.id,
+        )
         .limit(1)
     ).first()

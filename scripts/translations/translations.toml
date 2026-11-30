@@ -11,8 +11,8 @@ locale = "en"
 dir = "frontend/src/locales"
 format = "json"
 # locales: omit to auto-detect <locale>.json files in dir (en.json = source).
-# Only en.json exists today; the vitest i18n-audit test remains the code-level
-# gate. Drop in el.json/de.json and the gate + --fix pick them up automatically.
+# el/de/es ship today; the gate covers completeness and the vitest locale audit
+# remains the code-level supplement.
 
 [prompts]
 dir = "scripts/translations/prompts"            # family files + repo-local *.local.* overrides
@@ -33,3 +33,12 @@ name = "Greek"
 
 [locales.de]
 name = "German"
+
+[locales.es]
+name = "Spanish"
+
+[locales.fr]
+name = "French"
+
+[locales.zh-Hans]
+name = "Chinese (Simplified)"

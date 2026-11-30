@@ -60,9 +60,10 @@ def _session(row: AuthSessionRow) -> SessionRecord:
 
 
 class StudyUserStore:
-    def __init__(self, factory: sessionmaker[Session]) -> None:
+    def __init__(self, factory: sessionmaker[Session], *, language_seed: str | None = None) -> None:
         self._factory = factory
         self._create_lock = threading.Lock()
+        self._language_seed = language_seed
 
     def get(self, user_id: str) -> UserRecord | None:
         with self._factory() as session:
@@ -105,8 +106,15 @@ class StudyUserStore:
             session.flush()  # the profile FK needs the user row visible
             # identity-auth §6: Default profile in the same transaction —
             # a user is never without a profile.
+            seed = self._language_seed if self._language_seed != "auto" else None
             session.add(
-                ProfileRow(id=str(uuid.uuid4()), user_id=row.id, name="Default", is_default=True)
+                ProfileRow(
+                    id=str(uuid.uuid4()),
+                    user_id=row.id,
+                    name="Default",
+                    is_default=True,
+                    preferences={"ai_language": seed} if seed else None,
+                )
             )
             session.commit()
             session.refresh(row)
@@ -208,8 +216,9 @@ class StudyUserStore:
 class StudyProfileStore:
     """`nx_auth.protocols.ProfileStore` adapter (kit-side provisioning)."""
 
-    def __init__(self, factory: sessionmaker[Session]) -> None:
+    def __init__(self, factory: sessionmaker[Session], *, language_seed: str | None = None) -> None:
         self._factory = factory
+        self._language_seed = language_seed
 
     def create(
         self,
@@ -220,11 +229,14 @@ class StudyProfileStore:
         preferences: dict[str, object] | None = None,
     ) -> str:
         with self._factory() as session:
+            seeded = dict(preferences) if preferences else {}
+            if self._language_seed and "ai_language" not in seeded:
+                seeded["ai_language"] = self._language_seed
             row = ProfileRow(
                 user_id=user_id,
                 name=name,
                 is_default=is_default,
-                preferences=dict(preferences) if preferences else None,
+                preferences=seeded or None,
             )
             session.add(row)
             session.commit()
