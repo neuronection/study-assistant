@@ -271,6 +271,8 @@ if [ "$PIN_WILL_MOVE" -eq 1 ]; then
     echo -e "${GREEN}Image pin saved: ${OLD_PIN:-<none>} → ${NEW_PIN}${NC}"
 fi
 
+write_install_state "$(pwd)" "${HTTP_PORT}" "${MANIFEST_VERSION:-}"
+
 echo
 echo -e "${GREEN}Update complete.${NC}"
 echo "  URL:      http://$(hostname 2>/dev/null || echo localhost):${HTTP_PORT}"

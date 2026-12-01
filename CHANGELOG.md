@@ -13,6 +13,12 @@ Release history from before the public launch lives in the
 
 ### Added
 
+- **Upgrades swap a staged tree and keep a rollback.** The bundle extracts into
+  `<install>.new`, carries over `.env`, the compose override, certificates and
+  backups, swaps only after verification, and keeps the previous tree at
+  `<install>.old` (`--rollback`). Install state and new snapshots use XDG paths
+  (`~/.local/state/...` and `~/.local/share/...`).
+
 - **Upgrades persist the image pin only after the new stack is healthy.** A failed pull,
   compose start or health check leaves the env file on the previous pin and prints the
   rollback. TLS/customisation now goes in `docker/docker-compose.override.yml` (copy the

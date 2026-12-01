@@ -33,7 +33,6 @@ case "${1:-}" in -h|--help) print_help ;; esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${1:-$ROOT/backups}"
-mkdir -p "$OUT_DIR"
 
 # Load docker/.env (family convention) or a root .env. Does not override
 # real env vars.
@@ -46,6 +45,15 @@ for env_file in "$ROOT/docker/.env" "$ROOT/.env"; do
     break
   fi
 done
+
+if [ -z "${1:-}" ]; then
+  if [ -n "${BACKUP_DIR:-}" ]; then
+    OUT_DIR="$BACKUP_DIR"
+  elif [ ! -d "$ROOT/backups" ]; then
+    OUT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/neuronection/study/backups"
+  fi
+fi
+mkdir -p "$OUT_DIR"
 
 DB_NAME="${SA_DB_NAME:-neuronection_study}"
 DB_OWNER="${SA_DB_OWNER:-neuronection_study_owner}"

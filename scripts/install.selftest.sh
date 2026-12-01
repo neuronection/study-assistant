@@ -254,7 +254,7 @@ run_docker_script() { # sandbox script args...
         DOCKER_FIXTURES="$DIR/fixtures" DOCKER_CALLS="$DIR/calls" \
         HEALTH_WAIT_INTERVAL=1 HEALTH_WAIT_ATTEMPTS=2 \
         CURL_MODE="${CURL_MODE:-ok}" \
-        bash "$CORE/scripts/$SCRIPT" "$@" < /dev/null 2>&1)"
+        NEURONECTION_STATE_DIR="$DIR/state" bash "$CORE/scripts/$SCRIPT" "$@" < /dev/null 2>&1)"
     RUN_STATUS=$?
     RUN_CALLS="$(cat "$DIR/calls" 2>/dev/null || true)"
     : > "$DIR/calls"
