@@ -407,6 +407,37 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: false
 
+  upgrade-smoke:
+    name: Upgrade smoke (N-1 -> N)
+    needs: [ci-gate, deploy-bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous stable tag
+        id: prev
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="$(gh release list --exclude-pre-releases --limit 20 --json tagName --jq '.[].tagName' | grep -vx "$GITHUB_REF_NAME" | head -1)"
+          [ -n "$tag" ] || { echo "no previous stable release to upgrade from" >&2; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Download this release's bundle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/new"
+          gh release download "$GITHUB_REF_NAME" --pattern 'study-compose-*.tar.gz' --pattern manifest.json --pattern SHA256SUMS --dir "$RUNNER_TEMP/new"
+      - name: Install N-1 and upgrade
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bundle="$(ls "$RUNNER_TEMP"/new/study-compose-*.tar.gz)"
+          bash scripts/upgrade-smoke.sh --previous-tag "${{ steps.prev.outputs.tag }}" --new-bundle "$bundle" --port 18091
+
   release:
     # The single latest-marker (the latest-alias race, plan 69 §8): this
     # job runs only after the desktop builds AND the deploy-bundle job
@@ -415,7 +446,7 @@ jobs:
     # neuronection.com/install/study.sh — every asset (bundle, manifest,
     # SHA256SUMS, both bootstraps, desktop files) is already
     # downloadable. Prereleases never take the alias.
-    needs: [linux, windows, deploy-bundle]
+    needs: [linux, windows, deploy-bundle, upgrade-smoke]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:

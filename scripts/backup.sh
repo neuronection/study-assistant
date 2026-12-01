@@ -144,6 +144,16 @@ if [[ "$STATUS" == "local-only" ]]; then
   echo "     set SA_BACKUP_RCLONE_REMOTE / SA_BACKUP_S3_URI / SA_BACKUP_AZURE_URL)"
 fi
 
+
+# Optional local retention: BACKUP_KEEP=N prunes older archives in OUT_DIR
+# after a successful run (never remote copies, never the newest N).
+if [[ "${BACKUP_KEEP:-}" =~ ^[0-9]+$ ]] && [ "$BACKUP_KEEP" -gt 0 ]; then
+  echo "==> Pruning local archives (keep $BACKUP_KEEP)"
+  ls -1t "$OUT_DIR"/study-assistant-*.tar.gz* 2>/dev/null | tail -n +$((BACKUP_KEEP + 1)) | while IFS= read -r old; do
+    rm -f "$old" && echo "    removed $(basename "$old")"
+  done
+fi
+
 # --- run ledger (ADR-0063: one row per run) --------------------------------
 LEDGER="$OUT_DIR/backup_runs.jsonl"
 UPLOADED_JSON="["

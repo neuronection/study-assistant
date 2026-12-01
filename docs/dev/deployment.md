@@ -365,6 +365,8 @@ The pre-upgrade snapshot taken by the one-liner includes `docker/.env` (mode 600
 so a restore keeps the data keys and the DB password. It is local and unencrypted
 by default; set `SA_BACKUP_AGE_RECIPIENT` (keep the age private key off-host) to
 encrypt it. A configured off-host target requires encryption.
+Set `BACKUP_KEEP=N` to prune older local archives after a successful run
+(remote copies are never pruned).
 
 ```bash
 SA_BACKUP_RCLONE_REMOTE=myremote:study-backups   # rclone copy
