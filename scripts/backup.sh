@@ -23,6 +23,7 @@
 # A run with no target is recorded in the ledger as "local-only" — on a T1
 # deployment that is a DR gap, not a success.
 set -euo pipefail
+umask 077
 
 print_help() {
     sed -n '3,/^[^#]/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
@@ -66,10 +67,14 @@ echo "==> Archiving data volume (blobs, cache, thumbnails, import-inbox)"
 docker run --rm -v "${PROJECT}_data":/data:ro -v "$WORK":/out alpine \
   tar czf /out/data.tar.gz -C /data .
 
+echo "==> Archiving docker/.env (mode 600)"
+cp "$ROOT/docker/.env" "$WORK/env"
+chmod 600 "$WORK/env"
+
 cat > "$WORK/manifest.json" <<EOF
 {
   "created_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "contents": ["database.dump (pg_dump custom format)", "data.tar.gz (SA_DATA_DIR volume)"],
+  "contents": ["database.dump (pg_dump custom format)", "data.tar.gz (SA_DATA_DIR volume)", "env (docker/.env, mode 600)"],
   "postgres_db": "$DB_NAME",
   "postgres_owner": "$DB_OWNER",
   "app_version": "see /api/v1/health"
@@ -79,6 +84,7 @@ EOF
 ARCHIVE="$OUT_DIR/study-assistant-$STAMP.tar.gz"
 ARCHIVE_NAME="$(basename "$ARCHIVE")"
 tar czf "$ARCHIVE" -C "$WORK" .
+chmod 600 "$ARCHIVE"
 
 # --- optional age encryption (the family backup rule: encrypt when the
 # destination is shared; the private key must never travel with the
@@ -98,6 +104,11 @@ if [[ -n "$AGE_RECIPIENT" ]]; then
 fi
 SHA="$(sha256sum "$UPLOAD_PATH" | cut -d' ' -f1)"
 BYTES="$(stat -c%s "$UPLOAD_PATH")"
+
+if [[ "$UPLOAD_PATH" == "$ARCHIVE" ]] && [[ -n "${SA_BACKUP_RCLONE_REMOTE:-}${SA_BACKUP_S3_URI:-}${SA_BACKUP_AZURE_URL:-}" ]]; then
+  echo "refusing to upload an unencrypted archive that contains docker/.env — set SA_BACKUP_AGE_RECIPIENT (keep the private key off-host)." >&2
+  exit 1
+fi
 
 # --- off-host upload (ADR-0063) -------------------------------------------
 # Every configured target gets the archive; a failed upload is loud (the

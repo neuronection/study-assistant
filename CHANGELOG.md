@@ -20,6 +20,12 @@ Release history from before the public launch lives in the
   command instead of prompting, and re-running a current install still just
   repairs it.
 
+- **The pre-upgrade snapshot includes the environment file.** `docker/.env`
+  (mode 600) is archived with the database and uploads, so a rollback keeps the
+  data keys and the DB password. It is local and unencrypted by default; set
+  the age recipient to encrypt it, and note that an off-host destination
+  requires encryption.
+
 - **French and Simplified Chinese interface locales.** The interface now ships
   six catalogs (en/el/de/es/fr/zh-Hans). French carries the full CLDR plural set
   (`_one`/`_many`/`_other`); zh-Hans uses `_other` only, and the completeness

@@ -358,6 +358,11 @@ A T1 backup must leave the host. `scripts/backup.sh` uploads the finished
 archive to every configured target (rclone / aws s3 / azcopy) and — when the
 destination is shared — encrypts it first:
 
+The pre-upgrade snapshot taken by the one-liner includes `docker/.env` (mode 600),
+so a restore keeps the data keys and the DB password. It is local and unencrypted
+by default; set `SA_BACKUP_AGE_RECIPIENT` (keep the age private key off-host) to
+encrypt it. A configured off-host target requires encryption.
+
 ```bash
 SA_BACKUP_RCLONE_REMOTE=myremote:study-backups   # rclone copy
 SA_BACKUP_S3_URI=s3://my-bucket/study            # aws s3 cp
