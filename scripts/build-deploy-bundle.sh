@@ -173,6 +173,20 @@ $(printf '%b' "$SHA_LINES")
   }
 }
 JSON
+if [ -n "${MIN_UPGRADE_FROM:-}" ]; then
+  python3 - "$OUT_DIR/manifest.json" "$MIN_UPGRADE_FROM" "${UNSUPPORTED_REASON:-}" <<'PYUPGRADE'
+import json, sys
+path, minimum, reason = sys.argv[1], sys.argv[2], sys.argv[3]
+man = json.load(open(path, encoding="utf-8"))
+up = {"minUpgradeFrom": minimum}
+if reason:
+    up["unsupportedReason"] = reason
+man["upgrade"] = up
+json.dump(man, open(path, "w", encoding="utf-8"), indent=2)
+open(path, "a").write("\n")
+PYUPGRADE
+fi
+
 (
   cd "$OUT_DIR"
   sha256sum "$(basename "$BUNDLE")" manifest.json > SHA256SUMS

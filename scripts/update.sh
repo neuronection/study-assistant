@@ -90,6 +90,9 @@ resolve_env_file
 HEALTH_PATH="$(json_field installer.json healthPath)"; [ -n "$HEALTH_PATH" ] || HEALTH_PATH="/api/v1/health"
 # readyPath null = not shipped at this release — print no Ready line, never probe.
 READY_PATH="$(json_field installer.json readyPath)"
+for ex in docker/.env.production.example .env.production.example docker/.env.example; do
+    [ -f "$ex" ] && { backfill_env "$ex" "$ENV_FILE"; break; }
+done
 IMAGE_ENV="$(json_field installer.json imageEnv)"; [ -n "$IMAGE_ENV" ] || IMAGE_ENV="STUDY_IMAGE"
 IMAGE_KEYS="$(json_keys installer.json imageKeys)"
 if [ -z "$IMAGE_KEYS" ]; then
