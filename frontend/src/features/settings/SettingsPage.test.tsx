@@ -582,7 +582,7 @@ describe('SettingsPage', () => {
 
   test('the default tab is general with the language picker', async () => {
     await renderSettings()
-    expect(await screen.findByRole('combobox', { name: 'Language' })).toBeInTheDocument()
+    expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
     expect(screen.queryByText('Google Gemini')).not.toBeInTheDocument()
   })
 
@@ -932,6 +932,6 @@ describe('SettingsPage', () => {
     await renderSettings('/settings?tab=users')
     expect(screen.queryAllByText('User management & account')).toHaveLength(0)
     // deep-linking `?tab=users` falls back to the general tab
-    expect(await screen.findByRole('combobox', { name: 'Language' })).toBeInTheDocument()
+    expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
   })
 })

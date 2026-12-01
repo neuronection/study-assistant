@@ -183,4 +183,13 @@ describe('locale manifest', () => {
     expect(el?.name).toBe('Ελληνικά')
     expect(el?.flag).toBe('🇬🇷')
   })
+
+  test('the exact zh-Hans variant resolves to its own label and description', () => {
+    const zh = LOCALES.find((locale) => locale.code === 'zh-Hans')
+    expect(zh?.name).toBe('简体中文')
+    expect(zh?.flag).toBe('🇨🇳')
+    expect(zh?.label).toBe('🇨🇳 简体中文')
+    expect(zh?.description).toBe('Chinese (Simplified)')
+    expect(zh?.ariaLabel).toBe('Chinese (Simplified) — 简体中文')
+  })
 })

@@ -1,4 +1,4 @@
-import { LANGUAGES, languageDisplayName } from '@neuronection/assistant-ui/languages'
+import { LANGUAGES, languageDisplayName, localeLabel } from '@neuronection/assistant-ui/languages'
 
 import type { ComboboxOption } from '@/components/ui/combobox'
 
@@ -9,10 +9,17 @@ export function contentLanguages() {
 }
 
 export function contentLanguageOptions(uiLocale: string, group: string): ComboboxOption[] {
-  return contentLanguages().map((language) => ({
-    value: language.code,
-    label: language.flag ? `${language.flag} ${language.nativeName}` : language.nativeName,
-    description: languageDisplayName(language.code, uiLocale),
-    group,
-  }))
+  return contentLanguages().flatMap((language) => {
+    const label = localeLabel(language.code)
+    if (!label) return []
+    return [
+      {
+        value: language.code,
+        label: label.label,
+        description: languageDisplayName(language.code, uiLocale),
+        ariaLabel: label.ariaLabel,
+        group,
+      },
+    ]
+  })
 }

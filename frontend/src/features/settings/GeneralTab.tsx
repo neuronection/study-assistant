@@ -1,4 +1,4 @@
-import { findLanguage } from '@neuronection/assistant-ui/languages'
+import { localeLabel } from '@neuronection/assistant-ui/languages'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
@@ -41,7 +41,7 @@ export function GeneralTab() {
   const contentLanguageLabel =
     contentLanguage === 'auto'
       ? t('settings.languageAuto')
-      : (findLanguage(contentLanguage)?.nativeName ?? contentLanguage)
+      : (localeLabel(contentLanguage)?.nativeName ?? contentLanguage)
 
   return (
     <div className="space-y-4">

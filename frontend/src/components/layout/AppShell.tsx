@@ -53,6 +53,7 @@ const FileDock = lazy(() =>
   import('./FileDock').then((module) => ({ default: module.FileDock }))
 )
 import { UserMenu } from '@/components/ui/user-menu'
+import { LanguagePicker } from '@/components/LanguagePicker'
 import { Popover } from '@/components/ui/popover'
 import { AudioPlayerBar } from './AudioPlayerBar'
 import { AudioPlayerProvider } from '@/lib/audio-player'
@@ -84,8 +85,6 @@ import {
   type Course,
 } from '@/lib/api'
 import { getCurrentUser, logoutSession } from '@/lib/auth-session'
-import { setLocale } from '@/lib/i18n'
-import { availableLocales } from '@/lib/locales'
 import { loadDemoMode, loadInstanceConfig } from './DemoBanner'
 import { useChatStore } from '@/lib/chat-store'
 import { useChatFitsAlongsideFile, useRailLayout } from '@/lib/dock-store'
@@ -399,7 +398,7 @@ export function AppShell() {
 }
 
 function AppShellInner() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { setScope } = useSessionScope()
   const location = useLocation()
   const navigate = useNavigate()
@@ -716,6 +715,7 @@ function AppShellInner() {
           }
           footer={
             <div className="space-y-2">
+              <LanguagePicker className="w-full" />
               <UserMenu
                 className="w-full"
                 triggerClassName="w-full rounded-md"
@@ -742,12 +742,6 @@ function AppShellInner() {
                   dark: t('theme.dark'),
                   system: t('theme.system'),
                 }}
-                language={i18n.resolvedLanguage ?? 'en'}
-                onLanguageChange={(code) => void setLocale(code)}
-                languages={availableLocales().map((locale) => ({
-                  id: locale.code,
-                  label: locale.name,
-                }))}
                 items={[
                   { id: 'settings', label: t('nav.settings'), icon: Settings },
                   { id: 'about', label: t('nav.about'), icon: Info },

@@ -158,9 +158,9 @@ describe('OnboardingWizard', () => {
   test('welcome step offers a language picker that applies instantly', async () => {
     renderWizard()
     expect(await screen.findByText('Welcome to Study Assistant')).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Language' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'English' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('combobox', { name: 'Language' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'English' }))
     const greek = await screen.findByRole('option', { name: /Ελληνικά/ })
     expect(greek.textContent).toContain('🇬🇷')
     fireEvent.click(greek)
@@ -169,7 +169,7 @@ describe('OnboardingWizard', () => {
       expect(document.documentElement.lang).toBe('el')
     })
     expect(localStorage.getItem(storageKeys.locale)).toBe('el')
-    expect(screen.getByRole('combobox', { name: 'Γλώσσα' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Greek — Ελληνικά' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Καλώς ήρθατε' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Παράλειψη προς το παρόν' })).toBeInTheDocument()
   })

@@ -30,7 +30,13 @@ reports are held with the maintenance notes.
 The programme has an explicit go: slices 90-A (capture intake kernel + camera inbox), 90-B (document anchors + text highlights), 90-E (offline journal) 92-G (secure-context report + TLS guide) 92-A (PWA shell + mobile navigation) 99-A (study pace settings) and 99-B (review filters/preview/cap) and 99-C (adaptive weekly plan), 99-D (retention/workload), the diagram-label first cut of 95, the bank-paper first cut of 96 and the verified Problem Desk first cut of 97 and the Studio artifact first cut of 98 and the artifact registry/narrated-topic first cut of 90-D and the media-player first cut of 90-C and lecture recording (93-A), timestamped STT/text-only purge (93-B/F), lecture moments (93-D) and transcript editing/deep links (93-C) are implemented; 90-C/D and the rest of 91–101 remain proposed.
 
 **Language coverage & AI output language (COMPLETE first wave
-2026-11-24):** Slice 0 fixed #29 — the diversified second round dedupes opaque
+2026-11-24; plan 78 adoption 2026-12-01):** the shell, settings and onboarding
+share one `localeOptions`-driven picker; `zh-Hans` shows 🇨🇳 简体中文 /
+Chinese (Simplified); first visit resolves `navigator.languages` in preference
+order, per candidate through case-insensitive BCP-47 truncation then H14
+Chinese routing (TW/HK/MO/Hant/CN/SG → `zh-Hans`), and an explicit saved choice
+always wins.
+Slice 0 fixed #29 — the diversified second round dedupes opaque
 chunk-id strings, fixtures use canonical dashed UUIDs, and FTS ids round-trip
 through `uuid.UUID`. Slice A shipped the gateway output-language policy:
 generated prose follows the material/request language, explicit targets win,
@@ -42,7 +48,7 @@ dialogs (`output_language`, profile default / forced Auto / fixed tag);
 composed materials persist the language and `{language, source}` provenance.
 `app.language` (interface) and `tools.language` (generated content) are aligned
 domains. `/profiles/preferences` requires a valid bound profile. Gates:
-backend 2776 passed; frontend 1725 passed, lint/typecheck/build/bundle/i18n
+backend 2776 passed; frontend 1732 passed, lint/typecheck/build/bundle/i18n
 green. **C1 is shipped**: Spanish, French and Simplified Chinese are the fourth,
 fifth and sixth interface locales (en/el/de/es/fr/zh-Hans); `pnpm i18n` is a
 CI/`verify` gate, `check-zh-hans.mjs` is the H3-substitute gate, and every

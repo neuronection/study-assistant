@@ -77,7 +77,7 @@ describe('CourseSettingsTab', () => {
     getProfilePreferences.mockResolvedValue({ ai_language: 'es' })
     updateCourse.mockResolvedValue(undefined)
     renderTab({ ...COURSE, language: 'de' })
-    const select = await screen.findByRole('combobox', { name: 'Content language' })
+    const select = await screen.findByRole('combobox', { name: 'German — Deutsch' })
     fireEvent.click(select)
     fireEvent.click(await screen.findByRole('option', { name: /inherit from my profile/i }))
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
