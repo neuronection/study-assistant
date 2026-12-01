@@ -66,7 +66,7 @@ sets `HTTP_PORT` → pre-flights published ports → pulls → `up -d --no-build
 codes: `0` ok · `1` usage/prereq · `2` image pull · `3` compose config/start
 or health · `4` port conflict.
 
-Port plan: the bundle publishes one host port (`HTTP_PORT`, default 80).
+Port plan: the bundle publishes one host port (`HTTP_PORT`, default 8091).
 Multiple Neuronection stacks on one host get distinct ports
 (`--http-port 8090/8091/8092` for health/study/career).
 
