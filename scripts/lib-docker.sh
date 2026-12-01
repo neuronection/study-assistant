@@ -62,11 +62,12 @@ place_archived_env() {
     echo "    merge what you need by hand, then remove $out."
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in ''|'#'*) continue ;; esac
+        line="${line#export }"
         key="${line%%=*}"; val="${line#*=}"
         case "$key" in *[!A-Za-z0-9_]*) continue ;; esac
-        if ! grep -q "^${key}=" "$target" 2>/dev/null; then
+        if ! grep -qE "^[[:space:]]*(export[[:space:]]+)?${key}=" "$target" 2>/dev/null; then
             echo "    only in archive: $key"
-        elif [ "$(grep -m1 "^${key}=" "$target" | cut -d= -f2-)" != "$val" ]; then
+        elif [ "$(grep -m1 -E "^[[:space:]]*(export[[:space:]]+)?${key}=" "$target" | cut -d= -f2-)" != "$val" ]; then
             echo "    differs:         $key"
         fi
     done < "$src"

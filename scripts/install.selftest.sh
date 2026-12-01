@@ -637,6 +637,24 @@ VERIFIED="$(cd "$BB/dist" && sha256sum -c SHA256SUMS 2>&1)"
 assert_contains "release SHA256SUMS verifies" "$VERIFIED" "OK"
 
 # ── summary ──────────────────────────────────────────────────────────────────
+
+# place_archived_env: writes beside the live file (never over it), mode 600.
+say "${YELLOW}place_archived_env: --with-env safety${NC}"
+PE="$(mktemp -d)"
+mkdir -p "$PE/docker"
+printf 'A=1\nB=old\n' > "$PE/docker/.env"
+printf 'A=1\nB=new\nC=3\n' > "$PE/env"
+( source "$CORE/scripts/lib-docker.sh"; place_archived_env "$PE/env" "$PE" docker/.env ) >/dev/null 2>&1
+[ -f "$PE/docker/.env.restored" ] && ok "archived env is written beside the live file" \
+  || bad "archived env is written beside the live file"
+[ "$(stat -c '%a' "$PE/docker/.env.restored" 2>/dev/null)" = "600" ] \
+  && ok "archived env is mode 600" || bad "archived env is mode 600"
+grep -qx 'B=old' "$PE/docker/.env" && ok "the live env is not overwritten" \
+  || bad "the live env is not overwritten"
+grep -qx 'C=3' "$PE/docker/.env.restored" && ok "the archived env is complete" \
+  || bad "the archived env is complete"
+rm -rf "$PE"
+
 say ""
 if [ "$FAIL" -eq 0 ]; then
     printf "${GREEN}install self-test: %s passed${NC}\n" "$PASS"

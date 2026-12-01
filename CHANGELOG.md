@@ -13,6 +13,10 @@ Release history from before the public launch lives in the
 
 ### Added
 
+- **A fresh install waits for `/ready`, not only `/health`.** That is the
+  migration gate; the installer no longer reports success while the app is
+  still booting.
+
 - **Restore places the archived env, and upgrades share one lock.** `restore.sh --with-env` writes `docker/.env.restored` (mode 600, key-level diff, never over the live file) and decrypts `.age` archives. One `<install>.installer.lock` now serialises install/update/backup/restore. Releases attach to a draft and publish only after the N-1 smoke; `latest` never moves backwards.
 
 - **Updating a study instance is the same command.** Re-running the install

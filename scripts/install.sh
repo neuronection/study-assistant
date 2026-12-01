@@ -537,6 +537,18 @@ fi
 # ── health wait ──────────────────────────────────────────────────────────────
 if [ "$NO_WAIT" -eq 0 ]; then
     wait_for_backend_healthy || exit 3
+    if [ -n "$READY_PATH" ]; then
+        ready_url="http://127.0.0.1:${HTTP_PORT}${READY_PATH}"
+        ready_try=0
+        until curl -fsS "$ready_url" >/dev/null 2>&1; do
+            ready_try=$((ready_try + 1))
+            if [ "$ready_try" -ge 60 ]; then
+                echo -e "${RED}${ready_url} did not become ready.${NC}" >&2
+                exit 3
+            fi
+            sleep 2
+        done
+    fi
 fi
 
 # ── summary (URL, setup, backup, update, rollback) ───────────────────────────

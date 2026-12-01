@@ -15,7 +15,7 @@ Cross-VM mechanics live in the canonical runbook:
   thumbnails, import-inbox, in-app backups)
 - `manifest.json` — contents + versions (ledger row in `backup_runs.jsonl`)
 
-Archives never contain secrets; `docker/.env` is excluded on purpose.
+Archives contain the resolved `.env` (mode 600) and are secret material: encrypt them whenever they leave the host, and never share one unencrypted.
 
 ## Off-host targets (set in `docker/.env` or the shell)
 

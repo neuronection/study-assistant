@@ -29,7 +29,11 @@ done
 [ -f "$NEW" ] || { echo "new bundle not found: $NEW" >&2; exit 2; }
 [ -f "$(dirname "$NEW")/manifest.json" ] || { echo "manifest.json must sit beside $NEW" >&2; exit 2; }
 
+# Isolate this smoke from a developer stack using the default project.
+export SA_COMPOSE_PROJECT="study-assistant-smoke-$$"
+
 WORK="${DIR:-$(mktemp -d)}"
+export NEURONECTION_STATE_DIR="$WORK/state"
 INST="$WORK/install"
 PREVDIR="$WORK/prev"
 mkdir -p "$INST" "$PREVDIR"
@@ -64,6 +68,16 @@ EXPECTED="$(sed -n 's/.*"app"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$(dir
 [ "$NEW_PIN" = "$EXPECTED" ] \
   || { echo "FAIL: pin is '$NEW_PIN', expected '$EXPECTED'" >&2; exit 1; }
 curl -fsS "http://127.0.0.1:$PORT/api/v1/health" >/dev/null
+
+[ -f "$WORK/state/study/install.json" ] \
+  && grep -q "\"dir\":\"$INST\"" "$WORK/state/study/install.json" \
+  || { echo "FAIL: install state not written for $INST" >&2; exit 1; }
+
+echo "==> The new release's backup runs (lock + archive path)"
+( cd "$INST" && BACKUP_ALLOW_UNENCRYPTED=1 bash scripts/backup.sh "$WORK/backup-check" ) >/dev/null \
+  || { echo "FAIL: the upgraded tree's backup.sh failed" >&2; exit 1; }
+[ -n "$(ls -1 "$WORK"/backup-check/*.tar.gz* 2>/dev/null)" ] \
+  || { echo "FAIL: backup.sh produced no archive" >&2; exit 1; }
 
 echo "==> Idempotent second upgrade"
 bash "$ROOT/scripts/bootstrap.sh" --upgrade --offline "$NEW" --dir "$INST" --no-backup
