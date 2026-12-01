@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Restore a Study Assistant instance backup produced by scripts/backup.sh.
-# Usage: scripts/restore.sh <archive.tar.gz> [--yes]
+# Usage: scripts/restore.sh <archive.tar.gz> [--yes] [--with-env]
 #        FORCE=1 scripts/restore.sh <archive.tar.gz>
+#
+# --with-env writes the env file carried in the archive beside the live one
+# (never over it, mode 600) and prints a key-level diff.
 #
 # Encrypted archives (<archive>.tar.gz.age, written when an age recipient
 # is configured) are decrypted first with the local age identity
@@ -13,11 +16,16 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# shellcheck source=/dev/null
+source "$ROOT/scripts/lib-docker.sh"
 ARCHIVE=""
 CONFIRM=0
+WITH_ENV=0
 for arg in "$@"; do
   case "$arg" in
     --yes|-y) CONFIRM=1 ;;
+    --with-env) WITH_ENV=1 ;;
     -h|--help) awk 'FNR==1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; exit 0 ;;
     *) ARCHIVE="$arg" ;;
   esac
@@ -30,6 +38,7 @@ if [[ ! -f "$ARCHIVE" ]]; then
   echo "No such archive: $ARCHIVE" >&2
   exit 1
 fi
+take_install_lock "$ROOT"
 if [[ "${FORCE:-0}" == "1" ]]; then
   CONFIRM=1
 fi
@@ -86,6 +95,10 @@ case "$ARCHIVE" in
 esac
 
 tar xzf "$ARCHIVE" -C "$WORK"
+
+if [[ "$WITH_ENV" -eq 1 ]]; then
+  place_archived_env "$WORK/env" "$ROOT" "docker/.env" || exit 1
+fi
 
 echo "==> Restoring database '$DB_NAME' (drops existing rows)"
 "${COMPOSE[@]}" exec -T db \

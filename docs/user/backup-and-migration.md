@@ -34,20 +34,22 @@ non-DR: label it as such and add an off-host target.
 ## Restore
 
 ```bash
-bash scripts/restore.sh <archive.tar.gz> [--yes]
+bash scripts/restore.sh <archive.tar.gz> [--yes] [--with-env]
 FORCE=1 bash scripts/restore.sh <archive.tar.gz>
 ```
 
-Replaces the database and the `data` volume. Encrypted archives
-(`.tar.gz.age`) decrypt first with the local age identity
-(`AGE_IDENTITY`, default `~/.config/age/keys.txt`).
+Replaces the database and the `data` volume. `--with-env` writes the archived
+env beside `docker/.env` as `docker/.env.restored` (mode 600, never over the
+live file) with a key-level diff. Encrypted archives (`.tar.gz.age`) decrypt
+first with the local age identity (`AGE_IDENTITY`, default
+`~/.config/age/keys.txt`).
 
 ## The data-key rule
 
-`SA_DATA_KEY` in `docker/.env` encrypts columns at rest. It is **not**
-in the archive — when moving to another VM, copy `docker/.env` (0600)
-to the new install **before** restoring, then fix host-specific values
-(`SA_PUBLIC_URL`, ports). Full runbook:
+`SA_DATA_KEY` in `docker/.env` encrypts columns at rest. It **is** in the
+archive (mode 600) — restore it with `--with-env`, or copy `docker/.env`
+(0600) to the new install **before** restoring. Either way, fix host-specific
+values (`SA_PUBLIC_URL`, ports). Full runbook:
 [self-host migration guide](https://github.com/neuronection/self-host/blob/main/docs/migration.md).
 
 ## Restore drill

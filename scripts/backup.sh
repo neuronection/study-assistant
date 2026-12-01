@@ -29,10 +29,17 @@ print_help() {
     sed -n '3,/^[^#]/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
     exit 0
 }
-case "${1:-}" in -h|--help) print_help ;; esac
+CHECK_ONLY=0
+case "${1:-}" in
+  -h|--help) print_help ;;
+  --check) CHECK_ONLY=1; set -- ;;
+esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${1:-$ROOT/backups}"
+
+# shellcheck source=/dev/null
+source "$ROOT/scripts/lib-docker.sh"
 
 # Load docker/.env (family convention) or a root .env. Does not override
 # real env vars.
@@ -47,6 +54,25 @@ for env_file in "$ROOT/docker/.env" "$ROOT/.env"; do
     break
   fi
 done
+
+# --check is the bootstrap's pre-upgrade probe: read-only.
+if [ "$CHECK_ONLY" -eq 1 ]; then
+  command -v docker >/dev/null 2>&1 || { echo "backup check: docker is not installed" >&2; exit 2; }
+  docker compose version >/dev/null 2>&1 || { echo "backup check: docker compose is not available" >&2; exit 2; }
+  if [ -z "${SA_DB_OWNER_PASSWORD:-${SA_DB_PASSWORD:-}}" ]; then
+    echo "backup check: SA_DB_OWNER_PASSWORD is not set (env or docker/.env)" >&2
+    exit 2
+  fi
+  if [ -n "${SA_BACKUP_RCLONE_REMOTE:-}${SA_BACKUP_S3_URI:-}${SA_BACKUP_AZURE_URL:-}" ] \
+      && [ -z "${SA_BACKUP_AGE_RECIPIENT:-${BACKUP_AGE_RECIPIENT:-}}" ]; then
+    echo "backup check: an off-host destination is set without an age recipient — refusing an unencrypted upload" >&2
+    exit 2
+  fi
+  echo "backup check: ok (docker, DB credentials and encryption posture)"
+  exit 0
+fi
+
+take_install_lock "$ROOT"
 
 if [ -z "${1:-}" ]; then
   if [ -n "${BACKUP_DIR:-}" ]; then

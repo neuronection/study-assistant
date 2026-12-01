@@ -54,7 +54,9 @@ print_help() {
 }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
 source "$SCRIPT_DIR/lib-docker.sh"
+
 
 # ── flags ───────────────────────────────────────────────────────────────────
 ENV_ONLY=0 NO_PULL=0 NO_WAIT=0 AUTO_PORTS=0 NO_PORTS=0 RESET=0 RESET_YES=0
@@ -116,6 +118,8 @@ fi
 
 [ -f docker/docker-compose.standalone.yml ] \
     || die "run this from the extracted bundle root (the directory holding docker/ and scripts/)"
+
+take_install_lock "$(cd "$SCRIPT_DIR/.." && pwd)"
 
 check_docker
 # The standalone stack relies on compose-spec features (service_completed_

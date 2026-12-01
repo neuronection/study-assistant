@@ -117,7 +117,7 @@ Manual equivalent, if you prefer to stage the release yourself:
    runs.
 
 Rollback: `bash scripts/update.sh --image <previous pin>` (recorded in the
-env file), and restore the pre-upgrade dump with `scripts/restore.sh` if
+env file), and restore the pre-upgrade dump with `scripts/restore.sh --with-env` if
 the release migrated the schema — pre-1.0 there is no downgrade path, so
 keep the previous bundle and a backup before every update.
 

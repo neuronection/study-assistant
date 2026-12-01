@@ -39,7 +39,9 @@ print_help() {
 }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
 source "$SCRIPT_DIR/lib-docker.sh"
+
 
 # ── flags ───────────────────────────────────────────────────────────────────
 NO_PULL=0 NO_WAIT=0
@@ -75,6 +77,8 @@ fi
 
 [ -f docker/docker-compose.standalone.yml ] \
     || die "run this from the extracted bundle root (the directory holding docker/ and scripts/)"
+take_install_lock "$(cd "$SCRIPT_DIR/.." && pwd)"
+
 check_docker
 [ "$DOCKER_COMPOSE_CMD" = "docker compose" ] \
     || die "Docker Compose v2 ('docker compose') is required; legacy docker-compose v1 cannot run the standalone stack."

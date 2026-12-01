@@ -5,8 +5,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# One release pipeline at a time, family-wide: two tag runs must never race
+# the latest alias (or each other's draft release). A queued run waits.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 permissions:
@@ -405,6 +407,7 @@ jobs:
             dist/study-bootstrap-v*.sh
             dist/study-bootstrap.sh
           prerelease: ${{ contains(github.ref_name, '-') }}
+          draft: true
           make_latest: false
 
   upgrade-smoke:
@@ -413,7 +416,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: read
+      # Draft releases are only visible to writers; the smoke downloads the
+      # draft bundle uploaded by deploy-bundle.
+      contents: write
       packages: read
     steps:
       - uses: actions/checkout@v4
@@ -422,7 +427,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="$(gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName --jq '.[].tagName' | sort -Vr | grep -vx "$GITHUB_REF_NAME" | head -1)"
+          tag="$(timeout 2m gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName --jq '.[].tagName' | sort -Vr | grep -vx "$GITHUB_REF_NAME" | head -1)"
           if [ -z "$tag" ]; then
             echo "no previous stable release — first release; skipping the N-1 gate"
             echo "tag=" >> "$GITHUB_OUTPUT"
@@ -435,14 +440,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p "$RUNNER_TEMP/new"
-          gh release download "$GITHUB_REF_NAME" --pattern 'study-compose-*.tar.gz' --pattern manifest.json --pattern SHA256SUMS --dir "$RUNNER_TEMP/new"
+          timeout 10m gh release download "$GITHUB_REF_NAME" --pattern 'study-compose-*.tar.gz' --pattern manifest.json --pattern SHA256SUMS --dir "$RUNNER_TEMP/new"
       - name: Install N-1 and upgrade
         if: steps.prev.outputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bundle="$(ls "$RUNNER_TEMP"/new/study-compose-*.tar.gz)"
-          bash scripts/upgrade-smoke.sh --previous-tag "${{ steps.prev.outputs.tag }}" --new-bundle "$bundle" --port 18091
+          timeout 40m bash scripts/upgrade-smoke.sh --previous-tag "${{ steps.prev.outputs.tag }}" --new-bundle "$bundle" --port 18091
 
   release:
     # The single latest-marker (the latest-alias race, plan 69 §8): this
@@ -483,7 +488,33 @@ jobs:
           files: release/*
           body_path: release-notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}
-          # Stable releases take the `latest` alias only here, once every
-          # asset is attached; prereleases never do (same shape as the
-          # prerelease expression above).
-          make_latest: ${{ !contains(github.ref_name, '-') }}
+          # Draft-first: every asset job attaches to an invisible draft, so
+          # no consumer (explicit tag or releases/latest) can reach a release
+          # before the N-1 smoke is green. The step below publishes it.
+          draft: true
+          make_latest: false
+      - name: Publish the draft (after every asset and the smoke)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$TAG" == *-* ]]; then
+            gh release edit "$TAG" --draft=false --latest=false
+            echo "prerelease $TAG published — the latest alias stays on the last stable release."
+            exit 0
+          fi
+          # Never move the latest alias backwards for a backport/older tag.
+          prev="$(timeout 2m gh release list --exclude-drafts --exclude-pre-releases --limit 50 \
+                    --json tagName --jq '.[].tagName' | grep -vx "$TAG" | sort -Vr | head -1 || true)"
+          if [[ -n "$prev" ]]; then
+            newest="$(printf '%s\n%s\n' "${prev#v}" "${TAG#v}" | sort -V | tail -1)"
+            if [[ "$newest" != "${TAG#v}" ]]; then
+              gh release edit "$TAG" --draft=false --latest=false
+              echo "::warning::$TAG is older than the current latest ($prev) — published without moving the alias."
+              exit 0
+            fi
+          fi
+          gh release edit "$TAG" --draft=false --latest
+          echo "release $TAG published — every asset is attached and the smoke passed."
