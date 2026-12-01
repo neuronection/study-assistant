@@ -566,5 +566,6 @@ echo
 echo -e "${YELLOW}Next steps:${NC}"
 echo "  * Backups: bash scripts/backup.sh (off-host: SA_BACKUP_RCLONE_REMOTE / SA_BACKUP_S3_URI /"
 echo "    SA_BACKUP_AZURE_URL in ${ENV_FILE}; SA_BACKUP_AGE_RECIPIENT encrypts the archive)"
-echo "  * Updates: extract the new release bundle over ${INSTALL_DIR}, then bash scripts/update.sh"
+echo "  * Updates: curl -fsSL https://neuronection.com/install/study.sh | bash -s -- --dir ${INSTALL_DIR}"
+echo "             (asks before upgrading; add --upgrade for non-interactive runs)"
 echo "  * Rollback: the previous pin is kept by update.sh; data restores via scripts/restore.sh"
