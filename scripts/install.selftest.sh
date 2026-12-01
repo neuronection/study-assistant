@@ -195,7 +195,7 @@ YAML
 
 # installer.json must match the contract schema shape (installer.schema.json:
 # required keys, additionalProperties:false, the study values the family
-# contract pins — healthPath /api/v1/health, readyPath null, phase P3).
+# contract pins — healthPath /api/v1/health, readyPath /ready, phase P3).
 check_installer_shape() { # file
     python3 - "$1" <<'PY'
 import json, sys
@@ -218,7 +218,7 @@ assert cfg["bootstrapAsset"] == "study-bootstrap", cfg["bootstrapAsset"]
 assert cfg["envPrefix"] == "STUDY", cfg["envPrefix"]
 assert cfg["imageEnv"] == "STUDY_IMAGE"
 assert cfg["imageKeys"] == ["app"], cfg["imageKeys"]
-assert cfg["readyPath"] is None, "study ships no /ready yet (its T1 conformance adds it)"
+assert cfg["readyPath"] == "/ready", "study exposes its readiness probe"
 assert cfg["setupMode"] == "first user = admin", cfg["setupMode"]
 assert cfg["defaultPort"] == 8091, cfg["defaultPort"]  # family default (8090/8091/8092)
 assert cfg["healthPath"] == "/api/v1/health", "study's health endpoint is /api/v1/health"
@@ -445,7 +445,7 @@ assert_contains "health wait hits /api/v1/health" "$CASE_OUT" "/api/v1/health"
 assert_contains "summary names the URL" "$CASE_OUT" ":$FREE_PORT"
 assert_contains "summary names the image pin" "$CASE_OUT" "$PIN_DIGEST"
 assert_contains "first-admin setup note" "$CASE_OUT" "first user becomes the admin"
-assert_not_contains "no Ready line (study readyPath is null)" "$CASE_OUT" "Ready:"
+assert_contains "summary names the readiness endpoint" "$CASE_OUT" "Ready:"
 assert_contains "summary links the canonical docs" "$CASE_OUT" "https://neuronection.com/docs/study"
 assert_contains "stack starts with study's up_stack --no-build" "$RUN_CALLS" "up -d --no-build"
 ENV_SHA="$(sha256sum "$SB/docker/.env" | awk '{print $1}')"

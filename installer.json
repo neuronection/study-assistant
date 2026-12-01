@@ -13,7 +13,7 @@
   "defaultDirName": "study-assistant",
   "defaultPort": 8091,
   "healthPath": "/api/v1/health",
-  "readyPath": null,
+  "readyPath": "/ready",
   "setupMode": "first user = admin",
   "minRamGb": 4,
   "docsUrl": "https://neuronection.com/docs/study",

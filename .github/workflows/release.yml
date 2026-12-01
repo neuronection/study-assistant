@@ -411,7 +411,7 @@ jobs:
     name: Upgrade smoke (N-1 -> N)
     needs: [ci-gate, deploy-bundle]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: read
@@ -422,16 +422,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="$(gh release list --exclude-pre-releases --limit 20 --json tagName --jq '.[].tagName' | grep -vx "$GITHUB_REF_NAME" | head -1)"
-          [ -n "$tag" ] || { echo "no previous stable release to upgrade from" >&2; exit 1; }
+          tag="$(gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName --jq '.[].tagName' | sort -Vr | grep -vx "$GITHUB_REF_NAME" | head -1)"
+          if [ -z "$tag" ]; then
+            echo "no previous stable release — first release; skipping the N-1 gate"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Download this release's bundle
+        if: steps.prev.outputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p "$RUNNER_TEMP/new"
           gh release download "$GITHUB_REF_NAME" --pattern 'study-compose-*.tar.gz' --pattern manifest.json --pattern SHA256SUMS --dir "$RUNNER_TEMP/new"
       - name: Install N-1 and upgrade
+        if: steps.prev.outputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

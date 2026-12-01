@@ -90,9 +90,6 @@ resolve_env_file
 HEALTH_PATH="$(json_field installer.json healthPath)"; [ -n "$HEALTH_PATH" ] || HEALTH_PATH="/api/v1/health"
 # readyPath null = not shipped at this release — print no Ready line, never probe.
 READY_PATH="$(json_field installer.json readyPath)"
-for ex in docker/.env.production.example .env.production.example docker/.env.example; do
-    [ -f "$ex" ] && { backfill_env "$ex" "$ENV_FILE"; break; }
-done
 IMAGE_ENV="$(json_field installer.json imageEnv)"; [ -n "$IMAGE_ENV" ] || IMAGE_ENV="STUDY_IMAGE"
 IMAGE_KEYS="$(json_keys installer.json imageKeys)"
 if [ -z "$IMAGE_KEYS" ]; then
@@ -125,6 +122,7 @@ image_repo_hint() { # repository part of a ref — derived, never hardcoded
 env_image_ref() { printf '%s' "${!1:-}"; }
 
 MANIFEST_IMAGE="$(manifest_primary_pin)"
+MANIFEST_VERSION="$(json_field manifest.json version)"
 NEW_PIN=""
 OPERATOR_TYPED=0
 for ARG in ${IMAGE_ARGS[@]+"${IMAGE_ARGS[@]}"}; do
@@ -245,6 +243,14 @@ if [ "$NO_PULL" -eq 0 ]; then
     fi
 fi
 
+# Non-secret keys introduced by this release are added only after the image
+# pull; the installed tree's example tells new from existing keys.
+if [ -n "${PREVIOUS_TREE:-}" ]; then
+    for ex in docker/.env.production.example .env.production.example docker/.env.example; do
+        [ -f "$ex" ] && { backfill_env "$ex" "$PREVIOUS_TREE/$ex" "$ENV_FILE"; break; }
+    done
+fi
+
 # One-time ADR-0022 DB/role rename (neuro_* → neuronection_*), before the
 # stack boots against the new names. No-op on fresh installs and re-runs.
 migrate_legacy_db_names
@@ -262,6 +268,19 @@ if [ "$NO_WAIT" -eq 0 ]; then
     if ! wait_for_backend_healthy; then
         echo -e "${YELLOW}Rollback: bash scripts/update.sh --image ${OLD_PIN:-<previous pin>}${NC}" >&2
         exit 3
+    fi
+    if [ -n "$READY_PATH" ]; then
+        ready_url="http://127.0.0.1:${HTTP_PORT}${READY_PATH}"
+        ready_try=0
+        until curl -fsS "$ready_url" >/dev/null 2>&1; do
+            ready_try=$((ready_try + 1))
+            if [ "$ready_try" -ge 60 ]; then
+                echo -e "${RED}${ready_url} did not become ready.${NC}" >&2
+                echo -e "${YELLOW}Rollback: bash scripts/update.sh --image ${OLD_PIN:-<previous pin>}${NC}" >&2
+                exit 3
+            fi
+            sleep 2
+        done
     fi
 fi
 

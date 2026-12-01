@@ -13,17 +13,6 @@ Release history from before the public launch lives in the
 
 ### Added
 
-- **Upgrades swap a staged tree and keep a rollback.** The bundle extracts into
-  `<install>.new`, carries over `.env`, the compose override, certificates and
-  backups, swaps only after verification, and keeps the previous tree at
-  `<install>.old` (`--rollback`). Install state and new snapshots use XDG paths
-  (`~/.local/state/...` and `~/.local/share/...`).
-
-- **Upgrades persist the image pin only after the new stack is healthy.** A failed pull,
-  compose start or health check leaves the env file on the previous pin and prints the
-  rollback. TLS/customisation now goes in `docker/docker-compose.override.yml` (copy the
-  shipped `docker-compose.override.example.yml`), which upgrades never replace.
-
 - **Updating a study instance is the same command.** Re-running the install
   one-liner prints the installed and latest releases, offers the upgrade
   (default No), backs up first and keeps the previous image pin for rollback;
@@ -31,12 +20,19 @@ Release history from before the public launch lives in the
   command instead of prompting, and re-running a current install still just
   repairs it.
 
-- **The pre-upgrade snapshot includes the environment file.** `docker/.env`
-  (mode 600) is archived with the database and uploads, so a rollback keeps the
-  data keys and the DB password. It is local and unencrypted by default; set
-  the age recipient to encrypt it, and note that an off-host destination
-  requires encryption.
+- **The pre-upgrade snapshot includes the environment file.** The resolved
+  `.env` (mode 600) is archived with the database and uploads, so a rollback
+  keeps the data keys and the DB password. It is local and unencrypted by
+  default; set the age recipient to encrypt it, and note that an off-host
+  destination requires encryption.
 
+- **One shared language control.** Settings, onboarding and the shell now use
+  the same searchable picker built on the family `localeOptions`/`localeLabel`
+  contract. `zh-Hans` displays 🇨🇳 简体中文 with `Chinese (Simplified)`, flags are
+  decorative, and accessible names come from the helper. First visit resolves
+  `navigator.languages` in preference order, per candidate through
+  case-insensitive BCP-47 truncation and then H14 Chinese routing, falling back
+  to English; an explicit choice persists and always wins.
 - **French and Simplified Chinese interface locales.** The interface now ships
   six catalogs (en/el/de/es/fr/zh-Hans). French carries the full CLDR plural set
   (`_one`/`_many`/`_other`); zh-Hans uses `_other` only, and the completeness

@@ -36,8 +36,10 @@ OUT_DIR="${1:-$ROOT/backups}"
 
 # Load docker/.env (family convention) or a root .env. Does not override
 # real env vars.
+ENV_FILE_USED=""
 for env_file in "$ROOT/docker/.env" "$ROOT/.env"; do
   if [[ -f "$env_file" ]]; then
+    ENV_FILE_USED="$env_file"
     set -a
     # shellcheck disable=SC1090
     source "$env_file"
@@ -78,14 +80,18 @@ echo "==> Archiving data volume (blobs, cache, thumbnails, import-inbox)"
 docker run --rm -v "${PROJECT}_data":/data:ro -v "$WORK":/out alpine \
   tar czf /out/data.tar.gz -C /data .
 
-echo "==> Archiving docker/.env (mode 600)"
-cp "$ROOT/docker/.env" "$WORK/env"
-chmod 600 "$WORK/env"
+echo "==> Archiving the resolved env file (mode 600)"
+if [[ -n "${ENV_FILE_USED:-}" ]]; then
+  cp "$ENV_FILE_USED" "$WORK/env"
+  chmod 600 "$WORK/env"
+else
+  echo "warning: no env file found (docker/.env or .env) — skipping the env snapshot" >&2
+fi
 
 cat > "$WORK/manifest.json" <<EOF
 {
   "created_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "contents": ["database.dump (pg_dump custom format)", "data.tar.gz (SA_DATA_DIR volume)", "env (docker/.env, mode 600)"],
+  "contents": ["database.dump (pg_dump custom format)", "data.tar.gz (SA_DATA_DIR volume)", "env (resolved .env, mode 600)"],
   "postgres_db": "$DB_NAME",
   "postgres_owner": "$DB_OWNER",
   "app_version": "see /api/v1/health"
