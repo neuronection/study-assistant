@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 
 import en from '@/locales/en.json'
 
-import { initI18n, setLocale } from './i18n'
+import { initI18n, resolveLocale, setLocale } from './i18n'
 
 function flattenLeaves(value: unknown, prefix: string[] = []): { key: string; text: string }[] {
   if (typeof value === 'string') {
@@ -62,6 +62,47 @@ describe('en catalog', () => {
       i18next.removeResourceBundle('en', 'translation')
       await i18next.changeLanguage('en')
     }
+  })
+
+  test('first-visit resolution tries each candidate exactly, then by chain, then by H14', () => {
+    expect(resolveLocale(null, ['zh-Hans'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['de-DE', 'zh-Hans'])).toBe('de')
+    expect(resolveLocale(null, ['de-DE'])).toBe('de')
+    expect(resolveLocale(null, ['xx-YY'])).toBe('en')
+    expect(resolveLocale(null, [])).toBe('en')
+  })
+
+  test('browser preference order beats a later candidate exact or base match', () => {
+    expect(resolveLocale(null, ['de-AT', 'fr'])).toBe('de')
+    expect(resolveLocale(null, ['zh-TW', 'en-US'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['ja-JP', 'fr'])).toBe('fr')
+  })
+
+  test('shipped codes are case-insensitive and match progressively shorter tags', () => {
+    expect(resolveLocale(null, ['zh-hans'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['ZH-HANS'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['zh-Hans-CN'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['de-AT'])).toBe('de')
+  })
+
+  test('H14 routes Chinese candidates to the only shipped variant', () => {
+    expect(resolveLocale(null, ['zh-TW'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['zh-HK'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['zh-MO'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['zh-Hant'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['zh-CN'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['zh-SG'])).toBe('zh-Hans')
+    expect(resolveLocale(null, ['zh-XX'])).toBe('en')
+    expect(resolveLocale(null, ['zh'])).toBe('en')
+  })
+
+  test('an explicit stored locale always wins over detection', () => {
+    expect(resolveLocale('el', ['de', 'zh-Hans'])).toBe('el')
+    expect(resolveLocale('zh-TW', ['de'])).toBe('zh-Hans')
+    expect(resolveLocale('ZH-HANS-CN', ['de'])).toBe('zh-Hans')
+    expect(resolveLocale('zh-CN', ['de'])).toBe('zh-Hans')
+    expect(resolveLocale('zh-XX', ['de'])).toBe('en')
+    expect(resolveLocale('xx', ['de'])).toBe('en')
   })
 
   test('setLocale persists, applies instantly and updates html lang', async () => {

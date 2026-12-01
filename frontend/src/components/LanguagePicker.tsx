@@ -1,16 +1,14 @@
+import { localeOptions } from '@neuronection/assistant-ui/languages'
 import { useTranslation } from 'react-i18next'
 
-import { Combobox, type ComboboxOption } from '@/components/ui/combobox'
+import { Combobox } from '@/components/ui/combobox'
 import { setLocale } from '@/lib/i18n'
-import { availableLocales } from '@/lib/locales'
+import { UI_LOCALE_CODES } from '@/lib/locales'
 
 export function LanguagePicker({ className }: { className?: string }) {
   const { t, i18n } = useTranslation()
   const current = i18n.resolvedLanguage ?? 'en'
-  const options: ComboboxOption[] = availableLocales().map((locale) => ({
-    value: locale.code,
-    label: locale.flag ? `${locale.flag} ${locale.name}` : locale.name,
-  }))
+  const options = localeOptions([...UI_LOCALE_CODES])
 
   return (
     <Combobox

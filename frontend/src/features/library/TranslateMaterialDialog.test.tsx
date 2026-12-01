@@ -34,7 +34,7 @@ describe('TranslateMaterialDialog', () => {
     translateMaterial.mockReset().mockResolvedValue({ id: '7', language: 'de' })
     const onTranslated = vi.fn()
     renderDialog({ onTranslated })
-    fireEvent.click(screen.getByRole('combobox', { name: 'Target language' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'English' }))
     expect(await screen.findByRole('option', { name: /deutsch/i })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /automatic/i })).toBeNull()
     fireEvent.click(screen.getByRole('option', { name: /deutsch/i }))
@@ -55,6 +55,6 @@ describe('TranslateMaterialDialog', () => {
   test('renders nothing while closed', () => {
     translateMaterial.mockReset()
     renderDialog({ open: false })
-    expect(screen.queryByRole('combobox', { name: 'Target language' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'English' })).toBeNull()
   })
 })

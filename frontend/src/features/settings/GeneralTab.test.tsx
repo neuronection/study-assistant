@@ -35,7 +35,7 @@ function renderGeneral() {
 }
 
 function openPicker() {
-  fireEvent.click(screen.getByRole('combobox', { name: 'Language' }))
+  fireEvent.click(screen.getByRole('combobox', { name: 'English' }))
 }
 
 describe('GeneralTab', () => {
@@ -83,9 +83,9 @@ describe('GeneralTab', () => {
     })
     expect(localStorage.getItem(storageKeys.locale)).toBe('de')
     expect(i18next.resolvedLanguage).toBe('de')
-    expect(screen.getByRole('combobox', { name: 'Sprache' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'German — Deutsch' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('combobox', { name: 'Sprache' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'German — Deutsch' }))
     fireEvent.click(await screen.findByRole('option', { name: /English/ }))
     await waitFor(() => {
       expect(document.documentElement.lang).toBe('en')

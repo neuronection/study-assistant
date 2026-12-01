@@ -20,15 +20,73 @@ async function loadCatalog(code: string): Promise<Catalog | null> {
   return loader === undefined ? null : loader()
 }
 
-export function resolveSavedLocale(): string {
-  let saved: string | null = null
-  try {
-    saved = localStorage.getItem(storageKeys.locale)
-  } catch {
-    return 'en'
+function subtagsOf(tag: string): string[] {
+  return tag
+    .trim()
+    .toLowerCase()
+    .split('-')
+    .filter(Boolean)
+}
+
+function shippedLocale(tag: string): string | null {
+  const wanted = tag.trim().toLowerCase()
+  if (!wanted) return null
+  return availableLocales().find((locale) => locale.code.toLowerCase() === wanted)?.code ?? null
+}
+
+function shippedChain(tag: string): string | null {
+  const subtags = subtagsOf(tag)
+  for (let length = subtags.length; length > 0; length -= 1) {
+    const match = shippedLocale(subtags.slice(0, length).join('-'))
+    if (match) return match
   }
-  if (saved && availableLocales().some((locale) => locale.code === saved)) return saved
+  return null
+}
+
+/** H14: `zh-Hant`, TW/HK/MO and mainland Simplified CN/SG all use the
+ * only shipped Chinese variant. Any other Chinese tag stays unsupported. */
+function h14Fallback(tag: string): string | null {
+  const target = shippedLocale('zh-Hans')
+  if (!target) return null
+  const subtags = subtagsOf(tag)
+  if (subtags[0] !== 'zh') return null
+  const simplifiedOrTraditional = subtags.some(
+    (part) => part === 'hant' || ['tw', 'hk', 'mo', 'cn', 'sg'].includes(part)
+  )
+  return simplifiedOrTraditional ? target : null
+}
+
+export function detectPreferredLocales(): string[] {
+  if (typeof navigator === 'undefined') return []
+  if (Array.isArray(navigator.languages) && navigator.languages.length > 0) {
+    return [...navigator.languages]
+  }
+  return navigator.language ? [navigator.language] : []
+}
+
+/** Candidates are tried in order; each candidate runs exact → BCP-47
+ * truncation chain → H14 Chinese routing. The first candidate that resolves
+ * wins, so browser preference order dominates a later candidate's exact tag.
+ * An explicit stored choice is the single candidate and always wins;
+ * an unsupported stored value never silently becomes another locale. */
+export function resolveLocale(
+  saved: string | null,
+  preferred: readonly string[] = detectPreferredLocales()
+): string {
+  const candidates = saved ? [saved] : preferred
+  for (const tag of candidates) {
+    const resolved = shippedLocale(tag) ?? shippedChain(tag) ?? h14Fallback(tag)
+    if (resolved) return resolved
+  }
   return 'en'
+}
+
+export function resolveSavedLocale(): string {
+  try {
+    return resolveLocale(localStorage.getItem(storageKeys.locale))
+  } catch {
+    return resolveLocale(null)
+  }
 }
 
 export const initI18n = async () => {
