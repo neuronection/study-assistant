@@ -305,8 +305,11 @@ boot; changing it requires a restart and affects only profiles created after.
 The default `nginx.conf` is HTTP-only — use it only on loopback or behind a
 VPN. For internet-facing deployments:
 
-1. Mount `nginx-TLS.conf` over `nginx.conf` (uncomment the commented volumes in
-   the compose file, including `443:443`).
+1. Copy `docker/docker-compose.override.example.yml` to
+   `docker/docker-compose.override.yml`, uncomment the TLS ports/volumes there,
+   and mount `nginx-TLS.conf` over `nginx.conf` (the scripts merge the override
+   automatically; do not edit the bundled `docker-compose.standalone.yml` — an
+   upgrade replaces it).
 2. Provide certs at `docker/certs/fullchain.pem` + `privkey.pem` (certbot
    webroot renewals answer on port 80 via `/.well-known/acme-challenge/`).
 3. Set `SERVER_NAME` in the conf to your domain.

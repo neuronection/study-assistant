@@ -84,6 +84,9 @@ for file in docker-compose.prod.yml docker-compose.standalone.yml docker-compose
     exit 1
   fi
 done
+if [ -f "$ROOT/docker/docker-compose.override.example.yml" ]; then
+  cp "$ROOT/docker/docker-compose.override.example.yml" "$STAGE/docker/"
+fi
 for env in docker/.env.production.example .env.production.example .env.example; do
   if [ -f "$ROOT/$env" ]; then
     cp "$ROOT/$env" "$STAGE/docker/.env.production.example"

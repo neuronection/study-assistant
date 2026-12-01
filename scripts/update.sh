@@ -171,16 +171,15 @@ if [ "$OPERATOR_TYPED" -eq 1 ]; then
 fi
 
 IMAGE_PIN="$(env_value "$IMAGE_ENV" '')"
+OLD_PIN="$IMAGE_PIN"
+PIN_WILL_MOVE=0
 if [ -n "$NEW_PIN" ] && [ "$NEW_PIN" != "$IMAGE_PIN" ]; then
-    # Keep the previous pin (rollback): a comment in the env file
-    # (compose ignores comments) plus the printed rollback command.
-    printf '# previous %s (kept by scripts/update.sh %s): %s\n' \
-        "$IMAGE_ENV" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$IMAGE_PIN" >> "$ENV_FILE"
-    set_env_value "$IMAGE_ENV" "$NEW_PIN"
-    echo -e "${GREEN}Image pin moved: ${IMAGE_PIN:-<none>} → ${NEW_PIN}${NC}"
-    echo -e "${YELLOW}Rollback (previous pin kept in ${ENV_FILE}):${NC}"
-    echo "  bash scripts/update.sh --image ${IMAGE_PIN:-<previous pin>}"
+    # Export the intended pin for the checks/pull; persist it only after the
+    # stack is replaced and healthy (a failed run leaves the env file intact).
+    PIN_WILL_MOVE=1
     IMAGE_PIN="$NEW_PIN"
+    echo -e "${GREEN}Image pin will move: ${OLD_PIN:-<none>} → ${NEW_PIN}${NC}"
+    echo -e "${YELLOW}Rollback on failure: bash scripts/update.sh --image ${OLD_PIN:-<previous pin>}${NC}"
 elif [ -n "$IMAGE_PIN" ]; then
     echo -e "${GREEN}Keeping the current image pin: ${IMAGE_PIN}${NC}"
 fi
@@ -251,12 +250,24 @@ echo -e "${GREEN}Recreating the standalone stack...${NC}"
 if ! up_stack; then
     echo -e "${RED}docker compose up failed (exit above).${NC}" >&2
     report_compose_failure
-    echo -e "${YELLOW}Rollback: bash scripts/update.sh --image <previous pin>${NC}" >&2
+    echo -e "${YELLOW}Rollback: bash scripts/update.sh --image ${OLD_PIN:-<previous pin>}${NC}" >&2
     exit 3
 fi
 
 if [ "$NO_WAIT" -eq 0 ]; then
-    wait_for_backend_healthy || exit 3
+    if ! wait_for_backend_healthy; then
+        echo -e "${YELLOW}Rollback: bash scripts/update.sh --image ${OLD_PIN:-<previous pin>}${NC}" >&2
+        exit 3
+    fi
+fi
+
+if [ "$PIN_WILL_MOVE" -eq 1 ]; then
+    if [ -n "$OLD_PIN" ]; then
+        printf '# previous %s (kept by scripts/update.sh %s): %s\n' \
+            "$IMAGE_ENV" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$OLD_PIN" >> "$ENV_FILE"
+    fi
+    set_env_value "$IMAGE_ENV" "$NEW_PIN"
+    echo -e "${GREEN}Image pin saved: ${OLD_PIN:-<none>} → ${NEW_PIN}${NC}"
 fi
 
 echo

@@ -558,7 +558,7 @@ run_docker_script "$SB" update.sh
 assert_eq "update with new manifest exits 0" "$RUN_STATUS" "0"
 assert_contains "pin moved to the manifest digest" "$(grep '^STUDY_IMAGE=' "$SB/docker/.env")" "STUDY_IMAGE=$PIN_DIGEST"
 assert_contains "previous pin kept as a comment" "$(grep '# previous STUDY_IMAGE' "$SB/docker/.env")" "$OLD_PIN"
-assert_contains "pin move is reported" "$CASE_OUT" "Image pin moved"
+assert_contains "pin move is reported" "$CASE_OUT" "Image pin will move"
 assert_contains "rollback command printed" "$CASE_OUT" "update.sh --image $OLD_PIN"
 assert_contains "update pulls" "$RUN_CALLS" " pull"
 assert_contains "update recreates the stack (study's --no-build pair)" "$RUN_CALLS" "up -d --no-build"

@@ -52,6 +52,9 @@ DB_PASSWORD="${SA_DB_OWNER_PASSWORD:-${SA_DB_PASSWORD:?Set SA_DB_OWNER_PASSWORD 
 PROJECT="${SA_COMPOSE_PROJECT:-study-assistant}"
 COMPOSE_FILE="${SA_COMPOSE_FILE:-docker/docker-compose.standalone.yml}"
 COMPOSE=(docker compose -f "$ROOT/$COMPOSE_FILE")
+if [[ "$COMPOSE_FILE" == *standalone* && -f "$ROOT/docker/docker-compose.override.yml" ]]; then
+  COMPOSE+=(-f "$ROOT/docker/docker-compose.override.yml")
+fi
 
 echo "==> This restore will DESTROY:"
 echo "    - every object in the '$DB_NAME' database (volume ${PROJECT}_db_data),"

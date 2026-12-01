@@ -13,6 +13,11 @@ Release history from before the public launch lives in the
 
 ### Added
 
+- **Upgrades persist the image pin only after the new stack is healthy.** A failed pull,
+  compose start or health check leaves the env file on the previous pin and prints the
+  rollback. TLS/customisation now goes in `docker/docker-compose.override.yml` (copy the
+  shipped `docker-compose.override.example.yml`), which upgrades never replace.
+
 - **Updating a study instance is the same command.** Re-running the install
   one-liner prints the installed and latest releases, offers the upgrade
   (default No), backs up first and keeps the previous image pin for rollback;

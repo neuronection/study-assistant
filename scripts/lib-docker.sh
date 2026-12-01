@@ -15,7 +15,10 @@ RED='\033[0;31m'
 NC='\033[0m'
 
 COMPOSE_FILE="docker/docker-compose.standalone.yml"
+COMPOSE_OVERRIDE_FILE="docker/docker-compose.override.yml"
+[ -f "$COMPOSE_OVERRIDE_FILE" ] || COMPOSE_OVERRIDE_FILE="docker/docker-compose.override.yaml"
 COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
+if [ -f "$COMPOSE_OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$COMPOSE_OVERRIDE_FILE"); fi
 HEALTH_URL="http://127.0.0.1:${HTTP_PORT:-80}/api/v1/health"
 APP_URL="http://127.0.0.1:${HTTP_PORT:-80}/"
 
@@ -53,9 +56,11 @@ require_env() {
     # docker/.env (family convention), fall back to a root .env.
     if [ -f "docker/.env" ]; then
         COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
+        if [ -f "$COMPOSE_OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$COMPOSE_OVERRIDE_FILE"); fi
     elif [ -f ".env" ]; then
         echo -e "${YELLOW}Note: using root .env (docker/.env is the family convention).${NC}"
         COMPOSE_ENV_ARGS=(--env-file .env -f "${COMPOSE_FILE}")
+        if [ -f "$COMPOSE_OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$COMPOSE_OVERRIDE_FILE"); fi
     else
         die "docker/.env not found. Run: cp docker/.env.production.example docker/.env && set SA_DB_OWNER_PASSWORD + SA_DB_PASSWORD"
     fi
@@ -83,6 +88,7 @@ resolve_env_file() {
         ENV_FILE="docker/.env"
     fi
     COMPOSE_ENV_ARGS=(--env-file "$ENV_FILE" -f "${COMPOSE_FILE}")
+    if [ -f "$COMPOSE_OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$COMPOSE_OVERRIDE_FILE"); fi
 }
 
 # Read one KEY from the env file (last occurrence wins, compose's own rule).
