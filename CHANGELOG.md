@@ -13,13 +13,13 @@ Release history from before the public launch lives in the
 
 ### Added
 
-- **One shared language control.** Settings, onboarding and the shell now use
-  the same searchable picker built on the family `localeOptions`/`localeLabel`
-  contract. `zh-Hans` displays 🇨🇳 简体中文 with `Chinese (Simplified)`, flags are
-  decorative, and accessible names come from the helper. First visit resolves
-  `navigator.languages` in preference order, per candidate through
-  case-insensitive BCP-47 truncation and then H14 Chinese routing, falling back
-  to English; an explicit choice persists and always wins.
+- **Updating a study instance is the same command.** Re-running the install
+  one-liner prints the installed and latest releases, offers the upgrade
+  (default No), backs up first and keeps the previous image pin for rollback;
+  `--upgrade` performs it non-interactively. With no terminal it prints the
+  command instead of prompting, and re-running a current install still just
+  repairs it.
+
 - **French and Simplified Chinese interface locales.** The interface now ships
   six catalogs (en/el/de/es/fr/zh-Hans). French carries the full CLDR plural set
   (`_one`/`_many`/`_other`); zh-Hans uses `_other` only, and the completeness
