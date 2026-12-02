@@ -13,6 +13,12 @@ Release history from before the public launch lives in the
 
 ### Added
 
+- **A fresh install waits for `/ready`, not only `/health`.** That is the
+  migration gate; the installer no longer reports success while the app is
+  still booting.
+
+- **Restore places the archived env, and upgrades share one lock.** `restore.sh --with-env` writes `docker/.env.restored` (mode 600, key-level diff, never over the live file) and decrypts `.age` archives. One `<install>.installer.lock` now serialises install/update/backup/restore. Releases attach to a draft and publish only after the N-1 smoke; `latest` never moves backwards.
+
 - **Updating a study instance is the same command.** Re-running the install
   one-liner prints the installed and latest releases, offers the upgrade
   (default No), backs up first and keeps the previous image pin for rollback;
@@ -20,6 +26,19 @@ Release history from before the public launch lives in the
   command instead of prompting, and re-running a current install still just
   repairs it.
 
+- **The pre-upgrade snapshot includes the environment file.** The resolved
+  `.env` (mode 600) is archived with the database and uploads, so a rollback
+  keeps the data keys and the DB password. It is local and unencrypted by
+  default; set the age recipient to encrypt it, and note that an off-host
+  destination requires encryption.
+
+- **One shared language control.** Settings, onboarding and the shell now use
+  the same searchable picker built on the family `localeOptions`/`localeLabel`
+  contract. `zh-Hans` displays 🇨🇳 简体中文 with `Chinese (Simplified)`, flags are
+  decorative, and accessible names come from the helper. First visit resolves
+  `navigator.languages` in preference order, per candidate through
+  case-insensitive BCP-47 truncation and then H14 Chinese routing, falling back
+  to English; an explicit choice persists and always wins.
 - **French and Simplified Chinese interface locales.** The interface now ships
   six catalogs (en/el/de/es/fr/zh-Hans). French carries the full CLDR plural set
   (`_one`/`_many`/`_other`); zh-Hans uses `_other` only, and the completeness

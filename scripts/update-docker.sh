@@ -1,4 +1,6 @@
 #!/bin/bash
+# DEPRECATED (2026-12-02): this compatibility alias forwards to scripts/update.sh
+# (the family installer contract). It will be removed after 2027-06-30.
 
 # Study Assistant — one-command Docker update.
 #
@@ -13,8 +15,8 @@
 #   ./scripts/update-docker.sh -h|--help  # print this help and exit
 #
 # Idempotent: never bricks a running install — a failed git pull is a warning,
-# not an error, and docker/.env is never overwritten. Database and data
-# volumes are untouched.
+# not an error, and root .env is never overwritten (legacy docker/.env is the
+# migration fallback). Database and data volumes are untouched.
 
 print_help() {
   awk 'FNR==1 { next }

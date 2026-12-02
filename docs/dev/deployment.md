@@ -66,13 +66,19 @@ sets `HTTP_PORT` → pre-flights published ports → pulls → `up -d --no-build
 codes: `0` ok · `1` usage/prereq · `2` image pull · `3` compose config/start
 or health · `4` port conflict.
 
-Port plan: the bundle publishes one host port (`HTTP_PORT`, default 80).
+Port plan: the bundle publishes one host port (`HTTP_PORT`, default 8091).
 Multiple Neuronection stacks on one host get distinct ports
 (`--http-port 8090/8091/8092` for health/study/career).
 
 ### Updating a bundle install
 
 The same one-line URL updates — it is not install-only:
+
+Each upgrade extracts into `<install>.new`, preserves `.env`, the compose
+override, certificates and backups, swaps only after verification, and keeps
+the previous tree at `<install>.old`; `--rollback` swaps it back. The install
+dir/port/version are recorded under
+`${XDG_STATE_HOME:-~/.local/state}/neuronection/study/`.
 
 ```bash
 curl -fsSL https://neuronection.com/install/study.sh | bash
@@ -111,7 +117,7 @@ Manual equivalent, if you prefer to stage the release yourself:
    runs.
 
 Rollback: `bash scripts/update.sh --image <previous pin>` (recorded in the
-env file), and restore the pre-upgrade dump with `scripts/restore.sh` if
+env file), and restore the pre-upgrade dump with `scripts/restore.sh --with-env` if
 the release migrated the schema — pre-1.0 there is no downgrade path, so
 keep the previous bundle and a backup before every update.
 
@@ -135,6 +141,13 @@ docker compose -f docker/docker-compose.standalone.yml up -d --build
 # → http://localhost
 ```
 
+> **Recreate nginx after an app image change.** `proxy_pass http://app:…` is
+> resolved when nginx starts, so a rebuilt app can leave nginx on the old
+> container IP (502). Run
+> `docker compose -f docker/docker-compose.standalone.yml up -d --force-recreate nginx`
+> after the app is up — or use `scripts/update.sh` / `scripts/install.sh`,
+> which do it automatically.
+
 Deploy a pre-built image instead of building by setting
 `STUDY_IMAGE=ghcr.io/<owner>/<repo>:<tag>`.
 
@@ -150,7 +163,7 @@ docker compose -f docker/docker-compose.prod.yml \
 
 Set `SA_CLOUD_PROFILE` (`aws` / `azure`) and
 `SA_OBJECT_STORAGE_BACKEND` (`s3` / `azure_blob`) plus the provider values in
-`docker/.env`. Azure deployments should prefer managed identity; an
+`.env`. Azure deployments should prefer managed identity; an
 S3-compatible gateway (for example MinIO on Azure) uses
 `SA_OBJECT_STORAGE_BACKEND=s3` under the azure profile. Leave
 `SA_OBJECT_STORAGE_MAX_MB` unset so study's 200 MB host
@@ -287,12 +300,12 @@ The compose files set `SA_DEBUG=0`, `SA_PORT=8000`, `SA_HOST=0.0.0.0`,
 `SA_DATA_DIR=/data`, `SA_SPA_DIST=/app/frontend/dist`, the `SA_DATABASE_URL`
 of the `db` service and the five guarded secrets (`SA_DB_OWNER_PASSWORD`,
 `SA_DB_PASSWORD`, `SA_SESSION_KEY`, `SA_REFRESH_KEY`, `SA_DATA_KEY`) via a
-`docker/.env` with `:?` guards. Configuration is via
+`.env` with `:?` guards. Configuration is via
 `SA_*` env vars (see `backend/app/core/config.py`); **there are no AI secrets in
 the environment** — API keys are entered in the app and stored in the OS keyring
-of the host running the backend. A root `.env` is honored but not required
-(`scripts/install.sh` prefers `docker/.env` and falls back to a root `.env`
-from a source-checkout install).
+of the host running the backend. Root `.env` is the canonical live file
+(contract v2); an older install that still keeps its live env at `docker/.env`
+is migrated to `.env` by the next `--upgrade`.
 
 `SA_DEFAULT_CONTENT_LANGUAGE` (optional; `auto` or a base tag such as `es`)
 seeds the generated-content language for **new** profiles on a server
@@ -305,8 +318,11 @@ boot; changing it requires a restart and affects only profiles created after.
 The default `nginx.conf` is HTTP-only — use it only on loopback or behind a
 VPN. For internet-facing deployments:
 
-1. Mount `nginx-TLS.conf` over `nginx.conf` (uncomment the commented volumes in
-   the compose file, including `443:443`).
+1. Copy `docker/docker-compose.override.example.yml` to
+   `docker/docker-compose.override.yml`, uncomment the TLS ports/volumes there,
+   and mount `nginx-TLS.conf` over `nginx.conf` (the scripts merge the override
+   automatically; do not edit the bundled `docker-compose.standalone.yml` — an
+   upgrade replaces it).
 2. Provide certs at `docker/certs/fullchain.pem` + `privkey.pem` (certbot
    webroot renewals answer on port 80 via `/.well-known/acme-challenge/`).
 3. Set `SERVER_NAME` in the conf to your domain.
@@ -357,6 +373,19 @@ In-app restore (upload or stored-by-name) is available from Settings → Data.
 A T1 backup must leave the host. `scripts/backup.sh` uploads the finished
 archive to every configured target (rclone / aws s3 / azcopy) and — when the
 destination is shared — encrypts it first:
+
+The pre-upgrade snapshot taken by the one-liner includes `.env` (mode 600),
+so a restore keeps the data keys and the DB password. The first upgrade is a
+caveat: it takes its snapshot with the *installed* release's `backup.sh`, so a
+release that predates the env-in-archive change may not include `.env` — take a
+manual backup (`scripts/backup.sh`) or verify the archive before relying on it.
+Snapshots from this release do. It is local and unencrypted
+by default; set `SA_BACKUP_AGE_RECIPIENT` (keep the age private key off-host) to
+encrypt it. A configured off-host target requires encryption.
+Set `BACKUP_KEEP=N` to prune older local archives after a successful run
+(remote copies are never pruned).
+New installs write snapshots to `${XDG_DATA_HOME:-~/.local/share}/neuronection/study/backups`;
+an existing `<install>/backups` is kept. `BACKUP_DIR` overrides either.
 
 ```bash
 SA_BACKUP_RCLONE_REMOTE=myremote:study-backups   # rclone copy

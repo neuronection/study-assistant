@@ -4,9 +4,9 @@ name: Release install smoke
 # clean runner, from the release assets only (no checkout, no source): the
 # versioned bootstrap resolves the tag, verifies the bundle's SHA-256
 # against SHA256SUMS, --dry-run writes nothing, the real install boots the
-# pinned stack (never :latest), writes docker/.env at 0600, waits on
+# pinned stack (never :latest), writes .env at 0600, waits on
 # study's health path (/api/v1/health — installer.json healthPath, NOT
-# career/health's /health) and a re-run of install.sh keeps docker/.env
+# career/health's /health) and a re-run of install.sh keeps .env
 # byte-identical.
 #
 # Trigger: the Release workflow completing on a tag (workflow_run), or a
@@ -124,7 +124,7 @@ jobs:
           [ ! -e "$RUNNER_TEMP/study" ] || { echo "::error::--dry-run created the target directory"; exit 1; }
           echo "dry run resolved $TAG, printed the digest pin and wrote nothing into $RUNNER_TEMP/study"
 
-      - name: Install the release (digest pin, docker/.env 0600, /api/v1/health)
+      - name: Install the release (digest pin, .env 0600, /api/v1/health)
         run: |
           set -euo pipefail
           set +e
@@ -138,15 +138,15 @@ jobs:
           grep -q "App is healthy" <<<"$out"
 
           cd "$RUNNER_TEMP/study"
-          # docker/.env: created 0600 with the release digest pin and
+          # .env: created 0600 with the release digest pin and
           # study's five per-instance secrets generated (presence only —
           # values are random per run, never asserted, never printed).
-          [ -f docker/.env ] || { echo "::error::install completed without docker/.env"; exit 1; }
-          [ "$(stat -c %a docker/.env)" = "600" ] || { echo "::error::docker/.env is not 0600"; exit 1; }
-          grep -qE '^STUDY_IMAGE=ghcr\.io/[^ ]+@sha256:[0-9a-f]{64}$' docker/.env \
-            || { echo "::error::the release digest pin did not land in docker/.env"; exit 1; }
+          [ -f .env ] || { echo "::error::install completed without .env"; exit 1; }
+          [ "$(stat -c %a .env)" = "600" ] || { echo "::error::.env is not 0600"; exit 1; }
+          grep -qE '^STUDY_IMAGE=ghcr\.io/[^ ]+@sha256:[0-9a-f]{64}$' .env \
+            || { echo "::error::the release digest pin did not land in .env"; exit 1; }
           for key in SA_SESSION_KEY SA_REFRESH_KEY SA_DATA_KEY SA_DB_OWNER_PASSWORD SA_DB_PASSWORD; do
-            grep -qE "^${key}=..+$" docker/.env || { echo "::error::$key was not generated"; exit 1; }
+            grep -qE "^${key}=..+$" .env || { echo "::error::$key was not generated"; exit 1; }
           done
           # G8: the installer prints none of the five secrets (grep -qF
           # keeps the values out of this log even on failure).
@@ -160,7 +160,7 @@ jobs:
                 fi
                 ;;
             esac
-          done < docker/.env
+          done < .env
 
           # Study's health path is /api/v1/health (installer.json
           # healthPath), NOT /health — career/health's path would 404
@@ -173,7 +173,7 @@ jobs:
 
           # The rendered stack never falls back to a mutable ref (G8:
           # no :latest / :main) and carries the release digest.
-          docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml config \
+          docker compose --env-file .env -f docker/docker-compose.standalone.yml config \
             | sed -n 's/^[[:space:]]*image:[[:space:]]*//p' | sed 's/^"\(.*\)"$/\1/' | sort -u \
             | tee "$RUNNER_TEMP/images.txt"
           grep -qE '@sha256:[0-9a-f]{64}$' "$RUNNER_TEMP/images.txt" \
@@ -187,11 +187,11 @@ jobs:
             exit 1
           fi
 
-      - name: Re-run install.sh keeps docker/.env byte-identical
+      - name: Re-run install.sh keeps .env byte-identical
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/study"
-          BEFORE="$(sha256sum docker/.env | awk '{print $1}')"
+          BEFORE="$(sha256sum .env | awk '{print $1}')"
           set +e
           out="$(bash scripts/install.sh --http-port "$SMOKE_PORT" 2>&1)"
           status=$?
@@ -199,17 +199,16 @@ jobs:
           printf '%s\n' "$out"
           [ "$status" -eq 0 ] || { echo "::error::the install.sh re-run failed (exit $status)"; exit 1; }
           grep -q "leaving it untouched" <<<"$out"
-          AFTER="$(sha256sum docker/.env | awk '{print $1}')"
-          [ "$BEFORE" = "$AFTER" ] || { echo "::error::the re-run rewrote docker/.env"; exit 1; }
+          AFTER="$(sha256sum .env | awk '{print $1}')"
+          [ "$BEFORE" = "$AFTER" ] || { echo "::error::the re-run rewrote .env"; exit 1; }
           curl -fsS "http://127.0.0.1:${SMOKE_PORT}/api/v1/health" | grep -q '"status"'
-          echo "re-run kept docker/.env byte-identical and refreshed the stack"
+          echo "re-run kept .env byte-identical and refreshed the stack"
 
       - name: Tear the smoke stack down
         if: always()
         run: |
           set -u
           cd "$RUNNER_TEMP/study" 2>/dev/null || exit 0
-          env_file="docker/.env"
-          [ -f "$env_file" ] || env_file=".env"
+          env_file=".env"
           [ -f "$env_file" ] || exit 0
           docker compose --env-file "$env_file" -f docker/docker-compose.standalone.yml down -v >/dev/null 2>&1 || true

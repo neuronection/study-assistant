@@ -10,7 +10,7 @@ Description=Study Assistant off-host backup
 [Service]
 Type=oneshot
 WorkingDirectory=/srv/study-assistant
-EnvironmentFile=/srv/study-assistant/docker/.env
+EnvironmentFile=/srv/study-assistant/.env
 ExecStart=/srv/study-assistant/scripts/backup.sh
 ```
 

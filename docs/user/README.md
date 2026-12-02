@@ -17,6 +17,7 @@ tour below. For the exhaustive list of everything the app does, see the
 | Guide | What you will learn |
 |---|---|
 | [Getting started](getting-started.md) | Launch modes, the first-run wizard, connecting an AI provider, the study loop |
+| [Operations](operations.md) | Self-host install, update, rollback, backup and restore commands |
 | [Feature catalog](features.md) | Everything, as built — the reference tour |
 | [Courses and outlines](courses.md) | Course trees, AI outlines, the node workspace |
 | [Exploring topics — the Scratchpad](exploring.md) | A private playground for ideas before they become a course |

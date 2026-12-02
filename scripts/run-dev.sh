@@ -91,9 +91,10 @@ if [[ "$WEB" = true ]]; then
       dc_info "dev-db not reachable on 5434 — starting docker/docker-compose.dev-db.yml"
       # --env-file: compose interpolates ${POSTGRES_DB}/${POSTGRES_TEST_DB}/
       # ${SA_DB_PORT} from the compose file's *directory* .env by default —
-      # i.e. docker/.env, the standalone/prod stack's env file — so a prod
-      # value could silently reshape the dev DB the run script then connects
-      # to. Pin the interpolation to the dev root .env (empty env when it is
+      # root .env is the live env (legacy docker/.env is the migration
+      # fallback) — so a prod value could silently reshape the dev DB the
+      # run script then connects to. Pin the interpolation to the dev root
+      # .env (empty env when it is
       # absent); shell exports (worktree-style SA_DB_PORT/
       # COMPOSE_PROJECT_NAME overrides) still win over it. The bootstrap
       # password is already pinned in the compose file for the same reason.

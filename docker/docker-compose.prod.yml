@@ -2,7 +2,7 @@
 # externally or via docker-compose.standalone.yml, which ships the family
 # nginx flavor).
 #
-#   cp docker/.env.production.example docker/.env   # then set SA_DB_PASSWORD
+#   cp docker/.env.production.example .env   # then set SA_DB_PASSWORD
 #   docker compose -f docker/docker-compose.prod.yml up -d --build
 #   # scheduled DB + data backups: add --profile backup
 #
@@ -32,9 +32,9 @@ services:
       POSTGRES_USER: neuronection_study_owner
       # ADR-0064: two roles, two credentials. The owner bootstraps the DB;
       # the app role gets SA_DB_APP_PASSWORD (the operator's SA_DB_PASSWORD).
-      POSTGRES_PASSWORD: ${SA_DB_OWNER_PASSWORD:?Set SA_DB_OWNER_PASSWORD in docker/.env (see docker/.env.production.example)}
+      POSTGRES_PASSWORD: ${SA_DB_OWNER_PASSWORD:?Set SA_DB_OWNER_PASSWORD in .env (see docker/.env.production.example)}
       SA_DB_APP_USER: neuronection_study_app
-      SA_DB_APP_PASSWORD: ${SA_DB_PASSWORD:?Set SA_DB_PASSWORD in docker/.env (see docker/.env.production.example)}
+      SA_DB_APP_PASSWORD: ${SA_DB_PASSWORD:?Set SA_DB_PASSWORD in .env (see docker/.env.production.example)}
     volumes:
       - db_data:/var/lib/postgresql/data
       - ./init-db.sh:/docker-entrypoint-initdb.d/01-init-db.sh:ro
@@ -64,10 +64,10 @@ services:
     environment:
       SA_DATA_DIR: /data
       # Per-instance key family (identity-auth §8) — alembic boots the app
-      # Settings (env.py); pinned in docker/.env.
-      SA_SESSION_KEY: ${SA_SESSION_KEY:?Set SA_SESSION_KEY in docker/.env}
-      SA_REFRESH_KEY: ${SA_REFRESH_KEY:?Set SA_REFRESH_KEY in docker/.env}
-      SA_DATA_KEY: ${SA_DATA_KEY:?Set SA_DATA_KEY in docker/.env}
+      # Settings (env.py); pinned in .env.
+      SA_SESSION_KEY: ${SA_SESSION_KEY:?Set SA_SESSION_KEY in .env}
+      SA_REFRESH_KEY: ${SA_REFRESH_KEY:?Set SA_REFRESH_KEY in .env}
+      SA_DATA_KEY: ${SA_DATA_KEY:?Set SA_DATA_KEY in .env}
       SA_DB_NAME: ${SA_DB_NAME:-neuronection_study}
       SA_DB_USER: neuronection_study_app
       # Distinct secrets (ADR-0064): the owner DSN lives ONLY here; the app

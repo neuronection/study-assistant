@@ -2,7 +2,9 @@
 # Build the source-free deployment bundle for Study Assistant releases:
 #
 #   study-compose-v<version>.tar.gz   docker/ runtime + scripts/{install,update,
-#                                     backup,restore,lib-docker}.sh + installer.json
+#                                     backup,restore,uninstall,lib-docker,
+#                                     lib-family,lib-update,lib-install}.sh +
+#                                     installer.json
 #   manifest.json                     schemaVersion 2: product,
 #                                     version/tag/commit, contractVersion,
 #                                     images.app digest, bundle sha/bytes and
@@ -36,7 +38,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PRODUCT="study"
-CONTRACT_VERSION="1"
+CONTRACT_VERSION="2"
 VERSION="${VERSION:-}"
 IMAGE=""
 OUT_DIR="dist"
@@ -84,6 +86,9 @@ for file in docker-compose.prod.yml docker-compose.standalone.yml docker-compose
     exit 1
   fi
 done
+if [ -f "$ROOT/docker/docker-compose.override.example.yml" ]; then
+  cp "$ROOT/docker/docker-compose.override.example.yml" "$STAGE/docker/"
+fi
 for env in docker/.env.production.example .env.production.example .env.example; do
   if [ -f "$ROOT/$env" ]; then
     cp "$ROOT/$env" "$STAGE/docker/.env.production.example"
@@ -96,7 +101,7 @@ done
 }
 # Bundle-owned installer surface: the installer and updater run from the
 # extracted bundle; backup/restore/lib-docker stay for the host.
-for file in install.sh update.sh backup.sh restore.sh uninstall.sh lib-docker.sh; do
+for file in install.sh update.sh backup.sh restore.sh uninstall.sh lib-docker.sh lib-family.sh lib-update.sh lib-install.sh; do
   if [ -f "$ROOT/scripts/$file" ]; then
     cp "$ROOT/scripts/$file" "$STAGE/scripts/"
   else
@@ -170,6 +175,20 @@ $(printf '%b' "$SHA_LINES")
   }
 }
 JSON
+if [ -n "${MIN_UPGRADE_FROM:-}" ]; then
+  python3 - "$OUT_DIR/manifest.json" "$MIN_UPGRADE_FROM" "${UNSUPPORTED_REASON:-}" <<'PYUPGRADE'
+import json, sys
+path, minimum, reason = sys.argv[1], sys.argv[2], sys.argv[3]
+man = json.load(open(path, encoding="utf-8"))
+up = {"minUpgradeFrom": minimum}
+if reason:
+    up["unsupportedReason"] = reason
+man["upgrade"] = up
+json.dump(man, open(path, "w", encoding="utf-8"), indent=2)
+open(path, "a").write("\n")
+PYUPGRADE
+fi
+
 (
   cd "$OUT_DIR"
   sha256sum "$(basename "$BUNDLE")" manifest.json > SHA256SUMS

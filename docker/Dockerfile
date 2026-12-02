@@ -11,7 +11,7 @@
 # The family auth-kit is a git-SHA dependency (root pyproject.toml/uv.lock);
 # uv clones it during sync, so the build stage installs git transiently.
 
-FROM node:26-alpine AS frontend-build
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS frontend-build
 WORKDIR /build
 RUN npm install -g pnpm@11
 COPY pnpm-workspace.yaml pnpm-lock.yaml ./
@@ -21,7 +21,7 @@ RUN pnpm install --frozen-lockfile
 COPY frontend/ frontend/
 RUN pnpm --filter frontend build
 
-FROM python:3.12-slim AS runtime
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
