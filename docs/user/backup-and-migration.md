@@ -5,6 +5,8 @@ Cross-VM mechanics live in the canonical runbook:
 (The desktop app's data-folder backup is a different story — see
 `docs/user/backup.md`.)
 
+> **Operations:** install, update, roll back and restore with the [operations guide](operations.md).
+
 ## What one backup contains
 
 `bash scripts/backup.sh [output-dir]` produces

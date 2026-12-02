@@ -267,6 +267,19 @@
               "description": "Common problems and fixes — AI setup, OCR, uploads, blank window, backups."
             }
           ]
+        },
+        {
+          "id": "user-operations",
+          "title": "Operations",
+          "icon": "Wrench",
+          "items": [
+            {
+              "id": "operations-page",
+              "file": "user/operations.md",
+              "title": "Install, update and restore",
+              "description": "The product-specific install, update, rollback, backup and restore commands for a self-hosted instance, with the canonical cross-VM runbook."
+            }
+          ]
         }
       ]
     },
