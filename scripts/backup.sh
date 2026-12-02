@@ -2,7 +2,8 @@
 # Study Assistant instance backup (Docker deployment): Postgres dump + data
 # volume (blobs, cache, thumbnails, import-inbox, in-app backups).
 # Usage: scripts/backup.sh [output-dir]
-# Reads docker/.env (or environment) for SA_DB_* settings. Output:
+# Reads the resolved env file (.env, or the legacy location on an unmigrated
+# tree) or the environment for SA_DB_* settings. Output:
 #   <output-dir>/study-assistant-YYYYMMDD-HHMMSS.tar.gz
 #     manifest.json   — what this archive contains
 #     database.dump   — pg_dump custom format (neuronection_study)
@@ -10,7 +11,7 @@
 #   <output-dir>/backup_runs.jsonl — one ledger row per run (ADR-0063)
 #
 # Off-host upload (ADR-0063: a T1 backup must leave the host). Set one or
-# more targets in docker/.env or the environment; every configured target
+# more targets in .env or the environment; every configured target
 # receives the archive:
 #   SA_BACKUP_RCLONE_REMOTE   rclone remote, e.g. "myremote:study-backups"
 #   SA_BACKUP_S3_URI          S3 prefix,        e.g. "s3://bucket/study" (aws cli)
@@ -41,26 +42,28 @@ OUT_DIR="${1:-$ROOT/backups}"
 # shellcheck source=/dev/null
 source "$ROOT/scripts/lib-docker.sh"
 
-# Load docker/.env (family convention) or a root .env. Does not override
-# real env vars.
+# Load the resolved env file. lib-docker.sh (sourced above) ran
+# resolve_env_file, so root .env wins and an unmigrated legacy tree still
+# works. Does not override real env vars.
 ENV_FILE_USED=""
-for env_file in "$ROOT/docker/.env" "$ROOT/.env"; do
-  if [[ -f "$env_file" ]]; then
-    ENV_FILE_USED="$env_file"
-    set -a
-    # shellcheck disable=SC1090
-    source "$env_file"
-    set +a
-    break
-  fi
-done
+if [[ -f "$ROOT/$ENV_FILE" ]]; then
+  ENV_FILE_USED="$ROOT/$ENV_FILE"
+  set -a
+  # shellcheck disable=SC1090
+  source "$ENV_FILE_USED"
+  set +a
+fi
+
+# Destination values may be signed URLs (a bearer credential). Echo and
+# ledger only the redacted form; the uploader still receives the raw value.
+redact_destination() { printf '%s' "${1%%\?*}"; }
 
 # --check is the bootstrap's pre-upgrade probe: read-only.
 if [ "$CHECK_ONLY" -eq 1 ]; then
   command -v docker >/dev/null 2>&1 || { echo "backup check: docker is not installed" >&2; exit 2; }
   docker compose version >/dev/null 2>&1 || { echo "backup check: docker compose is not available" >&2; exit 2; }
   if [ -z "${SA_DB_OWNER_PASSWORD:-${SA_DB_PASSWORD:-}}" ]; then
-    echo "backup check: SA_DB_OWNER_PASSWORD is not set (env or docker/.env)" >&2
+    echo "backup check: SA_DB_OWNER_PASSWORD is not set (env or .env)" >&2
     exit 2
   fi
   if [ -n "${SA_BACKUP_RCLONE_REMOTE:-}${SA_BACKUP_S3_URI:-}${SA_BACKUP_AZURE_URL:-}" ] \
@@ -85,7 +88,7 @@ mkdir -p "$OUT_DIR"
 
 DB_NAME="${SA_DB_NAME:-neuronection_study}"
 DB_OWNER="${SA_DB_OWNER:-neuronection_study_owner}"
-DB_PASSWORD="${SA_DB_OWNER_PASSWORD:-${SA_DB_PASSWORD:?Set SA_DB_OWNER_PASSWORD (env or docker/.env)}}"
+DB_PASSWORD="${SA_DB_OWNER_PASSWORD:-${SA_DB_PASSWORD:?Set SA_DB_OWNER_PASSWORD (env or .env)}}"
 PROJECT="${SA_COMPOSE_PROJECT:-study-assistant}"
 COMPOSE_FILE="${SA_COMPOSE_FILE:-docker/docker-compose.standalone.yml}"
 COMPOSE=(docker compose -f "$ROOT/$COMPOSE_FILE")
@@ -106,18 +109,27 @@ echo "==> Archiving data volume (blobs, cache, thumbnails, import-inbox)"
 docker run --rm -v "${PROJECT}_data":/data:ro -v "$WORK":/out alpine \
   tar czf /out/data.tar.gz -C /data .
 
+if [[ -f "$ROOT/installer.json" ]]; then
+  echo "==> Archiving installer.json"
+  cp "$ROOT/installer.json" "$WORK/installer.json"
+  chmod 644 "$WORK/installer.json"
+fi
+
 echo "==> Archiving the resolved env file (mode 600)"
 if [[ -n "${ENV_FILE_USED:-}" ]]; then
   cp "$ENV_FILE_USED" "$WORK/env"
   chmod 600 "$WORK/env"
 else
-  echo "warning: no env file found (docker/.env or .env) — skipping the env snapshot" >&2
+  echo "warning: no env file found — skipping the env snapshot" >&2
 fi
 
+CONTENTS='"database.dump (pg_dump custom format)", "data.tar.gz (SA_DATA_DIR volume)"'
+[[ -f "$WORK/installer.json" ]] && CONTENTS+=', "installer.json"'
+[[ -f "$WORK/env" ]] && CONTENTS+=', "env (.env, mode 600)"'
 cat > "$WORK/manifest.json" <<EOF
 {
   "created_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "contents": ["database.dump (pg_dump custom format)", "data.tar.gz (SA_DATA_DIR volume)", "env (resolved .env, mode 600)"],
+  "contents": [$CONTENTS],
   "postgres_db": "$DB_NAME",
   "postgres_owner": "$DB_OWNER",
   "app_version": "see /api/v1/health"
@@ -149,7 +161,7 @@ SHA="$(sha256sum "$UPLOAD_PATH" | cut -d' ' -f1)"
 BYTES="$(stat -c%s "$UPLOAD_PATH")"
 
 if [[ "$UPLOAD_PATH" == "$ARCHIVE" ]] && [[ -n "${SA_BACKUP_RCLONE_REMOTE:-}${SA_BACKUP_S3_URI:-}${SA_BACKUP_AZURE_URL:-}" ]]; then
-  echo "refusing to upload an unencrypted archive that contains docker/.env — set SA_BACKUP_AGE_RECIPIENT (keep the private key off-host)." >&2
+  echo "refusing to upload an unencrypted archive that contains .env — set SA_BACKUP_AGE_RECIPIENT (keep the private key off-host)." >&2
   exit 1
 fi
 
@@ -159,21 +171,21 @@ fi
 STATUS="local-only"
 declare -a UPLOADED=()
 if [[ -n "${SA_BACKUP_RCLONE_REMOTE:-}" ]]; then
-  echo "==> Uploading to rclone remote '$SA_BACKUP_RCLONE_REMOTE'"
+  echo "==> Uploading to rclone remote '$(redact_destination "$SA_BACKUP_RCLONE_REMOTE")'"
   rclone copy "$UPLOAD_PATH" "$SA_BACKUP_RCLONE_REMOTE/" \
-    && UPLOADED+=("rclone:$SA_BACKUP_RCLONE_REMOTE") \
+    && UPLOADED+=("rclone:$(redact_destination "$SA_BACKUP_RCLONE_REMOTE")") \
     || { STATUS="upload-failed"; echo "    rclone upload FAILED (archive kept locally)" >&2; }
 fi
 if [[ -n "${SA_BACKUP_S3_URI:-}" ]]; then
-  echo "==> Uploading to S3 '$SA_BACKUP_S3_URI'"
+  echo "==> Uploading to S3 '$(redact_destination "$SA_BACKUP_S3_URI")'"
   aws s3 cp "$UPLOAD_PATH" "$SA_BACKUP_S3_URI/$UPLOAD_NAME" \
-    && UPLOADED+=("$SA_BACKUP_S3_URI") \
+    && UPLOADED+=("$(redact_destination "$SA_BACKUP_S3_URI")") \
     || { STATUS="upload-failed"; echo "    aws s3 upload FAILED (archive kept locally)" >&2; }
 fi
 if [[ -n "${SA_BACKUP_AZURE_URL:-}" ]]; then
-  echo "==> Uploading with azcopy"
+  echo "==> Uploading with azcopy to $(redact_destination "$SA_BACKUP_AZURE_URL")"
   azcopy copy "$UPLOAD_PATH" "$SA_BACKUP_AZURE_URL/$UPLOAD_NAME" \
-    && UPLOADED+=("azcopy:$SA_BACKUP_AZURE_URL") \
+    && UPLOADED+=("azcopy:$(redact_destination "$SA_BACKUP_AZURE_URL")") \
     || { STATUS="upload-failed"; echo "    azcopy upload FAILED (archive kept locally)" >&2; }
 fi
 if [[ "$STATUS" == "local-only" && "${#UPLOADED[@]}" -gt 0 ]]; then

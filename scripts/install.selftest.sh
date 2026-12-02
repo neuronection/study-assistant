@@ -8,8 +8,8 @@
 # port-conflict cases. Covers the contract flags, the image pin sources
 # (manifest / --image-tag / $STUDY_IMAGE), the :latest refusal, the
 # release-skew guard, the image assert, the port pre-flight, --auto-ports,
-# --reset, the /api/v1/health wait failure reporting, study's docker/.env →
-# root .env fallback, study's refresh_images / up_stack --no-build start
+# --reset, the /api/v1/health wait failure reporting, root .env (with the
+# legacy docker/.env migration), study's refresh_images / up_stack --no-build start
 # pair, the contractVersion 2 bundle/manifest shape (lib-family.sh and the
 # shared lib-update.sh and lib-install.sh, including docker/init-db.sh), the
 # lib-family source order and the shared install/update cores (source order,
@@ -74,10 +74,10 @@ YAML
         "$port" "$HARNESS_PIN" "$HARNESS_PIN" > "$DIR/fixtures/compose.json"
 }
 
-# An existing operator docker/.env: the update cases start from the previous
+# An existing operator .env (root): the update cases start from the previous
 # pin and the sandbox's published port.
 product_seed_env() { # DIR
-    cat > "$1/docker/.env" <<ENV
+    cat > "$1/.env" <<ENV
 SA_SESSION_KEY=marker-session-secret-keep-me
 SA_REFRESH_KEY=marker-refresh-secret-keep-me
 SA_DATA_KEY=marker-data-secret-keep-me
@@ -122,7 +122,7 @@ assert cfg["healthPath"] == "/api/v1/health", "study's health endpoint is /api/v
 assert cfg["docsUrl"] == "https://neuronection.com/docs/study", cfg["docsUrl"]
 assert cfg["installUrl"] == "https://neuronection.com/install/study.sh", cfg["installUrl"]
 assert cfg["contractVersion"] == "2"
-assert cfg["envFile"] == "docker/.env", cfg["envFile"]
+assert cfg["envFile"] == ".env", cfg["envFile"]
 assert cfg["dbService"] == "db", cfg["dbService"]
 assert cfg["backupLedger"] == "jsonl", cfg["backupLedger"]
 assert cfg["restoreMode"] == "in-place", cfg["restoreMode"]
@@ -163,6 +163,29 @@ new_sandbox() { # NAME PIN [PORT]
 
 seed_env() { # DIR PIN PORT
     SEED_PIN="$2" SEED_PORT="$3" product_seed_env "$1"
+}
+
+# Run a script from the sandbox's own scripts/ copy so ROOT/SCRIPT_DIR is the
+# sandbox (harness_run always runs the repo copy, which is right for most
+# cases but wrong for the root-relative env migration).
+run_sandbox_script() { # DIR SCRIPT [ARGS...]
+    local DIR="$1" script="$2"
+    shift 2
+    CASE_OUT="$(cd "$DIR" && env \
+        HOME="$DIR/home" \
+        XDG_STATE_HOME="$DIR/home/.local/state" \
+        XDG_DATA_HOME="$DIR/home/.local/share" \
+        NEURONECTION_STATE_DIR="$DIR/state" \
+        DOCKER_FIXTURES="$DIR/fixtures" \
+        DOCKER_CALLS="$DIR/calls" \
+        CURL_FIXTURES="$DIR/fixtures" \
+        CURL_CALLS="$DIR/curl_calls" \
+        HEALTH_WAIT_INTERVAL=1 HEALTH_WAIT_ATTEMPTS=2 \
+        READY_WAIT_INTERVAL=1 READY_WAIT_ATTEMPTS=2 \
+        CURL_MODE="${CURL_MODE:-ok}" PULL_MODE="${PULL_MODE:-ok}" \
+        bash "$DIR/scripts/$script" "$@" </dev/null 2>&1)"
+    RUN_STATUS=$?
+    RUN_CALLS="$(cat "$DIR/calls" 2>/dev/null || true)"
 }
 
 product_cases() {
@@ -238,18 +261,18 @@ say "${HARNESS_YELLOW}install.sh: image pin sources${HARNESS_NC}"
 SB="$(new_sandbox pin-manifest "$PIN_DIGEST" "$FREE_PORT")"
 harness_run "$SB" install.sh --env-only
 assert_eq "--env-only with manifest exits 0" "$RUN_STATUS" "0"
-assert_contains "manifest digest pinned" "$(grep '^STUDY_IMAGE=' "$SB/docker/.env")" "STUDY_IMAGE=$PIN_DIGEST"
+assert_contains "manifest digest pinned" "$(grep '^STUDY_IMAGE=' "$SB/.env")" "STUDY_IMAGE=$PIN_DIGEST"
 assert_not_contains "--env-only pulls nothing" "$RUN_CALLS" " pull"
 assert_not_contains "--env-only starts nothing" "$RUN_CALLS" " up -d"
-assert_eq ".env is 0600" "$(stat -c %a "$SB/docker/.env")" "600"
-if grep -qE 'replace-with-generated|^SA_DB_OWNER_PASSWORD=change-me|^SA_DB_PASSWORD=change-me$' "$SB/docker/.env"; then
+assert_eq ".env is 0600" "$(stat -c %a "$SB/.env")" "600"
+if grep -qE 'replace-with-generated|^SA_DB_OWNER_PASSWORD=change-me|^SA_DB_PASSWORD=change-me$' "$SB/.env"; then
     bad "placeholders were replaced by generated secrets"
 else
     ok "placeholders were replaced by generated secrets"
 fi
-SK1="$(grep '^SA_SESSION_KEY=' "$SB/docker/.env" | cut -d= -f2-)"
-SK2="$(grep '^SA_REFRESH_KEY=' "$SB/docker/.env" | cut -d= -f2-)"
-SK3="$(grep '^SA_DATA_KEY=' "$SB/docker/.env" | cut -d= -f2-)"
+SK1="$(grep '^SA_SESSION_KEY=' "$SB/.env" | cut -d= -f2-)"
+SK2="$(grep '^SA_REFRESH_KEY=' "$SB/.env" | cut -d= -f2-)"
+SK3="$(grep '^SA_DATA_KEY=' "$SB/.env" | cut -d= -f2-)"
 if [ "$SK1" != "$SK2" ] && [ "$SK2" != "$SK3" ]; then
     ok "the three key-family secrets are independent"
 else
@@ -261,7 +284,7 @@ assert_not_contains "secrets are not printed (data key)" "$CASE_OUT" "$SK3"
 SB="$(new_sandbox pin-keyref "$PIN_DIGEST" "$FREE_PORT")"
 harness_run "$SB" install.sh --env-only --image "app=$PIN_DIGEST"
 assert_eq "--image KEY=REF (the bootstrap hand-off form) exits 0" "$RUN_STATUS" "0"
-assert_contains "KEY=REF pin lands in docker/.env" "$(grep '^STUDY_IMAGE=' "$SB/docker/.env")" "STUDY_IMAGE=$PIN_DIGEST"
+assert_contains "KEY=REF pin lands in .env" "$(grep '^STUDY_IMAGE=' "$SB/.env")" "STUDY_IMAGE=$PIN_DIGEST"
 
 SB="$(new_sandbox pin-rogue "$PIN_DIGEST" "$FREE_PORT")"
 harness_run "$SB" install.sh --env-only --image "rogue=$PIN_DIGEST"
@@ -271,19 +294,19 @@ assert_contains "foreign key names imageKeys" "$CASE_OUT" "unknown image key 'ro
 SB="$(new_sandbox pin-tag "$PIN_DIGEST" "$FREE_PORT")"
 harness_run "$SB" install.sh --env-only --image-tag v0.13.1
 assert_eq "--image-tag exits 0" "$RUN_STATUS" "0"
-assert_contains "tag resolves via the manifest repo" "$(grep '^STUDY_IMAGE=' "$SB/docker/.env")" "STUDY_IMAGE=ghcr.io/neuronection/study-assistant:0.13.1"
+assert_contains "tag resolves via the manifest repo" "$(grep '^STUDY_IMAGE=' "$SB/.env")" "STUDY_IMAGE=ghcr.io/neuronection/study-assistant:0.13.1"
 
 SB="$(new_sandbox pin-env "$PIN_DIGEST" "$FREE_PORT")"
 rm "$SB/manifest.json"
 CASE_OUT="$(cd "$SB" && STUDY_IMAGE="$PIN_DIGEST" bash "$CORE/scripts/install.sh" --env-only 2>&1)"
 assert_eq "STUDY_IMAGE env pins" "$?" "0"
-assert_contains "env pin lands in docker/.env" "$(grep '^STUDY_IMAGE=' "$SB/docker/.env")" "STUDY_IMAGE=$PIN_DIGEST"
+assert_contains "env pin lands in .env" "$(grep '^STUDY_IMAGE=' "$SB/.env")" "STUDY_IMAGE=$PIN_DIGEST"
 
 SB="$(new_sandbox pin-latest "$PIN_DIGEST" "$FREE_PORT")"
 harness_run "$SB" install.sh --env-only --image "ghcr.io/neuronection/study-assistant:latest"
 assert_eq "operator-typed :latest is refused" "$RUN_STATUS" "1"
 assert_contains ":latest refusal cites the rule" "$CASE_OUT" "Refusing the mutable pin"
-if [ -f "$SB/docker/.env" ]; then
+if [ -f "$SB/.env" ]; then
     bad "refusal happens before .env is written"
 else
     ok "refusal happens before .env is written"
@@ -300,7 +323,7 @@ harness_run "$SB" install.sh
 assert_eq "no pin exits 1" "$RUN_STATUS" "1"
 assert_contains "no pin explains the bundle has no source" "$CASE_OUT" "No image pin"
 assert_contains "no pin names the manifest fix" "$CASE_OUT" "release manifest"
-if [ -f "$SB/docker/.env" ]; then
+if [ -f "$SB/.env" ]; then
     bad "no-pin failure writes no .env"
 else
     ok "no-pin failure writes no .env"
@@ -311,19 +334,19 @@ assert_eq "--env-only without a pin still writes .env" "$RUN_STATUS" "0"
 assert_contains "--env-only warns about the missing pin" "$CASE_OUT" "no image pin"
 
 # ── existing .env and re-run ──────────────────────────────────────────────────
-say "${HARNESS_YELLOW}install.sh: existing docker/.env and re-run${HARNESS_NC}"
+say "${HARNESS_YELLOW}install.sh: existing .env and re-run${HARNESS_NC}"
 SB="$(new_sandbox exists "$OLD_PIN" "$FREE_PORT")"
 rm "$SB/manifest.json"
 seed_env "$SB" "$OLD_PIN" 8091
-BEFORE_SHA="$(sha256sum "$SB/docker/.env" | awk '{print $1}')"
+BEFORE_SHA="$(sha256sum "$SB/.env" | awk '{print $1}')"
 harness_run "$SB" install.sh --env-only
 assert_eq "existing .env run exits 0" "$RUN_STATUS" "0"
 assert_contains "existing .env is announced" "$CASE_OUT" "leaving it untouched"
-assert_eq "existing .env is byte-identical" "$(sha256sum "$SB/docker/.env" | awk '{print $1}')" "$BEFORE_SHA"
+assert_eq "existing .env is byte-identical" "$(sha256sum "$SB/.env" | awk '{print $1}')" "$BEFORE_SHA"
 assert_not_contains "existing .env run starts nothing" "$RUN_CALLS" "up -d"
 
-# study's docker/.env → root .env fallback: an existing root .env is used
-# where it is, announced, and never migrated or overwritten.
+# root .env is canonical: an existing root .env is used where it is,
+# never migrated or overwritten.
 SB="$(new_sandbox exists-root "$OLD_PIN" "$FREE_PORT")"
 rm "$SB/manifest.json"
 cat > "$SB/.env" <<ENV
@@ -337,14 +360,13 @@ HTTP_PORT=$FREE_PORT
 ENV
 BEFORE_SHA="$(sha256sum "$SB/.env" | awk '{print $1}')"
 harness_run "$SB" install.sh --env-only
-assert_eq "root .env fallback run exits 0" "$RUN_STATUS" "0"
-assert_contains "root .env fallback is announced" "$CASE_OUT" "using root .env"
+assert_eq "root .env install exits 0" "$RUN_STATUS" "0"
 assert_contains "root .env is kept, not replaced" "$CASE_OUT" "leaving it untouched"
 assert_eq "root .env is byte-identical" "$(sha256sum "$SB/.env" | awk '{print $1}')" "$BEFORE_SHA"
 if [ -f "$SB/docker/.env" ]; then
-    bad "root .env fallback creates no docker/.env"
+    bad "root .env install creates no legacy env"
 else
-    ok "root .env fallback creates no docker/.env"
+    ok "root .env install creates no legacy env"
 fi
 
 SB="$(new_sandbox rerun "$PIN_DIGEST" "$FREE_PORT")"
@@ -358,13 +380,69 @@ assert_contains "first-admin setup note" "$CASE_OUT" "first user becomes the adm
 assert_contains "summary names the readiness endpoint" "$CASE_OUT" "Ready:"
 assert_contains "summary links the canonical docs" "$CASE_OUT" "https://neuronection.com/docs/study"
 assert_contains "stack starts with study's up_stack --no-build" "$RUN_CALLS" "up -d --no-build"
-ENV_SHA="$(sha256sum "$SB/docker/.env" | awk '{print $1}')"
+ENV_SHA="$(sha256sum "$SB/.env" | awk '{print $1}')"
 harness_run "$SB" install.sh
 assert_eq "re-run exits 0" "$RUN_STATUS" "0"
-assert_contains "re-run keeps docker/.env" "$CASE_OUT" "leaving it untouched"
-assert_eq "re-run does not rewrite docker/.env" "$(sha256sum "$SB/docker/.env" | awk '{print $1}')" "$ENV_SHA"
+assert_contains "re-run keeps .env" "$CASE_OUT" "leaving it untouched"
+assert_eq "re-run does not rewrite .env" "$(sha256sum "$SB/.env" | awk '{print $1}')" "$ENV_SHA"
 assert_contains "re-run still refreshes the stack (study's --no-build pair)" "$RUN_CALLS" "up -d --no-build"
 assert_contains "re-run still pulls" "$RUN_CALLS" " pull"
+
+# ── backup archive members ───────────────────────────────────────────────────
+say "${HARNESS_YELLOW}backup.sh: archive carries installer.json and env${HARNESS_NC}"
+SB="$(new_sandbox backup-archive "$PIN_DIGEST" "$FREE_PORT")"
+seed_env "$SB" "$PIN_DIGEST" "$FREE_PORT"
+cp "$CORE/scripts/backup.sh" "$SB/scripts/backup.sh"
+OUT="$HARNESS_WORK/backup-archive"
+run_sandbox_script "$SB" backup.sh "$OUT"
+assert_eq "backup run exits 0" "$RUN_STATUS" "0"
+ARCHIVE="$(find "$OUT" -maxdepth 1 -name 'study-assistant-*.tar.gz' -print -quit)"
+TARLIST="$(tar -tzf "$ARCHIVE" 2>/dev/null)"
+assert_contains "archive lists installer.json" "$TARLIST" "./installer.json"
+assert_contains "archive lists env" "$TARLIST" "./env"
+
+# ── legacy env migration (contract v2) ───────────────────────────────────────
+say "${HARNESS_YELLOW}install.sh: legacy docker/.env migrates to root .env${HARNESS_NC}"
+SB="$(new_sandbox migrate-install "$PIN_DIGEST" "$FREE_PORT")"
+mkdir -p "$SB/docker"
+cat > "$SB/docker/.env" <<ENV
+SA_SESSION_KEY=marker-session-secret-keep-me
+SA_REFRESH_KEY=marker-refresh-secret-keep-me
+SA_DATA_KEY=marker-data-secret-keep-me
+SA_DB_OWNER_PASSWORD=marker-owner-pw
+SA_DB_PASSWORD=marker-app-pw
+STUDY_IMAGE=$PIN_DIGEST
+HTTP_PORT=$FREE_PORT
+ENV
+LEGACY_SHA="$(sha256sum "$SB/docker/.env" | awk '{print $1}')"
+run_sandbox_script "$SB" install.sh --env-only
+assert_eq "install migration exits 0" "$RUN_STATUS" "0"
+assert_contains "install announces the legacy migration" "$CASE_OUT" "$SB/docker/.env to .env"
+assert_eq "root .env exists after the migration" "$([ -f "$SB/.env" ] && echo yes)" "yes"
+assert_eq "root .env is mode 600" "$(stat -c %a "$SB/.env" 2>/dev/null)" "600"
+assert_eq "root .env is byte-identical to the legacy file" "$(sha256sum "$SB/.env" | awk '{print $1}')" "$LEGACY_SHA"
+assert_eq "the legacy env is removed after migration" "$([ -e "$SB/docker/.env" ] && echo present || echo absent)" "absent"
+assert_contains "install read the migrated legacy port" "$CASE_OUT" ":$FREE_PORT"
+
+say "${HARNESS_YELLOW}update.sh: legacy docker/.env migrates to root .env${HARNESS_NC}"
+SB="$(new_sandbox migrate-update "$PIN_DIGEST" "$FREE_PORT")"
+mkdir -p "$SB/docker"
+cat > "$SB/docker/.env" <<ENV
+SA_SESSION_KEY=marker-session-secret-keep-me
+SA_REFRESH_KEY=marker-refresh-secret-keep-me
+SA_DATA_KEY=marker-data-secret-keep-me
+SA_DB_OWNER_PASSWORD=marker-owner-pw
+SA_DB_PASSWORD=marker-app-pw
+STUDY_IMAGE=$OLD_PIN
+HTTP_PORT=$FREE_PORT
+ENV
+run_sandbox_script "$SB" update.sh
+assert_eq "update migration exits 0" "$RUN_STATUS" "0"
+assert_contains "update announces the legacy migration" "$CASE_OUT" "$SB/docker/.env to .env"
+assert_eq "root .env exists after the upgrade" "$([ -f "$SB/.env" ] && echo yes)" "yes"
+assert_eq "upgrade kept the legacy secret" "$(grep -c '^SA_SESSION_KEY=marker-session-secret-keep-me$' "$SB/.env")" "1"
+assert_contains "upgrade moved the pin into the migrated root .env" "$(grep '^STUDY_IMAGE=' "$SB/.env")" "STUDY_IMAGE=$PIN_DIGEST"
+assert_eq "upgrade removed the legacy env" "$([ -e "$SB/docker/.env" ] && echo present || echo absent)" "absent"
 
 # ── port pre-flight ───────────────────────────────────────────────────────────
 say "${HARNESS_YELLOW}install.sh: port pre-flight${HARNESS_NC}"
@@ -388,7 +466,7 @@ SB="$(new_sandbox ports-auto "$PIN_DIGEST" "$BUSY_PORT")"
 harness_run "$SB" install.sh --http-port "$BUSY_PORT" --auto-ports
 assert_eq "--auto-ports exits 0" "$RUN_STATUS" "0"
 assert_contains "--auto-ports reports the move (fixtures needle)" "$CASE_OUT" "written to .env"
-AUTO_PORT="$(grep '^HTTP_PORT=' "$SB/docker/.env" | cut -d= -f2)"
+AUTO_PORT="$(grep '^HTTP_PORT=' "$SB/.env" | cut -d= -f2)"
 if [ -n "$AUTO_PORT" ] && [ "$AUTO_PORT" != "$BUSY_PORT" ]; then
     ok "--auto-ports picked a different port ($AUTO_PORT)"
 else
@@ -466,8 +544,8 @@ SB="$(new_sandbox update-bump "$PIN_DIGEST" "$FREE_PORT")"
 seed_env "$SB" "$OLD_PIN" "$FREE_PORT"
 harness_run "$SB" update.sh
 assert_eq "update with new manifest exits 0" "$RUN_STATUS" "0"
-assert_contains "pin moved to the manifest digest" "$(grep '^STUDY_IMAGE=' "$SB/docker/.env")" "STUDY_IMAGE=$PIN_DIGEST"
-assert_contains "previous pin kept as a comment" "$(grep '# previous STUDY_IMAGE' "$SB/docker/.env")" "$OLD_PIN"
+assert_contains "pin moved to the manifest digest" "$(grep '^STUDY_IMAGE=' "$SB/.env")" "STUDY_IMAGE=$PIN_DIGEST"
+assert_contains "previous pin kept as a comment" "$(grep '# previous STUDY_IMAGE' "$SB/.env")" "$OLD_PIN"
 assert_contains "pin move is reported" "$CASE_OUT" "Image pin will move"
 assert_contains "rollback command printed" "$CASE_OUT" "Rollback on failure:"
 assert_contains "rollback command names the previous pin" "$CASE_OUT" "--image $OLD_PIN"
@@ -481,7 +559,7 @@ seed_env "$SB" "$OLD_PIN" "$FREE_PORT"
 harness_run "$SB" update.sh
 assert_eq "update without a new pin exits 0" "$RUN_STATUS" "0"
 assert_contains "current pin kept" "$CASE_OUT" "Keeping the current image pin"
-assert_contains "pin unchanged in docker/.env" "$(grep '^STUDY_IMAGE=' "$SB/docker/.env")" "STUDY_IMAGE=$OLD_PIN"
+assert_contains "pin unchanged in .env" "$(grep '^STUDY_IMAGE=' "$SB/.env")" "STUDY_IMAGE=$OLD_PIN"
 
 SB="$(new_sandbox update-noenv "$PIN_DIGEST" "$FREE_PORT")"
 rm "$SB/manifest.json"
@@ -489,18 +567,18 @@ harness_run "$SB" update.sh
 assert_eq "update without an env file exits 1" "$RUN_STATUS" "1"
 assert_contains "points at install.sh" "$CASE_OUT" "Run scripts/install.sh first"
 
-# Pin-last: a failed /api/v1/health wait exits 3 and leaves docker/.env (and
+# Pin-last: a failed /api/v1/health wait exits 3 and leaves .env (and
 # the previous pin) untouched, so a re-run offers the same upgrade.
 SB="$(new_sandbox update-pin-last "$PIN_DIGEST" "$FREE_PORT")"
 seed_env "$SB" "$OLD_PIN" "$FREE_PORT"
-BEFORE_ENV_SHA="$(sha256sum "$SB/docker/.env" | awk '{print $1}')"
+BEFORE_ENV_SHA="$(sha256sum "$SB/.env" | awk '{print $1}')"
 CURL_MODE=fail
 harness_run "$SB" update.sh
 CURL_MODE=ok
 assert_eq "failed health wait exits 3" "$RUN_STATUS" "3"
-assert_eq "failed update leaves docker/.env unchanged (pin-last)" "$(sha256sum "$SB/docker/.env" | awk '{print $1}')" "$BEFORE_ENV_SHA"
-assert_contains "failed update keeps the previous pin" "$(grep '^STUDY_IMAGE=' "$SB/docker/.env")" "STUDY_IMAGE=$OLD_PIN"
-assert_not_contains "failed update did not write the new pin" "$(grep '^STUDY_IMAGE=' "$SB/docker/.env")" "STUDY_IMAGE=$PIN_DIGEST"
+assert_eq "failed update leaves .env unchanged (pin-last)" "$(sha256sum "$SB/.env" | awk '{print $1}')" "$BEFORE_ENV_SHA"
+assert_contains "failed update keeps the previous pin" "$(grep '^STUDY_IMAGE=' "$SB/.env")" "STUDY_IMAGE=$OLD_PIN"
+assert_not_contains "failed update did not write the new pin" "$(grep '^STUDY_IMAGE=' "$SB/.env")" "STUDY_IMAGE=$PIN_DIGEST"
 
 # ── shared update core (plan 231) ────────────────────────────────────────────
 say "${HARNESS_YELLOW}update.sh: shared core source order, calls and fail-closed hooks${HARNESS_NC}"
@@ -625,33 +703,33 @@ assert_contains "release SHA256SUMS verifies" "$VERIFIED" "OK"
 say "${HARNESS_YELLOW}place_archived_env: --with-env safety${HARNESS_NC}"
 PE="$(mktemp -d)"
 mkdir -p "$PE/docker"
-printf 'A=1\nB=old\n' > "$PE/docker/.env"
+printf 'A=1\nB=old\n' > "$PE/.env"
 printf 'A=1\nB=new\nC=3\n' > "$PE/env"
-( source "$CORE/scripts/lib-docker.sh"; place_archived_env "$PE/env" "$PE" docker/.env ) >/dev/null 2>&1
-[ -f "$PE/docker/.env.restored" ] && ok "archived env is written beside the live file" \
+( source "$CORE/scripts/lib-docker.sh"; place_archived_env "$PE/env" "$PE" .env ) >/dev/null 2>&1
+[ -f "$PE/.env.restored" ] && ok "archived env is written beside the live file" \
   || bad "archived env is written beside the live file"
-[ "$(stat -c '%a' "$PE/docker/.env.restored" 2>/dev/null)" = "600" ] \
+[ "$(stat -c '%a' "$PE/.env.restored" 2>/dev/null)" = "600" ] \
   && ok "archived env is mode 600" || bad "archived env is mode 600"
-grep -qx 'B=old' "$PE/docker/.env" && ok "the live env is not overwritten" \
+grep -qx 'B=old' "$PE/.env" && ok "the live env is not overwritten" \
   || bad "the live env is not overwritten"
-grep -qx 'C=3' "$PE/docker/.env.restored" && ok "the archived env is complete" \
+grep -qx 'C=3' "$PE/.env.restored" && ok "the archived env is complete" \
   || bad "the archived env is complete"
 # An existing <env>.restored is the operator's to inspect: never overwrite it.
-rm -f "$PE/docker/.env.restored"
-printf 'SENTINEL=keep\n' > "$PE/docker/.env.restored"
-if ( source "$CORE/scripts/lib-docker.sh"; place_archived_env "$PE/env" "$PE" docker/.env ) >/dev/null 2>&1; then
+rm -f "$PE/.env.restored"
+printf 'SENTINEL=keep\n' > "$PE/.env.restored"
+if ( source "$CORE/scripts/lib-docker.sh"; place_archived_env "$PE/env" "$PE" .env ) >/dev/null 2>&1; then
   bad "an existing .restored file is refused"
 else
   ok "an existing .restored file is refused"
 fi
-grep -qx 'SENTINEL=keep' "$PE/docker/.env.restored" \
+grep -qx 'SENTINEL=keep' "$PE/.env.restored" \
   && ok "the existing .restored file is not overwritten" \
   || bad "the existing .restored file is not overwritten"
 # A symlink at <env>.restored must never be followed (no write outside root).
-rm -f "$PE/docker/.env.restored"
+rm -f "$PE/.env.restored"
 printf 'SENTINEL=target\n' > "$PE/keep-target"
-ln -s "$PE/keep-target" "$PE/docker/.env.restored"
-if ( source "$CORE/scripts/lib-docker.sh"; place_archived_env "$PE/env" "$PE" docker/.env ) >/dev/null 2>&1; then
+ln -s "$PE/keep-target" "$PE/.env.restored"
+if ( source "$CORE/scripts/lib-docker.sh"; place_archived_env "$PE/env" "$PE" .env ) >/dev/null 2>&1; then
   bad "a symlinked .restored path is refused"
 else
   ok "a symlinked .restored path is refused"

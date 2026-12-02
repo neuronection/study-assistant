@@ -50,7 +50,7 @@ source "$SCRIPT_DIR/lib-docker.sh"
 # port → verify → pull → backfill → pre-start → start → wait → persist → state
 # → summary). Source it after lib-docker and before any lock is taken, then
 # supply study's config and hooks below. Never edit the vendored core.
-ENV_FILE="${ENV_FILE:-docker/.env}"
+ENV_FILE="${ENV_FILE:-.env}"
 ENV_TEMPLATE=""  # resolved by update_config_extra (release example for backfill)
 COMPOSE_FILE="${COMPOSE_FILE:-docker/docker-compose.standalone.yml}"
 PROJECT_FALLBACK="${PROJECT_FALLBACK:-study-assistant}"
@@ -85,8 +85,7 @@ source "$SCRIPT_DIR/lib-update.sh"
 # update.sh accepts no product-only flags.
 update_flag_extra() { return 1; }
 
-# Study's env-file decision (docker/.env first, root .env when only that
-# exists; a source-checkout legacy install keeps working) plus the release
+# Resolve the live env (root .env, legacy fallback) plus the release
 # example used for the post-pull backfill. Require an existing install before
 # the core reads its pin.
 update_config_extra() {

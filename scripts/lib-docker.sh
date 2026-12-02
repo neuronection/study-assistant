@@ -17,7 +17,7 @@ NC='\033[0m'
 COMPOSE_FILE="docker/docker-compose.standalone.yml"
 COMPOSE_OVERRIDE_FILE="docker/docker-compose.override.yml"
 [ -f "$COMPOSE_OVERRIDE_FILE" ] || COMPOSE_OVERRIDE_FILE="docker/docker-compose.override.yaml"
-COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
+COMPOSE_ENV_ARGS=(--env-file .env -f "${COMPOSE_FILE}")
 if [ -f "$COMPOSE_OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$COMPOSE_OVERRIDE_FILE"); fi
 HEALTH_URL="http://127.0.0.1:${HTTP_PORT:-80}/api/v1/health"
 APP_URL="http://127.0.0.1:${HTTP_PORT:-80}/"
@@ -31,17 +31,18 @@ check_cwd() {
 
 require_env() {
     # Web mode runs PostgreSQL 16 (ADR-0022/ADR-0064): SA_DB_OWNER_PASSWORD
-    # + SA_DB_PASSWORD are required by the compose `:?` guards. Prefer
-    # docker/.env (family convention), fall back to a root .env.
-    if [ -f "docker/.env" ]; then
-        COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
-        if [ -f "$COMPOSE_OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$COMPOSE_OVERRIDE_FILE"); fi
-    elif [ -f ".env" ]; then
-        echo -e "${YELLOW}Note: using root .env (docker/.env is the family convention).${NC}"
+    # + SA_DB_PASSWORD are required by the compose `:?` guards. Root .env is
+    # canonical; the legacy docker/.env is a migration fallback for an
+    # existing developer tree.
+    if [ -f ".env" ]; then
         COMPOSE_ENV_ARGS=(--env-file .env -f "${COMPOSE_FILE}")
         if [ -f "$COMPOSE_OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$COMPOSE_OVERRIDE_FILE"); fi
+    elif [ -f "docker/.env" ]; then
+        echo -e "${YELLOW}Note: using the legacy docker/.env — migrate it to root .env with the next --upgrade.${NC}"
+        COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
+        if [ -f "$COMPOSE_OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$COMPOSE_OVERRIDE_FILE"); fi
     else
-        die "docker/.env not found. Run: cp docker/.env.production.example docker/.env && set SA_DB_OWNER_PASSWORD + SA_DB_PASSWORD"
+        die "no .env found. Run: cp docker/.env.production.example .env && edit secrets"
     fi
 }
 
@@ -50,12 +51,12 @@ require_env() {
 # developer scripts keep require_env above. Written to survive
 # `set -euo pipefail` in the sourcing script.
 #
-# Study keeps its docker/.env → root .env fallback (family convention first):
-# docker/.env when it exists, root .env when only that does, docker/.env when
-# neither does (the installer then creates it from the example). The installer
-# never migrates a root .env silently — it uses it where it is.
+# Contract v2 makes root .env canonical. The legacy docker/.env is a
+# migration-only fallback resolved (and consumed) by lib-family.sh; this file
+# carries no local migration or resolution logic.
 
-ENV_FILE="docker/.env"
+ENV_FILE=".env"
+LEGACY_ENV_FILE="docker/.env"
 
 # The compose project name fallback: study's pinned top-level `name:` in
 # the standalone compose file. lib-family.sh's resolve_compose_project()
@@ -64,19 +65,7 @@ PROJECT_FALLBACK="study-assistant"
 
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/lib-family.sh"
-
-resolve_env_file() {
-    if [ -f "docker/.env" ]; then
-        ENV_FILE="docker/.env"
-    elif [ -f ".env" ]; then
-        ENV_FILE=".env"
-        echo -e "${YELLOW}Note: using root .env (docker/.env is the family convention).${NC}"
-    else
-        ENV_FILE="docker/.env"
-    fi
-    COMPOSE_ENV_ARGS=(--env-file "$ENV_FILE" -f "${COMPOSE_FILE}")
-    if [ -f "$COMPOSE_OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$COMPOSE_OVERRIDE_FILE"); fi
-}
+resolve_env_file "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # refresh_images — pull the registry image when STUDY_IMAGE points at one;
 # a no-op for local builds (compose builds instead).

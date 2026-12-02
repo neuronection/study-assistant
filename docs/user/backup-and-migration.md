@@ -15,11 +15,13 @@ Cross-VM mechanics live in the canonical runbook:
 - `database.dump` — `pg_dump` custom format of `neuronection_study`
 - `data.tar.gz` — the `data` volume (`SA_DATA_DIR=/data`: blobs, cache,
   thumbnails, import-inbox, in-app backups)
+- `installer.json` — the contract config for the install the archive came from
+- `env` — the resolved live `.env` (mode 600)
 - `manifest.json` — contents + versions (ledger row in `backup_runs.jsonl`)
 
 Archives contain the resolved `.env` (mode 600) and are secret material: encrypt them whenever they leave the host, and never share one unencrypted.
 
-## Off-host targets (set in `docker/.env` or the shell)
+## Off-host targets (set in `.env` or the shell)
 
 Every configured target receives the archive:
 
@@ -41,15 +43,15 @@ FORCE=1 bash scripts/restore.sh <archive.tar.gz>
 ```
 
 Replaces the database and the `data` volume. `--with-env` writes the archived
-env beside `docker/.env` as `docker/.env.restored` (mode 600, never over the
+env beside `.env` as `.env.restored` (mode 600, never over the
 live file) with a key-level diff. Encrypted archives (`.tar.gz.age`) decrypt
 first with the local age identity (`AGE_IDENTITY`, default
 `~/.config/age/keys.txt`).
 
 ## The data-key rule
 
-`SA_DATA_KEY` in `docker/.env` encrypts columns at rest. It **is** in the
-archive (mode 600) — restore it with `--with-env`, or copy `docker/.env`
+`SA_DATA_KEY` in `.env` encrypts columns at rest. It **is** in the
+archive (mode 600) — restore it with `--with-env`, or copy `.env`
 (0600) to the new install **before** restoring. Either way, fix host-specific
 values (`SA_PUBLIC_URL`, ports). Full runbook:
 [self-host migration guide](https://github.com/neuronection/self-host/blob/main/docs/migration.md).

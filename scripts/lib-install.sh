@@ -190,7 +190,12 @@ install_preflight() {
     fi
     [ -f "${COMPOSE_FILE:-}" ] \
         || die "run this from the extracted bundle root (the directory holding docker/ and scripts/)"
-    take_install_lock "$(cd "${SCRIPT_DIR:-$(pwd)}/.." && pwd)"
+    local root
+    root="$(cd "${SCRIPT_DIR:-$(pwd)}/.." && pwd)"
+    take_install_lock "$root"
+    migrate_legacy_env "$root" \
+        || die "could not migrate the legacy env file to the root .env (see the message above); nothing was changed."
+    resolve_env_file "$root"
     check_docker
     [ "${DOCKER_COMPOSE_CMD:-}" = "docker compose" ] \
         || die "Docker Compose v2 ('docker compose') is required; legacy docker-compose v1 cannot run the standalone stack."
@@ -358,6 +363,7 @@ BIND_EOF
 
 install_ensure_env() {
     _install_require_hooks
+    [ -n "${ENV_FILE:-}" ] || ENV_FILE=".env"
     ENV_WAS_FRESH=0
     if [ -f "${ENV_FILE:-}" ]; then
         echo -e "${GREEN}${ENV_FILE} already exists — leaving it untouched (secrets, pin and port are kept).${NC}"

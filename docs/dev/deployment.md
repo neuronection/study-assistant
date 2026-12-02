@@ -156,7 +156,7 @@ docker compose -f docker/docker-compose.prod.yml \
 
 Set `SA_CLOUD_PROFILE` (`aws` / `azure`) and
 `SA_OBJECT_STORAGE_BACKEND` (`s3` / `azure_blob`) plus the provider values in
-`docker/.env`. Azure deployments should prefer managed identity; an
+`.env`. Azure deployments should prefer managed identity; an
 S3-compatible gateway (for example MinIO on Azure) uses
 `SA_OBJECT_STORAGE_BACKEND=s3` under the azure profile. Leave
 `SA_OBJECT_STORAGE_MAX_MB` unset so study's 200 MB host
@@ -293,12 +293,12 @@ The compose files set `SA_DEBUG=0`, `SA_PORT=8000`, `SA_HOST=0.0.0.0`,
 `SA_DATA_DIR=/data`, `SA_SPA_DIST=/app/frontend/dist`, the `SA_DATABASE_URL`
 of the `db` service and the five guarded secrets (`SA_DB_OWNER_PASSWORD`,
 `SA_DB_PASSWORD`, `SA_SESSION_KEY`, `SA_REFRESH_KEY`, `SA_DATA_KEY`) via a
-`docker/.env` with `:?` guards. Configuration is via
+`.env` with `:?` guards. Configuration is via
 `SA_*` env vars (see `backend/app/core/config.py`); **there are no AI secrets in
 the environment** — API keys are entered in the app and stored in the OS keyring
-of the host running the backend. A root `.env` is honored but not required
-(`scripts/install.sh` prefers `docker/.env` and falls back to a root `.env`
-from a source-checkout install).
+of the host running the backend. Root `.env` is the canonical live file
+(contract v2); an older install that still keeps its live env at `docker/.env`
+is migrated to `.env` by the next `--upgrade`.
 
 `SA_DEFAULT_CONTENT_LANGUAGE` (optional; `auto` or a base tag such as `es`)
 seeds the generated-content language for **new** profiles on a server
@@ -367,7 +367,7 @@ A T1 backup must leave the host. `scripts/backup.sh` uploads the finished
 archive to every configured target (rclone / aws s3 / azcopy) and — when the
 destination is shared — encrypts it first:
 
-The pre-upgrade snapshot taken by the one-liner includes `docker/.env` (mode 600),
+The pre-upgrade snapshot taken by the one-liner includes `.env` (mode 600),
 so a restore keeps the data keys and the DB password. It is local and unencrypted
 by default; set `SA_BACKUP_AGE_RECIPIENT` (keep the age private key off-host) to
 encrypt it. A configured off-host target requires encryption.

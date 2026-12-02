@@ -21,7 +21,7 @@ For development on the host see `docs/` and `scripts/run-dev.sh`.
 | `init-db.sh` | First-boot Postgres bootstrap: family roles (distinct passwords, the credential policy) + optional `neuronection_study_test` (mounted into `/docker-entrypoint-initdb.d`). |
 | `nginx.conf` | HTTP-only reverse proxy incl. the `/ws` WebSocket endpoint (loopback / VPN). |
 | `nginx-TLS.conf` | TLS-terminating variant (certbot webroot ACME + HSTS). |
-| `.env.production.example` | Template for `docker/.env` (the five guarded secrets: `SA_DB_OWNER_PASSWORD` + `SA_DB_PASSWORD`, the credential policy, plus the `SA_SESSION_KEY` / `SA_REFRESH_KEY` / `SA_DATA_KEY` key family — identity-auth §8). |
+| `.env.production.example` | Template for `.env` (the five guarded secrets: `SA_DB_OWNER_PASSWORD` + `SA_DB_PASSWORD`, the credential policy, plus the `SA_SESSION_KEY` / `SA_REFRESH_KEY` / `SA_DATA_KEY` key family — identity-auth §8). |
 
 Ops scripts (repo `scripts/`): `install.sh` / `update.sh` (release-bundle
 installer/updater — see below), `run-docker.sh` (first deploy from a source
@@ -39,7 +39,7 @@ docker compose -f docker/docker-compose.prod.yml \
                -f docker/docker-compose.cloud.yml up -d
 ```
 
-Put the provider values in `docker/.env` (`SA_CLOUD_PROFILE`,
+Put the provider values in `.env` (`SA_CLOUD_PROFILE`,
 `SA_OBJECT_STORAGE_BACKEND`, bucket/container, region/endpoint, credentials
 or identity, prefix). See `docs/dev/storage.md` for the full copy-paste
 AWS/Azure blocks and the cloud deployment checklist; do not duplicate those
@@ -107,12 +107,12 @@ databases `neuronection_study` (+ `neuronection_study_test` /
   --build` re-seeds the synthetic demo from scratch (demo data is
   disposable).
 
-Manual equivalent (run from the repo root; `docker/.env` must hold
+Manual equivalent (run from the repo root; `.env` must hold
 `SA_DB_PASSWORD`):
 
 ```bash
-docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml up -d db
-C="docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml exec -T db psql -d postgres -v ON_ERROR_STOP=1"
+docker compose --env-file .env -f docker/docker-compose.standalone.yml up -d db
+C="docker compose --env-file .env -f docker/docker-compose.standalone.yml exec -T db psql -d postgres -v ON_ERROR_STOP=1"
 $C -U neuro_study_owner -c 'ALTER DATABASE neuro_study RENAME TO neuronection_study;'
 $C -U neuro_study_owner -c 'ALTER DATABASE neuro_study_test RENAME TO neuronection_study_test;'   # if present
 $C -U neuro_study_owner -c 'ALTER DATABASE neuro_study_demo RENAME TO neuronection_study_demo;'   # if present
@@ -142,7 +142,7 @@ SA_DB_PASSWORD=study_dev_pw docker compose -f docker/docker-compose.dev-db.yml u
 ## Self-hosting (standalone flavor)
 
 ```bash
-cp docker/.env.production.example docker/.env   # set the five secrets (or run scripts/install.sh)
+cp docker/.env.production.example .env   # set the five secrets (or run scripts/install.sh)
 docker compose -f docker/docker-compose.standalone.yml up -d --build
 # → http://localhost
 ```
@@ -152,7 +152,7 @@ docker compose -f docker/docker-compose.standalone.yml up -d --build
 - Required secrets `SA_DB_OWNER_PASSWORD`, `SA_DB_PASSWORD` (URL-safe
   characters only) and the `SA_SESSION_KEY` / `SA_REFRESH_KEY` / `SA_DATA_KEY`
   key family are `:?`-guarded — `up` fails loud and early without all five.
-  `scripts/install.sh` generates them when it writes `docker/.env`.
+  `scripts/install.sh` generates them when it writes `.env`.
 - Optional scheduled backups (DB dump + data volume to `docker/backups/`):
   add `--profile backup` (`BACKUP_INTERVAL_HOURS` / `BACKUP_KEEP`).
 - Deploy a pre-built image instead of building:
@@ -219,8 +219,9 @@ bash scripts/install.sh                                   # .env + pin + ports +
 ```
 
 `scripts/install.sh` implements the family installer contract: refuses
-root, never overwrites an existing env file (study's `docker/.env` → root
-`.env` fallback is honored — a source-checkout install keeps working),
+root, never overwrites an existing env file (root `.env` is canonical; a
+pre-migration install's legacy `docker/.env` is moved to `.env` by the next
+`--upgrade`, and the old tree keeps its copy for `--rollback`),
 generates the five missing secrets (`umask 077`, values never printed),
 pins `STUDY_IMAGE` from `manifest.json` (priority: `--image` > `--image-tag`
 > `$STUDY_IMAGE` > manifest > existing env), sets `HTTP_PORT`, pre-flights
@@ -294,7 +295,7 @@ each. Host-side one-shots (used by the drill and for off-machine copies) are
 
 ```bash
 # 0. Configure — TWO secrets now (the credential policy): owner + app DB passwords.
-cp docker/.env.production.example docker/.env   # set SA_DB_OWNER_PASSWORD + SA_DB_PASSWORD
+cp docker/.env.production.example .env   # set SA_DB_OWNER_PASSWORD + SA_DB_PASSWORD
 #    Optional (the backup policy): an off-host target so backups leave this host —
 #    e.g. SA_BACKUP_RCLONE_REMOTE=myremote:study-backups
 scripts/run-docker.sh

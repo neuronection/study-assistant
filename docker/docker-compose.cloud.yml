@@ -8,7 +8,7 @@
 # The overlay turns the "empty defaults keep local" pass-through into hard
 # interpolation guards: a cloud deployment cannot start with an unset
 # profile or backend. Provider values (SA_S3_*, SA_AZURE_STORAGE_*) stay in
-# docker/.env; the app's boot validator rejects a missing bucket/container,
+# .env; the app's boot validator rejects a missing bucket/container,
 # credential pair, non-TLS endpoint or SSE=none before serving traffic.
 # Object bytes live in the provider, so the compose `backup` sidecar skips
 # its /data tar (database dumps still run).

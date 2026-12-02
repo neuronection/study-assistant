@@ -13,7 +13,7 @@ curl -fsSL https://neuronection.com/install/study.sh | bash
 ```
 
 The installer defaults to `~/study-assistant` and publishes on port `8091`.
-It writes the environment file at `docker/.env` (mode `0600`); review it,
+It writes the environment file at `.env` (mode `0600`); review it,
 never commit it, and keep it with the data it encrypts.
 
 Probe the service:
@@ -47,8 +47,9 @@ From `~/study-assistant`, run:
 bash scripts/backup.sh
 ```
 
-The archive carries the database dump, uploads, `installer.json` and the live
-env file (`0600`). The backup run ledger is recorded in `jsonl`.
+The archive carries the database dump, `installer.json`, the live root `.env`
+(`0600`) and uploads when stored locally (health's object storage stays
+external). The backup run ledger is recorded in `jsonl`.
 Encrypt every archive that leaves the host with `BACKUP_AGE_RECIPIENT` (age)
 or `BACKUP_ENCRYPTION_KEY` (OpenSSL AES-256-CBC, PBKDF2); an off-host
 destination without either key is refused, and the private key stays off the

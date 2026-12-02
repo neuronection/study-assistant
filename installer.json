@@ -12,7 +12,7 @@
   "imageKeys": [
     "app"
   ],
-  "envFile": "docker/.env",
+  "envFile": ".env",
   "dbService": "db",
   "backupLedger": "jsonl",
   "restoreMode": "in-place",

@@ -43,24 +43,21 @@ if [[ "${FORCE:-0}" == "1" ]]; then
   CONFIRM=1
 fi
 
-# Load docker/.env (family convention) or a root .env. Does not override
-# real env vars.
-for env_file in "$ROOT/docker/.env" "$ROOT/.env"; do
-  if [[ -f "$env_file" ]]; then
-    set -a
-    # shellcheck disable=SC1090
-    source "$env_file"
-    set +a
-    break
-  fi
-done
+# Load the resolved env file (root .env wins; an unmigrated legacy tree still
+# works). Does not override real env vars.
+if [[ -f "$ROOT/$ENV_FILE" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$ROOT/$ENV_FILE"
+  set +a
+fi
 
 DB_NAME="${SA_DB_NAME:-neuronection_study}"
 DB_OWNER="${SA_DB_OWNER:-neuronection_study_owner}"
-DB_PASSWORD="${SA_DB_OWNER_PASSWORD:-${SA_DB_PASSWORD:?Set SA_DB_OWNER_PASSWORD (env or docker/.env)}}"
+DB_PASSWORD="${SA_DB_OWNER_PASSWORD:-${SA_DB_PASSWORD:?Set SA_DB_OWNER_PASSWORD (env or .env)}}"
 PROJECT="${SA_COMPOSE_PROJECT:-study-assistant}"
 COMPOSE_FILE="${SA_COMPOSE_FILE:-docker/docker-compose.standalone.yml}"
-COMPOSE=(docker compose -f "$ROOT/$COMPOSE_FILE")
+COMPOSE=(docker compose --env-file "$ROOT/$ENV_FILE" -f "$ROOT/$COMPOSE_FILE")
 if [[ "$COMPOSE_FILE" == *standalone* && -f "$ROOT/docker/docker-compose.override.yml" ]]; then
   COMPOSE+=(-f "$ROOT/docker/docker-compose.override.yml")
 fi
@@ -97,7 +94,7 @@ esac
 tar xzf "$ARCHIVE" -C "$WORK"
 
 if [[ "$WITH_ENV" -eq 1 ]]; then
-  place_archived_env "$WORK/env" "$ROOT" "docker/.env" || exit 1
+  place_archived_env "$WORK/env" "$ROOT" "$ENV_FILE" || exit 1
 fi
 
 echo "==> Restoring database '$DB_NAME' (drops existing rows)"

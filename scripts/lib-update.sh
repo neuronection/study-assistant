@@ -140,6 +140,11 @@ update_preflight() {
     local root
     root="$(cd "${SCRIPT_DIR:-$(pwd)}/.." && pwd)"
     take_install_lock "$root"
+    # N-1 path: an older tree may have recorded the legacy env file. Migrate
+    # it in this (new) tree before update_config_extra requires the env file.
+    migrate_legacy_env "$root" \
+        || die "could not migrate the legacy env file to the root .env (see the message above); nothing was changed."
+    resolve_env_file "$root"
     check_docker
     [ "${DOCKER_COMPOSE_CMD:-}" = "docker compose" ] \
         || die "Docker Compose v2 ('docker compose') is required; legacy docker-compose v1 cannot run the standalone stack."

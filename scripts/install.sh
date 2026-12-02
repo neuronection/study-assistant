@@ -38,9 +38,9 @@
 # up_stack (up -d --no-build under a pin). Data volumes are never touched
 # except by the explicit --reset.
 #
-# Study keeps its docker/.env → root .env fallback: an existing root .env of
-# a source-checkout install is honored and left untouched (docker/.env is
-# the family convention; the installer creates it when neither exists).
+# Root .env is canonical (contract v2). A pre-migration tree keeps its live
+# env at docker/.env until the shared install/update preflight migrates it;
+# an existing root .env is honored and left untouched.
 #
 # Exit codes (the installer contract): 0 ok · 1 usage/prerequisite ·
 # 2 image pull (download) · 3 compose config/start or health-wait ·
@@ -67,7 +67,7 @@ source "$SCRIPT_DIR/lib-docker.sh"
 # lib-docker and before any lock is taken (the core takes the lock in its
 # preflight), then supply study's config and hooks below. Never edit the
 # vendored core.
-ENV_FILE="${ENV_FILE:-docker/.env}"
+ENV_FILE="${ENV_FILE:-.env}"
 # shellcheck disable=SC2034  # read by install_ensure_env in the sourced core
 ENV_TEMPLATE="docker/.env.production.example"
 COMPOSE_FILE="${COMPOSE_FILE:-docker/docker-compose.standalone.yml}"
@@ -88,8 +88,7 @@ source "$SCRIPT_DIR/lib-install.sh"
 # install.sh accepts no product-only flags.
 install_flag_product() { return 1; }
 
-# Study's env-file decision (docker/.env first, root .env when only that
-# exists; a source-checkout legacy install keeps working) plus the optional
+# Resolve the live env (root .env, legacy fallback) plus the optional
 # network-override names the core reads. The defaults preserve the pre-core
 # fallbacks for a v1/incomplete installer.json.
 config_extra() {

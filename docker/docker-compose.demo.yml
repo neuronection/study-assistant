@@ -43,7 +43,7 @@ services:
     environment:
       POSTGRES_DB: neuronection_study_demo
       POSTGRES_USER: neuronection_study_owner
-      POSTGRES_PASSWORD: ${SA_DB_PASSWORD:?Set SA_DB_PASSWORD for the demo stack (docker/.env or the shell)}
+      POSTGRES_PASSWORD: ${SA_DB_PASSWORD:?Set SA_DB_PASSWORD for the demo stack (.env or the shell)}
       SA_DB_APP_USER: neuronection_study_app
     volumes:
       - db_data:/var/lib/postgresql/data
@@ -73,10 +73,10 @@ services:
         condition: service_healthy
     environment:
       SA_DATA_DIR: /data
-      # Per-instance key family (identity-auth §8) — pinned in docker/.env.
-      SA_SESSION_KEY: ${SA_SESSION_KEY:?Set SA_SESSION_KEY in docker/.env}
-      SA_REFRESH_KEY: ${SA_REFRESH_KEY:?Set SA_REFRESH_KEY in docker/.env}
-      SA_DATA_KEY: ${SA_DATA_KEY:?Set SA_DATA_KEY in docker/.env}
+      # Per-instance key family (identity-auth §8) — pinned in .env.
+      SA_SESSION_KEY: ${SA_SESSION_KEY:?Set SA_SESSION_KEY in .env}
+      SA_REFRESH_KEY: ${SA_REFRESH_KEY:?Set SA_REFRESH_KEY in .env}
+      SA_DATA_KEY: ${SA_DATA_KEY:?Set SA_DATA_KEY in .env}
       SA_APP_ENV: demo
       SA_DEMO_MODE: "true"
       SA_DB_NAME: neuronection_study_demo
