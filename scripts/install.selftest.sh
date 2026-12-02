@@ -570,6 +570,20 @@ harness_run "$SB" update.sh
 assert_eq "update without an nginx service exits 0" "$RUN_STATUS" "0"
 assert_not_contains "update skips the nginx recreate when absent" "$RUN_CALLS" "force-recreate nginx"
 
+# A failed nginx recreate must abort the update (exit 3) before the health
+# wait and the success summary. The fixture docker fails only the
+# `up -d --force-recreate nginx` call when DOCKER_FAIL_RECREATE=1.
+SB="$(new_sandbox update-nginx-fail "$PIN_DIGEST" "$FREE_PORT")"
+seed_env "$SB" "$OLD_PIN" "$FREE_PORT"
+DOCKER_FAIL_RECREATE=1
+export DOCKER_FAIL_RECREATE
+harness_run "$SB" update.sh
+unset DOCKER_FAIL_RECREATE
+assert_eq "failed nginx recreate exits 3" "$RUN_STATUS" "3"
+assert_contains "failure names the nginx recreate" "$CASE_OUT" "could not recreate nginx"
+assert_not_contains "failure skips the health wait" "$RUN_CURLS" "/health"
+assert_not_contains "failure prints no success summary" "$CASE_OUT" "Update complete."
+
 SB="$(new_sandbox update-keep "$OLD_PIN" "$FREE_PORT")"
 rm "$SB/manifest.json"
 seed_env "$SB" "$OLD_PIN" "$FREE_PORT"

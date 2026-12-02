@@ -141,6 +141,13 @@ docker compose -f docker/docker-compose.standalone.yml up -d --build
 # → http://localhost
 ```
 
+> **Recreate nginx after an app image change.** `proxy_pass http://app:…` is
+> resolved when nginx starts, so a rebuilt app can leave nginx on the old
+> container IP (502). Run
+> `docker compose -f docker/docker-compose.standalone.yml up -d --force-recreate nginx`
+> after the app is up — or use `scripts/update.sh` / `scripts/install.sh`,
+> which do it automatically.
+
 Deploy a pre-built image instead of building by setting
 `STUDY_IMAGE=ghcr.io/<owner>/<repo>:<tag>`.
 
