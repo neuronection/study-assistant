@@ -11,6 +11,8 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+## [v0.17.0-rc.1] - 2026-12-02
+
 ### Added
 
 - **A fresh install waits for `/ready`, not only `/health`.** That is the
