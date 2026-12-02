@@ -4,16 +4,16 @@
 #
 # Removes the running stack without touching your data by default:
 #   default           compose down (containers + network); volumes, images,
-#                     docker/.env and the install dir all stay
+#                     .env and the install dir all stay
 #   --purge           also remove this project's named volumes (prints
 #                     exactly what will die first and asks for confirmation)
-#   --remove-dir      also remove the install directory (incl. docker/.env);
+#   --remove-dir      also remove the install directory (incl. .env);
 #                     data lives in Docker volumes, so this alone destroys
 #                     nothing — pair with --purge to wipe everything
 #   --yes             non-interactive confirmation (CI/scripts)
 #
-# Works without a readable docker/.env: teardown is by compose project
-# label, not env values.
+# Works without a readable .env: teardown is by compose project label, not
+# env values.
 #
 # Usage:
 #   bash scripts/uninstall.sh                # stop + remove containers, keep data
@@ -54,7 +54,7 @@ PROJECT="$(bash -c "source '${SCRIPT_DIR}/lib-docker.sh' && resolve_compose_proj
 
 echo -e "${GREEN}Uninstalling Study Assistant (compose project: ${PROJECT}).${NC}"
 
-# Label-based volume discovery: no docker/.env read, no guessing.
+# Label-based volume discovery: no .env read, no guessing.
 VOLUMES="$(docker volume ls --filter "label=com.docker.compose.project=${PROJECT}" --format '{{.Name}}' 2>/dev/null || true)"
 
 if [ "$PURGE" -eq 1 ]; then
@@ -84,7 +84,7 @@ fi
 if [ "$REMOVE_DIR" -eq 1 ]; then
     ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
     if [ "$YES" -ne 1 ]; then
-        echo -e "${YELLOW}--remove-dir will delete the install directory (incl. docker/.env):${NC}"
+        echo -e "${YELLOW}--remove-dir will delete the install directory (incl. .env):${NC}"
         echo "  ${ROOT}"
         printf '%s' "Type 'yes' to delete it: "
         if ! read -r REPLY; then die "confirmation failed"; fi
@@ -93,7 +93,7 @@ if [ "$REMOVE_DIR" -eq 1 ]; then
     rm -rf "$ROOT"
     echo -e "${GREEN}Install directory removed.${NC}"
 else
-    echo "  Install dir and docker/.env kept (backups/ too). Reinstall by re-running scripts/install.sh."
+    echo "  Install dir and .env kept (backups/ too). Reinstall by re-running scripts/install.sh."
 fi
 if [ "$PURGE" -eq 0 ]; then
     echo "  Data volumes kept. To delete them too: bash scripts/uninstall.sh --purge"

@@ -476,7 +476,7 @@ docker compose -f docker/docker-compose.prod.yml \
                -f docker/docker-compose.cloud.yml up -d
 ```
 
-Put the provider values in `docker/.env` so both the app and the `backup`
+Put the provider values in root `.env` so both the app and the `backup`
 sidecar interpolate the same backend. The overlay removes the uploads
 volume; study still mounts `data` for `secrets.json`, cache and thumbnails.
 

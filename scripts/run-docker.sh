@@ -15,9 +15,9 @@
 #   ./scripts/run-docker.sh --no-wait    # skip the health-wait
 #   ./scripts/run-docker.sh -h|--help    # print this help and exit
 #
-# Run from the Study Assistant project root. Requires docker/.env
-# (cp docker/.env.production.example docker/.env and set
-# SA_DB_OWNER_PASSWORD + SA_DB_PASSWORD — ADR-0064).
+# Run from the Study Assistant project root. Requires root .env
+# (cp docker/.env.production.example .env and set SA_DB_OWNER_PASSWORD +
+# SA_DB_PASSWORD — ADR-0064; legacy docker/.env is the migration fallback).
 
 print_help() {
   awk 'FNR==1 { next }
