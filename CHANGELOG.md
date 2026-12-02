@@ -11,6 +11,12 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+## [v0.17.1] - 2026-12-03
+
+### Fixed
+
+- **Piped one-line upgrades no longer stop after the pre-upgrade backup.** The installer runs the backup with `/dev/null` stdin, so a Docker Compose exec cannot consume the rest of the `curl | bash` script; the upgrade now continues through extraction, update, migrations and health.
+
 ## [v0.17.0] - 2026-12-03
 
 ### Added
