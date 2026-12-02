@@ -91,7 +91,7 @@ case "$ARCHIVE" in
     ;;
 esac
 
-tar xzf "$ARCHIVE" -C "$WORK"
+safe_tar_extract "$ARCHIVE" "$WORK"
 
 if [[ "$WITH_ENV" -eq 1 ]]; then
   place_archived_env "$WORK/env" "$ROOT" "$ENV_FILE" || exit 1

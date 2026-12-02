@@ -88,14 +88,15 @@ HTTP_PORT=${SEED_PORT}
 ENV
 }
 
-# installer.json must match the contract schema shape (installer.schema.json:
-# required keys, additionalProperties:false, the study values the family
-# contract pins — contractVersion 2, the four runtime facts, healthPath
-# /api/v1/health, readyPath /ready, phase P3).
+# installer.json is the public projection: the dev-workspace facts repoDir and
+# phase are intentionally absent. It must match the contract schema shape
+# (installer.schema.json: required keys, additionalProperties:false, the study
+# values the family contract pins — contractVersion 2, the four runtime facts,
+# healthPath /api/v1/health, readyPath /ready).
 product_installer_assert() { # FILE
     python3 - "$1" <<'PY'
 import json, sys
-required = ["product", "title", "repo", "repoDir", "targetPath", "phase",
+required = ["product", "title", "repo", "targetPath",
             "bundlePrefix", "bootstrapAsset", "envPrefix", "imageEnv",
             "imageKeys", "envFile", "dbService", "backupLedger", "restoreMode",
             "defaultDirName", "defaultPort", "healthPath",
@@ -109,7 +110,6 @@ assert not extra, "extra keys rejected by additionalProperties:false: %s" % extr
 assert cfg["product"] == "study", cfg["product"]
 assert cfg["repo"] == "neuronection/study-assistant"
 assert cfg["targetPath"] == "scripts/bootstrap.sh"
-assert cfg["phase"] == "P3", cfg["phase"]
 assert cfg["bundlePrefix"] == "study-compose", cfg["bundlePrefix"]
 assert cfg["bootstrapAsset"] == "study-bootstrap", cfg["bootstrapAsset"]
 assert cfg["envPrefix"] == "STUDY", cfg["envPrefix"]
@@ -755,6 +755,32 @@ grep -qx 'SENTINEL=target' "$PE/keep-target" \
   && ok "the symlink target is never written through" \
   || bad "the symlink target is never written through"
 rm -rf "$PE"
+
+# safe_tar_extract: an archive member that escapes the destination is refused
+# before anything is written; restore.sh uses this guard on the host.
+say "${HARNESS_YELLOW}safe_tar_extract: refuses a ../ member${HARNESS_NC}"
+STE="$(mktemp -d)"
+mkdir -p "$STE/dest"
+python3 - "$STE/escape.tar.gz" <<'PY'
+import io
+import sys
+import tarfile
+
+with tarfile.open(sys.argv[1], "w:gz") as archive:
+    payload = b"pwned\n"
+    member = tarfile.TarInfo("../escape")
+    member.size = len(payload)
+    archive.addfile(member, io.BytesIO(payload))
+PY
+if ( source "$CORE/scripts/lib-docker.sh"; safe_tar_extract "$STE/escape.tar.gz" "$STE/dest" ) >/dev/null 2>&1; then
+  bad "safe_tar_extract refuses a ../ member"
+else
+  ok "safe_tar_extract refuses a ../ member"
+fi
+[ ! -e "$STE/escape" ] && [ -z "$(ls -A "$STE/dest")" ] \
+  && ok "a refused archive writes nothing outside the destination" \
+  || bad "a refused archive writes nothing outside the destination"
+rm -rf "$STE"
 
 say ""
 }
