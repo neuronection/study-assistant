@@ -30,7 +30,7 @@ reports are held with the maintenance notes.
 The programme has an explicit go: slices 90-A (capture intake kernel + camera inbox), 90-B (document anchors + text highlights), 90-E (offline journal) 92-G (secure-context report + TLS guide) 92-A (PWA shell + mobile navigation) 99-A (study pace settings) and 99-B (review filters/preview/cap) and 99-C (adaptive weekly plan), 99-D (retention/workload), the diagram-label first cut of 95, the bank-paper first cut of 96 and the verified Problem Desk first cut of 97 and the Studio artifact first cut of 98 and the artifact registry/narrated-topic first cut of 90-D and the media-player first cut of 90-C and lecture recording (93-A), timestamped STT/text-only purge (93-B/F), lecture moments (93-D) and transcript editing/deep links (93-C) are implemented; 90-C/D and the rest of 91–101 remain proposed.
 
 **Language coverage & AI output language (COMPLETE first wave
-2026-11-24; plan 78 adoption 2026-12-01):** the shell, settings and onboarding
+2026-11-24; family adoption 2026-12-01):** the shell, settings and onboarding
 share one `localeOptions`-driven picker; `zh-Hans` shows 🇨🇳 简体中文 /
 Chinese (Simplified); first visit resolves `navigator.languages` in preference
 order, per candidate through case-insensitive BCP-47 truncation then H14
