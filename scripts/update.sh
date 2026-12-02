@@ -129,7 +129,20 @@ pre_start() { migrate_legacy_db_names; }
 
 # up_stack is study's start helper: `up -d --no-build` under a pin.
 start_stack() { up_stack; }
-post_start() { :; }
+
+# nginx resolves `app` once at startup. A recreated app gets a new container
+# IP and the old nginx keeps the stale one (502 on /health). Recreate nginx
+# after the stack is up when the compose model ships one; a model without
+# nginx skips this and never fails the update.
+post_start() {
+    if run_compose config --services 2>/dev/null | grep -qx nginx; then
+        if ! run_compose up -d --force-recreate nginx >/dev/null; then
+            echo -e "${RED}could not recreate nginx after the app restart.${NC}" >&2
+            report_failure start
+            exit 3
+        fi
+    fi
+}
 wait_backend() { wait_for_backend_healthy; }
 
 # study's inline /ready probe (installer.json ships readyPath=/ready).

@@ -372,6 +372,7 @@ fi
 SB="$(new_sandbox rerun "$PIN_DIGEST" "$FREE_PORT")"
 harness_run "$SB" install.sh --http-port "$FREE_PORT"
 assert_eq "first install exits 0" "$RUN_STATUS" "0"
+assert_contains "first install recreates nginx after the app" "$RUN_CALLS" "up -d --force-recreate nginx"
 assert_contains "health wait passes" "$CASE_OUT" "App is healthy"
 assert_contains "health wait hits /api/v1/health" "$CASE_OUT" "/api/v1/health"
 assert_contains "summary names the URL" "$CASE_OUT" ":$FREE_PORT"
@@ -551,7 +552,23 @@ assert_contains "rollback command printed" "$CASE_OUT" "Rollback on failure:"
 assert_contains "rollback command names the previous pin" "$CASE_OUT" "--image $OLD_PIN"
 assert_contains "update pulls" "$RUN_CALLS" " pull"
 assert_contains "update recreates the stack (study's --no-build pair)" "$RUN_CALLS" "up -d --no-build"
+assert_contains "update recreates nginx after the app" "$RUN_CALLS" "up -d --force-recreate nginx"
 assert_not_contains "update removes no volumes" "$RUN_CALLS" "volume rm"
+
+# A compose model without an nginx service must skip the recreate and still
+# succeed (nginx upstream staleness is not a concern for a model without one).
+SB="$(new_sandbox update-no-nginx "$PIN_DIGEST" "$FREE_PORT")"
+seed_env "$SB" "$OLD_PIN" "$FREE_PORT"
+python3 - "$SB/fixtures/compose.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+model = json.load(open(path))
+model.get("services", {}).pop("nginx", None)
+json.dump(model, open(path, "w"))
+PY
+harness_run "$SB" update.sh
+assert_eq "update without an nginx service exits 0" "$RUN_STATUS" "0"
+assert_not_contains "update skips the nginx recreate when absent" "$RUN_CALLS" "force-recreate nginx"
 
 SB="$(new_sandbox update-keep "$OLD_PIN" "$FREE_PORT")"
 rm "$SB/manifest.json"

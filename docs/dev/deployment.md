@@ -368,7 +368,11 @@ archive to every configured target (rclone / aws s3 / azcopy) and — when the
 destination is shared — encrypts it first:
 
 The pre-upgrade snapshot taken by the one-liner includes `.env` (mode 600),
-so a restore keeps the data keys and the DB password. It is local and unencrypted
+so a restore keeps the data keys and the DB password. The first upgrade is a
+caveat: it takes its snapshot with the *installed* release's `backup.sh`, so a
+release that predates the env-in-archive change may not include `.env` — take a
+manual backup (`scripts/backup.sh`) or verify the archive before relying on it.
+Snapshots from this release do. It is local and unencrypted
 by default; set `SA_BACKUP_AGE_RECIPIENT` (keep the age private key off-host) to
 encrypt it. A configured off-host target requires encryption.
 Set `BACKUP_KEEP=N` to prune older local archives after a successful run
