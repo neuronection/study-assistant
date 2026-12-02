@@ -379,6 +379,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - name: Verify generated artifacts
+        run: sha256sum -c scripts/generated.sha256
       - name: Build deployment bundle
         run: |
           repo="$(printf '%s' "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
