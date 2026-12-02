@@ -3,7 +3,7 @@
 #
 #   study-compose-v<version>.tar.gz   docker/ runtime + scripts/{install,update,
 #                                     backup,restore,uninstall,lib-docker,
-#                                     lib-family}.sh + installer.json
+#                                     lib-family,lib-update}.sh + installer.json
 #   manifest.json                     schemaVersion 2: product,
 #                                     version/tag/commit, contractVersion,
 #                                     images.app digest, bundle sha/bytes and
@@ -100,7 +100,7 @@ done
 }
 # Bundle-owned installer surface: the installer and updater run from the
 # extracted bundle; backup/restore/lib-docker stay for the host.
-for file in install.sh update.sh backup.sh restore.sh uninstall.sh lib-docker.sh lib-family.sh; do
+for file in install.sh update.sh backup.sh restore.sh uninstall.sh lib-docker.sh lib-family.sh lib-update.sh; do
   if [ -f "$ROOT/scripts/$file" ]; then
     cp "$ROOT/scripts/$file" "$STAGE/scripts/"
   else
