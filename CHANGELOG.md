@@ -11,7 +11,7 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
-## [v0.17.0-rc.1] - 2026-12-02
+## [v0.17.0] - 2026-12-03
 
 ### Added
 
