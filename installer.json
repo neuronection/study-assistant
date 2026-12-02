@@ -12,6 +12,10 @@
   "imageKeys": [
     "app"
   ],
+  "envFile": "docker/.env",
+  "dbService": "db",
+  "backupLedger": "jsonl",
+  "restoreMode": "in-place",
   "defaultDirName": "study-assistant",
   "defaultPort": 8091,
   "healthPath": "/api/v1/health",
@@ -20,7 +24,7 @@
   "minRamGb": 4,
   "docsUrl": "https://neuronection.com/docs/study",
   "installUrl": "https://neuronection.com/install/study.sh",
-  "contractVersion": "1",
+  "contractVersion": "2",
   "installFlags": [
     "no-pull",
     "no-wait",

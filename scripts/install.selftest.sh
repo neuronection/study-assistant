@@ -10,8 +10,9 @@
 # release-skew guard, the image assert, the port pre-flight, --auto-ports,
 # --reset, the /api/v1/health wait failure reporting, study's docker/.env →
 # root .env fallback, study's refresh_images / up_stack --no-build start
-# pair and the bundle/manifest v2 shape (including docker/init-db.sh). No
-# case needs real Docker, a registry or a network.
+# pair, the contractVersion 2 bundle/manifest shape (lib-family.sh,
+# including docker/init-db.sh) and the lib-family source order. No case
+# needs real Docker, a registry or a network.
 #
 # Usage:
 #   bash scripts/install.selftest.sh          # run every case
@@ -175,7 +176,7 @@ BUSY_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0
 new_sandbox() { # name pin published-port
     local DIR="$WORK/$1"
     mkdir -p "$DIR/docker" "$DIR/scripts" "$DIR/fixtures"
-    cp "$CORE/scripts/install.sh" "$CORE/scripts/update.sh" "$CORE/scripts/lib-docker.sh" "$DIR/scripts/"
+    cp "$CORE/scripts/install.sh" "$CORE/scripts/update.sh" "$CORE/scripts/lib-docker.sh" "$CORE/scripts/lib-family.sh" "$DIR/scripts/"
     cp "$CORE/installer.json" "$DIR/installer.json"
     cat > "$DIR/docker/docker-compose.standalone.yml" <<YAML
 services:
@@ -185,7 +186,7 @@ services:
       - "\${HTTP_PORT:-$3}:80"
 YAML
     cp "$CORE/docker/.env.production.example" "$DIR/docker/.env.production.example"
-    printf '{\n  "schemaVersion": 2,\n  "product": "study",\n  "version": "0.13.1",\n  "tag": "v0.13.1",\n  "contractVersion": "1",\n  "images": { "app": "%s" }\n}\n' "$2" > "$DIR/manifest.json"
+    printf '{\n  "schemaVersion": 2,\n  "product": "study",\n  "version": "0.13.1",\n  "tag": "v0.13.1",\n  "contractVersion": "2",\n  "images": { "app": "%s" }\n}\n' "$2" > "$DIR/manifest.json"
     printf '{"name": "study-assistant", "services": {\n  "db": {"image": "pgvector/pgvector:0.8.7-pg16"},\n  "nginx": {"image": "nginx:1.31.8-alpine", "ports": [{"published": "%s", "target": 80}]},\n  "app": {"image": "%s"},\n  "migrate": {"image": "%s"}\n}}\n' "$3" "$2" "$2" > "$DIR/fixtures/compose.json"
     : > "$DIR/fixtures/port_owners"
     : > "$DIR/fixtures/compose_ps"
@@ -195,13 +196,15 @@ YAML
 
 # installer.json must match the contract schema shape (installer.schema.json:
 # required keys, additionalProperties:false, the study values the family
-# contract pins — healthPath /api/v1/health, readyPath /ready, phase P3).
+# contract pins — contractVersion 2, the four runtime facts, healthPath
+# /api/v1/health, readyPath /ready, phase P3).
 check_installer_shape() { # file
     python3 - "$1" <<'PY'
 import json, sys
 required = ["product", "title", "repo", "repoDir", "targetPath", "phase",
             "bundlePrefix", "bootstrapAsset", "envPrefix", "imageEnv",
-            "imageKeys", "defaultDirName", "defaultPort", "healthPath",
+            "imageKeys", "envFile", "dbService", "backupLedger", "restoreMode",
+            "defaultDirName", "defaultPort", "healthPath",
             "readyPath", "setupMode", "minRamGb", "docsUrl", "installUrl",
             "contractVersion", "installFlags", "cookiePrefix", "sensitiveBackups"]
 cfg = json.load(open(sys.argv[1]))
@@ -224,7 +227,11 @@ assert cfg["defaultPort"] == 8091, cfg["defaultPort"]  # family default (8090/80
 assert cfg["healthPath"] == "/api/v1/health", "study's health endpoint is /api/v1/health"
 assert cfg["docsUrl"] == "https://neuronection.com/docs/study", cfg["docsUrl"]
 assert cfg["installUrl"] == "https://neuronection.com/install/study.sh", cfg["installUrl"]
-assert cfg["contractVersion"] == "1"
+assert cfg["contractVersion"] == "2"
+assert cfg["envFile"] == "docker/.env", cfg["envFile"]
+assert cfg["dbService"] == "db", cfg["dbService"]
+assert cfg["backupLedger"] == "jsonl", cfg["backupLedger"]
+assert cfg["restoreMode"] == "in-place", cfg["restoreMode"]
 flags = set(cfg["installFlags"])
 need = {"no-pull", "no-wait", "auto-ports", "no-ports", "http-port", "public-url", "bind",
         "env-only", "reset", "yes", "image-tag"}
@@ -306,6 +313,48 @@ assert_not_contains "--help performs no install" "$RUN_CALLS" "up -d"
 run_docker_script "$SB" install.sh --bogus-flag
 assert_eq "unknown flag exits 1" "$RUN_STATUS" "1"
 assert_contains "unknown flag points at --help" "$CASE_OUT" "try --help"
+
+# ── --help for every bundled script ─────────────────────────────────────────
+say "${YELLOW}--help: every bundled script exits 0 with its own header${NC}"
+SB="$(new_sandbox help-all "$PIN_DIGEST" "$FREE_PORT")"
+for spec in \
+    "install.sh|bundle installer" \
+    "update.sh|bundle updater" \
+    "backup.sh|Usage: scripts/backup.sh [output-dir]" \
+    "restore.sh|Restore a Study Assistant instance backup" \
+    "uninstall.sh|family uninstall contract"; do
+    HELP_SCRIPT="${spec%%|*}"
+    HELP_HEADER="${spec#*|}"
+    CASE_OUT="$(cd "$SB" && bash "$CORE/scripts/$HELP_SCRIPT" --help 2>&1)"
+    HELP_STATUS=$?
+    assert_eq "$HELP_SCRIPT --help exits 0" "$HELP_STATUS" "0"
+    assert_contains "$HELP_SCRIPT --help prints its own header" "$CASE_OUT" "$HELP_HEADER"
+done
+
+# ── lib-family source order and fallback ─────────────────────────────────────
+say "${YELLOW}lib-family.sh: source order and PROJECT_FALLBACK${NC}"
+ORDER_OUT="$(
+    cd "$CORE" || exit 1
+    source "$CORE/scripts/lib-docker.sh" || exit 1
+    declare -F take_install_lock >/dev/null || { echo "missing take_install_lock"; exit 1; }
+    declare -F env_value >/dev/null || { echo "missing env_value"; exit 1; }
+    declare -F run_compose >/dev/null || { echo "missing run_compose"; exit 1; }
+    echo "functions-ok"
+    echo "fallback=$PROJECT_FALLBACK"
+    run_compose() { return 0; }
+    echo "resolved=$(resolve_compose_project)"
+    PROJECT_FALLBACK="probe-project"
+    echo "probe=$(resolve_compose_project)"
+)"
+assert_contains "sourcing lib-docker.sh defines the family functions" "$ORDER_OUT" "functions-ok"
+assert_contains "lib-docker.sh sets PROJECT_FALLBACK for study" "$ORDER_OUT" "fallback=study-assistant"
+assert_contains "resolve_compose_project falls back to PROJECT_FALLBACK" "$ORDER_OUT" "resolved=study-assistant"
+assert_contains "resolve_compose_project reads PROJECT_FALLBACK, not a literal" "$ORDER_OUT" "probe=probe-project"
+if grep -qE 'career-assistant|study-assistant|health-assistant' "$CORE/scripts/lib-family.sh"; then
+    bad "lib-family.sh carries no product literal"
+else
+    ok "lib-family.sh carries no product literal"
+fi
 
 say "${YELLOW}install.sh: refuses root${NC}"
 TEST_PATH="$WORK/bin-root"
@@ -587,7 +636,7 @@ for f in docker-compose.prod.yml docker-compose.standalone.yml docker-compose.cl
     nginx.conf nginx-TLS.conf entrypoint.sh init-db.sh backup-sidecar.sh README.md .env.production.example; do
     cp "$CORE/docker/$f" "$BB/docker/$f"
 done
-for f in install.sh update.sh backup.sh restore.sh uninstall.sh lib-docker.sh build-deploy-bundle.sh; do
+for f in install.sh update.sh backup.sh restore.sh uninstall.sh lib-docker.sh lib-family.sh build-deploy-bundle.sh; do
     cp "$CORE/scripts/$f" "$BB/scripts/$f"
 done
 cp "$CORE/installer.json" "$BB/installer.json"
@@ -602,7 +651,7 @@ else
     printf '%s\n' "$CASE_OUT" | sed 's/^/       | /' | tail -n 25
 fi
 assert_contains "manifest is schemaVersion 2" "$(cat "$BB/dist/manifest.json")" '"schemaVersion": 2'
-assert_contains "manifest carries contractVersion" "$(cat "$BB/dist/manifest.json")" '"contractVersion": "1"'
+assert_contains "manifest carries contractVersion" "$(cat "$BB/dist/manifest.json")" '"contractVersion": "2"'
 assert_contains "manifest carries the passed digest" "$(cat "$BB/dist/manifest.json")" "\"app\": \"$BIMAGE\""
 assert_contains "manifest carries the version pair" "$(cat "$BB/dist/manifest.json")" '"version": "9.9.9",'
 assert_contains "manifest carries the tag" "$(cat "$BB/dist/manifest.json")" '"tag": "v9.9.9"'
@@ -611,6 +660,7 @@ assert_contains "bundle ships scripts/install.sh" "$TARLIST" "scripts/install.sh
 assert_contains "bundle ships scripts/update.sh" "$TARLIST" "scripts/update.sh"
 assert_contains "bundle ships installer.json" "$TARLIST" "installer.json"
 assert_contains "bundle ships backup helpers" "$TARLIST" "scripts/backup.sh"
+assert_contains "bundle ships scripts/lib-family.sh" "$TARLIST" "scripts/lib-family.sh"
 assert_contains "bundle ships docker/init-db.sh (study's first-boot role bootstrap)" "$TARLIST" "docker/init-db.sh"
 if printf '%s\n' "$TARLIST" | grep -qE '\.env$'; then
     bad "bundle ships no generated .env"
