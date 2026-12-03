@@ -48,6 +48,7 @@
 - [What is Study Assistant?](#what-is-study-assistant)
 - [What's different](#whats-different)
 - [Features](#features)
+- [Languages](#languages)
 - [Math you can trust](#math-you-can-trust)
 - [Quick start](#quick-start)
   - [Install from the latest release](#install-from-the-latest-release)
@@ -100,9 +101,9 @@ It is **beta** software, built for technical students first.
   See [docs/user/local-ai.md](docs/user/local-ai.md).
 - **Math answers aren't string-matched.** A deterministic equivalence chain grades typed
   math semantically, and a code-enforced leak guard proves hints never reveal the answer.
-- **English, Ελληνικά, Deutsch, Español.** Switch the interface language in Settings → General —
-  it applies instantly, and dates, times and numbers follow the chosen locale.
-  See [docs/user/language.md](docs/user/language.md).
+- **Interface languages.** Switch in Settings → General or from the sidebar
+  language menu — it applies instantly, and dates, times and numbers follow the
+  chosen locale. See [Languages](#languages) and [docs/user/language.md](docs/user/language.md).
 
 ## Features
 
@@ -197,6 +198,21 @@ It is **beta** software, built for technical students first.
   manual export/restore included.
 - **Read-only MCP server** — expose your courses to external AI agents over stdio MCP;
   no write tools.
+
+<!-- NEURONECTION:LANGUAGES:START -->
+## Languages
+
+The interface ships in 6 languages; choose one in Settings → General or from the sidebar language menu.
+
+| Language | Native name | Locale |
+| --- | --- | --- |
+| English | English | `en` |
+| Greek | Ελληνικά | `el` |
+| Spanish | español | `es` |
+| German | Deutsch | `de` |
+| French | français | `fr` |
+| Chinese (Simplified) | 简体中文 | `zh-Hans` |
+<!-- NEURONECTION:LANGUAGES:END -->
 
 ## Math you can trust
 
@@ -386,9 +402,9 @@ Honest boundaries — not every limitation is a bug:
   models; semantic search needs an embeddings model, else it is keyword-only.
 - **AI text needs review.** Graded math and hints are deterministic; AI-written material
   and AI-graded free-form answers are labeled as such and should be reviewed.
-- **English, Ελληνικά, Deutsch, Español.** The UI ships in four languages (Settings → General);
-  technical protocol tokens (CALC, SYMPY, OCR, LaTeX) stay recognizable and missing
-  strings fall back to English.
+- **Localization falls back to English.** Missing strings fall back to English and
+  technical protocol tokens (CALC, SYMPY, OCR, LaTeX) stay recognizable. See
+  [Languages](#languages).
 
 ## Status & roadmap
 

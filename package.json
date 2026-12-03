@@ -11,7 +11,8 @@
     "dev:backend": "uv run --directory backend uvicorn app.main:app --reload",
     "dev:frontend": "pnpm --filter frontend dev",
     "verify:backend": "uv run --directory backend ruff check . && uv run --directory backend mypy . && uv run --directory backend pytest",
-    "verify:frontend": "pnpm --filter frontend verify",
+    "verify:frontend": "pnpm readme:check && pnpm --filter frontend verify",
+    "readme:check": "node scripts/generate-readme-languages.mjs --check",
     "webapp": "bash scripts/webapp.sh",
     "zh:check": "node scripts/check-zh-hans.mjs",
     "zh:self-test": "node scripts/check-zh-hans.mjs --self-test"
