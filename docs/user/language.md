@@ -1,7 +1,8 @@
 # Language
 
-The app ships in four languages: **English**, **Ελληνικά** (Greek),
-**Deutsch** (German) and **Español** (Spanish).
+The app ships in six languages: **English**, **Ελληνικά** (Greek),
+**Español** (Spanish), **Deutsch** (German), **Français** (French) and
+**简体中文** (Chinese, Simplified).
 
 ## Changing the language
 
