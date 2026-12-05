@@ -11,6 +11,8 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+## [v0.18.0-rc.1] - 2026-12-06
+
 ### Changed
 
 - The README now lists the six interface languages from one generated block, and the vendored family language catalog is updated to v3 (`zh-Hans` → `简体中文`). The user language doc no longer says four languages.
