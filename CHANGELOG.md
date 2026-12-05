@@ -15,6 +15,10 @@ Release history from before the public launch lives in the
 
 - The README now lists the six interface languages from one generated block, and the vendored family language catalog is updated to v3 (`zh-Hans` → `简体中文`). The user language doc no longer says four languages.
 
+- **Imported extension archives may carry a pack's notices.** The source
+  archive now admits `NOTICE*`/`LICENSE*` and `notices/**`, so a pack's
+  pinned third-party notices travel with it.
+
 ## [v0.17.1] - 2026-12-03
 
 ### Fixed
