@@ -1,3 +1,4 @@
+import threading
 import time
 from pathlib import Path
 from typing import Any, cast
@@ -41,13 +42,26 @@ def make_runner(
     )
 
 
-def wait_until(predicate: Any, timeout: float = 5.0) -> None:
+def wait_until(predicate: Any, timeout: float = 30.0, detail: Any = None) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if predicate():
             return
         time.sleep(0.02)
-    raise AssertionError("condition not met before timeout")
+    suffix = f"; last observed: {detail()!r}" if detail is not None else ""
+    raise AssertionError(f"condition not met before timeout ({timeout}s){suffix}")
+
+
+def wait_until_settled(runner: JobRunner, job_ids: list[str]) -> dict[str, str]:
+    observed: dict[str, str] = {}
+
+    def settled() -> bool:
+        nonlocal observed
+        observed = {job_id: job_status(runner, job_id) for job_id in job_ids}
+        return all(status not in ("queued", "running") for status in observed.values())
+
+    wait_until(settled, detail=lambda: observed)
+    return observed
 
 
 def job_status(runner: JobRunner, job_id: str) -> str:
@@ -162,27 +176,32 @@ def test_runner_reclaims_interrupted_running_jobs_on_start(tmp_path: Path) -> No
 
 
 def test_runner_worker_pool_processes_jobs_concurrently(tmp_path: Path) -> None:
+    barrier = threading.Barrier(3, timeout=30.0)
+
     def handler(session: Session, job: Job, report: Any) -> None:
-        time.sleep(0.3)
+        barrier.wait()
 
     runner, _bus = make_runner(tmp_path, handler, workers=3)
     ids = [enqueue(runner, "ingest", {}) for _ in range(3)]
-    started = time.monotonic()
     runner.start()
     try:
-        wait_until(lambda: all(job_status(runner, job_id) == "done" for job_id in ids))
-        elapsed = time.monotonic() - started
+        settled = wait_until_settled(runner, ids)
     finally:
         runner.stop()
-    assert elapsed < 0.85  # 3 x 0.3s serial would be ~0.9s; pool runs them in parallel
+    assert settled == dict.fromkeys(ids, "done")
 
 
 def test_runner_grouped_jobs_run_in_enqueue_order(tmp_path: Path) -> None:
     events: list[str] = []
+    other_started = threading.Event()
+    ids: dict[str, str] = {}
 
     def handler(session: Session, job: Job, report: Any) -> None:
         events.append(f"start:{job.id}")
-        time.sleep(0.25)
+        if job.id == ids.get("other"):
+            other_started.set()
+        if job.id == ids.get("first"):
+            other_started.wait(timeout=30.0)
         events.append(f"end:{job.id}")
 
     def group(job: Job) -> str | None:
@@ -191,16 +210,16 @@ def test_runner_grouped_jobs_run_in_enqueue_order(tmp_path: Path) -> None:
         return str(key) if key is not None else None
 
     runner, _bus = make_runner(tmp_path, handler, workers=3, group_key=group)
-    first = enqueue(runner, "ingest", {"k": "s1"})
-    second = enqueue(runner, "ingest", {"k": "s1"})
-    other = enqueue(runner, "ingest", {"k": "s2"})
+    ids["first"] = enqueue(runner, "ingest", {"k": "s1"})
+    ids["second"] = enqueue(runner, "ingest", {"k": "s1"})
+    ids["other"] = enqueue(runner, "ingest", {"k": "s2"})
     runner.start()
     try:
-        wait_until(
-            lambda: all(job_status(runner, job_id) == "done" for job_id in (first, second, other))
-        )
+        settled = wait_until_settled(runner, list(ids.values()))
     finally:
         runner.stop()
+    assert settled == dict.fromkeys(ids.values(), "done")
+    first, second, other = ids["first"], ids["second"], ids["other"]
     assert events.index(f"end:{first}") < events.index(f"start:{second}")
     assert events.index(f"start:{other}") < events.index(f"end:{first}")
 
