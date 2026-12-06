@@ -11,6 +11,13 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Changed
+
+- **Release tags are created by CI after the release PR merges.** A new
+  `Tag release` workflow tags the squash-merged `main` commit and starts
+  `release.yml`, so a tag can no longer point at a pre-merge branch commit or
+  stay unpushed.
+
 ## [v0.18.0-rc.1] - 2026-12-06
 
 ### Changed
