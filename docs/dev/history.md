@@ -3056,6 +3056,19 @@ Plans (internal planning record, outside this repository): 01–55; 47–55 plan
 
 ## Changelog
 
+- 2026-12-06 — **test: job-runner concurrency pins stop racing the clock.** main's
+  CI went red on the 0.18.0-rc.1 push with a lone
+  `test_runner_grouped_jobs_run_in_enqueue_order` failure (`start:<other-group>` landed
+  after `end:<first>`): the test proved "different groups run concurrently" with a
+  fixed 250 ms handler sleep, so a loaded 4-vCPU runner could schedule the two idle
+  workers past the window with no runner defect (no `job_claim_failed` in the log).
+  Both concurrency pins now wait on observables — the two-group test keeps the first
+  group's handler open until the other group's handler has actually started, and the
+  worker-pool test replaced its `elapsed < 0.85 s` wall-clock bound with a
+  `threading.Barrier(3)` all three handlers must reach. The file's `wait_until`
+  deadline is now 30 s (the suite-wide load-immune floor) and its timeout dumps the
+  last observed job statuses. Verified that both pins still fail deterministically
+  when the worker pool or the group gate is made serial.
 - 2026-11-23 — **chat: Airy surfaces adopted.** The transcript renders flat
   assistant prose beside a group-start identity orb with consecutive-turn
   grouping; the empty state uses the shared `ChatWelcome` + suggestion cards;
