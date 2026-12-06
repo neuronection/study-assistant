@@ -396,7 +396,13 @@ jobs:
       - name: Stage bootstrap assets (when generated)
         run: |
           if [ -f scripts/bootstrap.sh ]; then
-            cp scripts/bootstrap.sh "dist/study-bootstrap-${GITHUB_REF_NAME}.sh"
+            # The exact-tag asset carries its tag in its content: a piped run
+            # (`curl ... | bash`) has no filename, so the version cannot come
+            # from the asset name alone.
+            sed "s|^readonly REF_DEFAULT=\"\"\$|readonly REF_DEFAULT=\"${GITHUB_REF_NAME}\"|" \
+              scripts/bootstrap.sh > "dist/study-bootstrap-${GITHUB_REF_NAME}.sh"
+            grep -q "^readonly REF_DEFAULT=\"${GITHUB_REF_NAME}\"$" \
+              "dist/study-bootstrap-${GITHUB_REF_NAME}.sh"
             cp scripts/bootstrap.sh dist/study-bootstrap.sh
             (
               cd dist
