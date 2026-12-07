@@ -129,7 +129,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             backups.stop()
         external_scheduler.stop()
         scheduler.stop()
-        jobs.stop()
+        # `jobs.stop()` joins the runner's worker threads. A chat-turn worker
+        # is blocked in ChatTurnEngine.run() waiting on a coroutine it
+        # submitted to *this* loop, so joining it on the loop thread would
+        # block the very loop that turn needs: shutdown would stall for the
+        # full join timeout and then close the checkpointer/loop under the
+        # still-live turn (aiosqlite's worker thread later posts to the closed
+        # loop). Wait off-loop so in-flight turns can finish first.
+        await asyncio.to_thread(jobs.stop)
     app.state.objects.close()
     app.state.engine.dispose()
 

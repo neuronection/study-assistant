@@ -13,6 +13,11 @@ Release history from before the public launch lives in the
 
 ### Fixed
 
+- **Shutdown no longer closes the event loop under an in-flight chat turn.**
+  The lifespan joins the job workers off the event loop, so a turn blocked on
+  its own graph coroutine can finish before the checkpointer and loop close
+  (previously the loop stalled for the join timeout, then the aiosqlite worker
+  posted to a closed loop).
 - **The published `study-bootstrap.sh` alias is the versioned bootstrap, byte
   for byte.** The release rendered `study-bootstrap-v<tag>.sh` with its tag
   pinned but copied the unpinned `scripts/bootstrap.sh` to the stable alias,

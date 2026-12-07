@@ -1,5 +1,6 @@
 import json
 import sys
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -428,26 +429,30 @@ def test_pre_stream_failure_persists_marker_and_fires_flow_failed(
         describer=NoDescriber(),  # type: ignore[arg-type]
     )
     events: list[dict[str, Any]] = []
+    job_failed = threading.Event()
     original = app.state.bus.publish_threadsafe
 
     def record(topic: str, payload: dict[str, Any]) -> None:
         if topic.startswith("chat:"):
             events.append(payload)
+        elif topic.startswith("jobs:") and payload.get("status") == "failed":
+            job_failed.set()
         original(topic, payload)
 
     app.state.bus.publish_threadsafe = record
-    import time
 
     from fastapi.testclient import TestClient
 
     with TestClient(app) as client:
         _course(client)
         session = _session(client)
-        client.post(f"/api/v1/chat/sessions/{session}/messages", json={"content": "hi"})
-        deadline = time.monotonic() + 5.0
-        while not any(e["type"] == "flow_failed" for e in events):
-            assert time.monotonic() < deadline, "no flow_failed event"
-            time.sleep(0.05)
+        sent = client.post(f"/api/v1/chat/sessions/{session}/messages", json={"content": "hi"})
+        assert sent.status_code == 200
+        # `flow_failed` is emitted before the marker row commits (the handler
+        # persists it while unwinding). The job's terminal `failed` event is
+        # published only after that handler raised — marker durable — so it is
+        # the completion signal to read the transcript on.
+        assert job_failed.wait(5.0), "chat job did not reach failed"
         messages = client.get(f"/api/v1/chat/sessions/{session}/messages").json()
     # The failed turn persists a display-only marker row (uniform chat
     # error display): an empty assistant message carrying state.turn_failed
