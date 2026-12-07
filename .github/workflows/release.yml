@@ -396,17 +396,26 @@ jobs:
       - name: Stage bootstrap assets (when generated)
         run: |
           if [ -f scripts/bootstrap.sh ]; then
+            versioned="dist/study-bootstrap-${GITHUB_REF_NAME}.sh"
+            alias="dist/study-bootstrap.sh"
+            # One source, two names. The installer contract requires the
+            # versioned asset and the version-free alias to be the same bytes
+            # at a release (contracts/installer/README.md §2), and the G4
+            # smoke asserts it. Render the tag-pinned script ONCE, then make
+            # the alias a copy of that render — never an independent second
+            # copy of scripts/bootstrap.sh, which would drop the tag pin.
             # The exact-tag asset carries its tag in its content: a piped run
             # (`curl ... | bash`) has no filename, so the version cannot come
             # from the asset name alone.
             sed "s|^readonly REF_DEFAULT=\"\"\$|readonly REF_DEFAULT=\"${GITHUB_REF_NAME}\"|" \
-              scripts/bootstrap.sh > "dist/study-bootstrap-${GITHUB_REF_NAME}.sh"
-            grep -q "^readonly REF_DEFAULT=\"${GITHUB_REF_NAME}\"$" \
-              "dist/study-bootstrap-${GITHUB_REF_NAME}.sh"
-            cp scripts/bootstrap.sh dist/study-bootstrap.sh
+              scripts/bootstrap.sh > "$versioned"
+            grep -qxF "readonly REF_DEFAULT=\"${GITHUB_REF_NAME}\"" "$versioned"
+            cp "$versioned" "$alias"
+            cmp -s "$versioned" "$alias" \
+              || { echo "::error::the stable alias is not a byte copy of ${versioned}"; exit 1; }
             (
               cd dist
-              sha256sum "study-bootstrap-${GITHUB_REF_NAME}.sh" study-bootstrap.sh >> SHA256SUMS
+              sha256sum "$(basename "$versioned")" "$(basename "$alias")" >> SHA256SUMS
             )
           else
             echo "scripts/bootstrap.sh not generated yet — skipping bootstrap assets."
@@ -429,6 +438,41 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           draft: true
           make_latest: false
+      # The upload is one action call for both names, and both come from one
+      # rendered file. Prove it on the release itself: a partial upload, a
+      # concurrent overwrite or a re-run that replaced only one asset leaves
+      # two digests here and fails the job, so the draft never publishes (and
+      # the G4 smoke never runs) against a split pair.
+      - name: Verify the bootstrap pair landed byte-identical
+        if: hashFiles('scripts/bootstrap.sh') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          versioned="study-bootstrap-${TAG}.sh"
+          alias="study-bootstrap.sh"
+          staged="$(sha256sum "dist/${versioned}" | cut -d' ' -f1)"
+          test "$(sha256sum "dist/${alias}" | cut -d' ' -f1)" = "$staged" \
+            || { echo "::error::the staged alias is not a copy of ${versioned}"; exit 1; }
+          for attempt in 1 2 3 4 5; do
+            assets="$(gh api "repos/${GH_REPO}/releases/tags/${TAG}" \
+              --jq '.assets[] | "\(.name) \(.digest)"')"
+            split=""
+            for name in "$versioned" "$alias"; do
+              digest="$(awk -v n="$name" '$1 == n {print $2}' <<<"$assets")"
+              [ "$digest" = "sha256:${staged}" ] || split="${split}${name}=${digest:-missing} "
+            done
+            if [ -z "$split" ]; then
+              echo "release ${TAG} carries ${versioned} and ${alias} as sha256:${staged}"
+              exit 0
+            fi
+            echo "attempt ${attempt}/5: not yet the staged digest: ${split}"
+            sleep 5
+          done
+          echo "::error::${TAG} does not carry the staged bootstrap pair (want sha256:${staged}): ${split}"
+          exit 1
 
   release:
     # The desktop-asset job (the latest-alias race, plan 69 §8): it creates
