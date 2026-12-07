@@ -11,6 +11,14 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Fixed
+
+- **Shutdown no longer closes the event loop under an in-flight chat turn.**
+  The lifespan joins the job workers off the event loop, so a turn blocked on
+  its own graph coroutine can finish before the checkpointer and loop close
+  (previously the loop stalled for the join timeout, then the aiosqlite worker
+  posted to a closed loop).
+
 ## [v0.18.0-rc.2] - 2026-12-06
 
 ### Changed
