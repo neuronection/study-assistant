@@ -278,7 +278,39 @@ def mint_session(app: FastAPI, email: str = "session@study.local") -> tuple[str,
     return f"{access_name}={token}; {cookie_names(kit.config).csrf}={csrf}", csrf, profile_id
 
 
-class AuthedTestClient(TestClient):
+class _ReentrantTestClient(TestClient):
+    """TestClient whose lifespan is entered once per instance.
+
+    Every conftest fixture already yields an *entered* client, but many tests
+    also wrap it in ``with client:``. Stock Starlette overwrites
+    ``self.exit_stack`` on re-entry: the inner exit closes the inner portal and
+    lifespan, while the outer stack (portal + lifespan + checkpointer) is
+    dropped and only later GC-closed — taking the event loop down under a live
+    aiosqlite worker. Re-entering an entered client is therefore a no-op; the
+    fixture that entered it owns the one shutdown.
+    """
+
+    _entered: bool = False
+
+    def __enter__(self) -> "_ReentrantTestClient":
+        if self._entered:
+            return self
+        try:
+            super().__enter__()
+        except BaseException:
+            self._entered = False
+            raise
+        self._entered = True
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        if not self._entered:
+            return None
+        self._entered = False
+        super().__exit__(*args)
+
+
+class AuthedTestClient(_ReentrantTestClient):
     """Session-injecting TestClient (S4b enforcement needs a cookie on
     every /api request; ~90 test files build clients via helpers).
 
@@ -316,9 +348,9 @@ class AuthedTestClient(TestClient):
 
 
 # conftest imports first: every test module's `from fastapi.testclient
-# import TestClient` binds the authorizing class. conftest's own
-# `TestClient` name stays the anonymous original (bound above).
-AnonymousTestClient = TestClient
+# import TestClient` binds the re-entrant authorizing class. conftest's own
+# anonymous alias is the same re-entrant client without session injection.
+AnonymousTestClient = _ReentrantTestClient
 fastapi_testclient.TestClient = AuthedTestClient  # type: ignore[misc, assignment]
 
 
