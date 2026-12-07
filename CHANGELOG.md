@@ -11,6 +11,17 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Fixed
+
+- **The published `study-bootstrap.sh` alias is the versioned bootstrap, byte
+  for byte.** The release rendered `study-bootstrap-v<tag>.sh` with its tag
+  pinned but copied the unpinned `scripts/bootstrap.sh` to the stable alias,
+  so the two published assets differed and the post-release install smoke
+  (G4) failed on v0.18.0-rc.2. The deploy-bundle job now renders the pinned
+  script once, copies it to the alias, and verifies on the release that both
+  assets share one digest — a re-run or a later step cannot replace one
+  without the other.
+
 ## [v0.18.0-rc.2] - 2026-12-06
 
 ### Changed
