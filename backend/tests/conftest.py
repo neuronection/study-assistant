@@ -14,6 +14,13 @@ from typing import Any
 # production and demand pinned keys. Forced — tests must be hermetic;
 # the boot-guard cases override per-Settings.
 os.environ["SA_APP_ENV"] = "test"
+# Chat tests poll /chat/sessions/{id}/messages at ~20 Hz while a turn runs.
+# That path rides the per-minute AI bucket (default 30/min), so under
+# full-suite load a wait can exceed it and turn an otherwise-fine poll into
+# 429s (the turn itself is healthy). The suite tests chat behavior, not the
+# AI bucket; the dedicated rate-limit tests build Settings with explicit
+# ceilings. Keep the AI bucket off for the suite by default.
+os.environ.setdefault("SA_RATELIMIT_AI", "0")
 # Hermetic §8 key resolution: the at-rest cipher resolves its KeyRing
 # through `get_settings()`, so without an explicit config dir the suite
 # would read (or first-run generate!) `auth_keys.json` in the real user
