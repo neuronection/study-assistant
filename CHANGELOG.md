@@ -11,6 +11,10 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Changed
+
+- **The account-menu language rows show the English name and a complete accessible name.** The family language label contract now renders the faint secondary line and `English — native` name; the visible label stays flag + native.
+
 ### Added
 
 - **The account menu is the single interface-language quick switch.** The
