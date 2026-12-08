@@ -23,6 +23,7 @@ Release history from before the public launch lives in the
 ### Fixed
 
 - **Boot integrity recovery repairs FTS5 indexes before quarantining a datastore.** A malformed `material_fts`/`material_fts_trigram` index no longer moves the whole healthy database aside; if the database is genuinely corrupt and no matching backup exists, startup now fails with a clear restore/migrate message instead of a misleading `no such table` traceback.
+- **`SA_DATA_DIR` is honored by `Settings.data_dir`.** Worktrees and test instances can use an isolated SQLite database/blobs/backups tree instead of sharing the primary app's data directory.
 
 ### Added
 

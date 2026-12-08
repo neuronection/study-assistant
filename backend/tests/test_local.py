@@ -44,6 +44,18 @@ def test_default_data_dir_honors_override(tmp_path: Path) -> None:
     assert default_data_dir({"SA_DATA_DIR": str(tmp_path)}) == tmp_path
 
 
+def test_settings_data_dir_honors_sa_data_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SA_DATA_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    try:
+        assert get_settings().data_dir == tmp_path
+        assert get_settings().db_path == tmp_path / "study.sqlite3"
+    finally:
+        get_settings.cache_clear()
+
+
 def test_find_alembic_ini() -> None:
     assert find_alembic_ini().name == "alembic.ini"
 
