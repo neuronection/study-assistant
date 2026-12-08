@@ -586,6 +586,21 @@ describe('SettingsPage', () => {
     expect(screen.queryByText('Google Gemini')).not.toBeInTheDocument()
   })
 
+  test('AccountCard lives in Settings → Account, not General', async () => {
+    await renderSettings()
+    expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
+    expect(screen.queryByTestId('account-card')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /^account/i }),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^account/i }))
+    expect(await screen.findByTestId('account-card')).toBeInTheDocument()
+    expect(
+      screen.getAllByText('Signed-in sessions, password and account deletion.').length,
+    ).toBeGreaterThan(0)
+  })
+
   test('developer tab shows build diagnostics only when selected', async () => {
     await renderSettings()
     expect(screen.queryByText('Diagnostics for this build.')).not.toBeInTheDocument()
@@ -917,7 +932,7 @@ describe('SettingsPage', () => {
       },
     ])
     await renderSettings('/settings?tab=users')
-    expect(screen.getAllByText('User management & account').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('User management').length).toBeGreaterThan(0)
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument()
   })
 
@@ -930,7 +945,7 @@ describe('SettingsPage', () => {
       is_active: true,
     })
     await renderSettings('/settings?tab=users')
-    expect(screen.queryAllByText('User management & account')).toHaveLength(0)
+    expect(screen.queryAllByText('User management')).toHaveLength(0)
     // deep-linking `?tab=users` falls back to the general tab
     expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
   })

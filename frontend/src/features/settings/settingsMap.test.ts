@@ -40,6 +40,9 @@ const declaredSections = (tabId: string) =>
 describe('settings-map contract', () => {
   test("the vendored map declares study-assistant's tabs exactly as shipped", () => {
     expect(declared.map((tab) => tab.id)).toEqual([...SETTINGS_TABS])
+    // Plan 85: Account sits immediately after General (app.account/app.security).
+    expect(declared[0]?.id).toBe('general')
+    expect(declared[1]?.id).toBe('account')
   })
 
   test("the declared ai tab sections match the app's AI sections", () => {

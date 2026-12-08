@@ -39,7 +39,7 @@ and costs use the local separators (e.g. `85 %` in German).
 - AI-generated content (lessons, quizzes, flashcards, summaries, hints and
   chat replies) follows the language of your material and messages by default.
   On a self-hosted server, the administrator can set the starting language for
-  new profiles; you can always change it in Settings. Set a profile default
+  new study profiles; you can always change it in Settings. Set a study profile default
   under **Settings → Tools → Language**, override it per
   course under **Course → Settings → General → Content language** (inherit,
   automatic, or a fixed language), or pick a language for one generation in the

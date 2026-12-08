@@ -5,7 +5,13 @@ import type { AdminUser, AdminUserPatch, PublicUser, UserSession } from './hand-
 
 type Schemas = components['schemas']
 
-export type { AdminUser, AdminUserPatch, PublicUser, UserSession } from './hand-types'
+export type {
+  AdminUser,
+  AdminUserPatch,
+  ProfileSummary,
+  PublicUser,
+  UserSession,
+} from './hand-types'
 export type InstanceAuthMode = NonNullable<Schemas['InstanceUpdateIn']['auth_mode']>
 
 export async function listAdminUsers(): Promise<AdminUser[]> {

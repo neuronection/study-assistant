@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
@@ -10,30 +9,23 @@ import {
   MessagesSquare,
 } from 'lucide-react'
 
+import { ErrorBanner } from '@/components/ErrorBanner'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import {
-  actionableTotal,
-  useNotificationSeen,
-  useNotifications,
-} from '@/components/layout/NotificationBell'
+import { useNotifications } from '@/components/layout/NotificationBell'
 import type { PlanEntry } from '@/lib/api'
 
 /**
- * Full-page notifications view (plan 84). The data is the same computed
- * aggregate the bell uses, not a persisted inbox; opening the page marks the
- * current total seen through the existing localStorage marker.
+ * Full-page notifications view (plan 84 / plan 85). The data is the same
+ * computed aggregate the bell uses, not a persisted inbox. Opening the page
+ * never writes the "seen" marker: only the bell popover marks items seen, and
+ * the full page must not silently clear the badge.
  */
 export function NotificationsPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { data } = useNotifications()
-  const total = actionableTotal(data)
-  const { markSeen } = useNotificationSeen(total)
-
-  useEffect(() => {
-    if (total !== null) markSeen(total)
-  }, [total, markSeen])
+  const { data, isPending, isError, error, refetch } = useNotifications()
 
   const openAlert = (link: string) => {
     const url = new URL(link, window.location.origin)
@@ -62,7 +54,22 @@ export function NotificationsPage() {
         <p className="text-muted-foreground text-sm">{t('notifications.pageHint')}</p>
       </div>
 
-      {empty ? (
+      {isPending ? (
+        <div className="space-y-3" aria-busy="true" aria-live="polite">
+          <p className="text-muted-foreground text-sm">{t('notifications.loading')}</p>
+          <div className="bg-subtle h-16 w-full animate-pulse rounded-lg" />
+          <div className="bg-subtle h-16 w-full animate-pulse rounded-lg" />
+        </div>
+      ) : isError ? (
+        <div className="space-y-3">
+          <ErrorBanner
+            message={error instanceof Error ? error.message : t('notifications.loadError')}
+          />
+          <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
+            {t('notifications.retry')}
+          </Button>
+        </div>
+      ) : empty ? (
         <EmptyState icon={Inbox} title={t('notifications.empty')} />
       ) : (
         <div className="space-y-5">

@@ -106,6 +106,9 @@ export function ProfileSwitcherMenu({
           if (ok) remove.mutate(profile.id)
         }}
       />
+      <p className="text-muted-foreground px-1 pt-1 text-[11px]">
+        {t('profiles.manageHint')}
+      </p>
       {confirmElement}
     </>
   )

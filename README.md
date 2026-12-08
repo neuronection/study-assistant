@@ -355,7 +355,7 @@ The full manual lives in [`docs/`](docs/README.md), split into a
 
 **User guide** — how to use the app
 - [Getting started](docs/user/getting-started.md) — launch modes, provider setup, the study loop
-- [Courses & structure](docs/user/courses.md) · [Library](docs/user/library.md) · [Sources & profiles](docs/user/sources-and-profiles.md)
+- [Courses & structure](docs/user/courses.md) · [Library](docs/user/library.md) · [Sources & study profiles](docs/user/sources-and-profiles.md)
 - [Notes](docs/user/notes.md) · [Flashcards](docs/user/flashcards.md) · [Quizzes](docs/user/quiz.md) · [Exercises](docs/user/exercises.md)
 - [Tutor chat](docs/user/chat.md) · [Progress & analytics](docs/user/progress.md) · [Activity & jobs](docs/user/activity.md)
 - [Backup & restore](docs/user/backup.md) · [Settings](docs/user/settings.md) · [Troubleshooting](docs/user/troubleshooting.md)

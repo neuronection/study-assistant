@@ -76,6 +76,11 @@ const NotificationsPage = lazy(() =>
     default: module.NotificationsPage,
   }))
 )
+const ProfilePage = lazy(() =>
+  import('@/features/profile/ProfilePage').then((module) => ({
+    default: module.ProfilePage,
+  }))
+)
 const SolvePage = lazy(() =>
   import('@/features/solve/SolvePage').then((module) => ({ default: module.SolvePage }))
 )
@@ -358,6 +363,12 @@ const notificationsRoute = createRoute({
   component: () => <NotificationsPage />,
 })
 
+const profileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/profile',
+  component: () => <ProfilePage />,
+})
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   solveRoute,
@@ -384,6 +395,7 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
   aboutRoute,
   notificationsRoute,
+  profileRoute,
 ])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent' })

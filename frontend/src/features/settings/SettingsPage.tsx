@@ -5,6 +5,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Terminal,
+  UserRound,
   Users as UsersIcon,
   Wrench,
 } from 'lucide-react'
@@ -14,6 +15,7 @@ import { SegmentedTabs } from '@/components/ui/segmented-tabs'
 import { SettingsShell } from '@/components/ui/settings-shell'
 import { getCurrentUser } from '@/lib/auth-session'
 import { desktopBridge } from '@/lib/desktop-bridge'
+import { AccountCard } from './AccountCard'
 import { ConnectorsSection } from './ConnectorsSection'
 import { DataTab } from './DataTab'
 import { DeveloperTab } from './DeveloperTab'
@@ -36,6 +38,7 @@ import { WebSourcesCard } from './WebSourcesCard'
 // tools tab. The arrays are exported for the settings-map conformance test.
 export const SETTINGS_TABS = [
   'general',
+  'account',
   'ai',
   'tools',
   'data',
@@ -91,6 +94,7 @@ const LEGACY_SECTION_REDIRECTS: Record<string, { tab: Tab; section: Section }> =
 
 const TAB_ICONS = {
   general: SlidersHorizontal,
+  account: UserRound,
   ai: Sparkles,
   tools: Wrench,
   data: Database,
@@ -100,6 +104,7 @@ const TAB_ICONS = {
 
 const SECTIONS_PER_TAB: Record<Tab, readonly string[]> = {
   general: [],
+  account: [],
   ai: AI_TAB_SECTIONS,
   tools: TOOLS_TAB_SECTIONS,
   data: [],
@@ -188,6 +193,7 @@ export function SettingsPage() {
             />
           ) : null}
           {activeTab === 'general' ? <GeneralTab /> : null}
+          {activeTab === 'account' ? <AccountCard /> : null}
           {activeTab === 'ai' && activeSection === 'providers' ? (
             <ProvidersTab onNavigate={(section) => open('ai', section)} />
           ) : null}

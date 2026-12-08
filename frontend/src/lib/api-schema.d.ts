@@ -4214,6 +4214,24 @@ export interface paths {
         patch: operations["change_password_api_v1_me_password_patch"];
         trace?: never;
     };
+    "/api/v1/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get My Profile */
+        get: operations["get_my_profile_api_v1_me_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch My Profile */
+        patch: operations["patch_my_profile_api_v1_me_profile_patch"];
+        trace?: never;
+    };
     "/api/v1/me/sessions": {
         parameters: {
             query?: never;
@@ -10907,6 +10925,33 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** ProfileLinkIn */
+        ProfileLinkIn: {
+            /** @default other */
+            kind: components["schemas"]["ProfileLinkKind"];
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * ProfileLinkKind
+         * @description The closed set of account-profile link kinds (plan 85 / ADR-0081).
+         * @enum {string}
+         */
+        ProfileLinkKind: "linkedin" | "github" | "portfolio" | "website" | "other";
+        /** ProfileLinkOut */
+        ProfileLinkOut: {
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+        };
         /** ProfileOut */
         ProfileOut: {
             /** Color */
@@ -13940,6 +13985,48 @@ export interface components {
             node_id?: string | null;
             /** Url */
             url: string;
+        };
+        /** UserProfileOut */
+        UserProfileOut: {
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /** Bio */
+            bio: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Displayname */
+            displayName: string;
+            /** Email */
+            email: string;
+            /** Fullname */
+            fullName: string;
+            /** Links */
+            links: components["schemas"]["ProfileLinkOut"][];
+            /**
+             * Schemaversion
+             * @default 1
+             * @constant
+             */
+            schemaVersion: 1;
+            /** Timezone */
+            timezone?: string | null;
+            /** Updatedat */
+            updatedAt: string;
+            /** Userid */
+            userId: string;
+        };
+        /** UserProfilePatch */
+        UserProfilePatch: {
+            /** Bio */
+            bio?: string | null;
+            /** Displayname */
+            displayName?: string | null;
+            /** Links */
+            links?: components["schemas"]["ProfileLinkIn"][] | null;
+            /** Timezone */
+            timezone?: string | null;
         };
         /** ValidateWorkingDirOut */
         ValidateWorkingDirOut: {
@@ -23291,6 +23378,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_profile_api_v1_me_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfileOut"];
+                };
+            };
+        };
+    };
+    patch_my_profile_api_v1_me_profile_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserProfilePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfileOut"];
                 };
             };
             /** @description Validation Error */

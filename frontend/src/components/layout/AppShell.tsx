@@ -25,6 +25,7 @@ import {
   Search,
   Settings,
   Download,
+  UserCircle,
   X,
 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -77,11 +78,13 @@ import {
 } from '@/lib/workspace-search'
 import { OnboardingWizard } from '@/features/onboarding/OnboardingWizard'
 import {
+  getMyProfile,
   getScratchpad,
   listCourses,
   listProfiles,
   markProfileSettled,
   setActiveProfile,
+  toProfileSummary,
   type ChatSession,
   type Course,
 } from '@/lib/api'
@@ -420,6 +423,14 @@ function AppShellInner() {
   const setOpen = useChatStore((state) => state.setOpen)
   const setChatSession = useChatStore((state) => state.setSession)
   const profiles = useQuery({ queryKey: ['profiles'], queryFn: listProfiles })
+  // The family user-profile envelope feeds the identity block once (plan 85
+  // D3). A failed query falls back to the auth `PublicUser`; the menu never
+  // renders empty or broken. ProfilePage invalidates this key after a save.
+  const accountProfile = useQuery({
+    queryKey: ['me-profile'],
+    queryFn: getMyProfile,
+    staleTime: 60_000,
+  })
   const courses = useQuery({ queryKey: ['courses'], queryFn: listCourses })
   const scratchpad = useQuery({ queryKey: ['scratchpad'], queryFn: getScratchpad })
   const courseId = useWorkspaceStore((state) => state.courseId)
@@ -440,6 +451,16 @@ function AppShellInner() {
   // boot flow), the shared theme preference and the demo-instance flag
   // (identity-auth §13) for the status pill.
   const user = getCurrentUser()
+  const profileSummary = accountProfile.data
+    ? toProfileSummary(accountProfile.data)
+    : null
+  const menuUser = user
+    ? {
+        name: profileSummary?.displayName || user.full_name || undefined,
+        email: accountProfile.data?.email ?? user.email,
+        avatarUrl: profileSummary?.avatarUrl ?? undefined,
+      }
+    : undefined
   const [theme, setTheme] = useThemePreference()
   const [demoMode, setDemoMode] = useState(false)
   const quarantine = useQuarantineNotice()
@@ -730,11 +751,7 @@ function AppShellInner() {
                   />
                 }
                 contentClassName="overflow-visible"
-                user={
-                  user
-                    ? { name: user.full_name || undefined, email: user.email }
-                    : undefined
-                }
+                user={menuUser}
                 labels={{
                   openMenu: t('auth.accountMenu'),
                   language: t('settings.languageLabel'),
@@ -756,6 +773,7 @@ function AppShellInner() {
                   system: t('theme.system'),
                 }}
                 items={[
+                  { id: 'profile', label: t('nav.profile'), icon: UserCircle },
                   { id: 'settings', label: t('nav.settings'), icon: Settings },
                   { id: 'notifications', label: t('notifications.label'), icon: Bell },
                   { id: 'about', label: t('nav.about'), icon: Info },
@@ -772,6 +790,7 @@ function AppShellInner() {
                     : []),
                 ]}
                 onItemSelect={(id) => {
+                  if (id === 'profile') void navigate({ to: '/profile' })
                   if (id === 'settings') void navigate({ to: '/settings' })
                   if (id === 'notifications') void navigate({ to: '/notifications' })
                   if (id === 'about') void navigate({ to: '/about' })

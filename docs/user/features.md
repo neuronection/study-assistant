@@ -555,9 +555,9 @@ P0/P1/P2 refer to the product plan (vision tiers). "—" means not started; see
   browser supports it, a sleep timer stops playback, and the player can
   download the current audio into the browser cache for offline playback.
   Downloads are kept per user and profile and fetched through the signed-in
-  API path; signing out removes them, while switching profiles stops playback
-  and keeps the previous profile's downloads. Video remains inline. Offline
-  downloads remain.
+  API path; signing out removes them, while switching study profiles stops
+  playback and keeps the previous study profile's downloads. Video remains
+  inline. Offline downloads remain.
 
 ## Study coach on Home
 
@@ -1090,8 +1090,9 @@ P0/P1/P2 refer to the product plan (vision tiers). "—" means not started; see
   catalog (plural-aware) — I8
 - ✅ Backup/restore (see Progress & analytics) — I6
 - ✅ Onboarding: one-tap sample course with real, searchable material — I9 first cut
-- ✅ Profiles in the schema from day 1 + switcher UI (create/switch in the rail;
-  per-profile data via header scoping; delete-with-content refused) — A12
+- ✅ Study profiles in the schema from day 1 + switcher UI (create/switch from
+  the account menu; per-profile data via header scoping; delete-with-content
+  refused) — A12
 - ✅ English UI, all strings keyed — I8
 - ✅ Skills & prompt library (doc 08): code-seeded system skills, editable in a
   full editor (Jinja templates, contract panel, scope picker, versions +

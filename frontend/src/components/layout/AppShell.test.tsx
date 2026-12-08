@@ -24,6 +24,7 @@ const routerHolder = vi.hoisted(() => ({
 
 const listCourses = vi.fn()
 const listProfiles = vi.fn()
+const getMyProfileFn = vi.fn()
 const createProfileFn = vi.fn()
 const getInstanceConfigFn = vi.fn()
 const navigate = vi.fn()
@@ -34,6 +35,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...actual,
     listCourses: () => listCourses(),
     listProfiles: () => listProfiles(),
+    getMyProfile: () => getMyProfileFn(),
     createProfile: (name: string) => createProfileFn(name),
     getInstanceConfig: () => getInstanceConfigFn(),
     getUpdateCheck: () =>
@@ -145,6 +147,20 @@ describe('AppShell rail', () => {
     await i18next.changeLanguage('en')
     listCourses.mockReset()
     listProfiles.mockReset()
+    getMyProfileFn.mockReset()
+    getMyProfileFn.mockResolvedValue({
+      schemaVersion: 1,
+      userId: 'u-ada',
+      displayName: 'Ada Lovelace',
+      fullName: 'Ada Lovelace',
+      email: 'ada@example.com',
+      avatarUrl: null,
+      bio: '',
+      timezone: null,
+      links: [],
+      details: { schemaVersion: 1, product: 'study' },
+      updatedAt: '2026-01-01T00:00:00Z',
+    })
     createProfileFn.mockReset()
     getInstanceConfigFn.mockReset()
     listCourses.mockResolvedValue(COURSES)
@@ -256,13 +272,15 @@ describe('AppShell rail', () => {
     // the profile switcher lives in the account menu's switcher slot — one
     // identity button in the footer, no separate profile row
     await userEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Profiles' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Profiles' })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Manage study profiles' }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Manage study profiles' })
     // the Default row: its name plus the "Default" badge, and it is the current one
     expect(within(dialog).getAllByText('Default')).toHaveLength(2)
     expect(within(dialog).getByText('Current')).toBeInTheDocument()
 
-    fireEvent.change(within(dialog).getByPlaceholderText('Profile name…'), {
+    fireEvent.change(within(dialog).getByPlaceholderText('Study profile name…'), {
       target: { value: 'New' },
     })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }))

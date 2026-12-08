@@ -56,6 +56,16 @@ export interface AdminUser extends PublicUser {
   activity_count: number
 }
 
+/** The closed four-field chrome projection of the account-profile envelope
+ * (plan 85 D3). Derived client-side from `UserProfileOut`; it deliberately
+ * omits email, full name, bio, timezone, links, details and `updatedAt`. */
+export interface ProfileSummary {
+  schemaVersion: 1
+  userId: string
+  displayName: string
+  avatarUrl: string | null
+}
+
 export type AdminUserPatch = Schemas['AdminUserUpdateIn']
 
 export interface UserSession {
@@ -338,6 +348,7 @@ export const HAND_TYPE_REGISTER = [
   { name: 'GenerateScope', source: 'client request composition over the generate endpoints' },
   { name: 'ExerciseStepInput', source: 'narrowed view of StepOut.input (open widget map)' },
   { name: 'PublicUser', source: 'nx_auth kit route payload (kit publishes no response model)' },
+  { name: 'ProfileSummary', source: 'client-side four-field projection of the user-profile envelope' },
   { name: 'QuizQuestionInput', source: 'narrowed view of QuestionOut.input (open widget map)' },
   { name: 'QuizQuestionCell', source: 'narrowed view of QuestionOut.input (open widget map)' },
   { name: 'QuizQuestionPart', source: 'narrowed view of QuestionOut.input (open widget map)' },
