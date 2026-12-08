@@ -11,6 +11,10 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Changed
+
+- **English is the default interface language when no saved choice exists.** Browser language is no longer used to pick the UI locale; a stored choice still wins.
+
 ### Added
 
 - **Login and registration now use the shared AuthShell.** The sign-in surface carries the Study Assistant mark, interface-language selection, a link back to Neuronection, the app version and a small footer.
