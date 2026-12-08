@@ -509,9 +509,7 @@ def boot_integrity_check(
             if row and "malformed inverted index for FTS5" in str(row[0]):
                 for table in ("material_fts", "material_fts_trigram"):
                     try:
-                        connection.execute(
-                            f"INSERT INTO {table}({table}) VALUES('rebuild')"
-                        )
+                        connection.execute(f"INSERT INTO {table}({table}) VALUES('rebuild')")
                     except sqlite3.DatabaseError:
                         continue
                 connection.commit()

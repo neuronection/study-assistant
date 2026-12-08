@@ -62,7 +62,7 @@ class UserProfile(Base):
         _JSON,
         default=default_profile_details,
         nullable=False,
-        server_default=text("'{\"schemaVersion\": 1, \"product\": \"study\"}'"),
+        server_default=text('\'{"schemaVersion": 1, "product": "study"}\''),
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -88,9 +88,7 @@ class UserProfileLink(Base):
     )
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
     url: Mapped[str] = mapped_column(String(500), nullable=False)
-    label: Mapped[str] = mapped_column(
-        String(120), default="", server_default="", nullable=False
-    )
+    label: Mapped[str] = mapped_column(String(120), default="", server_default="", nullable=False)
     sort_order: Mapped[int] = mapped_column(default=0, server_default="0", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(

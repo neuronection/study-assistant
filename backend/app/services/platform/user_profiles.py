@@ -99,12 +99,8 @@ def list_user_profile_links(session: Session, user_id: str) -> list[UserProfileL
     )
 
 
-def _replace_links(
-    session: Session, user_id: str, links: list[ProfileLinkValue]
-) -> None:
-    session.execute(
-        delete(UserProfileLink).where(UserProfileLink.user_profile_id == user_id)
-    )
+def _replace_links(session: Session, user_id: str, links: list[ProfileLinkValue]) -> None:
+    session.execute(delete(UserProfileLink).where(UserProfileLink.user_profile_id == user_id))
     for index, link in enumerate(links):
         session.add(
             UserProfileLink(

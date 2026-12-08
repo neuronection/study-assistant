@@ -148,9 +148,7 @@ def _serialize(
         avatar_url=None,
         bio=(profile.bio if profile is not None else "") or "",
         timezone=profile.timezone if profile is not None else None,
-        links=[
-            ProfileLinkOut(kind=link.kind, url=link.url, label=link.label) for link in links
-        ],
+        links=[ProfileLinkOut(kind=link.kind, url=link.url, label=link.label) for link in links],
         details=_details(profile),
         updated_at=_iso_utc(updated_at),
     )
