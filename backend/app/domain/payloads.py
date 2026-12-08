@@ -298,6 +298,20 @@ class AttemptMeta(TypedDict, total=False):
     published: str | None
 
 
+class UserProfileDetails(TypedDict, total=False):
+    """Product-owned detail document for study's account profile.
+
+    The family contract pins `schemaVersion`/`product`; everything else is
+    study-owned and may grow under a new `schemaVersion`. v1 emits only the
+    two required keys.
+    """
+
+    schemaVersion: int
+    product: str
+    goal: str | None
+    institution: str | None
+
+
 class ChatSessionContext(TypedDict, total=False):
     quiz_attempt_id: str
     question_id: str
@@ -936,6 +950,7 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "step_attempts.state": "StepState",
     "task_assignments.params": "TaskParams",
     "tree_nodes.objectives": "StringList",
+    "user_profiles.details": "UserProfileDetails",
 }
 
 PAYLOAD_TYPES: dict[str, object] = {
@@ -990,6 +1005,7 @@ PAYLOAD_TYPES: dict[str, object] = {
     "TaskParams": TaskParams,
     "ToolCallList": ToolCallList,
     "TrashPayload": TrashPayload,
+    "UserProfileDetails": UserProfileDetails,
     "BundleConceptsMap": BundleConceptsMap,
     "BundleCourseMap": BundleCourseMap,
     "BundleHistoryMap": BundleHistoryMap,

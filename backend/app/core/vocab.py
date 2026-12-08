@@ -618,6 +618,16 @@ class NotificationSeverity(StrVocab):
     ERROR = "error"
 
 
+class ProfileLinkKind(StrVocab):
+    """The closed set of account-profile link kinds (plan 85 / ADR-0081)."""
+
+    LINKEDIN = "linkedin"
+    GITHUB = "github"
+    PORTFOLIO = "portfolio"
+    WEBSITE = "website"
+    OTHER = "other"
+
+
 class WsTopic:
     @staticmethod
     def jobs(job_id: str) -> str:

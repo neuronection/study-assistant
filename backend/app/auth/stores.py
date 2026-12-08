@@ -17,6 +17,7 @@ from nx_auth.audit import AuditEvent, AuditSink
 from nx_auth.lockout import ensure_aware
 from nx_auth.protocols import EmailAlreadyExists, SessionRecord, UserRecord
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.domain.models import AuditEvent as AuditEventRow
@@ -27,6 +28,9 @@ from app.domain.models import Material as MaterialRow
 from app.domain.models import Note as NoteRow
 from app.domain.models import Profile as ProfileRow
 from app.domain.models import User as UserRow
+from app.domain.models import UserProfile as UserProfileRow
+from app.domain.models.user_profile import default_profile_details
+from app.services.platform.user_profiles import is_missing_table_error
 
 _EPOCH: datetime = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -116,6 +120,21 @@ class StudyUserStore:
                     preferences={"ai_language": seed} if seed else None,
                 )
             )
+            # Plan 85: the account profile ships with its user. Missing-table
+            # safe so an app-first deploy still registers until migration
+            # 0037 runs (the deploy order is migrate-then-code).
+            try:
+                with session.begin_nested():
+                    session.add(
+                        UserProfileRow(
+                            user_id=row.id,
+                            bio="",
+                            details=default_profile_details(),
+                        )
+                    )
+            except (OperationalError, ProgrammingError) as error:
+                if not is_missing_table_error(error):
+                    raise
             session.commit()
             session.refresh(row)
             return _record(row)
