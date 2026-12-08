@@ -57,7 +57,7 @@ describe('ProfilePage accessibility', () => {
     )
     await screen.findByLabelText('Display name')
     const results = await axe(container)
-    // vitest-axe 0.1.0 augments the legacy `Vi` namespace, not Vitest 4's
+    // vitest-axe 0.1.0 augments the older `Vi` namespace, not Vitest 4's
     // assertion type; run the matcher through a narrow local cast instead.
     const assertion = expect(results) as unknown as {
       toHaveNoViolations: () => void

@@ -515,13 +515,11 @@ def boot_integrity_check(
                     except sqlite3.DatabaseError:
                         continue
                 connection.commit()
-                try:
-                    # Rebuild alone can leave the trigram shadow pages in a
-                    # state that re-reports malformed on the next connection;
-                    # compact once so the repair survives the boot.
+                # Rebuild alone can leave the trigram shadow pages in a state
+                # that re-reports malformed on the next connection; compact
+                # once so the repair survives the boot.
+                with suppress(sqlite3.DatabaseError):
                     connection.execute("VACUUM")
-                except sqlite3.DatabaseError:
-                    pass
                 row = connection.execute("PRAGMA integrity_check").fetchone()
                 return bool(row) and row[0] == "ok"
             return False
