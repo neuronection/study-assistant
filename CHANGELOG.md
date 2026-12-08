@@ -20,6 +20,10 @@ Release history from before the public launch lives in the
 
 - **English is the default interface language when no saved choice exists.** Browser language is no longer used to pick the UI locale; a stored choice still wins.
 
+### Fixed
+
+- **Boot integrity recovery repairs FTS5 indexes before quarantining a datastore.** A malformed `material_fts`/`material_fts_trigram` index no longer moves the whole healthy database aside; if the database is genuinely corrupt and no matching backup exists, startup now fails with a clear restore/migrate message instead of a misleading `no such table` traceback.
+
 ### Added
 
 - **Login and registration now use the shared AuthShell.** The sign-in surface carries the Study Assistant mark, interface-language selection, a link back to Neuronection, the app version and a small footer.
