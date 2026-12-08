@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { localeOptions } from '@neuronection/assistant-ui/languages'
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -53,7 +54,6 @@ const FileDock = lazy(() =>
   import('./FileDock').then((module) => ({ default: module.FileDock }))
 )
 import { UserMenu } from '@/components/ui/user-menu'
-import { LanguagePicker } from '@/components/LanguagePicker'
 import { Popover } from '@/components/ui/popover'
 import { AudioPlayerBar } from './AudioPlayerBar'
 import { AudioPlayerProvider } from '@/lib/audio-player'
@@ -85,6 +85,8 @@ import {
   type Course,
 } from '@/lib/api'
 import { getCurrentUser, logoutSession } from '@/lib/auth-session'
+import { setLocale } from '@/lib/i18n'
+import { UI_LOCALE_CODES } from '@/lib/locales'
 import { loadDemoMode, loadInstanceConfig } from './DemoBanner'
 import { useChatStore } from '@/lib/chat-store'
 import { useChatFitsAlongsideFile, useRailLayout } from '@/lib/dock-store'
@@ -398,7 +400,7 @@ export function AppShell() {
 }
 
 function AppShellInner() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { setScope } = useSessionScope()
   const location = useLocation()
   const navigate = useNavigate()
@@ -715,7 +717,6 @@ function AppShellInner() {
           }
           footer={
             <div className="space-y-2">
-              <LanguagePicker className="w-full" />
               <UserMenu
                 className="w-full"
                 triggerClassName="w-full rounded-md"
@@ -733,7 +734,16 @@ function AppShellInner() {
                     ? { name: user.full_name || undefined, email: user.email }
                     : undefined
                 }
-                labels={{ openMenu: t('auth.accountMenu') }}
+                labels={{
+                  openMenu: t('auth.accountMenu'),
+                  language: t('settings.languageLabel'),
+                }}
+                language={i18n.resolvedLanguage ?? 'en'}
+                onLanguageChange={(next) => void setLocale(next)}
+                languages={localeOptions([...UI_LOCALE_CODES]).map(({ value, label }) => ({
+                  id: value,
+                  label,
+                }))}
                 status={demoMode ? { label: t('demo.badge'), tone: 'warning' } : undefined}
                 theme={theme}
                 onThemeChange={setTheme}

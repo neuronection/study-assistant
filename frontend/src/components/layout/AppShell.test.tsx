@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import i18next from 'i18next'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { AppShell } from './AppShell'
 import { clearDemoModeCache } from './DemoBanner'
 import { getActiveProfile } from '@/lib/api'
 import { useChatStore } from '@/lib/chat-store'
+import { storageKeys } from '@/lib/constants'
 import { useDockStore } from '@/lib/dock-store'
 import { useWorkspaceStore } from '@/lib/workspace-store'
 
@@ -137,7 +139,10 @@ function renderShell() {
 }
 
 describe('AppShell rail', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    localStorage.removeItem(storageKeys.locale)
+    document.documentElement.lang = 'en'
+    await i18next.changeLanguage('en')
     listCourses.mockReset()
     listProfiles.mockReset()
     createProfileFn.mockReset()
@@ -452,5 +457,29 @@ describe('AppShell rail', () => {
     }
     expect(call.to).toBe('/courses/$courseId')
     expect(call.search({ tab: 'materials', material: 7 })).toEqual({ tab: 'materials' })
+  })
+
+  test('the sidebar no longer renders a standalone language picker', async () => {
+    renderShell()
+    await screen.findByRole('navigation', { name: 'Main navigation' })
+    // The account menu carries the one quick switch; a second Combobox in
+    // the same chrome would be the removed footer LanguagePicker.
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument()
+  })
+
+  test('picking a language in the account menu applies and persists the locale', async () => {
+    const user = userEvent.setup()
+    renderShell()
+
+    await user.click(await screen.findByRole('button', { name: 'Account menu' }))
+    const languageTrigger = await screen.findByRole('menuitem', { name: /Language/ })
+    await user.hover(languageTrigger)
+    const german = await screen.findByRole('menuitemcheckbox', { name: /Deutsch/ })
+    fireEvent.click(german)
+
+    await waitFor(() => expect(i18next.resolvedLanguage).toBe('de'))
+    expect(localStorage.getItem(storageKeys.locale)).toBe('de')
+    expect(document.documentElement.lang).toBe('de')
   })
 })
