@@ -39,6 +39,14 @@ const PROFILE: UserProfile = {
   updatedAt: '2026-12-08T12:00:00Z',
 }
 
+const TWO_LINKS: UserProfile = {
+  ...PROFILE,
+  links: [
+    { kind: 'github', url: 'https://github.com/alex', label: 'GitHub' },
+    { kind: 'website', url: 'https://alex.dev', label: 'Website' },
+  ],
+}
+
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -129,6 +137,50 @@ describe('ProfilePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove link 2' }))
     await waitFor(() => expect(screen.queryByLabelText(/URL 2/)).not.toBeInTheDocument())
     expect(screen.getByLabelText(/URL 1/)).toHaveValue('https://github.com/alex')
+  })
+
+  test('moves links up and down with the focus following the row', async () => {
+    getMyProfile.mockResolvedValue(TWO_LINKS)
+    renderPage()
+    await screen.findByLabelText(/URL 1/)
+
+    expect(screen.getByRole('button', { name: 'Move link 1 up' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Move link 2 down' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move link 2 up' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText(/URL 1/)).toHaveValue('https://alex.dev'),
+    )
+    expect(screen.getByLabelText(/URL 2/)).toHaveValue('https://github.com/alex')
+    await waitFor(() => expect(screen.getByLabelText(/URL 1/)).toHaveFocus())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move link 1 down' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText(/URL 1/)).toHaveValue('https://github.com/alex'),
+    )
+    expect(screen.getByLabelText(/URL 2/)).toHaveValue('https://alex.dev')
+    await waitFor(() => expect(screen.getByLabelText(/URL 2/)).toHaveFocus())
+  })
+
+  test('persists the reordered list on save', async () => {
+    getMyProfile.mockResolvedValue(TWO_LINKS)
+    renderPage()
+    await screen.findByLabelText(/URL 1/)
+    fireEvent.click(screen.getByRole('button', { name: 'Move link 2 up' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText(/URL 1/)).toHaveValue('https://alex.dev'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(patchMyProfile).toHaveBeenCalled())
+    const body = patchMyProfile.mock.calls[0][0] as {
+      links: Array<{ kind: string; url: string; label: string }>
+    }
+    expect(body.links).toEqual([
+      { kind: 'website', url: 'https://alex.dev', label: 'Website' },
+      { kind: 'github', url: 'https://github.com/alex', label: 'GitHub' },
+    ])
+    expect(await screen.findByRole('status')).toHaveTextContent('Profile saved')
   })
 
   test('caps links at eight', async () => {

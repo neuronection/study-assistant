@@ -3159,6 +3159,8 @@
     "linkLabel": "标签",
     "linkAdd": "添加链接",
     "linkRemove": "删除链接 {{index}}",
+    "linkMoveUp": "上移链接 {{index}}",
+    "linkMoveDown": "下移链接 {{index}}",
     "linkMax": "最多可添加 {{max}} 个链接。",
     "linkUrlInvalid": "请输入绝对的 http(s) URL。",
     "linkLabelInvalid": "标签最多 120 个字符。",

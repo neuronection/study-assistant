@@ -2551,6 +2551,8 @@
     "linkLabel": "Etiqueta",
     "linkAdd": "Añadir enlace",
     "linkRemove": "Eliminar enlace {{index}}",
+    "linkMoveUp": "Mover enlace {{index}} hacia arriba",
+    "linkMoveDown": "Mover enlace {{index}} hacia abajo",
     "linkMax": "Puedes añadir hasta {{max}} enlaces.",
     "linkUrlInvalid": "Introduce una URL http(s) absoluta.",
     "linkLabelInvalid": "Las etiquetas pueden tener como máximo 120 caracteres.",

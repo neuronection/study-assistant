@@ -1,6 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link2, Plus, Save, Trash2, UserRound } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Link2,
+  Plus,
+  Save,
+  Trash2,
+  UserRound,
+} from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -210,6 +218,21 @@ export function ProfilePage() {
     }))
     setErrors(blankErrors())
     addButtonRef.current?.focus()
+  }
+
+  const moveLink = (index: number, direction: 'up' | 'down') => {
+    if (!draft) return
+    const target = direction === 'up' ? index - 1 : index + 1
+    if (target < 0 || target >= draft.links.length) return
+    updateDraft((current) => {
+      const links = [...current.links]
+      const [moved] = links.splice(index, 1)
+      links.splice(target, 0, moved)
+      return { ...current, links }
+    })
+    // Focus follows the moved row: target its URL input, which is never
+    // disabled (a boundary move button would be).
+    setFocusUrlIndex(target)
   }
 
   const updateLink = (index: number, patch: Partial<LinkDraft>) => {
@@ -657,6 +680,35 @@ export function ProfilePage() {
                                 {rowErrors.label}
                               </p>
                             ) : null}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              disabled={save.isPending || index === 0}
+                              aria-label={t('profilePage.linkMoveUp', {
+                                index: index + 1,
+                              })}
+                              onClick={() => moveLink(index, 'up')}
+                            >
+                              <ArrowUp className="size-4" aria-hidden />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              disabled={
+                                save.isPending ||
+                                index === draft.links.length - 1
+                              }
+                              aria-label={t('profilePage.linkMoveDown', {
+                                index: index + 1,
+                              })}
+                              onClick={() => moveLink(index, 'down')}
+                            >
+                              <ArrowDown className="size-4" aria-hidden />
+                            </Button>
                           </div>
                           <Button
                             type="button"

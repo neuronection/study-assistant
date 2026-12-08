@@ -2509,6 +2509,8 @@
     "linkLabel": "Label",
     "linkAdd": "Add link",
     "linkRemove": "Remove link {{index}}",
+    "linkMoveUp": "Move link {{index}} up",
+    "linkMoveDown": "Move link {{index}} down",
     "linkMax": "You can add up to {{max}} links.",
     "linkUrlInvalid": "Enter an absolute http(s) URL.",
     "linkLabelInvalid": "Labels can be at most 120 characters.",

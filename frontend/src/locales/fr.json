@@ -3347,6 +3347,8 @@
     "linkLabel": "Libellé",
     "linkAdd": "Ajouter un lien",
     "linkRemove": "Supprimer le lien {{index}}",
+    "linkMoveUp": "Déplacer le lien {{index}} vers le haut",
+    "linkMoveDown": "Déplacer le lien {{index}} vers le bas",
     "linkMax": "Vous pouvez ajouter jusqu’à {{max}} liens.",
     "linkUrlInvalid": "Saisissez une URL http(s) absolue.",
     "linkLabelInvalid": "Les libellés peuvent comporter au plus 120 caractères.",
