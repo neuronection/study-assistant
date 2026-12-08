@@ -1454,7 +1454,9 @@
     "stagedImports": "Imports en attente",
     "stagedImportReady": "{{count}} questions",
     "stagedImportInvalid": "À corriger",
-    "pendingProposalsCount_many": "{{count}} suggestions du tuteur à examiner"
+    "pendingProposalsCount_many": "{{count}} suggestions du tuteur à examiner",
+    "pageHint": "Une vue calculée de votre état d’étude — pas un flux persistant.",
+    "viewAll": "Voir toutes les notifications"
   },
   "onboarding": {
     "enabledCount_one": "{{count}} modèle activé",

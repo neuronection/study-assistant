@@ -17,6 +17,7 @@ import {
   Info,
   Keyboard,
   AudioLines,
+  Bell,
   Layers,
   MessageSquare,
   NotebookPen,
@@ -756,6 +757,7 @@ function AppShellInner() {
                 }}
                 items={[
                   { id: 'settings', label: t('nav.settings'), icon: Settings },
+                  { id: 'notifications', label: t('notifications.label'), icon: Bell },
                   { id: 'about', label: t('nav.about'), icon: Info },
                   ...(canSeeUpdateRow &&
                   updateCheck?.update_available &&
@@ -771,6 +773,7 @@ function AppShellInner() {
                 ]}
                 onItemSelect={(id) => {
                   if (id === 'settings') void navigate({ to: '/settings' })
+                  if (id === 'notifications') void navigate({ to: '/notifications' })
                   if (id === 'about') void navigate({ to: '/about' })
                   if (id === 'update' && updateCheck) {
                     window.open(updateCheck.release_url, '_blank', 'noreferrer')

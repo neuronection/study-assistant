@@ -471,7 +471,9 @@
     "pendingProposals": "等待您处理",
     "stagedImports": "待确认的导入项",
     "stagedImportReady": "{{count}} 道题",
-    "stagedImportInvalid": "需要修正"
+    "stagedImportInvalid": "需要修正",
+    "pageHint": "根据学习状态计算的通知，不是持久消息流。",
+    "viewAll": "查看全部通知"
   },
   "onboarding": {
     "enabledCount_other": "已启用 {{count}} 个模型",

@@ -3573,7 +3573,9 @@
       "retrieval_index_missing": "Retrieval-Index fehlt",
       "retrieval_budget_exhausted": "Token-Budget für Embeddings ausgeschöpft",
       "retrieval_space_drop_pending": "Stillgelegter Retrieval-Space wartet auf Löschung"
-    }
+    },
+    "pageHint": "Eine berechnete Ansicht deines Lernstands — kein dauerhafter Feed.",
+    "viewAll": "Alle Benachrichtigungen anzeigen"
   },
   "nudges": {
     "title": "{{count}} Karten fällig",

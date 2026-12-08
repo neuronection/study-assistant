@@ -3573,7 +3573,9 @@
     "pendingProposalsCount_other": "{{count}} tutor suggestions to review",
     "stagedImports": "Staged imports",
     "stagedImportReady": "{{count}} questions",
-    "stagedImportInvalid": "Needs fixes"
+    "stagedImportInvalid": "Needs fixes",
+    "pageHint": "A computed view of your study state — not a persisted feed.",
+    "viewAll": "View all notifications"
   },
   "nudges": {
     "title": "{{count}} cards due",

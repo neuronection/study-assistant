@@ -11,6 +11,10 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Added
+
+- **Notifications have a full-page view.** The bell links to `/notifications`, which shows the same computed study-state sections (alerts, due reviews, plan, proposals, imports, exams) and marks the total seen. The account menu links there; notification preferences remain a recorded gap until a persisted preference model exists.
+
 ### Changed
 
 - **English is the default interface language when no saved choice exists.** Browser language is no longer used to pick the UI locale; a stored choice still wins.
