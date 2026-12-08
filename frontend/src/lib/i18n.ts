@@ -56,13 +56,6 @@ function h14Fallback(tag: string): string | null {
   return simplifiedOrTraditional ? target : null
 }
 
-export function detectPreferredLocales(): string[] {
-  if (typeof navigator === 'undefined') return []
-  if (Array.isArray(navigator.languages) && navigator.languages.length > 0) {
-    return [...navigator.languages]
-  }
-  return navigator.language ? [navigator.language] : []
-}
 
 /** Candidates are tried in order; each candidate runs exact → BCP-47
  * truncation chain → H14 Chinese routing. The first candidate that resolves
@@ -71,7 +64,7 @@ export function detectPreferredLocales(): string[] {
  * an unsupported stored value never silently becomes another locale. */
 export function resolveLocale(
   saved: string | null,
-  preferred: readonly string[] = detectPreferredLocales()
+  preferred: readonly string[] = []
 ): string {
   const candidates = saved ? [saved] : preferred
   for (const tag of candidates) {
@@ -85,7 +78,7 @@ export function resolveSavedLocale(): string {
   try {
     return resolveLocale(localStorage.getItem(storageKeys.locale))
   } catch {
-    return resolveLocale(null)
+    return "en"
   }
 }
 
