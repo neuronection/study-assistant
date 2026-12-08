@@ -2747,7 +2747,9 @@
     "confirmPasswordLabel": "Confirmer le mot de passe",
     "passwordMismatch": "Les mots de passe ne correspondent pas.",
     "signOut": "Se déconnecter",
-    "accountMenu": "Menu du compte"
+    "accountMenu": "Menu du compte",
+    "mainSite": "Accueil Neuronection",
+    "footerNote": "Un produit Neuronection"
   },
   "app": {
     "name": "Study Assistant"

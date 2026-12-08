@@ -115,4 +115,13 @@ describe('LoginOverlay', () => {
     fireEvent.click(screen.getByRole('button', { name: /show password/i }))
     expect(password).toHaveAttribute('type', 'text')
   })
+
+  it('renders the shared auth shell with a way back to Neuronection', () => {
+    render(<LoginOverlay onSignedIn={vi.fn()} />)
+    expect(screen.getByRole('link', { name: 'Neuronection home' })).toHaveAttribute(
+      'href',
+      'https://neuronection.com',
+    )
+    expect(screen.getByRole('combobox', { name: 'English' })).toBeInTheDocument()
+  })
 })

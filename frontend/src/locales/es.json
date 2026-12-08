@@ -41,7 +41,9 @@
     "signOut": "Cerrar sesión",
     "accountMenu": "Menú de la cuenta",
     "checking": "Iniciando Study Assistant…",
-    "signInTitle": "Iniciar sesión"
+    "signInTitle": "Iniciar sesión",
+    "mainSite": "Inicio de Neuronection",
+    "footerNote": "Un producto de Neuronection"
   },
   "app": {
     "name": "Study Assistant"

@@ -1,14 +1,21 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { AuthShell } from '@neuronection/assistant-ui/auth-shell'
+import { localeOptions, StudyMark } from '@neuronection/assistant-ui'
+
 import { LoginForm } from '@/components/ui/login-form'
 import { RegisterForm } from '@/components/ui/register-form'
+import { NEURONECTION_URL } from '@/config/funding'
+import { setLocale } from '@/lib/i18n'
+import { UI_LOCALE_CODES } from '@/lib/locales'
 import { apiFetch } from '@/lib/api/client'
+import packageJson from '../../../package.json'
 
 type Mode = 'login' | 'register'
 
 export function LoginOverlay({ onSignedIn }: { onSignedIn: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [mode, setMode] = useState<Mode>('login')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -43,8 +50,25 @@ export function LoginOverlay({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <div className="bg-app text-foreground flex min-h-screen items-center justify-center p-4">
-      <div className="bg-surface border-border w-full max-w-sm space-y-4 rounded-lg border p-6 shadow-lg">
+    <AuthShell
+      logo={<StudyMark size={28} />}
+      appName="Study Assistant"
+      tagline={t('auth.signInTitle')}
+      homeHref={NEURONECTION_URL}
+      homeLabel={t('auth.mainSite')}
+      language={i18n.resolvedLanguage ?? 'en'}
+      onLanguageChange={(next) => void setLocale(next)}
+      languages={localeOptions([...UI_LOCALE_CODES]).map(({ value, label, description, ariaLabel }) => ({
+        id: value,
+        label,
+        description,
+        ariaLabel,
+      }))}
+      version={packageJson.version}
+      footerNote={t('auth.footerNote')}
+      copyright="© 2026 Neuronection"
+    >
+      <div className="bg-surface border-border w-full space-y-4 rounded-lg border p-6 shadow-lg">
         <h1 className="text-lg font-semibold text-center">
           {mode === 'login' ? t('auth.signInTitle') : t('auth.registerTitle')}
         </h1>
@@ -89,6 +113,6 @@ export function LoginOverlay({ onSignedIn }: { onSignedIn: () => void }) {
           />
         )}
       </div>
-    </div>
+    </AuthShell>
   )
 }

@@ -11,6 +11,10 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Added
+
+- **Login and registration now use the shared AuthShell.** The sign-in surface carries the Study Assistant mark, interface-language selection, a link back to Neuronection, the app version and a small footer.
+
 ### Changed
 
 - **The account-menu language rows show the English name and a complete accessible name.** The family language label contract now renders the faint secondary line and `English — native` name; the visible label stays flag + native.
