@@ -13,6 +13,10 @@ The app ships in six languages: **English**, **Ελληνικά** (Greek),
 3. Your choice is stored on this device (browser/app window), not in your
    course data. On a shared machine, each user can run their own language.
 
+The same choice is also available as a quick switch: open the **account menu**
+at the bottom of the sidebar and pick a language under **Language**. Both
+surfaces read and write the one stored interface language.
+
 The **first-run wizard's** welcome step offers the same language dropdown,
 so a fresh install can start in your language before anything is set up.
 

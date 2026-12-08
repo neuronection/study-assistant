@@ -11,6 +11,13 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Added
+
+- **The account menu is the single interface-language quick switch.** The
+  sidebar-footer picker was removed; Settings → General and onboarding keep the
+  shared picker. Choosing a language updates i18next, `html lang` and the
+  stored locale.
+
 ### Fixed
 
 - **Shutdown no longer closes the event loop under an in-flight chat turn.**
