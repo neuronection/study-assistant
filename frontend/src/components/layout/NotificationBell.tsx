@@ -352,6 +352,15 @@ export function NotificationBell() {
           ) : null}
         </div>
       )}
+      <div className="border-border border-t pt-2">
+        <button
+          type="button"
+          onClick={() => void navigate({ to: '/notifications' })}
+          className="text-primary w-full text-left text-xs font-medium hover:underline"
+        >
+          {t('notifications.viewAll')}
+        </button>
+      </div>
     </Popover>
   )
 }

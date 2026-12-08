@@ -3573,7 +3573,9 @@
       "retrieval_index_missing": "Λείπει το ευρετήριο ανάκτησης",
       "retrieval_budget_exhausted": "Εξαντλήθηκε το όριο token για embeddings",
       "retrieval_space_drop_pending": "Ο χώρος ανάκτησης που αποσύρθηκε αναμένει διαγραφή"
-    }
+    },
+    "pageHint": "Υπολογισμένη προβολή της κατάστασης μελέτης σας — όχι μόνιμη ροή.",
+    "viewAll": "Προβολή όλων των ειδοποιήσεων"
   },
   "nudges": {
     "title": "{{count}} κάρτες προς εξέταση",
