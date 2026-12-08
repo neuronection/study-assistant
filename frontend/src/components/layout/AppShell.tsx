@@ -740,9 +740,11 @@ function AppShellInner() {
                 }}
                 language={i18n.resolvedLanguage ?? 'en'}
                 onLanguageChange={(next) => void setLocale(next)}
-                languages={localeOptions([...UI_LOCALE_CODES]).map(({ value, label }) => ({
+                languages={localeOptions([...UI_LOCALE_CODES]).map(({ value, label, description, ariaLabel }) => ({
                   id: value,
                   label,
+                  description,
+                  ariaLabel,
                 }))}
                 status={demoMode ? { label: t('demo.badge'), tone: 'warning' } : undefined}
                 theme={theme}
