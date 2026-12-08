@@ -34,7 +34,9 @@
     "confirmPasswordLabel": "Passwort bestätigen",
     "passwordMismatch": "Die Passwörter stimmen nicht überein.",
     "signOut": "Abmelden",
-    "accountMenu": "Kontomenü"
+    "accountMenu": "Kontomenü",
+    "mainSite": "Neuronection-Startseite",
+    "footerNote": "Ein Neuronection-Produkt"
   },
   "demo": {
     "badge": "Demo — synthetische Daten",

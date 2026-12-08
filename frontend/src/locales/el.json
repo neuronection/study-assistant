@@ -34,7 +34,9 @@
     "confirmPasswordLabel": "Επιβεβαίωση κωδικού",
     "passwordMismatch": "Οι κωδικοί δεν ταιριάζουν.",
     "signOut": "Αποσύνδεση",
-    "accountMenu": "Μενού λογαριασμού"
+    "accountMenu": "Μενού λογαριασμού",
+    "mainSite": "Αρχική σελίδα Neuronection",
+    "footerNote": "Ένα προϊόν Neuronection"
   },
   "demo": {
     "badge": "Demo — συνθετικά δεδομένα",

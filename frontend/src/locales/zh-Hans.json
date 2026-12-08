@@ -2559,7 +2559,9 @@
     "passwordLabel": "密码",
     "passwordHint": "至少 10 个字符。",
     "signIn": "登录",
-    "register": "创建账户"
+    "register": "创建账户",
+    "mainSite": "Neuronection 主页",
+    "footerNote": "Neuronection 产品"
   },
   "app": {
     "name": "Study Assistant"

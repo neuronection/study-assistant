@@ -34,7 +34,9 @@
     "confirmPasswordLabel": "Confirm password",
     "passwordMismatch": "Passwords do not match.",
     "signOut": "Sign out",
-    "accountMenu": "Account menu"
+    "accountMenu": "Account menu",
+    "mainSite": "Neuronection home",
+    "footerNote": "A Neuronection product"
   },
   "app": {
     "name": "Study Assistant"
