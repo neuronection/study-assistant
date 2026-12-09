@@ -16,6 +16,7 @@ from typing import Any
 from conftest import mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from PIL import Image
 from sqlalchemy import select, text
 
@@ -322,7 +323,9 @@ def _image_bytes(
     return buffer.getvalue()
 
 
-def _put_avatar(client: TestClient, data: bytes, content_type: str = "application/octet-stream"):
+def _put_avatar(
+    client: TestClient, data: bytes, content_type: str = "application/octet-stream"
+) -> Response:
     return client.put(
         "/api/v1/me/profile/avatar",
         content=data,

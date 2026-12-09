@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import unicodedata
 from collections import deque
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from time import monotonic
 from typing import Any, Literal
@@ -403,7 +404,7 @@ def get_my_avatar(
     except StorageError as error:
         raise storage_http_exception(error) from error
 
-    def body():
+    def body() -> Iterator[bytes]:
         if first:
             yield first
         yield from iterator
