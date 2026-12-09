@@ -18,6 +18,7 @@ from ...domain.models.user_profile import default_profile_details
 
 __all__ = [
     "ProfileLinkValue",
+    "ProfilePatchResult",
     "ProfileStorageUnavailable",
     "ensure_user_profile",
     "is_missing_table_error",
@@ -35,6 +36,14 @@ class ProfileLinkValue:
     kind: str
     url: str
     label: str
+
+
+@dataclass(frozen=True)
+class ProfilePatchResult:
+    """The patched profile plus whether `users.full_name` actually changed."""
+
+    profile: UserProfile | None
+    full_name_changed: bool = False
 
 
 def is_missing_table_error(error: BaseException) -> bool:
@@ -120,22 +129,30 @@ def patch_user_profile(
     *,
     fields: set[str],
     display_name: str | None,
+    full_name: str | None,
     bio: str | None,
     timezone: str | None,
     links: list[ProfileLinkValue] | None,
-) -> UserProfile | None:
+) -> ProfilePatchResult:
     """Apply a PATCH to the caller's own profile.
 
     Only fields present in ``fields`` (``model_fields_set``) are touched; an
     omitted field is left unchanged, ``None`` clears a nullable value, and a
     links replacement is atomic (delete + insert in one transaction).
+    ``full_name`` is identity data on ``users`` (plan 86 H6) and is written in
+    the same transaction as the profile row.
     """
     profile = ensure_user_profile(session, user)
     if profile is None:
         raise ProfileStorageUnavailable("user profile storage is not initialized")
+    full_name_changed = False
     if "display_name" in fields:
         cleaned = (display_name or "").strip()
         profile.display_name = cleaned[:160] or None
+    if "full_name" in fields:
+        cleaned = (full_name or "").strip()
+        full_name_changed = cleaned != (user.full_name or "")
+        user.full_name = cleaned
     if "bio" in fields:
         profile.bio = "" if bio is None else bio
     if "timezone" in fields:
@@ -145,4 +162,4 @@ def patch_user_profile(
     if fields:
         profile.updated_at = utcnow()
         session.commit()
-    return profile
+    return ProfilePatchResult(profile=profile, full_name_changed=full_name_changed)

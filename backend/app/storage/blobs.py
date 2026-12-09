@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..core.limits import MAX_UPLOAD_MB
@@ -98,7 +99,19 @@ class BlobStore:
             self._store.put(key, data, content_type=mime)
         rel_path = Path(key)
         if session is not None and session.get(Blob, sha256) is None:
-            session.add(Blob(sha256=sha256, rel_path=str(rel_path), size=len(data), mime=mime))
+            # Content addressing means two users uploading identical bytes race
+            # on the same PK. The savepoint keeps the loss out of the caller's
+            # transaction: the loser re-reads the winner's row instead of
+            # raising IntegrityError.
+            try:
+                with session.begin_nested():
+                    session.add(
+                        Blob(sha256=sha256, rel_path=str(rel_path), size=len(data), mime=mime)
+                    )
+                    session.flush()
+            except IntegrityError:
+                if session.get(Blob, sha256) is None:
+                    raise
         return StoredBlob(sha256=sha256, rel_path=rel_path, size=len(data), created=created)
 
     def path(self, sha256: str) -> Path:

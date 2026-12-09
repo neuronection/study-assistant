@@ -7,12 +7,15 @@ document, need no `X-Profile-Id`, and return a timezone-aware `updatedAt`.
 
 from __future__ import annotations
 
+import io
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "contracts" / "user-profile.schema.json"
@@ -51,6 +54,25 @@ def test_get_needs_no_profile_header(client: TestClient) -> None:
     response = client.get("/api/v1/me/profile")
     assert response.status_code == 200, response.text
     _validator(SCHEMA).validate(response.json())
+
+
+def test_avatar_url_is_a_resolving_same_origin_path(client: TestClient) -> None:
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 64), (10, 20, 30)).save(buffer, format="PNG")
+    uploaded = client.put(
+        "/api/v1/me/profile/avatar",
+        content=buffer.getvalue(),
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+
+    document = client.get("/api/v1/me/profile").json()
+    _validator(SCHEMA).validate(document)
+    assert re.fullmatch(r"/api/v1/me/profile/avatar\?v=[0-9a-f]{8}", document["avatarUrl"])
+
+    served = client.get(document["avatarUrl"])
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "image/png"
 
 
 def test_summary_schema_is_closed_for_the_projection() -> None:

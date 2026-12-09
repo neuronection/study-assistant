@@ -58,6 +58,15 @@ class UserProfile(Base):
     display_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     bio: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
     timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Plan 86 Phase 1: the avatar is a content-addressed reference into the
+    # shared blob store, never bytes on this row. RESTRICT makes a referenced
+    # blob un-deletable; erasure is reference-aware (app.storage.blob_refs).
+    avatar_sha: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("blobs.sha256", ondelete="RESTRICT"), nullable=True
+    )
+    avatar_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     details: Mapped[UserProfileDetails | dict[str, Any]] = mapped_column(
         _JSON,
         default=default_profile_details,

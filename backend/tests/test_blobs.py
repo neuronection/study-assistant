@@ -6,6 +6,11 @@ from sqlalchemy.orm import Session
 
 from app.core.limits import MAX_UPLOAD_BYTES
 from app.domain.models import Blob
+from app.storage.blob_refs import (
+    OrphanBlob,
+    blob_reference_columns,
+    find_orphan_blobs,
+)
 from app.storage.blobs import BlobStore
 
 
@@ -61,3 +66,43 @@ def test_put_with_session_is_idempotent(store: BlobStore, db_session: Session) -
     store.put(b"idem", session=db_session)
     db_session.commit()
     assert len(store.known_shas(db_session)) == 1
+
+
+def test_put_survives_identical_bytes_from_a_second_session(
+    store: BlobStore, db_session: Session
+) -> None:
+    """Two writers of the same content resolve to one row, never IntegrityError."""
+    from sqlalchemy.orm import Session as OrmSession
+
+    first = store.put(b"shared-content", session=db_session)
+    db_session.commit()
+    with OrmSession(bind=db_session.bind) as other:
+        second = store.put(b"shared-content", session=other)
+        other.commit()
+        assert second.sha256 == first.sha256
+        assert len(store.known_shas(other)) == 1
+
+
+def test_blob_refs_are_derived_from_metadata() -> None:
+    columns = blob_reference_columns()
+    assert ("user_profiles", "avatar_sha") in columns
+    for expected in (
+        ("materials", "blob_sha"),
+        ("material_images", "blob_sha"),
+        ("material_drawings", "png_sha"),
+        ("note_drawings", "png_sha"),
+    ):
+        assert expected in columns
+
+
+def test_orphan_sweep_reports_then_deletes(store: BlobStore, db_session: Session) -> None:
+    stored = store.put(b"unreferenced", session=db_session)
+    db_session.commit()
+
+    reported = find_orphan_blobs(db_session, store)
+    assert reported == [OrphanBlob(sha256=stored.sha256, size=len(b"unreferenced"), mime=None)]
+    assert store.has(stored.sha256)
+
+    find_orphan_blobs(db_session, store, dry_run=False)
+    assert db_session.get(Blob, stored.sha256) is None
+    assert not store.has(stored.sha256)

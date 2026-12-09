@@ -25,16 +25,25 @@ import { Combobox } from '@/components/ui/combobox'
 import { Spinner } from '@/components/ui/spinner'
 import {
   ApiError,
+  avatarSrc,
+  deleteMyAvatar,
   getMyProfile,
+  isAvatarMimeType,
+  MAX_AVATAR_BYTES,
+  MAX_AVATAR_MB,
   MAX_PROFILE_LINKS,
   patchMyProfile,
+  putMyAvatar,
   PROFILE_LINK_KINDS,
   type ProfileLinkKind,
   type UserProfile,
   type UserProfilePatch,
 } from '@/lib/api'
 
+import { AvatarUpload } from './AvatarUpload'
+
 const MAX_DISPLAY_NAME = 160
+const MAX_FULL_NAME = 200
 const MAX_BIO = 2000
 const MAX_LINK_LABEL = 120
 const MAX_LINK_URL = 500
@@ -62,6 +71,7 @@ type LinkDraft = {
 
 type ProfileDraft = {
   displayName: string
+  fullName: string
   bio: string
   timezone: string
   links: LinkDraft[]
@@ -74,6 +84,7 @@ type LinkErrors = {
 
 type ProfileErrors = {
   displayName?: string
+  fullName?: string
   bio?: string
   timezone?: string
   links: Record<number, LinkErrors>
@@ -92,6 +103,7 @@ function linkKind(value: string): ProfileLinkKind {
 function toDraft(profile: UserProfile): ProfileDraft {
   return {
     displayName: profile.displayName,
+    fullName: profile.fullName,
     bio: profile.bio,
     timezone: profile.timezone ?? '',
     links: profile.links.map((link) => ({
@@ -128,10 +140,36 @@ function isHttpUrl(value: string): boolean {
 function hasErrors(errors: ProfileErrors): boolean {
   return (
     Boolean(errors.displayName) ||
+    Boolean(errors.fullName) ||
     Boolean(errors.bio) ||
     Boolean(errors.timezone) ||
     Object.keys(errors.links).length > 0
   )
+}
+
+/** Map avatar failures to friendly copy: raw backend `detail` never reaches
+ * the UI, and the documented 413/415/422/429/503 statuses get their own text. */
+function avatarErrorMessage(
+  err: unknown,
+  t: (key: string, values?: Record<string, unknown>) => string,
+): string {
+  if (err instanceof ApiError) {
+    switch (err.status) {
+      case 401:
+        return t('profilePage.unauthorized')
+      case 413:
+        return t('profilePage.avatarErrorSize', { max: MAX_AVATAR_MB })
+      case 415:
+        return t('profilePage.avatarErrorType')
+      case 422:
+        return t('profilePage.avatarErrorInvalid')
+      case 429:
+        return t('profilePage.avatarErrorRateLimited')
+      case 503:
+        return t('profilePage.avatarErrorUnavailable')
+    }
+  }
+  return t('profilePage.avatarErrorGeneric')
 }
 
 function timezoneError(
@@ -196,6 +234,55 @@ export function ProfilePage() {
     },
   })
 
+  const [avatarBusy, setAvatarBusy] = useState(false)
+  const [avatarError, setAvatarError] = useState<string | null>(null)
+  const [avatarStatus, setAvatarStatus] = useState<string | null>(null)
+
+  const uploadAvatar = async (file: File) => {
+    setAvatarStatus(null)
+    if (!isAvatarMimeType(file.type)) {
+      setAvatarError(t('profilePage.avatarErrorType'))
+      return
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      setAvatarError(t('profilePage.avatarErrorSize', { max: MAX_AVATAR_MB }))
+      return
+    }
+    setAvatarError(null)
+    setAvatarBusy(true)
+    try {
+      const profile = await putMyAvatar(file)
+      queryClient.setQueryData(['me-profile'], profile)
+      await queryClient.invalidateQueries({ queryKey: ['me-profile'] })
+      setAvatarStatus(t('profilePage.avatarUploaded'))
+    } catch (err) {
+      setAvatarError(avatarErrorMessage(err, t))
+    } finally {
+      setAvatarBusy(false)
+    }
+  }
+
+  const handleAvatarFiles = (files: File[]) => {
+    const file = files[0]
+    if (file) void uploadAvatar(file)
+  }
+
+  const removeAvatar = async () => {
+    setAvatarStatus(null)
+    setAvatarError(null)
+    setAvatarBusy(true)
+    try {
+      const profile = await deleteMyAvatar()
+      queryClient.setQueryData(['me-profile'], profile)
+      await queryClient.invalidateQueries({ queryKey: ['me-profile'] })
+      setAvatarStatus(t('profilePage.avatarRemoved'))
+    } catch (err) {
+      setAvatarError(avatarErrorMessage(err, t))
+    } finally {
+      setAvatarBusy(false)
+    }
+  }
+
   const updateDraft = (update: (current: ProfileDraft) => ProfileDraft) => {
     setSaved(false)
     setDraft((current) => (current ? update(current) : current))
@@ -249,8 +336,12 @@ export function ProfilePage() {
     if (!draft || save.isPending) return
     const nextErrors: ProfileErrors = { links: {} }
     const displayName = draft.displayName.trim()
+    const fullName = draft.fullName.trim()
     if (displayName.length > MAX_DISPLAY_NAME) {
       nextErrors.displayName = t('profilePage.displayNameTooLong')
+    }
+    if (fullName.length > MAX_FULL_NAME) {
+      nextErrors.fullName = t('profilePage.fullNameTooLong')
     }
     if (draft.bio.length > MAX_BIO) {
       nextErrors.bio = t('profilePage.bioTooLong')
@@ -273,6 +364,7 @@ export function ProfilePage() {
     if (hasErrors(nextErrors)) return
     save.mutate({
       displayName: displayName.length > 0 ? displayName : null,
+      full_name: fullName,
       bio: draft.bio,
       timezone: draft.timezone.trim().length > 0 ? draft.timezone.trim() : null,
       links: draft.links.map((link) => ({
@@ -347,7 +439,9 @@ export function ProfilePage() {
   }
 
   const profile = query.data
-  const avatarUrl = profile?.avatarUrl ?? null
+  const avatarUrl = avatarSrc(profile)
+  const avatarName =
+    draft.displayName.trim() || draft.fullName.trim() || profile?.email || ''
   const linkErrors = errors.links
   const saveUnauthorized =
     save.error instanceof ApiError && save.error.status === 401
@@ -361,6 +455,23 @@ export function ProfilePage() {
   return (
     <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
       {header}
+      {/* Outside the profile form by design (plan 86): the upload control owns
+          its own file input and must never submit the identity form. */}
+      <div className="border-border mb-4 rounded-lg border p-3">
+        <AvatarUpload
+          avatarUrl={avatarUrl}
+          name={avatarName}
+          initials={initials(
+            draft.displayName.trim() || draft.fullName,
+            profile?.email ?? '',
+          )}
+          busy={avatarBusy}
+          error={avatarError}
+          status={avatarStatus}
+          onFiles={handleAvatarFiles}
+          onRemove={() => void removeAvatar()}
+        />
+      </div>
       <form
         aria-label={t('profilePage.formLabel')}
         noValidate
@@ -380,77 +491,88 @@ export function ProfilePage() {
             <CardDescription>{t('profilePage.identityDescription')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="flex items-center gap-3">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt=""
-                  className="border-border size-12 shrink-0 rounded-full border object-cover"
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="profile-display-name" className="text-sm font-medium">
+                  {t('profilePage.displayName')}
+                </label>
+                <input
+                  id="profile-display-name"
+                  className="bg-app border-border w-full rounded-md border px-3 py-2 text-sm"
+                  value={draft.displayName}
+                  maxLength={MAX_DISPLAY_NAME}
+                  disabled={save.isPending}
+                  aria-invalid={Boolean(errors.displayName)}
+                  aria-describedby={
+                    errors.displayName
+                      ? 'profile-display-name-hint profile-display-name-error'
+                      : 'profile-display-name-hint'
+                  }
+                  onChange={(event) =>
+                    updateDraft((current) => ({
+                      ...current,
+                      displayName: event.target.value,
+                    }))
+                  }
                 />
-              ) : (
-                <span
-                  className="bg-subtle border-border text-foreground flex size-12 shrink-0 items-center justify-center rounded-full border text-sm font-semibold"
-                  aria-hidden
-                >
-                  {initials(profile?.displayName ?? draft.displayName, profile?.email ?? '')}
-                </span>
-              )}
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">
-                  {profile?.displayName ?? draft.displayName}
+                <p id="profile-display-name-hint" className="text-muted-foreground text-xs">
+                  {t('profilePage.displayNameHint')}
                 </p>
-                <p className="text-muted-foreground truncate text-xs">
-                  {profile?.email ?? ''}
-                </p>
+                {errors.displayName ? (
+                  <p
+                    id="profile-display-name-error"
+                    role="alert"
+                    className="text-danger text-xs"
+                  >
+                    {errors.displayName}
+                  </p>
+                ) : null}
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="profile-display-name" className="text-sm font-medium">
-                {t('profilePage.displayName')}
-              </label>
-              <input
-                id="profile-display-name"
-                className="bg-app border-border w-full rounded-md border px-3 py-2 text-sm"
-                value={draft.displayName}
-                maxLength={MAX_DISPLAY_NAME}
-                disabled={save.isPending}
-                aria-invalid={Boolean(errors.displayName)}
-                aria-describedby={
-                  errors.displayName
-                    ? 'profile-display-name-hint profile-display-name-error'
-                    : 'profile-display-name-hint'
-                }
-                onChange={(event) =>
-                  updateDraft((current) => ({
-                    ...current,
-                    displayName: event.target.value,
-                  }))
-                }
-              />
-              <p id="profile-display-name-hint" className="text-muted-foreground text-xs">
-                {t('profilePage.displayNameHint')}
-              </p>
-              {errors.displayName ? (
-                <p
-                  id="profile-display-name-error"
-                  role="alert"
-                  className="text-danger text-xs"
-                >
-                  {errors.displayName}
+              <div className="space-y-1.5">
+                <label htmlFor="profile-full-name" className="text-sm font-medium">
+                  {t('profilePage.fullName')}
+                </label>
+                <input
+                  id="profile-full-name"
+                  className="bg-app border-border w-full rounded-md border px-3 py-2 text-sm"
+                  value={draft.fullName}
+                  maxLength={MAX_FULL_NAME}
+                  disabled={save.isPending}
+                  aria-invalid={Boolean(errors.fullName)}
+                  aria-describedby={
+                    errors.fullName
+                      ? 'profile-full-name-hint profile-full-name-error'
+                      : 'profile-full-name-hint'
+                  }
+                  onChange={(event) =>
+                    updateDraft((current) => ({
+                      ...current,
+                      fullName: event.target.value,
+                    }))
+                  }
+                />
+                <p id="profile-full-name-hint" className="text-muted-foreground text-xs">
+                  {t('profilePage.fullNameHint')}
                 </p>
-              ) : null}
+                {draft.fullName.trim().length === 0 ? (
+                  <p className="text-muted-foreground text-xs">
+                    {t('profilePage.fullNameFallback')}
+                  </p>
+                ) : null}
+                {errors.fullName ? (
+                  <p
+                    id="profile-full-name-error"
+                    role="alert"
+                    className="text-danger text-xs"
+                  >
+                    {errors.fullName}
+                  </p>
+                ) : null}
+              </div>
             </div>
 
             <dl className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <dt className="text-muted-foreground text-xs font-medium">
-                  {t('profilePage.fullName')}
-                </dt>
-                <dd className="text-sm">
-                  {profile?.fullName || t('profilePage.notSet')}
-                </dd>
-              </div>
               <div>
                 <dt className="text-muted-foreground text-xs font-medium">
                   {t('profilePage.email')}
