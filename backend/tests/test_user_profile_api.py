@@ -227,7 +227,5 @@ def test_missing_table_read_fallback_and_registration(client: TestClient) -> Non
     assert document["details"] == {"schemaVersion": 1, "product": "study"}
     assert document["links"] == []
 
-    user = StudyUserStore(factory).create(
-        email="post-migration@study.local", password_hash=None
-    )
+    user = StudyUserStore(factory).create(email="post-migration@study.local", password_hash=None)
     assert user.id

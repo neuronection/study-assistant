@@ -240,9 +240,7 @@ def test_boot_recovery_rebuilds_a_corrupt_fts_index_in_place(tmp_path: Path) -> 
     connection.commit()
     connection.close()
 
-    recovery = boot_integrity_check(
-        settings.db_path, settings.backups_dir, settings.blobs_dir
-    )
+    recovery = boot_integrity_check(settings.db_path, settings.backups_dir, settings.blobs_dir)
 
     assert recovery is None
     assert settings.db_path.exists()
@@ -253,9 +251,7 @@ def test_boot_recovery_rebuilds_a_corrupt_fts_index_in_place(tmp_path: Path) -> 
         connection.close()
     client2 = make_client(tmp_path)
     with client2:
-        assert [row["title"] for row in client2.get("/api/v1/courses").json()] == [
-            "Searchable"
-        ]
+        assert [row["title"] for row in client2.get("/api/v1/courses").json()] == ["Searchable"]
 
 
 def test_backup_api_status_create_settings_delete(tmp_path: Path) -> None:
