@@ -164,10 +164,18 @@ export type {
 } from './admin'
 
 export {
+  AVATAR_ACCEPT,
+  AVATAR_MIME_TYPES,
+  avatarSrc,
+  deleteMyAvatar,
   getMyProfile,
+  isAvatarMimeType,
+  MAX_AVATAR_BYTES,
+  MAX_AVATAR_MB,
   MAX_PROFILE_LINKS,
   patchMyProfile,
   PROFILE_LINK_KINDS,
+  putMyAvatar,
   toProfileSummary,
 } from './profile'
 

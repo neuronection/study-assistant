@@ -22891,6 +22891,17 @@
             ],
             "title": "Displayname"
           },
+          "fullName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fullname"
+          },
           "links": {
             "anyOf": [
               {
@@ -37405,6 +37416,64 @@
           }
         },
         "summary": "Patch My Profile",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/profile/avatar": {
+      "delete": {
+        "operationId": "delete_my_avatar_api_v1_me_profile_avatar_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete My Avatar",
+        "tags": [
+          "me"
+        ]
+      },
+      "get": {
+        "description": "Serve the caller's own avatar bytes; never accept a user/hash param.",
+        "operationId": "get_my_avatar_api_v1_me_profile_avatar_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get My Avatar",
+        "tags": [
+          "me"
+        ]
+      },
+      "put": {
+        "operationId": "put_my_avatar_api_v1_me_profile_avatar_put",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Put My Avatar",
         "tags": [
           "me"
         ]

@@ -34,6 +34,31 @@ from app.services.platform.user_profiles import is_missing_table_error
 
 _EPOCH: datetime = datetime(1970, 1, 1, tzinfo=UTC)
 
+# Identity events write ids only: never the old/new name, avatar bytes or any
+# other profile value (plan 86 Phase 1/2 audit rule).
+PROFILE_AUDIT_ACTIONS = frozenset(
+    {
+        "user.profile_name_change",
+        "user.profile_avatar_change",
+    }
+)
+
+
+def record_profile_audit(
+    sink: AuditSink, *, user_id: str, action: str, outcome: str = "ok"
+) -> None:
+    """Record one profile identity event through the installed audit sink."""
+    if action not in PROFILE_AUDIT_ACTIONS:
+        raise ValueError(f"{action!r} is not a profile audit event")
+    sink.record(
+        AuditEvent(
+            actor=user_id[:200],
+            action=action,
+            resource=user_id[:500],
+            outcome=outcome[:50],
+        )
+    )
+
 
 def _record(row: UserRow) -> UserRecord:
     return UserRecord(

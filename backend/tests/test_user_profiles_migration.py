@@ -1,7 +1,7 @@
-"""Migration 0037 — account profiles and links (plan 85).
+"""Migrations 0037/0038 — account profiles, links and the avatar reference.
 
 Proves the head, the portable columns, the FK cascades, the backfill with a
-non-null timestamp, and the downgrade round-trip.
+non-null timestamp, the avatar columns/FK, and both downgrade round-trips.
 """
 
 from __future__ import annotations
@@ -46,13 +46,13 @@ def _tables(db_path: Path) -> set[str]:
         return {row[0] for row in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
 
-def test_head_is_user_profiles(tmp_path: Path) -> None:
+def test_head_is_user_profile_avatar(tmp_path: Path) -> None:
     db_path = tmp_path / "head.db"
     cfg = _cfg(db_path)
     command.upgrade(cfg, "head")
     with sqlite3.connect(db_path) as raw:
         version = raw.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-    assert version == HEAD_REVISION == "0037_user_profiles"
+    assert version == HEAD_REVISION == "0038_user_profile_avatar"
     assert {"user_profiles", "user_profile_links"} <= _tables(db_path)
 
 
@@ -157,3 +157,34 @@ def test_downgrade_drops_both_tables(tmp_path: Path) -> None:
     tables = _tables(db_path)
     assert "user_profiles" not in tables
     assert "user_profile_links" not in tables
+
+
+def test_avatar_columns_and_restrict_fk(tmp_path: Path) -> None:
+    db_path = tmp_path / "avatar-shape.db"
+    cfg = _cfg(db_path)
+    command.upgrade(cfg, "head")
+    _seed_user(db_path)
+
+    with sqlite3.connect(db_path) as raw:
+        columns = {row[1]: row for row in raw.execute("PRAGMA table_info(user_profiles)")}
+        assert "avatar_sha" in columns
+        assert "avatar_updated_at" in columns
+        assert columns["avatar_sha"][3] == 0  # nullable
+        assert columns["avatar_updated_at"][3] == 0  # nullable
+        fk = {
+            (row[2], row[3], row[6])
+            for row in raw.execute("PRAGMA foreign_key_list(user_profiles)")
+        }
+        assert ("blobs", "avatar_sha", "RESTRICT") in fk
+
+
+def test_avatar_downgrade_drops_fk_and_columns(tmp_path: Path) -> None:
+    db_path = tmp_path / "avatar-downgrade.db"
+    cfg = _cfg(db_path)
+    command.upgrade(cfg, "head")
+
+    command.downgrade(cfg, "0037_user_profiles")
+    with sqlite3.connect(db_path) as raw:
+        columns = {row[1] for row in raw.execute("PRAGMA table_info(user_profiles)")}
+    assert "avatar_sha" not in columns
+    assert "avatar_updated_at" not in columns

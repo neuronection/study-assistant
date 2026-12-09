@@ -8,6 +8,8 @@ import { ProfilePage } from './ProfilePage'
 
 const getMyProfile = vi.fn()
 const patchMyProfile = vi.fn()
+const putMyAvatar = vi.fn()
+const deleteMyAvatar = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -16,6 +18,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
     getMyProfile: () => getMyProfile(),
     patchMyProfile: (patch: unknown) =>
       patchMyProfile(patch as Record<string, unknown>),
+    putMyAvatar: (file: unknown) => putMyAvatar(file),
+    deleteMyAvatar: () => deleteMyAvatar(),
   }
 })
 
@@ -56,17 +60,34 @@ function renderPage() {
   )
 }
 
+function avatarFile(name = 'photo.png', type = 'image/png') {
+  return new File([new Uint8Array([137, 80, 78, 71])], name, { type })
+}
+
+function fileInput(container: HTMLElement): HTMLInputElement {
+  const input = container.querySelector('input[type="file"]')
+  if (!(input instanceof HTMLInputElement)) {
+    throw new Error('avatar file input not found')
+  }
+  return input
+}
+
 describe('ProfilePage', () => {
   beforeEach(() => {
     getMyProfile.mockReset()
     patchMyProfile.mockReset()
+    putMyAvatar.mockReset()
+    deleteMyAvatar.mockReset()
     getMyProfile.mockResolvedValue(PROFILE)
     patchMyProfile.mockResolvedValue(PROFILE)
+    putMyAvatar.mockResolvedValue(PROFILE)
+    deleteMyAvatar.mockResolvedValue(PROFILE)
   })
 
   test('loads identity, about, timezone and links from the envelope', async () => {
     renderPage()
     expect(await screen.findByLabelText('Display name')).toHaveValue('Alex Doe')
+    expect(screen.getByLabelText('Full name')).toHaveValue('Alex Doe')
     expect(screen.getAllByText('alex@example.com').length).toBeGreaterThan(0)
     expect(screen.getByLabelText('Bio')).toHaveValue(
       'Second-year computer science student.',
@@ -76,6 +97,141 @@ describe('ProfilePage', () => {
     )
     expect(screen.getByLabelText(/URL 1/)).toHaveValue('https://github.com/alex')
     expect(screen.getByLabelText(/Label 1/)).toHaveValue('GitHub')
+  })
+
+  test('shows initials and the choose action when there is no avatar', async () => {
+    renderPage()
+    await screen.findByLabelText('Display name')
+    expect(screen.getByText('AD')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Choose photo' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Remove photo' }),
+    ).not.toBeInTheDocument()
+  })
+
+  test('opens the avatar picker from the keyboard', async () => {
+    const { container } = renderPage()
+    await screen.findByLabelText('Display name')
+    const input = fileInput(container)
+    const click = vi.spyOn(input, 'click')
+
+    const chooser = screen.getByRole('button', { name: 'Choose photo' })
+    chooser.focus()
+    expect(chooser).toHaveFocus()
+    fireEvent.keyDown(chooser, { key: 'Enter' })
+    expect(click).toHaveBeenCalledTimes(1)
+  })
+
+  test('uploads an avatar and announces it', async () => {
+    const { container } = renderPage()
+    await screen.findByLabelText('Display name')
+
+    fireEvent.change(fileInput(container), {
+      target: { files: [avatarFile()] },
+    })
+
+    await waitFor(() => expect(putMyAvatar).toHaveBeenCalledTimes(1))
+    expect((putMyAvatar.mock.calls[0][0] as File).name).toBe('photo.png')
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Profile photo updated.',
+    )
+  })
+
+  test('replaces an existing avatar', async () => {
+    getMyProfile.mockResolvedValue({
+      ...PROFILE,
+      avatarUrl: '/api/v1/me/profile/avatar?v=abcd1234',
+    })
+    const { container } = renderPage()
+    await screen.findByLabelText('Display name')
+
+    expect(
+      screen.getByRole('button', { name: 'Replace photo' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Remove photo' }),
+    ).toBeInTheDocument()
+    expect(screen.getByAltText('Avatar of Alex Doe')).toHaveAttribute(
+      'src',
+      '/api/v1/me/profile/avatar?v=abcd1234',
+    )
+
+    fireEvent.change(fileInput(container), {
+      target: { files: [avatarFile('new.png')] },
+    })
+    await waitFor(() => expect(putMyAvatar).toHaveBeenCalledTimes(1))
+    expect((putMyAvatar.mock.calls[0][0] as File).name).toBe('new.png')
+  })
+
+  test('removes an avatar and announces it', async () => {
+    getMyProfile.mockResolvedValue({
+      ...PROFILE,
+      avatarUrl: '/api/v1/me/profile/avatar?v=abcd1234',
+    })
+    renderPage()
+    await screen.findByLabelText('Display name')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }))
+
+    await waitFor(() => expect(deleteMyAvatar).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Profile photo removed.',
+    )
+  })
+
+  test('falls back to initials when the avatar image fails', async () => {
+    getMyProfile.mockResolvedValue({
+      ...PROFILE,
+      avatarUrl: '/api/v1/me/profile/avatar?v=broken',
+    })
+    renderPage()
+    const image = await screen.findByAltText('Avatar of Alex Doe')
+    fireEvent.error(image)
+
+    await waitFor(() =>
+      expect(screen.queryByAltText('Avatar of Alex Doe')).not.toBeInTheDocument(),
+    )
+    expect(screen.getByText('AD')).toBeInTheDocument()
+  })
+
+  test('validates avatar type and size locally', async () => {
+    const { container } = renderPage()
+    await screen.findByLabelText('Display name')
+
+    fireEvent.change(fileInput(container), {
+      target: { files: [avatarFile('notes.txt', 'text/plain')] },
+    })
+    expect(
+      await screen.findByText('Choose a PNG, JPEG or WebP image.'),
+    ).toBeInTheDocument()
+    expect(putMyAvatar).not.toHaveBeenCalled()
+
+    const large = avatarFile('large.png')
+    Object.defineProperty(large, 'size', { value: 3 * 1024 * 1024 })
+    fireEvent.change(fileInput(container), { target: { files: [large] } })
+    expect(
+      await screen.findByText('Images must be 2 MB or smaller.'),
+    ).toBeInTheDocument()
+    expect(putMyAvatar).not.toHaveBeenCalled()
+  })
+
+  test('maps an avatar API failure without leaking the backend detail', async () => {
+    putMyAvatar.mockRejectedValue(new ApiError('raw server detail', 429))
+    const { container } = renderPage()
+    await screen.findByLabelText('Display name')
+
+    fireEvent.change(fileInput(container), {
+      target: { files: [avatarFile()] },
+    })
+
+    expect(
+      await screen.findByText(
+        'Too many uploads. Wait a moment and try again.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('raw server detail')).not.toBeInTheDocument()
   })
 
   test('edits and saves the writable fields', async () => {
@@ -93,6 +249,7 @@ describe('ProfilePage', () => {
     await waitFor(() =>
       expect(patchMyProfile).toHaveBeenCalledWith({
         displayName: 'Alex',
+        full_name: 'Alex Doe',
         bio: 'A new bio.',
         timezone: 'Europe/Athens',
         links: [
@@ -105,6 +262,50 @@ describe('ProfilePage', () => {
       }),
     )
     expect(await screen.findByRole('status')).toHaveTextContent('Profile saved')
+  })
+
+  test('edits the full name and sends it with the profile', async () => {
+    renderPage()
+    const fullName = await screen.findByLabelText('Full name')
+    fireEvent.change(fullName, { target: { value: 'Alexandra Doe' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() =>
+      expect(patchMyProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ full_name: 'Alexandra Doe' }),
+      ),
+    )
+  })
+
+  test('allows an empty full name and shows the display-name fallback', async () => {
+    getMyProfile.mockResolvedValue({ ...PROFILE, fullName: '' })
+    renderPage()
+    await screen.findByLabelText('Full name')
+    expect(screen.getByText('Using your display name.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(patchMyProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ full_name: '' }),
+      ),
+    )
+  })
+
+  test('accepts a 200-character full name and rejects 201', async () => {
+    renderPage()
+    const fullName = await screen.findByLabelText('Full name')
+    fireEvent.change(fullName, { target: { value: 'a'.repeat(200) } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(patchMyProfile).toHaveBeenCalledTimes(1))
+
+    fireEvent.change(fullName, { target: { value: 'a'.repeat(201) } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(
+      await screen.findByText(
+        'Full names can be at most 200 characters.',
+      ),
+    ).toBeInTheDocument()
+    expect(patchMyProfile).toHaveBeenCalledTimes(1)
   })
 
   test('validates link URLs and does not submit', async () => {

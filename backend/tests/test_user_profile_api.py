@@ -1,23 +1,26 @@
-"""`GET/PATCH /api/v1/me/profile` behaviour (plan 85).
+"""`GET/PATCH /api/v1/me/profile` and avatar behaviour (plans 85/86).
 
-Proves auth, the writable-field whitelist, validation, omission semantics,
-atomic link replacement, CSRF, the missing-table fallback, and that the route
-is user-scoped: no header, the caller's own header, and a foreign
-`X-Profile-Id` all return the caller's own envelope.
+Proves auth, the writable-field whitelist (now including `fullName`), full-name
+bounds/audit, avatar validation/normalization/serving/reclaim, CSRF, the
+missing-table fallback, and that the routes are user-scoped: no header, the
+caller's own header, and a foreign `X-Profile-Id` all return the caller's own
+envelope.
 """
 
 from __future__ import annotations
 
+import io
 from datetime import datetime
 from typing import Any
 
 from conftest import mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from PIL import Image
+from sqlalchemy import select, text
 
 from app.auth.stores import StudyUserStore
-from app.domain.models import UserProfile
+from app.domain.models import AuditEvent, Blob, UserProfile
 
 SECOND_EMAIL = "second-profile@study.local"
 
@@ -84,7 +87,6 @@ def test_read_only_and_unknown_fields_return_422(client: TestClient) -> None:
     cases: list[dict[str, Any]] = [
         {"userId": "0f2b9f4e-5b7a-4f2e-9b7a-4c1d2e3f4a5b"},
         {"email": "other@example.com"},
-        {"fullName": "Alex Doe"},
         {"avatarUrl": None},
         {"details": {"schemaVersion": 1, "product": "study"}},
         {"schemaVersion": 2},
@@ -106,6 +108,8 @@ def test_invalid_values_return_422(client: TestClient) -> None:
         {"links": [{"kind": "other", "url": "https://example.com", "label": ""}] * 9},
         {"links": None},
         {"displayName": "x" * 161},
+        {"fullName": "x" * 201},
+        {"fullName": "Ada\x00Lovelace"},
         {"bio": "x" * 2001},
     ]
     for payload in cases:
@@ -229,3 +233,285 @@ def test_missing_table_read_fallback_and_registration(client: TestClient) -> Non
 
     user = StudyUserStore(factory).create(email="post-migration@study.local", password_hash=None)
     assert user.id
+
+
+# --- Full name (plan 86 Phase 2 / H6) ---------------------------------------
+
+
+def test_full_name_patch_writes_identity_row_and_audits(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    before = _profile(client)
+
+    response = client.patch("/api/v1/me/profile", json={"fullName": "  Ada Lovelace  "})
+    assert response.status_code == 200, response.text
+    document = response.json()
+    assert document["fullName"] == "Ada Lovelace"
+    assert document["updatedAt"] != before["updatedAt"]
+
+    with app.state.session_factory() as session:
+        from app.domain.models import User
+
+        user = session.get(User, before["userId"])
+        assert user is not None
+        assert user.full_name == "Ada Lovelace"
+        events = list(
+            session.scalars(
+                select(AuditEvent).where(AuditEvent.action == "user.profile_name_change")
+            )
+        )
+        assert len(events) == 1
+        event = events[0]
+        assert event.resource == before["userId"]
+        assert event.actor == before["userId"]
+        assert "Ada" not in event.resource
+        assert "Ada" not in event.actor
+        assert "Ada" not in event.outcome
+
+
+def test_full_name_empty_is_allowed_and_advances_updated_at(client: TestClient) -> None:
+    client.patch("/api/v1/me/profile", json={"fullName": "Full Name"})
+    before = _profile(client)
+    response = client.patch("/api/v1/me/profile", json={"fullName": ""})
+    assert response.status_code == 200, response.text
+    assert response.json()["fullName"] == ""
+    assert response.json()["updatedAt"] != before["updatedAt"]
+
+
+def test_full_name_200_after_trim_is_accepted(client: TestClient) -> None:
+    name = "x" * 200
+    response = client.patch("/api/v1/me/profile", json={"fullName": f"  {name}  "})
+    assert response.status_code == 200, response.text
+    assert response.json()["fullName"] == name
+
+
+def test_full_name_writes_only_the_callers_row(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    users = StudyUserStore(app.state.session_factory)
+    other = users.create(email="other-name@study.local", password_hash=None)
+    with app.state.session_factory() as session:
+        from app.domain.models import User
+
+        other_row = session.get(User, other.id)
+        assert other_row is not None
+        other_row.full_name = "Other Person"
+        session.commit()
+
+    client.patch("/api/v1/me/profile", json={"fullName": "Mine"})
+
+    with app.state.session_factory() as session:
+        from app.domain.models import User
+
+        refreshed = session.get(User, other.id)
+        assert refreshed is not None
+        assert refreshed.full_name == "Other Person"
+
+
+# --- Avatar (plan 86 Phase 1) -----------------------------------------------
+
+
+def _image_bytes(
+    fmt: str = "PNG",
+    size: tuple[int, int] = (1200, 800),
+    mode: str = "RGB",
+) -> bytes:
+    color: int | tuple[int, int, int] = 1 if mode == "1" else (24, 48, 96)
+    buffer = io.BytesIO()
+    Image.new(mode, size, color).save(buffer, format=fmt)
+    return buffer.getvalue()
+
+
+def _put_avatar(
+    client: TestClient, data: bytes, content_type: str = "application/octet-stream"
+):
+    return client.put(
+        "/api/v1/me/profile/avatar",
+        content=data,
+        headers={"Content-Type": content_type},
+    )
+
+
+def test_upload_normalizes_and_serves_inline(client: TestClient) -> None:
+    response = _put_avatar(client, _image_bytes("PNG"), content_type="text/plain")
+    assert response.status_code == 200, response.text
+    url = response.json()["avatarUrl"]
+    assert url is not None
+    assert url.startswith("/api/v1/me/profile/avatar?v=")
+    assert len(url.rsplit("=", 1)[1]) == 8
+
+    served = client.get(url)
+    assert served.status_code == 200, served.text
+    assert served.headers["content-type"] == "image/png"
+    assert served.headers["content-disposition"] == "inline"
+    assert served.headers["x-content-type-options"] == "nosniff"
+    assert served.headers["cache-control"] == "private, max-age=300"
+    assert "cookie" in served.headers["vary"].lower()
+    assert served.headers["etag"]
+    with Image.open(io.BytesIO(served.content)) as image:
+        assert max(image.size) == 1024
+
+
+def test_accepts_each_sniffed_format(client: TestClient) -> None:
+    for fmt, mime in (("JPEG", "image/jpeg"), ("WEBP", "image/webp")):
+        response = _put_avatar(client, _image_bytes(fmt), content_type="image/png")
+        assert response.status_code == 200, (fmt, response.text)
+        served = client.get(response.json()["avatarUrl"])
+        assert served.status_code == 200
+        assert served.headers["content-type"] == mime
+
+
+def test_spoofed_client_type_does_not_persist(client: TestClient) -> None:
+    # A real JPEG labelled image/png is stored as image/jpeg (sniffed wins).
+    response = _put_avatar(client, _image_bytes("JPEG"), content_type="image/png")
+    assert response.status_code == 200, response.text
+    served = client.get(response.json()["avatarUrl"])
+    assert served.headers["content-type"] == "image/jpeg"
+
+
+def test_non_image_bytes_are_415(client: TestClient) -> None:
+    response = _put_avatar(client, b"GIF89a-not-an-avatar", content_type="image/png")
+    assert response.status_code == 415, response.text
+
+
+def test_body_over_2mb_is_413(client: TestClient) -> None:
+    response = _put_avatar(client, b"x" * (2 * 1024 * 1024 + 1))
+    assert response.status_code == 413, response.text
+
+
+def test_undecodable_image_is_422(client: TestClient) -> None:
+    response = _put_avatar(client, b"\x89PNG\r\n\x1a\n" + b"\x00" * 128)
+    assert response.status_code == 422, response.text
+
+
+def test_oversized_dimension_is_422(client: TestClient) -> None:
+    response = _put_avatar(client, _image_bytes("PNG", size=(5000, 1), mode="1"))
+    assert response.status_code == 422, response.text
+
+
+def test_animated_webp_is_422(client: TestClient) -> None:
+    frames = [Image.new("RGB", (32, 32), color) for color in ((255, 0, 0), (0, 255, 0))]
+    buffer = io.BytesIO()
+    frames[0].save(buffer, format="WEBP", save_all=True, append_images=frames[1:], duration=50)
+    response = _put_avatar(client, buffer.getvalue())
+    assert response.status_code == 422, response.text
+
+
+def test_truncated_image_is_422(client: TestClient) -> None:
+    response = _put_avatar(client, _image_bytes("PNG")[:-40])
+    assert response.status_code == 422, response.text
+
+
+def test_exif_orientation_is_normalized_and_metadata_stripped(client: TestClient) -> None:
+    exif = Image.Exif()
+    exif[0x0112] = 6  # rotate 90° clockwise
+    buffer = io.BytesIO()
+    Image.new("RGB", (200, 100), (200, 20, 20)).save(buffer, format="JPEG", exif=exif)
+
+    response = _put_avatar(client, buffer.getvalue())
+    assert response.status_code == 200, response.text
+    served = client.get(response.json()["avatarUrl"])
+    with Image.open(io.BytesIO(served.content)) as image:
+        assert image.size == (100, 200)
+        assert "exif" not in image.info
+
+
+def test_delete_clears_reference_and_reclaims_unreferenced_bytes(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    response = _put_avatar(client, _image_bytes("PNG"))
+    assert response.status_code == 200, response.text
+
+    with app.state.session_factory() as session:
+        from app.domain.models import User
+
+        user_id = client.get("/api/v1/me/profile").json()["userId"]
+        profile = session.get(UserProfile, user_id)
+        assert profile is not None
+        sha = profile.avatar_sha
+        assert sha is not None
+        assert session.get(Blob, sha) is not None
+        assert app.state.blobs.has(sha)
+
+    removed = client.delete("/api/v1/me/profile/avatar")
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["avatarUrl"] is None
+    assert client.get("/api/v1/me/profile/avatar").status_code == 404
+
+    with app.state.session_factory() as session:
+        from app.domain.models import User
+
+        assert session.get(Blob, sha) is None
+        user_row = session.get(User, user_id)
+        assert user_row is not None
+    assert not app.state.blobs.has(sha)
+
+
+def test_shared_avatar_bytes_survive_one_owners_delete(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    response = _put_avatar(client, _image_bytes("PNG"))
+    assert response.status_code == 200, response.text
+
+    with app.state.session_factory() as session:
+        from app.domain.models import User
+        from app.services.platform.user_avatars import store_user_avatar
+        from app.services.platform.user_profiles import ensure_user_profile
+
+        user_id = client.get("/api/v1/me/profile").json()["userId"]
+        profile = session.get(UserProfile, user_id)
+        assert profile is not None
+        sha = profile.avatar_sha
+        assert sha is not None
+        shared = app.state.blobs.get(sha)
+        assert shared is not None
+        mime = session.get(Blob, sha).mime
+
+        other = StudyUserStore(app.state.session_factory).create(
+            email="other-avatar@study.local", password_hash=None
+        )
+        other_row = session.get(User, other.id)
+        assert other_row is not None
+        ensure_user_profile(session, other_row)
+        store_user_avatar(session, app.state.blobs, other_row, shared, mime)
+        assert session.get(UserProfile, other.id).avatar_sha == sha
+
+    removed = client.delete("/api/v1/me/profile/avatar")
+    assert removed.status_code == 200, removed.text
+    with app.state.session_factory() as session:
+        assert session.get(Blob, sha) is not None
+        assert session.scalars(select(Blob).where(Blob.sha256 == sha)).one()
+    assert app.state.blobs.has(sha)
+
+
+def test_avatar_csrf_is_required(client: TestClient) -> None:
+    token = _saved_header(client, "X-CSRF-Token")
+    client.headers.pop("X-CSRF-Token", None)
+    try:
+        response = _put_avatar(client, _image_bytes("PNG"))
+    finally:
+        _restore_header(client, "X-CSRF-Token", token)
+    assert response.status_code == 403, response.text
+
+
+def test_avatar_get_is_404_when_unset_and_401_when_anonymous(
+    client: TestClient, raw_client: TestClient
+) -> None:
+    assert client.get("/api/v1/me/profile/avatar").status_code == 404
+    assert raw_client.get("/api/v1/me/profile/avatar").status_code == 401
+
+
+def test_avatar_etag_returns_304(client: TestClient) -> None:
+    response = _put_avatar(client, _image_bytes("PNG"))
+    assert response.status_code == 200, response.text
+    served = client.get(response.json()["avatarUrl"])
+    etag = served.headers["etag"]
+    cached = client.get(response.json()["avatarUrl"], headers={"If-None-Match": etag})
+    assert cached.status_code == 304
+
+
+def test_avatar_upload_is_rate_limited(client: TestClient) -> None:
+    image = _image_bytes("PNG", size=(8, 8))
+    statuses = [_put_avatar(client, image).status_code for _ in range(11)]
+    assert statuses[:10] == [200] * 10, statuses
+    assert statuses[10] == 429, statuses
