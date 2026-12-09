@@ -158,9 +158,25 @@ export type {
   AdminUser,
   AdminUserPatch,
   InstanceAuthMode,
+  ProfileSummary,
   PublicUser,
   UserSession,
 } from './admin'
+
+export {
+  getMyProfile,
+  MAX_PROFILE_LINKS,
+  patchMyProfile,
+  PROFILE_LINK_KINDS,
+  toProfileSummary,
+} from './profile'
+
+export type {
+  ProfileLink,
+  ProfileLinkKind,
+  UserProfile,
+  UserProfilePatch,
+} from './profile'
 
 export {
   changeMyPassword,

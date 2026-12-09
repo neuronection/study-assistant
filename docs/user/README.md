@@ -22,7 +22,7 @@ tour below. For the exhaustive list of everything the app does, see the
 | [Courses and outlines](courses.md) | Course trees, AI outlines, the node workspace |
 | [Exploring topics — the Scratchpad](exploring.md) | A private playground for ideas before they become a course |
 | [Library: materials, folders, search](library.md) | Uploads, folders, OCR editing, search |
-| [Linked folders and profiles](sources-and-profiles.md) | Watch a folder that keeps changing; multiple profiles |
+| [Linked folders and study profiles](sources-and-profiles.md) | Watch a folder that keeps changing; multiple study profiles |
 | [Notes and handwriting](notes.md) | Markdown notes, LaTeX math, drawings, AI help |
 | [Flashcards](flashcards.md) | FSRS spaced repetition fed by your material |
 | [Quizzes](quiz.md) | Generate, take and import/export quizzes |

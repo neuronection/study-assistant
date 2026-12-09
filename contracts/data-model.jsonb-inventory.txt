@@ -112,3 +112,4 @@ step_attempts.response :: keep-open step response document
 step_attempts.state :: keep-open step state document
 task_assignments.params :: keep-open task parameter knobs
 tree_nodes.objectives :: keep-open objective list
+user_profiles.details :: keep-open product-owned profile detail document with embedded schemaVersion/product; no secrets/PHI

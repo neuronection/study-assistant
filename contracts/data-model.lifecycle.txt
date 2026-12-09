@@ -105,4 +105,6 @@ studio_artifacts :: record
 study_sessions :: record
 task_assignments :: record
 tree_nodes :: record
+user_profile_links :: record
+user_profiles :: record
 users :: record

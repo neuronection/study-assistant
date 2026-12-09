@@ -42,6 +42,7 @@ from ..core.vocab import (
     PaperSource,
     PlanItemKind,
     PlanItemOrigin,
+    ProfileLinkKind,
     ProposalAnchorOp,
     ProposalTargetKind,
     QuestionType,
@@ -98,6 +99,7 @@ CLOSED_SETS: dict[str, type[StrVocab]] = {
     "notifications.severity": NotificationSeverity,
     "plan_items.kind": PlanItemKind,
     "plan_items.origin": PlanItemOrigin,
+    "user_profile_links.kind": ProfileLinkKind,
     "questions.flag": ItemFlag,
     "questions.type": QuestionType,
     "retrieval_query_rollups.degraded_reason": DegradedReason,
@@ -206,6 +208,7 @@ JSON_SPECIES: dict[str, str] = {
     "studio_artifacts.spec": DOCUMENT,
     "task_assignments.params": STATE,
     "tree_nodes.objectives": LIST,
+    "user_profiles.details": STATE,
 }
 
 PROFILE_SCOPE: dict[str, str] = {
@@ -307,6 +310,8 @@ PROFILE_SCOPE: dict[str, str] = {
     "vector_documents": "profile_id (source material's profile)",
     "vector_records": "document_id → vector_documents.profile_id",
     "vector_spaces": "global derived index configuration (operational)",
+    "user_profile_links": "user_profile_id → user_profiles (account-level user data)",
+    "user_profiles": "account-level user data (1:1 with users, not profile-scoped)",
     "users": IDENTITY,
 }
 

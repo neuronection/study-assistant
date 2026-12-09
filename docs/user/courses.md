@@ -35,7 +35,7 @@ Being on a current course means:
   Library, Courses, Today and Settings are always available.
 
 The selection is remembered per browser/profile and resets to "All courses" if the
-course disappears (e.g. after switching profiles).
+course disappears (e.g. after switching study profiles).
 
 ## Creating a course
 

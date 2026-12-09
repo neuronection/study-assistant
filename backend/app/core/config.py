@@ -68,6 +68,12 @@ def default_config_dir() -> Path:
 
 
 def resolve_data_dir() -> Path:
+    # `SA_DATA_DIR` is the explicit data-directory override (worktrees, tests,
+    # server deployments). It wins over the config-dir override file so two
+    # checkouts can never share one SQLite database by accident.
+    explicit = environ.get("SA_DATA_DIR")
+    if explicit:
+        return Path(explicit).expanduser()
     configured = environ.get("SA_CONFIG_DIR")
     config_dir = Path(configured) if configured else default_config_dir()
     override = read_override(config_dir)

@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -13,6 +14,7 @@ from app.core.config import Settings
 from app.main import create_app
 from app.services.platform.backup import (
     DB_KIND_SQLITE,
+    BackupError,
     BackupScheduler,
     EffectiveBackupSettings,
     apply_retention,
@@ -216,15 +218,49 @@ def test_boot_recovery_without_valid_backup_quarantines(tmp_path: Path) -> None:
     db_path = settings.db_path
     db_path.write_bytes(b"corrupt junk")
 
-    recovery = boot_integrity_check(db_path, settings.backups_dir, settings.blobs_dir)
+    with pytest.raises(BackupError, match="quarantined"):
+        boot_integrity_check(db_path, settings.backups_dir, settings.blobs_dir)
 
-    assert recovery is not None
-    assert recovery["from_backup"] is None
     assert not db_path.exists()
 
+    # The recovery file records the quarantine; a fresh DB must be created by
+    # migrations before the app can start.
+    recovery_file = json.loads((tmp_path / "last-recovery.json").read_text())
+    assert recovery_file["from_backup"] is None
+
+
+def test_boot_recovery_rebuilds_a_corrupt_fts_index_in_place(tmp_path: Path) -> None:
+    client = make_client(tmp_path)
+    with client:
+        client.post("/api/v1/courses", json={"title": "Searchable"})
+        settings = _settings(client)
+
+    connection = sqlite3.connect(str(settings.db_path))
+    # Corrupt the trigram inverted index in place so FTS5 reports the real
+    # symptom ("malformed inverted index"). Deleting a whole shadow table makes
+    # older SQLite versions fail the vtable constructor instead, which is a
+    # different (and unrecoverable-by-rebuild) failure mode.
+    connection.execute(
+        "INSERT INTO material_fts_trigram("
+        "title, markdown, description, topics, material_id"
+        ") VALUES ('Searchable', 'body text', '', '', 'm1')"
+    )
+    connection.execute("UPDATE material_fts_trigram_idx SET pgno = randomblob(length(pgno))")
+    connection.commit()
+    connection.close()
+
+    recovery = boot_integrity_check(settings.db_path, settings.backups_dir, settings.blobs_dir)
+
+    assert recovery is None
+    assert settings.db_path.exists()
+    connection = sqlite3.connect(str(settings.db_path))
+    try:
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    finally:
+        connection.close()
     client2 = make_client(tmp_path)
     with client2:
-        assert client2.get("/api/v1/courses").json() == []
+        assert [row["title"] for row in client2.get("/api/v1/courses").json()] == ["Searchable"]
 
 
 def test_backup_api_status_create_settings_delete(tmp_path: Path) -> None:

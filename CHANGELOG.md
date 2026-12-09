@@ -13,11 +13,17 @@ Release history from before the public launch lives in the
 
 ### Added
 
-- **Notifications have a full-page view.** The bell links to `/notifications`, which shows the same computed study-state sections (alerts, due reviews, plan, proposals, imports, exams) and marks the total seen. The account menu links there; notification preferences remain a recorded gap until a persisted preference model exists.
+- **Notifications have a full-page view.** The bell links to `/notifications`, which shows the same computed study-state sections (alerts, due reviews, plan, proposals, imports, exams). Opening the page does not mark the total seen; only the bell popover updates the device-local marker. The account menu links there; notification preferences remain a recorded gap until a persisted preference model exists.
+- **The account profile is editable at `/profile`.** The family envelope (`GET/PATCH /api/v1/me/profile`) carries the display name, bio, IANA timezone and ordered links; `Settings → Account` owns sessions, password and deletion. The existing AI workspaces are relabelled "Study profiles" so they are not confused with the account profile.
 
 ### Changed
 
 - **English is the default interface language when no saved choice exists.** Browser language is no longer used to pick the UI locale; a stored choice still wins.
+
+### Fixed
+
+- **Boot integrity recovery repairs FTS5 indexes before quarantining a datastore.** A malformed `material_fts`/`material_fts_trigram` index no longer moves the whole healthy database aside; if the database is genuinely corrupt and no matching backup exists, startup now fails with a clear restore/migrate message instead of a misleading `no such table` traceback.
+- **`SA_DATA_DIR` is honored by `Settings.data_dir`.** Worktrees and test instances can use an isolated SQLite database/blobs/backups tree instead of sharing the primary app's data directory.
 
 ### Added
 

@@ -1,4 +1,4 @@
-# Linked folders and profiles
+# Linked folders and study profiles
 
 ## Linked folders
 
@@ -18,19 +18,28 @@ Then **scan** whenever you want (or before each study session):
 - Content is always copied into the app's own store, so your library keeps
   working even if the source folder goes away.
 
-## Profiles
+## Study profiles
 
-The rail's bottom-left profile button opens a **Profiles overlay**. Each profile is a
-completely separate study space — its own courses, library, notes, cards, and scores.
+The account menu's **Manage study profiles** entry opens the study-profile
+overlay. Each study profile is a completely separate study space — its own
+courses, library, notes, cards, and scores. Your **account profile** (`/profile`)
+is separate: it holds your name, bio, timezone and links.
 
 - Click any row in the overlay to switch; the current one is highlighted and the
   choice is remembered per device.
-- **Add a profile** — the button at the bottom of the overlay opens the name
-  form; name it (e.g. *Exam prep*, or a sibling's space), confirm, and you are
-  switched to it immediately. Cancel returns to the list.
-- The trash button deletes non-default profiles (hover a row); the **Default
-  profile** cannot be deleted, and a profile that still owns content is refused by
-  the backend — clear it first.
+- **Add a study profile** — the button at the bottom of the overlay opens the
+  name form; name it (e.g. *Exam prep*, or a sibling's space), confirm, and you
+  are switched to it immediately. Cancel returns to the list.
+- The trash button deletes non-default study profiles (hover a row); the
+  **Default study profile** cannot be deleted, and a profile that still owns
+  content is refused by the backend — clear it first.
+
+## Account profile
+
+**Profile** in the account menu (or `/profile`) is your account profile, not a
+study space. Edit your display name, bio, timezone and up to eight links there.
+Your full name and email are read-only identity fields; sessions, password and
+account deletion live under **Settings → Account**.
 
 ## Sample course
 

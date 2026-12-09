@@ -14,7 +14,6 @@ import {
 import { getProfilePreferences } from '@/lib/api'
 import { useReviewNudgeSetting } from '@/lib/review-nudges'
 import { useInterfacePrefsStore, type InterfacePrefKey } from '@/lib/interface-prefs'
-import { AccountCard } from './AccountCard'
 import { SecureConnectionCard } from './SecureConnectionCard'
 import { FsrsSettingsCard } from './FsrsSettingsCard'
 import { VoiceAudioCard } from './VoiceAudioCard'
@@ -109,7 +108,6 @@ export function GeneralTab() {
       <UsageInsightsCard />
       <VoiceAudioCard />
       <SecureConnectionCard />
-      <AccountCard />
     </div>
   )
 }

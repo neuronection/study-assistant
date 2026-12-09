@@ -28,6 +28,7 @@ from . import (
     jobs,
     lectures,
     materials,
+    me_profile,
     media,
     nodes,
     notes,
@@ -88,6 +89,7 @@ api_router.include_router(backup.router)
 api_router.include_router(capture.router)
 api_router.include_router(calendar.router)
 api_router.include_router(profiles.router)
+api_router.include_router(me_profile.router)
 api_router.include_router(retrieval.router)
 api_router.include_router(storage.router)
 api_router.include_router(plan.router)

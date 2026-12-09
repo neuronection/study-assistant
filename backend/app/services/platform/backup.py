@@ -501,7 +501,26 @@ def boot_integrity_check(
             return False
         try:
             row = connection.execute("PRAGMA integrity_check").fetchone()
-            return bool(row) and row[0] == "ok"
+            if bool(row) and row[0] == "ok":
+                return True
+            # FTS5 can report a malformed inverted index while every ordinary
+            # table is intact. Rebuild the known FTS indexes before paying the
+            # much larger cost of quarantining the whole datastore.
+            if row and "malformed inverted index for FTS5" in str(row[0]):
+                for table in ("material_fts", "material_fts_trigram"):
+                    try:
+                        connection.execute(f"INSERT INTO {table}({table}) VALUES('rebuild')")
+                    except sqlite3.DatabaseError:
+                        continue
+                connection.commit()
+                # Rebuild alone can leave the trigram shadow pages in a state
+                # that re-reports malformed on the next connection; compact
+                # once so the repair survives the boot.
+                with suppress(sqlite3.DatabaseError):
+                    connection.execute("VACUUM")
+                row = connection.execute("PRAGMA integrity_check").fetchone()
+                return bool(row) and row[0] == "ok"
+            return False
         except sqlite3.DatabaseError:
             return False
         finally:
@@ -568,6 +587,15 @@ def boot_integrity_check(
     recovery_path = backups_dir.parent / "last-recovery.json"
     recovery_path.parent.mkdir(parents=True, exist_ok=True)
     recovery_path.write_text(json.dumps(recovery, indent=2))
+    if recovery.get("quarantined") and recovery.get("from_backup") is None:
+        # Do not let create_app continue onto an empty file and fail later in
+        # startup seeds with a misleading "no such table" traceback.
+        raise BackupError(
+            "The local datastore was quarantined because it is corrupt, but no "
+            "healthy backup at the current schema was found. Restore a backup "
+            "or recreate the database with `cd backend && uv run alembic "
+            "upgrade head` before starting the app."
+        )
     return recovery
 
 

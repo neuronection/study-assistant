@@ -291,3 +291,9 @@ from .study import (
 from .study import (
     StudySession as StudySession,
 )
+from .user_profile import (
+    UserProfile as UserProfile,
+)
+from .user_profile import (
+    UserProfileLink as UserProfileLink,
+)
