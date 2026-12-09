@@ -236,7 +236,16 @@ def test_boot_recovery_rebuilds_a_corrupt_fts_index_in_place(tmp_path: Path) -> 
         settings = _settings(client)
 
     connection = sqlite3.connect(str(settings.db_path))
-    connection.execute("DELETE FROM material_fts_trigram_data")
+    # Corrupt the trigram inverted index in place so FTS5 reports the real
+    # symptom ("malformed inverted index"). Deleting a whole shadow table makes
+    # older SQLite versions fail the vtable constructor instead, which is a
+    # different (and unrecoverable-by-rebuild) failure mode.
+    connection.execute(
+        "INSERT INTO material_fts_trigram("
+        "title, markdown, description, topics, material_id"
+        ") VALUES ('Searchable', 'body text', '', '', 'm1')"
+    )
+    connection.execute("UPDATE material_fts_trigram_idx SET pgno = randomblob(length(pgno))")
     connection.commit()
     connection.close()
 
