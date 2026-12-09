@@ -1,0 +1,97 @@
+"""`StudySessionStore` device-fact behaviour (plan 86d.1).
+
+The kit's `authenticate_session` calls `touch` on every verified request and
+swallows its errors (activity is advisory), so an API test alone cannot prove
+the store writes correctly. These direct cases pin the contract: `create`
+seeds the first activity stamp and stores IP/UA, `touch` is throttled and
+never fires on a revoked family, and both revoke paths drop the device facts.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from fastapi.testclient import TestClient
+
+from app.auth.stores import StudySessionStore, StudyUserStore
+
+
+def _store(client: TestClient) -> tuple[StudySessionStore, StudyUserStore]:
+    factory = client.app.state.session_factory  # type: ignore[attr-defined]
+    return StudySessionStore(factory), StudyUserStore(factory)
+
+
+def test_create_seeds_device_facts(client: TestClient) -> None:
+    store, users = _store(client)
+    user = users.create(email="store-create@study.local", password_hash=None)
+    now = datetime.now(UTC)
+    family = store.create(
+        user_id=user.id,
+        refresh_jti_hash="a" * 64,
+        expires_at=now + timedelta(hours=1),
+        absolute_expires_at=now + timedelta(days=1),
+        client_label="login",
+        ip="203.0.113.9",
+        user_agent="StudyBrowser/1.0",
+    )
+    record = store.get(family)
+    assert record is not None
+    assert record.ip == "203.0.113.9"
+    assert record.user_agent == "StudyBrowser/1.0"
+    assert record.last_seen_at is not None
+
+
+def test_touch_is_throttled_and_skips_revoked(client: TestClient) -> None:
+    store, users = _store(client)
+    user = users.create(email="store-touch@study.local", password_hash=None)
+    now = datetime.now(UTC)
+    family = store.create(
+        user_id=user.id,
+        refresh_jti_hash="b" * 64,
+        expires_at=now + timedelta(hours=1),
+        absolute_expires_at=now + timedelta(days=1),
+    )
+    seeded = store.get(family)
+    assert seeded is not None and seeded.last_seen_at is not None
+
+    # inside the interval: the stored stamp does not move
+    store.touch(family, last_seen_at=now + timedelta(seconds=10), min_interval_seconds=300)
+    assert store.get(family).last_seen_at == seeded.last_seen_at  # type: ignore[union-attr]
+
+    # past the interval: the stamp advances
+    later = now + timedelta(seconds=400)
+    store.touch(family, last_seen_at=later, min_interval_seconds=300)
+    advanced = store.get(family)
+    assert advanced is not None and advanced.last_seen_at is not None
+    assert advanced.last_seen_at > seeded.last_seen_at
+
+    store.revoke(family)
+    revoked = store.get(family)
+    assert revoked is not None
+    assert revoked.revoked_at is not None
+    assert revoked.ip is None
+    assert revoked.user_agent is None
+
+    # revoked families are never touched again
+    store.touch(family, last_seen_at=later + timedelta(seconds=400))
+    assert store.get(family).last_seen_at == advanced.last_seen_at  # type: ignore[union-attr]
+
+
+def test_revoke_all_clears_device_facts(client: TestClient) -> None:
+    store, users = _store(client)
+    user = users.create(email="store-revoke-all@study.local", password_hash=None)
+    now = datetime.now(UTC)
+    for index in range(2):
+        store.create(
+            user_id=user.id,
+            refresh_jti_hash=f"{index}" * 64,
+            expires_at=now + timedelta(hours=1),
+            absolute_expires_at=now + timedelta(days=1),
+            ip="203.0.113.10",
+            user_agent="StudyBrowser/2.0",
+        )
+    assert store.revoke_all_for_user(user.id) == 2
+    rows = store.list_for_user(user.id)
+    assert len(rows) == 2
+    assert all(row.revoked_at is not None for row in rows)
+    assert all(row.ip is None and row.user_agent is None for row in rows)

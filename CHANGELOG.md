@@ -16,6 +16,11 @@ Release history from before the public launch lives in the
 - **Notifications have a full-page view.** The bell links to `/notifications`, which shows the same computed study-state sections (alerts, due reviews, plan, proposals, imports, exams). Opening the page does not mark the total seen; only the bell popover updates the device-local marker. The account menu links there; notification preferences remain a recorded gap until a persisted preference model exists.
 - **The account profile is editable at `/profile`.** The family envelope (`GET/PATCH /api/v1/me/profile`) carries the display name, bio, IANA timezone and ordered links; `Settings → Account` owns sessions, password and deletion. The existing AI workspaces are relabelled "Study profiles" so they are not confused with the account profile.
 - **The account profile has an avatar and an editable full name.** `GET/PUT/DELETE /api/v1/me/profile/avatar` serves and stores a normalized 1024 px PNG/JPEG/WebP (2 MB cap, EXIF/GPS stripped, reference-aware blob deletion), and `PATCH /api/v1/me/profile` accepts `fullName` (0–200 after trim) in the same transaction as the profile row.
+- **Sessions show their device facts and can sign out other devices.** `GET /api/v1/me/sessions` now returns each family's IP, user agent and last-seen time, and `POST /api/v1/me/sessions/revoke-others` ends every other family while keeping the current device signed in. The auth kit captures the facts at sign-in, throttles the activity stamp, and clears IP/user agent on revoke.
+
+### Changed
+
+- **The last remaining admin cannot delete their own account.** `DELETE /api/v1/me` refuses with `403` (and an audited denial) when the caller is the instance's only administrator, so an instance never loses its last admin through self-deletion.
 
 ### Changed
 

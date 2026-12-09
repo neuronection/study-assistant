@@ -15,6 +15,10 @@
 # `deleted_at`/`is_deleted` soft-delete semantics; every other delete is a
 # hard delete, purge-only and cascade-complete.
 
+# Device facts on auth_sessions (plan 86d.1): `ip` and `user_agent` are
+# captured at issuance and cleared on revoke; `last_seen_at` is the throttled
+# activity stamp. All three share the family's lifetime — deleted with the
+# row on revoke/expiry, never retained past the session.
 activation_events :: operational
 activities :: record
 artifacts :: record
@@ -23,7 +27,7 @@ ai_price_overrides :: record
 answers :: record
 attempts :: record
 audit_events :: operational
-auth_sessions :: transient
+auth_sessions :: transient  # ip/user_agent/last_seen_at: session lifetime; cleared on revoke/expiry
 blobs :: operational
 calendar_event_links :: record
 capture_staging :: transient

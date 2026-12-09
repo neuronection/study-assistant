@@ -58,6 +58,12 @@ class AuthSession(Base):
     absolute_expires_at: Mapped[datetime] = mapped_column(DateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     client_label: Mapped[str] = mapped_column(String(200), default="")
+    # Device facts (§5/§12, plan 86d.1 personal data): captured at issuance,
+    # cleared on revoke; `last_seen_at` is the throttled activity stamp.
+    # Nullable — rows predating migration 0039 read NULL (never a default).
+    ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Product-added column (identity-auth §5 allows additions): the
     # device list (§12 `GET /api/v1/me/sessions`) shows when each family
     # was created. Nullable — rows predating migration 0067 have none.

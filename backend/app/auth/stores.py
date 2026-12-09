@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import threading
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from nx_auth.audit import AuditEvent, AuditSink
 from nx_auth.lockout import ensure_aware
 from nx_auth.protocols import EmailAlreadyExists, SessionRecord, UserRecord
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -84,6 +84,9 @@ def _session(row: AuthSessionRow) -> SessionRecord:
         absolute_expires_at=ensure_aware(row.absolute_expires_at) or _EPOCH,
         revoked_at=ensure_aware(row.revoked_at),
         client_label=row.client_label,
+        ip=row.ip,
+        user_agent=row.user_agent,
+        last_seen_at=ensure_aware(row.last_seen_at),
         created_at=ensure_aware(row.created_at),
     )
 
@@ -311,7 +314,13 @@ class StudySessionStore:
         expires_at: datetime,
         absolute_expires_at: datetime,
         client_label: str = "",
+        ip: str | None = None,
+        user_agent: str | None = None,
     ) -> str:
+        # The kit always passes `ip`/`user_agent` now (plan 86d.1) — a missing
+        # kwarg here would break every login. The issuance request is the
+        # family's first activity, so seed `last_seen_at` (aware UTC; the
+        # model column is timezone-aware, `_session` normalizes on read).
         row = AuthSessionRow(
             id=str(uuid.uuid4()),
             user_id=user_id,
@@ -319,6 +328,9 @@ class StudySessionStore:
             expires_at=expires_at,
             absolute_expires_at=absolute_expires_at,
             client_label=client_label,
+            ip=ip[:45] if ip else None,
+            user_agent=user_agent[:512] if user_agent else None,
+            last_seen_at=datetime.now(UTC),
         )
         with self._factory() as session:
             session.add(row)
@@ -337,13 +349,52 @@ class StudySessionStore:
             if row is not None and row.revoked_at is None:
                 row.refresh_jti_hash = refresh_jti_hash
                 row.expires_at = expires_at
+                # Rotation is activity too (kit 86d.1 semantics) — no
+                # throttle needed because refreshes are infrequent.
+                row.last_seen_at = datetime.now(UTC)
                 session.commit()
+
+    def touch(
+        self,
+        family_id: str,
+        *,
+        last_seen_at: datetime,
+        min_interval_seconds: int = 300,
+    ) -> None:
+        """Throttled activity stamp (kit 86d.1) — one conditional UPDATE.
+
+        Writes only when the stored stamp is NULL or older than the
+        interval, so a busy caller does not write on every request.
+        Revoked families are never touched; `ip`/`user_agent` stay as
+        first observed.
+        """
+        stamp = ensure_aware(last_seen_at) or last_seen_at
+        cutoff = stamp - timedelta(seconds=min_interval_seconds)
+        with self._factory() as session:
+            session.execute(
+                update(AuthSessionRow)
+                .where(
+                    AuthSessionRow.id == family_id,
+                    AuthSessionRow.revoked_at.is_(None),
+                    or_(
+                        AuthSessionRow.last_seen_at.is_(None),
+                        AuthSessionRow.last_seen_at < cutoff,
+                    ),
+                )
+                .values(last_seen_at=stamp)
+            )
+            session.commit()
 
     def revoke(self, family_id: str) -> None:
         with self._factory() as session:
             row = session.get(AuthSessionRow, family_id)
             if row is not None and row.revoked_at is None:
                 row.revoked_at = datetime.now(UTC)
+                # Retention (§5): device facts live for the session's
+                # lifetime only. Revoke drops IP/UA; time stamps stay on the
+                # revoked-family record.
+                row.ip = None
+                row.user_agent = None
                 session.commit()
 
     def revoke_all_for_user(self, user_id: str) -> int:
@@ -353,8 +404,11 @@ class StudySessionStore:
                     AuthSessionRow.user_id == user_id, AuthSessionRow.revoked_at.is_(None)
                 )
             ).all()
+            now = datetime.now(UTC)
             for row in rows:
-                row.revoked_at = datetime.now(UTC)
+                row.revoked_at = now
+                row.ip = None
+                row.user_agent = None
             session.commit()
             return len(rows)
 
