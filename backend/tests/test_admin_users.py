@@ -38,7 +38,17 @@ NEW_PASSWORD = "new-password-456"
 GONER_EMAIL = "goner@study.local"
 GONER_PASSWORD = "goner-password-1"
 ADMIN_KEYS = {"id", "email", "full_name", "is_admin", "is_active", "created_at", "activity_count"}
-SESSION_KEYS = {"id", "client_label", "created_at", "expires_at", "revoked_at", "current"}
+SESSION_KEYS = {
+    "id",
+    "client_label",
+    "ip",
+    "user_agent",
+    "last_seen_at",
+    "created_at",
+    "expires_at",
+    "revoked_at",
+    "current",
+}
 
 
 def echo(client: TestClient) -> dict[str, str]:
@@ -247,6 +257,11 @@ def test_me_sessions_list_revoke_other_and_current(client: TestClient) -> None:
     for row in rows:
         assert set(row) == SESSION_KEYS
         assert row["created_at"] is not None
+        # The kit captures device facts at real issuance (register/login):
+        # TestClient reports a client host and a `testclient` User-Agent.
+        assert row["ip"] is not None
+        assert row["user_agent"] is not None
+        assert row["last_seen_at"] is not None
     assert sum(1 for row in rows if row["current"]) == 1
     # foreign + unknown families hide behind 404 (§7)
     solo = AnonymousTestClient(app)
@@ -272,6 +287,11 @@ def test_me_sessions_list_revoke_other_and_current(client: TestClient) -> None:
     )
     assert revoked.status_code == 204
     assert second.get("/api/v1/auth/me").status_code == 200  # access lives (§5)
+    # revoke clears the family's device facts (retention: session lifetime)
+    after_revoke = {row["id"]: row for row in first.get("/api/v1/me/sessions").json()}
+    assert after_revoke[other["id"]]["revoked_at"] is not None
+    assert after_revoke[other["id"]]["ip"] is None
+    assert after_revoke[other["id"]]["user_agent"] is None
     # … and the caller's own family, which clears the cookies
     current = next(row for row in rows if row["current"])
     revoked_current = first.request(
@@ -283,6 +303,45 @@ def test_me_sessions_list_revoke_other_and_current(client: TestClient) -> None:
     assert revoked_current.status_code == 204
     assert first.cookies.get("sa_access") is None
     assert first.get("/api/v1/auth/me").status_code == 401
+
+
+def test_me_sessions_revoke_others_keeps_caller(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    first = AnonymousTestClient(app)
+    assert (
+        first.post(
+            "/api/v1/auth/register",
+            json={"email": CHANGER_EMAIL, "password": CHANGER_PASSWORD},
+        ).status_code
+        == 201
+    )
+    for _ in range(2):
+        device = AnonymousTestClient(app)
+        assert (
+            device.post(
+                "/api/v1/auth/login",
+                json={"email": CHANGER_EMAIL, "password": CHANGER_PASSWORD},
+            ).status_code
+            == 200
+        )
+    assert len(first.get("/api/v1/me/sessions").json()) == 3
+
+    revoked = first.post("/api/v1/me/sessions/revoke-others", json={}, headers=echo(first))
+    assert revoked.status_code == 200
+    assert revoked.json() == {"revoked": 2}
+    # only the caller's family survives; the other two lose their device facts
+    rows = first.get("/api/v1/me/sessions").json()
+    live = [row for row in rows if row["revoked_at"] is None]
+    assert len(live) == 1
+    assert live[0]["current"] is True
+    for row in rows:
+        if not row["current"]:
+            assert row["revoked_at"] is not None
+            assert row["ip"] is None
+            assert row["user_agent"] is None
+    assert first.get("/api/v1/auth/me").status_code == 200
+    assert "auth.session_revoke_others" in audit_actions(app)
 
 
 def test_me_password_change_kills_other_sessions(client: TestClient) -> None:
@@ -383,6 +442,30 @@ def test_delete_me_cascades_profiles_and_content(client: TestClient) -> None:
     # the admin account is untouched
     assert client.get("/api/v1/auth/me").status_code == 200
     assert "auth.account_delete" in audit_actions(app)
+
+
+@pytest.mark.contract  # §12 — the instance never loses its last admin
+def test_delete_me_refuses_the_last_admin(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    factory = app.state.session_factory
+    admin_id = user_id_by_email(client, ADMIN_EMAIL)
+    refused = client.request(
+        "DELETE",
+        "/api/v1/me",
+        json={"password": FIXTURE_PASSWORD},
+        headers=echo(client),
+    )
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == "Cannot delete the last admin"
+    # the row, the session and the admin flag survive the refusal
+    assert client.get("/api/v1/auth/me").status_code == 200
+    with factory() as session:
+        assert session.get(User, admin_id) is not None
+        denied = session.scalars(
+            select(AuditEventRow).where(AuditEventRow.action == "auth.account_delete")
+        ).all()
+    assert [event.outcome for event in denied] == ["denied"]
 
 
 @pytest.mark.contract  # §18.6 — server instance refuses to run open

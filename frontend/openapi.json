@@ -37505,6 +37505,32 @@
         ]
       }
     },
+    "/api/v1/me/sessions/revoke-others": {
+      "post": {
+        "description": "Sign out every family **except** the caller's (health's semantics).\n\nUnlike `POST /auth/logout-all` this keeps the current family live and\ndoes not bump `users.token_version`, so a user who suspects a lost\ndevice does not have to sign in again on the device they are holding.\nEach revoked family's refresh chain dies immediately and the sweep is\naudited (`auth.session_revoke_others`).",
+        "operationId": "revoke_other_sessions_api_v1_me_sessions_revoke_others_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Revoke Other Sessions Api V1 Me Sessions Revoke Others Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Revoke Other Sessions",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/api/v1/me/sessions/{family_id}": {
       "delete": {
         "operationId": "revoke_my_session_api_v1_me_sessions__family_id__delete",
