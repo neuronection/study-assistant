@@ -4232,6 +4232,28 @@ export interface paths {
         patch: operations["patch_my_profile_api_v1_me_profile_patch"];
         trace?: never;
     };
+    "/api/v1/me/profile/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Avatar
+         * @description Serve the caller's own avatar bytes; never accept a user/hash param.
+         */
+        get: operations["get_my_avatar_api_v1_me_profile_avatar_get"];
+        /** Put My Avatar */
+        put: operations["put_my_avatar_api_v1_me_profile_avatar_put"];
+        post?: never;
+        /** Delete My Avatar */
+        delete: operations["delete_my_avatar_api_v1_me_profile_avatar_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/sessions": {
         parameters: {
             query?: never;
@@ -14023,6 +14045,8 @@ export interface components {
             bio?: string | null;
             /** Displayname */
             displayName?: string | null;
+            /** Fullname */
+            fullName?: string | null;
             /** Links */
             links?: components["schemas"]["ProfileLinkIn"][] | null;
             /** Timezone */
@@ -23440,6 +23464,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_avatar_api_v1_me_profile_avatar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    put_my_avatar_api_v1_me_profile_avatar_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfileOut"];
+                };
+            };
+        };
+    };
+    delete_my_avatar_api_v1_me_profile_avatar_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfileOut"];
                 };
             };
         };

@@ -78,12 +78,12 @@ def sniff_mime(data: bytes) -> str | None:
 def _check_dimensions(width: int, height: int) -> None:
     if width <= 0 or height <= 0:
         raise InvalidAvatar("image has no pixels")
-    if width > AVATAR_MAX_DIMENSION or height > AVATAR_MAX_DIMENSION or (
-        width * height > AVATAR_MAX_PIXELS
+    if (
+        width > AVATAR_MAX_DIMENSION
+        or height > AVATAR_MAX_DIMENSION
+        or (width * height > AVATAR_MAX_PIXELS)
     ):
-        raise InvalidAvatar(
-            f"avatar exceeds {AVATAR_MAX_DIMENSION}x{AVATAR_MAX_DIMENSION} pixels"
-        )
+        raise InvalidAvatar(f"avatar exceeds {AVATAR_MAX_DIMENSION}x{AVATAR_MAX_DIMENSION} pixels")
 
 
 def _flatten_rgb(image: Image.Image) -> Image.Image:

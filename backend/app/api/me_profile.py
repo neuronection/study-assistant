@@ -309,9 +309,7 @@ async def _read_capped_body(request: Request, limit: int) -> bytes:
     async for chunk in request.stream():
         if len(body) + len(chunk) > limit:
             megabytes = max(1, limit // (1024 * 1024))
-            raise HTTPException(
-                status_code=413, detail=f"avatar exceeds the {megabytes} MB limit"
-            )
+            raise HTTPException(status_code=413, detail=f"avatar exceeds the {megabytes} MB limit")
         body.extend(chunk)
     return bytes(body)
 

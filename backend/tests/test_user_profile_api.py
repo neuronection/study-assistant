@@ -322,9 +322,7 @@ def _image_bytes(
     return buffer.getvalue()
 
 
-def _put_avatar(
-    client: TestClient, data: bytes, content_type: str = "application/octet-stream"
-):
+def _put_avatar(client: TestClient, data: bytes, content_type: str = "application/octet-stream"):
     return client.put(
         "/api/v1/me/profile/avatar",
         content=data,

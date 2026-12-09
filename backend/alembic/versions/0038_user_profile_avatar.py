@@ -34,9 +34,7 @@ def _recreate_mode() -> Literal["auto", "always"]:
 def upgrade() -> None:
     with op.batch_alter_table("user_profiles", recreate=_recreate_mode()) as batch:
         batch.add_column(sa.Column("avatar_sha", sa.String(length=64), nullable=True))
-        batch.add_column(
-            sa.Column("avatar_updated_at", sa.DateTime(timezone=True), nullable=True)
-        )
+        batch.add_column(sa.Column("avatar_updated_at", sa.DateTime(timezone=True), nullable=True))
         batch.create_foreign_key(
             _FK_NAME,
             "blobs",
