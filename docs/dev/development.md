@@ -29,6 +29,20 @@ corepack enable pnpm && pnpm install      # frontend workspace
 `uv sync` resolves the `backend` workspace member; `pnpm install` installs the
 `frontend` package plus the shared `@neuronection/assistant-ui` library.
 
+## Commit hooks and merge queue
+
+`core.hooksPath` points at `scripts/githooks`. The pre-commit wrapper keeps the
+assistant-ui dev-link guard and then runs the reviewed local hooks
+(`pre-commit run --hook-stage pre-commit`): repo-pinned ruff/format/mypy on
+staged backend files, frontend lint/typecheck, i18n and zh-Hans, and the commit
+message check. Run `pre-commit run --all-files` after a dependency change;
+there is no remote hook repository and no autoupdate.
+
+PRs to `main` go through the merge queue. Each entry is built with the required
+`backend`, `frontend` and `gitleaks` checks; do not direct-merge. The
+`gitleaks` job reads its pin and config from `origin/main` on both pull request
+and merge-queue runs, so a PR cannot allowlist its own finding.
+
 ## Run modes
 
 | Mode | Command | What it does |
