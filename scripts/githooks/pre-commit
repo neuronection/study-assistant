@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
-# Blocks commits while an assistant-ui dev-link override is active.
-# Enable once per clone: git config core.hooksPath scripts/githooks
-exec "$(dirname "$0")/../check-dev-link.sh"
+# Keep the dev-link guard, then run the reviewed local pre-commit hooks.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
+"$ROOT/scripts/check-dev-link.sh"
+exec pre-commit run --hook-stage pre-commit
