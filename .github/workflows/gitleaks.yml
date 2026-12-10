@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   schedule:
     - cron: "0 4 * * 1"
 
@@ -30,7 +31,7 @@ jobs:
           event="${GITHUB_EVENT_NAME:-}"
           pin=.github/gitleaks-pin.json
           config=.gitleaks.toml
-          if [ "$event" = "pull_request" ]; then
+          if [ "$event" = "pull_request" ] || [ "$event" = "merge_group" ]; then
             pin=/tmp/gitleaks-pin.json
             config=/tmp/gitleaks.toml
             git show origin/main:.github/gitleaks-pin.json > "$pin"

@@ -1,0 +1,73 @@
+# Vendored family contract modules stay byte-identical to the dev canonicals
+# (ADR-0031/0035/0040); ruff and mypy findings belong to the canonical copy.
+exclude: >-
+  ^backend/(app/(extensions/(contract|polite_http|conformance|extension_sources|isolation|search/providers_contract|cloud/(cloud_calendar|cloud_files|cloud_providers))|storage/(retrieval_ops|vector_contract|tokenizer_contract|object_storage|object_storage_migrate)|ai/(flow_events|model_pricing|model_pricing_data))\.py|tests/cloud_conformance\.py)$
+default_stages: [pre-commit]
+# Local-only hooks. No remote hook repo, no autoupdate: the family keeps hooks
+# reviewed in-repo and fast. The existing core.hooksPath scripts/githooks wrapper
+# runs this config after the dev-link guard.
+repos:
+  - repo: local
+    hooks:
+      - id: dev-link
+        name: assistant-ui dev-link guard
+        entry: bash scripts/check-dev-link.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: ruff-check
+        name: ruff check (staged backend)
+        entry: bash scripts/pre-commit-ruff.sh check
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: true
+
+      - id: ruff-format
+        name: ruff format (staged backend)
+        entry: bash scripts/pre-commit-ruff.sh format
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: true
+
+      - id: mypy
+        name: mypy (staged backend modules)
+        entry: bash scripts/pre-commit-mypy.sh
+        language: system
+        files: ^backend/app/.*\.py$
+        pass_filenames: true
+
+      - id: frontend-lint
+        name: frontend lint
+        entry: pnpm --filter frontend lint
+        language: system
+        files: ^frontend/.*\.(ts|tsx|js|jsx)$
+        pass_filenames: false
+
+      - id: frontend-typecheck
+        name: frontend typecheck
+        entry: pnpm --filter frontend typecheck
+        language: system
+        files: ^frontend/.*\.(ts|tsx|js|jsx)$
+        pass_filenames: false
+
+      - id: i18n
+        name: translation catalogs
+        entry: pnpm --filter frontend i18n
+        language: system
+        files: ^frontend/src/.*(i18n|locale)
+        pass_filenames: false
+
+      - id: zh-hans
+        name: zh-Hans mechanical gate
+        entry: node scripts/check-zh-hans.mjs
+        language: system
+        files: ^frontend/src/.*(i18n|locale)
+        pass_filenames: false
+
+      - id: commit-msg
+        name: conventional commit message
+        entry: python3 scripts/check-commit-msg.py
+        language: system
+        stages: [commit-msg]
+        pass_filenames: true
