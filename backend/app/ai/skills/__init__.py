@@ -98,7 +98,7 @@ QUIZGEN_SYSTEM = (
     "questions only when the material or topic is about programming, "
     'matching: {"pairs": [{"left": str, "right": str}]} (2-8 pairs), '
     'ordering: {"items": [str]} (3-8 items in the correct order), '
-    'cloze: {"prompt_md": str with {{1}}..{{n}} blanks, '
+    'cloze: {"prompt_md": str with 1..n numbered blanks, '
     '"answers": [[str] (accepted answers per blank)]}, '
     'essay: {"prompt_md": str, "rubric": [{"id": str, "text": str}]} '
     "(1-8 rubric rows; graded by the rubric engine)\n"
@@ -166,9 +166,9 @@ FLASHCARDS_SYSTEM = (
     '     "front_md": str (markdown; LaTeX with $...$),\n'
     '     "back_md": str}\n'
     "  ]\n}\n"
-    "Rules: card_basic = question front, answer back; card_cloze = front uses "
-    "{% raw %}{{...}}{% endraw %} around the "
-    "single deletable key fact, back is the full fact; card_reverse = the reverse-direction "
+    "Rules: card_basic = question front, answer back; card_cloze = front wraps "
+    "the single deletable key fact in double curly braces, back is the full fact; "
+    "card_reverse = the reverse-direction "
     "card of a card_basic fact. Math must be correct LaTeX. No duplicates."
 )
 

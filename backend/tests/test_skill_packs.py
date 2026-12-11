@@ -163,7 +163,7 @@ def test_pack_round_trip_across_machines(tmp_path: Any) -> None:
         fork_skill(
             source,
             "quiz.generate",
-            "Source-custom quiz prompt for {{scope_title}}",
+            "Source-custom quiz prompt for {{topic}}",
         )
         pack = source.post("/api/v1/skills/export", json={"keys": ["quiz.generate"]}).json()
 

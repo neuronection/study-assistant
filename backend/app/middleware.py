@@ -9,15 +9,18 @@ index.html fallback. Rate limiting and security headers are the kit's
 
 from __future__ import annotations
 
+import contextlib
 import hmac
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from nx_auth.headers import HeaderPolicy, SecurityHeadersMiddleware, desktop_csp, web_csp
 from nx_auth.ratelimit import InMemoryCounter, RateLimitPolicy, client_ip, mount_rate_limit
+from sqlalchemy import func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .core.config import Settings
@@ -29,6 +32,7 @@ from .core.profile_context import (
     set_active_user,
     set_content_language_seed,
 )
+from .domain.models import User
 from .services.platform.profiles import (
     get_or_create_default,
     get_owned_profile,
@@ -155,6 +159,87 @@ async def _send_json_error(send: Any, status: int, detail: str) -> None:
         }
     )
     await send({"type": "http.response.body", "body": body})
+
+
+class RegistrationWindowMiddleware:
+    """Close the anonymous first-admin window (plan 88a §4.3).
+
+    `/auth/register` stays available only for the initial setup claim:
+
+    - zero users: allowed, or (when ``SA_SETUP_TOKEN`` is set) allowed only
+      with the matching, unexpired ``X-Setup-Token`` header;
+    - any user exists: refused unless the operator explicitly opted into
+      open self-signup (``SA_REGISTRATION_CLOSED_AFTER_SETUP=false``);
+    - an explicit ``SA_REGISTRATION_ENABLED=false`` keeps the kit's 403.
+
+    Every refusal is audited; the successful setup claim is audited too.
+    The token is bound to zero users, so it can never mint a second admin.
+    """
+
+    def __init__(
+        self,
+        app: Any,
+        *,
+        session_factory: Any,
+        settings: Settings,
+    ) -> None:
+        self.app = app
+        self.session_factory = session_factory
+        self.settings = settings
+
+    def _record(self, scope: dict[str, Any], action: str, outcome: str = "ok") -> None:
+        kit = getattr(scope["app"].state, "auth", None)
+        record = getattr(kit, "record", None)
+        if record is not None:
+            # Auditing a refusal must never turn into an authentication
+            # failure; the HTTP decision below stays fail-closed.
+            with contextlib.suppress(Exception):
+                record(actor="anonymous", action=action, resource="first-user", outcome=outcome)
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if (
+            scope["type"] != "http"
+            or scope.get("method") != "POST"
+            or scope.get("path") != "/api/v1/auth/register"
+            or not self.settings.registration_enabled
+            # Desktop is local-first: the kit already gates signup by the
+            # instance mode (open ⇒ 404; authenticated ⇒ allowed after the
+            # owner transition). The server bootstrap window is not applied.
+            or str(self.settings.identity_mode) == "desktop"
+        ):
+            await self.app(scope, receive, send)
+            return
+        with self.session_factory() as session:
+            user_count = int(session.scalar(select(func.count()).select_from(User)) or 0)
+        if user_count > 0:
+            if self.settings.registration_closed_after_setup:
+                self._record(scope, "auth.register", "denied")
+                await _send_json_error(send, 403, "Registration is disabled")
+                return
+            await self.app(scope, receive, send)
+            return
+        if self.settings.setup_token:
+            headers = {
+                key.decode("latin-1").lower(): value.decode("latin-1")
+                for key, value in scope.get("headers", [])
+            }
+            supplied = headers.get("x-setup-token", "")
+            expires_at = self.settings.setup_token_expires_at
+            expired = False
+            if expires_at is not None:
+                if expires_at.tzinfo is None:
+                    expires_at = expires_at.replace(tzinfo=UTC)
+                expired = datetime.now(UTC) >= expires_at
+            if (
+                not supplied
+                or expired
+                or not hmac.compare_digest(supplied, self.settings.setup_token)
+            ):
+                self._record(scope, "auth.setup_claim", "denied")
+                await _send_json_error(send, 403, "A valid setup token is required")
+                return
+            self._record(scope, "auth.setup_claim")
+        await self.app(scope, receive, send)
 
 
 class ProfileBindingMiddleware:

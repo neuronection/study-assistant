@@ -7,6 +7,19 @@ import { OnboardingWizard } from './OnboardingWizard'
 import { useWizardStore } from './wizardStore'
 import { storageKeys } from '@/lib/constants'
 
+const getCurrentUser = vi.fn().mockReturnValue({
+  id: 'u-admin',
+  email: 'ada@example.com',
+  full_name: 'Ada Lovelace',
+  is_admin: true,
+  is_active: true,
+})
+
+vi.mock('@/lib/auth-session', () => ({
+  getCurrentUser: () => getCurrentUser(),
+  setCurrentUser: vi.fn(),
+}))
+
 const getOnboardingState = vi.fn()
 const getInstanceConfig = vi.fn()
 const getWorkingDir = vi.fn()
@@ -94,6 +107,13 @@ describe('OnboardingWizard', () => {
     vi.clearAllMocks()
     window.localStorage.clear()
     useWizardStore.setState({ open: false })
+    getCurrentUser.mockReturnValue({
+      id: 'u-admin',
+      email: 'ada@example.com',
+      full_name: 'Ada Lovelace',
+      is_admin: true,
+      is_active: true,
+    })
     getOnboardingState.mockResolvedValue(FRESH_STATE)
     getInstanceConfig.mockResolvedValue({ identity_mode: 'desktop' })
     getWorkingDir.mockResolvedValue(WORKING_DIR)
@@ -153,6 +173,26 @@ describe('OnboardingWizard', () => {
     expect(screen.queryByText(/everything stays on this machine/i)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
     expect(screen.queryByText('Where should your data live?')).not.toBeInTheDocument()
+  })
+
+  test('non-admin sees the ask-your-administrator state and no AI setup steps', async () => {
+    getCurrentUser.mockReturnValue({
+      id: 'u-plain',
+      email: 'grace@example.com',
+      full_name: '',
+      is_admin: false,
+      is_active: true,
+    })
+    renderWizard()
+    expect(await screen.findByText('Welcome to Study Assistant')).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'AI setup needs an administrator'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Create your first course')).toBeInTheDocument()
+    expect(screen.queryByText('Connect an AI provider')).not.toBeInTheDocument()
+    expect(screen.queryByText('Choose your models')).not.toBeInTheDocument()
   })
 
   test('welcome step offers a language picker that applies instantly', async () => {

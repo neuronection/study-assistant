@@ -11,6 +11,13 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Security
+
+- **Skill templates are no longer executed as Jinja (SSTI/RCE).** `SkillService` renders only the restricted, allowlisted `{{variable}}` dialect (no expressions, loops, includes, filters or attribute traversal; 8 KiB template / 16 KiB rendered caps), validates strictly at save, and never falls back to the raw template. All code-owned seeds were rewritten to plain text; a boot scan re-validates active versions, only deactivates an invalid row when a valid same-scope replacement exists, and writes a restore map to `skill-template-scan.json`.
+- **Skill authoring is scope-gated.** `system` and `course_type` create/update/activate/restore/import are admin-only; `course` is owner-or-admin resolved from `Course.profile_id → Profile.user_id` (never a raw header), and foreign course/version ids answer hidden-404. Read paths (`versions`, `diff`, `resolution`) apply the same filter, and skill changes now append `skill.*` audit rows.
+- **Instance AI configuration is admin-only.** Provider/model/task writes, provider list/detail, preset setup, set-default, budgets, connection tests, local detect and remote-model discovery answer `403 admin access required` to non-admins; user-safe `/tasks`, `/tasks/defaults`, `/models` and `/providers/presets` reads remain. Course task overrides stay course-owner-or-admin. This amends ADR-0069 §4 for study: the setup wizard's provider/model/default steps are now admin surfaces.
+- **The anonymous first-admin window closes after setup.** On a server, `/auth/register` is refused once a user exists (`SA_REGISTRATION_CLOSED_AFTER_SETUP=true` by default); an operator may require an expiring one-time `SA_SETUP_TOKEN` for the first claim, which is bound to zero users and audited (`auth.setup_claim`). `SA_REGISTRATION_ENABLED=false` still refuses everything. A non-admin with no provider sees an "ask your administrator" onboarding state and no AI setup steps; the settings AI tab and admin skill scopes are hidden.
+
 ### Added
 
 - **Notifications have a full-page view.** The bell links to `/notifications`, which shows the same computed study-state sections (alerts, due reviews, plan, proposals, imports, exams). Opening the page does not mark the total seen; only the bell popover updates the device-local marker. The account menu links there; notification preferences remain a recorded gap until a persisted preference model exists.

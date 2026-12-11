@@ -5,6 +5,8 @@ from typing import Any, cast
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from nx_auth.deps import get_current_user
+from nx_auth.principal import Principal
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -61,7 +63,7 @@ from ..extensions.search import (
     search_provider_views,
     upsert_search_provider,
 )
-from .deps import get_session
+from .deps import get_session, require_admin
 from .schemas import (
     CourseDefaultTaskOut,
     CourseTaskOut,
@@ -315,7 +317,11 @@ class SetupOut(BaseModel):
     assigned_decision_slots: dict[str, str] | None = None
 
 
-@router.post("/providers/{preset_key}/setup", response_model=SetupOut)
+@router.post(
+    "/providers/{preset_key}/setup",
+    response_model=SetupOut,
+    dependencies=[Depends(require_admin)],
+)
 def setup_preset_provider(
     preset_key: str,
     body: ProviderSetupIn,
@@ -376,7 +382,11 @@ class SetDefaultIn(BaseModel):
     task: str = Field(default="chat", max_length=40)
 
 
-@router.put("/providers/{provider_id}/set-default", response_model=TaskOut)
+@router.put(
+    "/providers/{provider_id}/set-default",
+    response_model=TaskOut,
+    dependencies=[Depends(require_admin)],
+)
 def set_provider_default(
     provider_id: str,
     body: SetDefaultIn,
@@ -403,7 +413,11 @@ class LocalEngineHitOut(BaseModel):
     models: list[str]
 
 
-@router.get("/providers/detect-local", response_model=list[LocalEngineHitOut])
+@router.get(
+    "/providers/detect-local",
+    response_model=list[LocalEngineHitOut],
+    dependencies=[Depends(require_admin)],
+)
 def detect_local(session: Session = Depends(get_session)) -> list[LocalEngineHitOut]:
     configured = set(session.scalars(select(Provider.base_url)).all())
     hits = probe_local_engines(configured_base_urls=configured)
@@ -418,7 +432,11 @@ def detect_local(session: Session = Depends(get_session)) -> list[LocalEngineHit
     ]
 
 
-@router.get("/providers", response_model=list[ProviderOut])
+@router.get(
+    "/providers",
+    response_model=list[ProviderOut],
+    dependencies=[Depends(require_admin)],
+)
 def list_providers(session: Session = Depends(get_session)) -> list[ProviderOut]:
     service = ProvidersService(session)
     return [
@@ -427,7 +445,12 @@ def list_providers(session: Session = Depends(get_session)) -> list[ProviderOut]
     ]
 
 
-@router.post("/providers", response_model=ProviderOut, status_code=201)
+@router.post(
+    "/providers",
+    response_model=ProviderOut,
+    status_code=201,
+    dependencies=[Depends(require_admin)],
+)
 def create_provider(body: ProviderCreate, session: Session = Depends(get_session)) -> ProviderOut:
     service = ProvidersService(session)
     provider: Provider | None = None
@@ -454,7 +477,11 @@ def create_provider(body: ProviderCreate, session: Session = Depends(get_session
     return _provider_out(service, provider)
 
 
-@router.patch("/providers/{provider_id}", response_model=ProviderOut)
+@router.patch(
+    "/providers/{provider_id}",
+    response_model=ProviderOut,
+    dependencies=[Depends(require_admin)],
+)
 def update_provider(
     provider_id: str, body: ProviderUpdate, session: Session = Depends(get_session)
 ) -> ProviderOut:
@@ -480,14 +507,22 @@ def update_provider(
     return _provider_out(service, provider)
 
 
-@router.delete("/providers/{provider_id}", status_code=204)
+@router.delete(
+    "/providers/{provider_id}",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
 def delete_provider(provider_id: str, session: Session = Depends(get_session)) -> None:
     if not ProvidersService(session).delete(provider_id):
         raise HTTPException(status_code=404, detail="provider not found")
     session.commit()
 
 
-@router.post("/providers/{provider_id}/test", response_model=ProviderOut)
+@router.post(
+    "/providers/{provider_id}/test",
+    response_model=ProviderOut,
+    dependencies=[Depends(require_admin)],
+)
 def test_provider(provider_id: str, session: Session = Depends(get_session)) -> ProviderOut:
     service = ProvidersService(session)
     provider = session.get(Provider, provider_id)
@@ -556,7 +591,11 @@ def _remote_error_detail(service: ProvidersService, provider: Provider, error: E
     return str(error)[:300]
 
 
-@router.post("/providers/{provider_id}/models", response_model=list[ModelOut])
+@router.post(
+    "/providers/{provider_id}/models",
+    response_model=list[ModelOut],
+    dependencies=[Depends(require_admin)],
+)
 def discover_models(provider_id: str, session: Session = Depends(get_session)) -> list[ModelOut]:
     service = ProvidersService(session)
     provider = session.get(Provider, provider_id)
@@ -573,7 +612,11 @@ def discover_models(provider_id: str, session: Session = Depends(get_session)) -
     return [_model_out(model) for model in models]
 
 
-@router.get("/providers/{provider_id}/remote-models", response_model=list[RemoteModelOut])
+@router.get(
+    "/providers/{provider_id}/remote-models",
+    response_model=list[RemoteModelOut],
+    dependencies=[Depends(require_admin)],
+)
 def remote_models(
     provider_id: str, session: Session = Depends(get_session)
 ) -> list[RemoteModelOut]:
@@ -616,7 +659,11 @@ def list_models(
     return [_model_out(model) for model in session.scalars(query)]
 
 
-@router.post("/models", response_model=ModelOut)
+@router.post(
+    "/models",
+    response_model=ModelOut,
+    dependencies=[Depends(require_admin)],
+)
 def create_model(
     body: ModelCreateIn,
     response: Response,
@@ -680,7 +727,11 @@ def create_model(
     return _model_out(model)
 
 
-@router.delete("/models/{model_id}", status_code=204)
+@router.delete(
+    "/models/{model_id}",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
 def delete_model(model_id: str, session: Session = Depends(get_session)) -> None:
     model = session.get(AiModel, model_id)
     if model is None:
@@ -709,7 +760,11 @@ def delete_model(model_id: str, session: Session = Depends(get_session)) -> None
     session.commit()
 
 
-@router.patch("/models/{model_id}", response_model=ModelOut)
+@router.patch(
+    "/models/{model_id}",
+    response_model=ModelOut,
+    dependencies=[Depends(require_admin)],
+)
 def update_model(
     model_id: str, body: ModelUpdate, session: Session = Depends(get_session)
 ) -> ModelOut:
@@ -838,7 +893,11 @@ def _decision_inherit_label(session: Session, requires: str) -> str | None:
     return label or None
 
 
-@router.put("/tasks/defaults/{requires}", response_model=DefaultTaskOut)
+@router.put(
+    "/tasks/defaults/{requires}",
+    response_model=DefaultTaskOut,
+    dependencies=[Depends(require_admin)],
+)
 def put_task_default(
     requires: str, body: TaskAssignmentIn, session: Session = Depends(get_session)
 ) -> DefaultTaskOut:
@@ -863,7 +922,11 @@ class BudgetIn(BaseModel):
     monthly_cap_usd: float | None = Field(default=None, ge=0)
 
 
-@router.put("/tasks/{task}/budget", response_model=TaskOut)
+@router.put(
+    "/tasks/{task}/budget",
+    response_model=TaskOut,
+    dependencies=[Depends(require_admin)],
+)
 def put_task_budget(task: str, body: BudgetIn, session: Session = Depends(get_session)) -> TaskOut:
     from ..domain.models import TaskAssignment
 
@@ -897,7 +960,11 @@ def put_task_budget(task: str, body: BudgetIn, session: Session = Depends(get_se
     )
 
 
-@router.put("/tasks/{task}", response_model=TaskOut)
+@router.put(
+    "/tasks/{task}",
+    response_model=TaskOut,
+    dependencies=[Depends(require_admin)],
+)
 def put_task(task: str, body: TaskAssignmentIn, session: Session = Depends(get_session)) -> TaskOut:
     try:
         assignment = assign_task(session, task, body.model_id, body.fallback_model_id)
@@ -1018,18 +1085,31 @@ def _course_default_out(
     )
 
 
-def _get_course_or_404(course_id: str, session: Session) -> Course:
+def _get_course_or_404(
+    course_id: str, session: Session, actor: Principal | None = None
+) -> Course:
+    """Course-owner scope: `Course.profile_id → Profile.user_id == actor`.
+
+    A foreign course is hidden-404 and the server never trusts a raw
+    header for ownership. Admin callers may manage any course.
+    """
     course = session.get(Course, course_id)
     if course is None:
         raise HTTPException(status_code=404, detail="course not found")
+    if actor is not None and not actor.is_admin:
+        profile = session.get(Profile, course.profile_id)
+        if profile is None or profile.user_id != actor.user_id:
+            raise HTTPException(status_code=404, detail="course not found")
     return course
 
 
 @router.get("/courses/{course_id}/tasks", response_model=list[CourseTaskOut])
 def list_course_tasks(
-    course_id: str, session: Session = Depends(get_session)
+    course_id: str,
+    actor: Principal = Depends(get_current_user),
+    session: Session = Depends(get_session),
 ) -> list[CourseTaskOut]:
-    _get_course_or_404(course_id, session)
+    _get_course_or_404(course_id, session, actor)
     overrides = list_course_assignments(session, course_id)
     return [
         _course_task_out(session, task_def, overrides.get(task_def.task), course_id)
@@ -1042,9 +1122,11 @@ def list_course_tasks(
     response_model=list[CourseDefaultTaskOut],
 )
 def list_course_task_defaults(
-    course_id: str, session: Session = Depends(get_session)
+    course_id: str,
+    actor: Principal = Depends(get_current_user),
+    session: Session = Depends(get_session),
 ) -> list[CourseDefaultTaskOut]:
-    _get_course_or_404(course_id, session)
+    _get_course_or_404(course_id, session, actor)
     rows = list_course_default_assignments(session, course_id)
     return [
         _course_default_out(session, requires, rows.get(requires)) for requires in DEFAULT_REQUIRES
@@ -1059,6 +1141,7 @@ def put_course_task_default(
     course_id: str,
     requires: str,
     body: TaskAssignmentIn,
+    actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> CourseDefaultTaskOut:
     # ADR-0037: course capability defaults are single-slot — face the
@@ -1071,7 +1154,7 @@ def put_course_task_default(
                 "only decision:<kind> overrides do"
             ),
         )
-    _get_course_or_404(course_id, session)
+    _get_course_or_404(course_id, session, actor)
     try:
         row = assign_course_default_task(session, course_id, requires, body.model_id)
     except ProviderError as error:
@@ -1082,9 +1165,13 @@ def put_course_task_default(
 
 @router.put("/courses/{course_id}/tasks/{task}", response_model=CourseTaskOut)
 def put_course_task(
-    course_id: str, task: str, body: TaskAssignmentIn, session: Session = Depends(get_session)
+    course_id: str,
+    task: str,
+    body: TaskAssignmentIn,
+    actor: Principal = Depends(get_current_user),
+    session: Session = Depends(get_session),
 ) -> CourseTaskOut:
-    _get_course_or_404(course_id, session)
+    _get_course_or_404(course_id, session, actor)
     try:
         override = assign_course_task(
             session, course_id, task, body.model_id, body.fallback_model_id

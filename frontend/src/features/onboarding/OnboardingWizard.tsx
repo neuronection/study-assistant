@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { Wizard, type WizardStep } from '@neuronection/assistant-ui'
 import { LanguagePicker } from '@/components/LanguagePicker'
 import { getOnboardingState } from '@/lib/api'
+import { getCurrentUser } from '@/lib/auth-session'
 import { useIdentityMode } from '@/lib/use-identity-mode'
 import { useOverlayStore } from '@/lib/ui-overlays'
 
@@ -68,6 +69,7 @@ export function OnboardingWizard() {
   const closeWizard = useWizardStore((state) => state.closeWizard)
   const closeFloatings = useOverlayStore((state) => state.closeFloatings)
   const { isDesktop, isPending: identityPending } = useIdentityMode()
+  const isAdmin = getCurrentUser()?.is_admin ?? false
   const [dismissed, setDismissed] = useState(readDismissed)
   const [course, setCourse] = useState<WizardCourse | null>(null)
   const state = useQuery({
@@ -101,8 +103,14 @@ export function OnboardingWizard() {
     return null
   }
 
+  // Provider/model/default setup is instance-admin config (plan 88a §4.2a).
+  // A non-admin sees the "ask your administrator" state instead of a dead
+  // end; the first user/admin still runs the full setup.
+  const adminOnlySteps = new Set(['provider', 'models', 'defaults'])
   const visibleSteps = STEPS.filter(
-    (step) => step.key !== 'workingDir' || isDesktop
+    (step) =>
+      (step.key !== 'workingDir' || isDesktop) &&
+      (isAdmin || !adminOnlySteps.has(step.key))
   )
   const steps: WizardStep[] = visibleSteps.map((step) => ({
     id: step.key,
@@ -133,13 +141,24 @@ export function OnboardingWizard() {
               <p className="text-muted-foreground text-sm">
                 {t(isDesktop ? 'onboarding.welcomeBody' : 'onboarding.welcomeBodyServer')}
               </p>
+              {!isAdmin ? (
+                <div
+                  role="status"
+                  className="border-border bg-subtle rounded-md border px-3 py-2 text-sm"
+                >
+                  <p className="font-medium">{t('onboarding.adminRequiredTitle')}</p>
+                  <p className="text-muted-foreground">{t('onboarding.adminRequired')}</p>
+                </div>
+              ) : null}
               <LanguagePicker className="max-w-xs" />
               <ul className="space-y-2">
                 {[
                   ...(isDesktop
                     ? [{ icon: FolderCog, label: t('onboarding.welcomeDir') }]
                     : []),
-                  { icon: Bot, label: t('onboarding.welcomeAi') },
+                  ...(isAdmin
+                    ? [{ icon: Bot, label: t('onboarding.welcomeAi') }]
+                    : []),
                   { icon: BookOpen, label: t('onboarding.welcomeCourse') },
                   { icon: FolderUp, label: t('onboarding.welcomeFiles') },
                 ].map((item) => (

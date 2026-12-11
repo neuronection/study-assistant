@@ -28,7 +28,14 @@ const map = JSON.parse(
   }[]
   products: Record<
     string,
-    { tabs: { id: string; group: string; sections?: { id: string; domains: string[]; status?: string }[] }[] }
+    {
+      tabs: {
+        id: string
+        group: string
+        admin?: boolean
+        sections?: { id: string; domains: string[]; status?: string }[]
+      }[]
+    }
   >
 }
 
@@ -47,6 +54,11 @@ describe('settings-map contract', () => {
 
   test("the declared ai tab sections match the app's AI sections", () => {
     expect(declaredSections('ai')).toEqual([...AI_TAB_SECTIONS])
+  })
+
+  test('the ai tab is declared as an instance-admin surface (plan 88a)', () => {
+    const ai = declared.find((tab) => tab.id === 'ai')
+    expect(ai?.admin).toBe(true)
   })
 
   test("the declared tools tab sections match the app's tools sections", () => {

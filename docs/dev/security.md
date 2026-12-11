@@ -105,6 +105,23 @@ per-product plaintext-tolerance ledger.
   `SA_REGISTRATION_ENABLED`, `SA_TRUSTED_PROXY_COUNT`, `SA_RATELIMIT_*`)
   reach the kit exactly like OS-environment ones (OS env wins per key).
   Pinned by `tests/test_sec16_env.py` (§18.14).
+- **The anonymous first-admin window closes after setup (plan 88a).**
+  `RegistrationWindowMiddleware` refuses `/auth/register` once any user
+  exists (`SA_REGISTRATION_CLOSED_AFTER_SETUP=true` by default), and an
+  optional one-time `SA_SETUP_TOKEN` (with `SA_SETUP_TOKEN_EXPIRES_AT`)
+  gates the first claim; success and denial write `auth.setup_claim`.
+  Explicit `SA_REGISTRATION_ENABLED=false` still refuses every call.
+  Desktop keeps the kit's own mode semantics. Pinned by
+  `tests/test_bootstrap.py`.
+- **Skill templates are a restricted dialect, not Jinja (plan 88a).**
+  `app/services/platform/template_render.py` allows only allowlisted
+  `{{variable}}` substitution (8 KiB template / 16 KiB rendered, no
+  expressions/loops/includes/attribute traversal); save-time validation
+  rejects unknown variables and raw templates are never a fallback.
+  `system`/`course_type` authoring is admin-only, `course` is
+  owner-or-admin with hidden-404, and a boot scan quarantines invalid
+  active rows with a restore map. Pinned by
+  `tests/test_skill_template_security.py` + `tests/test_skill_scope.py`.
 - **App-level rate limiting + hardened response headers.** The
   kit's family limiter (`nx_auth.ratelimit`) mounts with study's policy:
   in-memory counter (single-process topology), Settings-routed

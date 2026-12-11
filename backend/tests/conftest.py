@@ -254,10 +254,12 @@ def _fixture_password_hash() -> str:
     return hash_password("fixture-password-study")
 
 
-def mint_session(app: FastAPI, email: str = "session@study.local") -> tuple[str, str, str]:
-    """(cookie_header, csrf, profile_id) for an app — creates the admin
-    fixture user directly (no HTTP register, one cached bcrypt hash);
-    user creation auto-provisions the Default profile (§6)."""
+def mint_session(
+    app: FastAPI, email: str = "session@study.local", *, is_admin: bool = True
+) -> tuple[str, str, str]:
+    """(cookie_header, csrf, profile_id) for an app — creates the fixture
+    user directly (no HTTP register, one cached bcrypt hash); user creation
+    auto-provisions the Default profile (§6)."""
     import secrets
 
     from nx_auth.cookies import cookie_names
@@ -267,7 +269,7 @@ def mint_session(app: FastAPI, email: str = "session@study.local") -> tuple[str,
     factory = app.state.session_factory
     users = StudyUserStore(factory)
     user = users.get_by_email(email) or users.create(
-        email=email, password_hash=_fixture_password_hash(), is_admin=True
+        email=email, password_hash=_fixture_password_hash(), is_admin=is_admin
     )
     with factory() as session:
         profile_id = str(get_or_create_default(session, user.id).id)
@@ -368,6 +370,10 @@ def _settings(tmp_path: Path) -> Settings:
         spa_dist=tmp_path / "no-spa",
         log_level="WARNING",
         app_env="test",
+        # The suite creates extra accounts through /auth/register after the
+        # first admin exists; production defaults to closed-after-setup
+        # (plan 88a §4.3) and has its own test_bootstrap.py coverage.
+        registration_closed_after_setup=False,
     )
 
 

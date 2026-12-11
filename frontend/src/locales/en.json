@@ -2402,6 +2402,8 @@
     "runWizard": "Run setup wizard",
     "welcomeBody": "Your local-first study workbench — everything stays on this machine. This wizard picks your data location, connects an AI provider, creates your first course and adds your first materials. Every step is optional; you can run it again any time.",
     "welcomeBodyServer": "This wizard connects an AI provider, creates your first course and adds your first materials. Every step is optional; you can run it again any time.",
+    "adminRequiredTitle": "AI setup needs an administrator",
+    "adminRequired": "Ask your administrator to configure AI. You can still create courses and study material now.",
     "welcomeDir": "Choose where your data lives (advanced — the default is fine for most)",
     "workingDirTitle": "Where should your data live?",
     "workingDirHint": "Your database, files and backups are kept in one folder. The default location is fine for most people — change it only if you want your data somewhere else (e.g. a synced folder).",

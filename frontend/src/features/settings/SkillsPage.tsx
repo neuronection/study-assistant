@@ -22,6 +22,7 @@ import {
   skillTestRun,
   skillVersions,
 } from '@/lib/api'
+import { getCurrentUser } from '@/lib/auth-session'
 
 import { cn } from '@/lib/utils'
 
@@ -29,14 +30,20 @@ interface EditorProps {
   skillKey: string
   name: string
   courseId: string | null
+  courseTypeId: string | null
   onBack: () => void
 }
 
-const SCOPES = ['system', 'course_type', 'course'] as const
+const ALL_SCOPES = ['system', 'course_type', 'course'] as const
+type Scope = (typeof ALL_SCOPES)[number]
 
-export function SkillsEditor({ skillKey, name, courseId, onBack }: EditorProps) {
+export function SkillsEditor({ skillKey, name, courseId, courseTypeId, onBack }: EditorProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  // Plan 88a §4.2a: non-admins only act on their own course scope. The
+  // server enforces the same matrix; this only prevents dead controls.
+  const isAdmin = getCurrentUser()?.is_admin ?? false
+  const SCOPES: readonly Scope[] = isAdmin ? ALL_SCOPES : ['course']
   const versions = useQuery({ queryKey: ['skill-versions', skillKey], queryFn: () => skillVersions(skillKey) })
   const resolution = useQuery({
     queryKey: ['skill-resolution', skillKey, courseId],
@@ -45,7 +52,7 @@ export function SkillsEditor({ skillKey, name, courseId, onBack }: EditorProps) 
   const vars = useQuery({ queryKey: ['context-vars'], queryFn: contextVars })
 
   const active = resolution.data?.active
-  const [scope, setScope] = useState<'system' | 'course_type' | 'course'>('system')
+  const [scope, setScope] = useState<Scope>(isAdmin ? 'system' : 'course')
   const [systemTemplate, setSystemTemplate] = useState('')
   const [userTemplate, setUserTemplate] = useState('')
   const [maxWords, setMaxWords] = useState<number | ''>('')
@@ -61,7 +68,12 @@ export function SkillsEditor({ skillKey, name, courseId, onBack }: EditorProps) 
     mutationFn: () =>
       saveSkillVersion(skillKey, {
         scope_type: scope,
-        scope_ref: scope === 'course' ? courseId ?? undefined : scope === 'course_type' ? undefined : null,
+        scope_ref:
+          scope === 'course'
+            ? courseId ?? undefined
+            : scope === 'course_type'
+              ? courseTypeId ?? undefined
+              : null,
         system_template: systemTemplate,
         user_template: userTemplate,
         contract: { max_words: maxWords === '' ? null : maxWords, no_answer_reveal: noReveal },
@@ -109,6 +121,8 @@ export function SkillsEditor({ skillKey, name, courseId, onBack }: EditorProps) 
   }
 
   const allVersions = versions.data ?? []
+  const scopeRefMissing =
+    (scope === 'course' && !courseId) || (scope === 'course_type' && !courseTypeId)
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-8">
@@ -121,11 +135,17 @@ export function SkillsEditor({ skillKey, name, courseId, onBack }: EditorProps) 
           <h1 className="text-xl font-semibold">{name}</h1>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" disabled={restore.isPending} onClick={() => restore.mutate()}>
-            <RotateCcw aria-hidden />
-            {t('skills.restore')}
-          </Button>
-          <Button size="sm" disabled={save.isPending || !systemTemplate.trim()} onClick={() => save.mutate()}>
+          {isAdmin ? (
+            <Button variant="outline" size="sm" disabled={restore.isPending} onClick={() => restore.mutate()}>
+              <RotateCcw aria-hidden />
+              {t('skills.restore')}
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            disabled={save.isPending || !systemTemplate.trim() || scopeRefMissing}
+            onClick={() => save.mutate()}
+          >
             {save.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />}
             {t('skills.saveVersion')}
           </Button>
@@ -233,10 +253,12 @@ export function SkillsEditor({ skillKey, name, courseId, onBack }: EditorProps) 
       </Card>
 
       <div className="flex gap-2">
-        <Button variant="outline" size="sm" disabled={testRun.isPending} onClick={() => testRun.mutate()}>
-          {testRun.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <FlaskConical aria-hidden />}
-          {t('skills.testRun')}
-        </Button>
+        {isAdmin ? (
+          <Button variant="outline" size="sm" disabled={testRun.isPending} onClick={() => testRun.mutate()}>
+            {testRun.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <FlaskConical aria-hidden />}
+            {t('skills.testRun')}
+          </Button>
+        ) : null}
         <Button
           variant="outline"
           size="sm"

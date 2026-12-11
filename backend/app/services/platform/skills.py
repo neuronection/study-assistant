@@ -1,12 +1,20 @@
 from typing import Any
 
-import jinja2
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...ai.contracts.contracts import Constraint
 from ...ai.skills import CONTEXT_VARS, SEED_COURSE_TYPES, SEED_ERROR_PATTERNS, SEEDS
-from ...domain.models import Course, CourseType, ErrorPattern, Skill, SkillVersion, utcnow
+from ...domain.models import (
+    AuditEvent,
+    Course,
+    CourseType,
+    ErrorPattern,
+    Skill,
+    SkillVersion,
+    utcnow,
+)
+from .template_render import TemplateError, render_template, validate_template
 
 SCOPE_TYPES = ("system", "course_type", "course")
 
@@ -177,29 +185,189 @@ class SkillService:
         version: SkillVersion,
         context: dict[str, Any] | None = None,
     ) -> tuple[str, str]:
+        """Render with the restricted dialect; never execute template code.
+
+        A database row authored before the restricted renderer may contain
+        unsupported syntax. It is never returned raw: the latest valid
+        version for the same scope (then the system version, then the
+        code-owned seed) is rendered instead. If none exists, the caller
+        gets a ``SkillsError`` rather than arbitrary template text.
+        """
         allowed = set(CONTEXT_VARS)
         clean = {k: v for k, v in (context or {}).items() if k in allowed}
-        environment = jinja2.Environment(
-            undefined=jinja2.Undefined,
-            autoescape=False,
+        try:
+            return self._render_version(version, clean)
+        except TemplateError:
+            pass
+        fallback = self._fallback_version(version)
+        if fallback is not None:
+            try:
+                return self._render_version(fallback, clean)
+            except TemplateError:
+                pass
+        seed = self._seed_for(version.skill_id)
+        if seed is not None:
+            return (
+                render_template(seed.system_prompt, clean, CONTEXT_VARS),
+                render_template(seed.user_template, clean, CONTEXT_VARS),
+            )
+        raise SkillsError(
+            f"template for skill version {version.id} is unsupported and no "
+            "valid fallback exists"
         )
-        try:
-            system = environment.from_string(version.system_template).render(**clean)
-        except jinja2.TemplateError:
-            system = version.system_template
-        try:
-            user = environment.from_string(version.user_template).render(**clean)
-        except jinja2.TemplateError:
-            user = version.user_template
-        return system, user
+
+    def _render_version(
+        self, version: SkillVersion, context: dict[str, Any]
+    ) -> tuple[str, str]:
+        return (
+            render_template(version.system_template, context, CONTEXT_VARS),
+            render_template(version.user_template, context, CONTEXT_VARS),
+        )
+
+    def _fallback_version(self, version: SkillVersion) -> SkillVersion | None:
+        candidates = list(
+            self._session.scalars(
+                select(SkillVersion)
+                .where(
+                    SkillVersion.skill_id == version.skill_id,
+                    SkillVersion.scope_type == version.scope_type,
+                    SkillVersion.scope_ref == version.scope_ref,
+                    SkillVersion.id != version.id,
+                    SkillVersion.version < version.version,
+                )
+                .order_by(SkillVersion.version.desc())
+            )
+        )
+        if version.scope_type != "system":
+            candidates.extend(
+                self._session.scalars(
+                    select(SkillVersion)
+                    .where(
+                        SkillVersion.skill_id == version.skill_id,
+                        SkillVersion.scope_type == "system",
+                        SkillVersion.scope_ref.is_(None),
+                    )
+                    .order_by(SkillVersion.version.desc())
+                )
+            )
+        for candidate in candidates:
+            try:
+                self._render_version(candidate, dict.fromkeys(CONTEXT_VARS, ""))
+            except TemplateError:
+                continue
+            return candidate
+        return None
+
+    def _seed_for(self, skill_id: str) -> Any | None:
+        skill = self._session.get(Skill, skill_id)
+        if skill is None:
+            return None
+        return next((seed for seed in SEEDS if seed.key == skill.key), None)
 
     def validate_templates(self, system_template: str, user_template: str) -> None:
-        environment = jinja2.Environment(undefined=jinja2.Undefined)
         try:
-            environment.from_string(system_template).render(**dict.fromkeys(CONTEXT_VARS, ""))
-            environment.from_string(user_template).render(**dict.fromkeys(CONTEXT_VARS, ""))
-        except jinja2.TemplateError as error:
+            validate_template(system_template, CONTEXT_VARS)
+            validate_template(user_template, CONTEXT_VARS)
+        except TemplateError as error:
             raise SkillsError(f"template error: {error}") from error
+
+    def scan_active_templates(self) -> dict[str, Any]:
+        """Re-validate active versions; quarantine unsupported rows safely.
+
+        Invalid rows are deactivated only when a valid replacement exists in
+        the same scope (never leaving a scope with zero active versions).
+        The returned report is the maintenance/restore map; callers persist
+        it for an operator to review.
+        """
+        report: dict[str, Any] = {
+            "scanned": 0,
+            "deactivated": [],
+            "kept_active": [],
+            "restore": {},
+        }
+        versions = list(
+            self._session.scalars(
+                select(SkillVersion)
+                .where(SkillVersion.is_active.is_(True))
+                .order_by(SkillVersion.skill_id, SkillVersion.version)
+            )
+        )
+        for version in versions:
+            report["scanned"] += 1
+            try:
+                validate_template(version.system_template, CONTEXT_VARS)
+                validate_template(version.user_template, CONTEXT_VARS)
+                continue
+            except TemplateError as error:
+                reason = str(error)
+            replacement = self._valid_replacement(version)
+            entry = {
+                "id": version.id,
+                "skill_id": version.skill_id,
+                "scope_type": version.scope_type,
+                "scope_ref": version.scope_ref,
+                "version": version.version,
+                "reason": reason,
+            }
+            if replacement is None:
+                # Render refuses this row and falls back to the seed, so it
+                # is never executed — keeping it active preserves the
+                # "never leave a scope with zero active versions" rule.
+                entry["kept_active"] = True
+                report["kept_active"].append(entry)
+                self._audit_scan(version, "quarantined-no-replacement")
+                continue
+            version.is_active = False
+            replacement.is_active = True
+            entry["restored_version_id"] = replacement.id
+            report["deactivated"].append(entry)
+            report["restore"][version.id] = replacement.id
+            self._audit_scan(version, "deactivated")
+        self._session.flush()
+        return report
+
+    def _audit_scan(self, version: SkillVersion, outcome: str) -> None:
+        self._session.add(
+            AuditEvent(
+                actor="system",
+                action="skill.template_scan",
+                resource=version.id[:500],
+                outcome=outcome,
+            )
+        )
+
+    def _valid_replacement(self, version: SkillVersion) -> SkillVersion | None:
+        earlier = self._session.scalars(
+            select(SkillVersion)
+            .where(
+                SkillVersion.skill_id == version.skill_id,
+                SkillVersion.scope_type == version.scope_type,
+                SkillVersion.scope_ref == version.scope_ref,
+                SkillVersion.id != version.id,
+            )
+            .order_by(SkillVersion.version.desc())
+        )
+        candidates = list(earlier)
+        if version.scope_type != "system":
+            candidates.extend(
+                self._session.scalars(
+                    select(SkillVersion)
+                    .where(
+                        SkillVersion.skill_id == version.skill_id,
+                        SkillVersion.scope_type == "system",
+                        SkillVersion.scope_ref.is_(None),
+                    )
+                    .order_by(SkillVersion.version.desc())
+                )
+            )
+        for candidate in candidates:
+            try:
+                validate_template(candidate.system_template, CONTEXT_VARS)
+                validate_template(candidate.user_template, CONTEXT_VARS)
+            except TemplateError:
+                continue
+            return candidate
+        return None
 
     def constraints(
         self, version: SkillVersion, runtime: dict[str, Any] | None = None

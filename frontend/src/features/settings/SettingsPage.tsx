@@ -120,14 +120,15 @@ export function SettingsPage() {
     section?: string
   }
 
-  // Users tab is admin-only (identity-auth §12): hidden — and
-  // unreachable via `?tab=users` — for everyone else. The developer tab
-  // stays visible, but its storage section follows the same rule.
+  // Users (identity-auth §12) and AI configuration (plan 88a / ADR-0069
+  // amendment) are instance-admin surfaces: hidden — and unreachable via
+  // `?tab=users` / `?tab=ai` — for everyone else. The developer tab stays
+  // visible, but its storage section follows the same rule.
   const isAdmin = getCurrentUser()?.is_admin ?? false
   const isDesktop = desktopBridge() !== undefined
   const allowedTabs: Tab[] = isAdmin
     ? [...SETTINGS_TABS]
-    : SETTINGS_TABS.filter((key) => key !== 'users')
+    : SETTINGS_TABS.filter((key) => key !== 'users' && key !== 'ai')
 
   const redirect = LEGACY_TAB_REDIRECTS[search.tab ?? '']
   const sectionRedirect =

@@ -9,6 +9,7 @@ routing lives in `test_sec16_env.py`.
 from pathlib import Path
 
 import pytest
+from conftest import AnonymousTestClient
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -92,12 +93,12 @@ def test_admin_instance_transition(tmp_path: Path) -> None:
 def test_register_provisions_default_profile(tmp_path: Path) -> None:
     """S15 — registration creates the user with its Default profile (§6)."""
     app = create_app(_settings(tmp_path))
-    with TestClient(app) as client:
+    with AnonymousTestClient(app) as client:
         created = client.post(
             "/api/v1/auth/register",
             json={"email": "newcomer@study.local", "password": "a-long-enough-password"},
         )
-        assert created.status_code in (200, 201)
+        assert created.status_code in (200, 201), created.text
         user = StudyUserStore(app.state.session_factory).get_by_email("newcomer@study.local")
         assert user is not None
         assert StudyProfileStore(app.state.session_factory).count_for(user.id) >= 1
@@ -106,7 +107,7 @@ def test_register_provisions_default_profile(tmp_path: Path) -> None:
 def test_registration_disabled_refuses(tmp_path: Path) -> None:
     """S15 — REGISTRATION_ENABLED=false ⇒ /auth/register answers 403."""
     app = create_app(_settings(tmp_path, registration_enabled=False))
-    with TestClient(app) as client:
+    with AnonymousTestClient(app) as client:
         refused = client.post(
             "/api/v1/auth/register",
             json={"email": "nope@study.local", "password": "a-long-enough-password"},

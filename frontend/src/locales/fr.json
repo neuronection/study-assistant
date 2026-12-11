@@ -1481,6 +1481,8 @@
     "runWizard": "Lancer l’assistant de configuration",
     "welcomeBody": "Votre espace d’étude local-first : tout reste sur cet ordinateur. Cet assistant vous aide à choisir où stocker vos données, à connecter un fournisseur d’IA, à créer votre premier cours et à ajouter vos premiers supports. Chaque étape est facultative ; vous pourrez relancer l’assistant quand vous le souhaitez.",
     "welcomeBodyServer": "Cet assistant vous aide à connecter un fournisseur d’IA, à créer votre premier cours et à ajouter vos premiers supports. Chaque étape est facultative ; vous pourrez relancer l’assistant quand vous le souhaitez.",
+    "adminRequiredTitle": "La configuration de l’IA nécessite un administrateur",
+    "adminRequired": "Demandez à votre administrateur de configurer l’IA. Vous pouvez déjà créer des cours et du matériel d’étude.",
     "welcomeDir": "Choisissez où stocker vos données (paramètre avancé — l’emplacement par défaut convient à la plupart des utilisateurs)",
     "workingDirTitle": "Où stocker vos données ?",
     "workingDirHint": "Votre base de données, vos fichiers et vos sauvegardes sont conservés dans un même dossier. L’emplacement par défaut convient à la plupart des utilisateurs. Changez-le uniquement si vous souhaitez stocker vos données ailleurs (par exemple, dans un dossier synchronisé).",

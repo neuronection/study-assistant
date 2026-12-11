@@ -12,6 +12,19 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { SettingsPage } from './SettingsPage'
 
+const getCurrentUser = vi.fn().mockReturnValue({
+  id: 'u-admin',
+  email: 'ada@example.com',
+  full_name: 'Ada Lovelace',
+  is_admin: true,
+  is_active: true,
+})
+
+vi.mock('@/lib/auth-session', () => ({
+  getCurrentUser: () => getCurrentUser(),
+  setCurrentUser: vi.fn(),
+}))
+
 const listSkills = vi.fn()
 const listCourseTypes = vi.fn()
 const listCourses = vi.fn()
