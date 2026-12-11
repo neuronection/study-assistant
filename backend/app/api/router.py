@@ -34,6 +34,8 @@ from . import (
     notes,
     notifications,
     onboarding,
+    personas,
+    personas_admin,
     plan,
     profiles,
     quiz,
@@ -98,6 +100,10 @@ api_router.include_router(config.router)
 api_router.include_router(sources.router)
 api_router.include_router(fs.router)
 api_router.include_router(skills.router)
+api_router.include_router(personas.router)
+api_router.include_router(personas.defaults_router)
+api_router.include_router(personas_admin.router)
+api_router.include_router(personas_admin.defaults_router)
 api_router.include_router(onboarding.router)
 api_router.include_router(ai_settings.router)
 api_router.include_router(activation.router)

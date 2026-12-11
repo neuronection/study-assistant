@@ -137,6 +137,34 @@ def test_locked_system_default_blocks_a_user_default_change(db_session: Session)
     assert error.value.code == "default_locked"
 
 
+def test_archived_system_persona_is_not_newly_selectable(client) -> None:
+    from persona_helpers import enable_personas
+
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        enable_personas(session)
+    created = client.post(
+        "/api/v1/admin/personas",
+        json={
+            "name": "Archived instance",
+            "prompt_template": "old",
+            "status": "published",
+        },
+    )
+    assert created.status_code == 201, created.text
+    persona_id = created.json()["id"]
+    assert client.post(f"/api/v1/admin/personas/{persona_id}/archive").status_code == 200
+    assert persona_id not in {
+        row["id"] for row in client.get("/api/v1/personas").json()
+    }
+    session_id = client.post("/api/v1/chat/sessions", json={}).json()["id"]
+    switched = client.post(
+        f"/api/v1/chat/sessions/{session_id}/persona",
+        json={"persona_id": persona_id},
+    )
+    assert switched.status_code == 409
+    assert switched.json()["detail"]["code"] == "persona_unavailable"
+
+
 def test_profile_erasure_cascades_private_personas(db_session: Session) -> None:
     user, profile = create_user_profile(db_session)
     enable_personas(db_session)

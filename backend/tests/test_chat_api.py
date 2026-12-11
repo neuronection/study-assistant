@@ -50,7 +50,9 @@ class ScriptedGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Any:
+        del bound_tool_keys
         text = self.generate(task, messages, model)
         for i in range(0, len(text), 8):
             yield text[i : i + 8]
@@ -61,10 +63,13 @@ class ScriptedGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Any:
         from app.ai.gateway import StreamChunk
 
-        for delta in self.stream(task, messages, model):
+        for delta in self.stream(
+            task, messages, model, course_id, bound_tool_keys=bound_tool_keys
+        ):
             yield StreamChunk("text", delta)
 
 

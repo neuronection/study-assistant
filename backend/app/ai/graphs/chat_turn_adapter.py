@@ -139,12 +139,27 @@ class ChatTurnEngine:
         user_message: ChatMessage,
         emit: Emitter,
         stop: asyncio.Event | None = None,
+        *,
+        persona_override: str | None = None,
+        persona_override_locale: str | None = None,
+        persona_override_version: str | None = None,
     ) -> ChatMessage:
         loop = self._bus.loop
         if loop is None or loop.is_closed():
             raise ChatError("graph engine requires the running app event loop")
         future = asyncio.run_coroutine_threadsafe(
-            self._run(session, service, gateway, chat_session, user_message, emit, stop),
+            self._run(
+                session,
+                service,
+                gateway,
+                chat_session,
+                user_message,
+                emit,
+                stop,
+                persona_override=persona_override,
+                persona_override_locale=persona_override_locale,
+                persona_override_version=persona_override_version,
+            ),
             loop,
         )
         return future.result()
@@ -158,8 +173,22 @@ class ChatTurnEngine:
         user_message: ChatMessage,
         emit: Emitter,
         stop: Any,
+        *,
+        persona_override: str | None = None,
+        persona_override_locale: str | None = None,
+        persona_override_version: str | None = None,
     ) -> ChatMessage:
-        deps = ChatTurnDeps(service, gateway, emit, stop, chat_session, user_message)
+        deps = ChatTurnDeps(
+            service,
+            gateway,
+            emit,
+            stop,
+            chat_session,
+            user_message,
+            persona_override=persona_override,
+            persona_override_locale=persona_override_locale,
+            persona_override_version=persona_override_version,
+        )
         graph = build_chat_turn_graph(deps, self._checkpointer)
         config: dict[str, Any] = {
             "configurable": {"thread_id": str(chat_session.id)},

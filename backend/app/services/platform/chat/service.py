@@ -21,6 +21,7 @@ from ....ai.contracts.contracts import (
 )
 from ....ai.flow_events_chat import flow_finished_event, flow_interrupted_event
 from ....ai.gateway import LLMGateway, Message
+from ....ai.language import LanguageSelection
 from ....ai.mentions import MentionRegistry
 from ....ai.parsing import blocks_to_md as _blocks_to_md
 from ....ai.parsing import parse_answer_blocks
@@ -51,10 +52,26 @@ from ....domain.models import (
     ChatMessage,
     ChatProposal,
     ChatSession,
+    Profile,
     TreeNode,
 )
-from ....domain.payloads import ChatSessionContext
-from ..personas import compose_system_base, quiz_doc_for, tool_surface
+from ....domain.payloads import ChatSessionContext, PersonaVariableSnapshot
+from ..personas import (
+    PersonaSnapshot,
+    always_skill_texts,
+    attribution_fields,
+    audit_persona_selection,
+    compose_system_base,
+    persona_language,
+    persona_tool_runtime_from_profile,
+    personas_enabled,
+    quiz_doc_for,
+    record_persona_audit,
+    render_persona_overlay,
+    resolve_turn_persona,
+    tool_surface,
+    trace_persona,
+)
 from ..proposal_actions import (
     capture_proposal_snapshot,
     proposal_full_payload,
@@ -119,6 +136,12 @@ class TurnPrep:
     skill_version_id: str | None = None
     turn_warning: str | None = None
     proposal_feedback: str | None = None
+    # Plan 87b T3: one frozen persona snapshot for the whole turn. `None`
+    # means the feature flag is off (byte-identical legacy composition).
+    persona: PersonaSnapshot | None = None
+    bound_tool_keys: frozenset[str] | None = None
+    language: LanguageSelection | None = None
+    prompt_hash: str | None = None
 
 
 def _count_tokens(text: str, accounting: TokenAccounting) -> int:
@@ -319,10 +342,24 @@ class ChatService(ToolsMixin, TurnContextMixin):
         output: str,
         latency_ms: int,
         skill_version_id: str | None = None,
+        *,
+        persona: PersonaSnapshot | None = None,
+        prompt_sha: str | None = None,
+        skill_version_ids: list[str] | None = None,
     ) -> None:
         accounting = embedding_accounting(self._session)
         input_tokens = _count_tokens(prompt, accounting)
         output_tokens = _count_tokens(output, accounting)
+        extra: dict[str, Any] = {}
+        if persona is not None:
+            extra = attribution_fields(
+                persona,
+                prompt_sha=prompt_sha or "",
+                skill_version_ids=skill_version_ids or [],
+                model=model,
+            )
+            # `attribution_fields` already carries the resolved model.
+            extra.pop("model", None)
         self._session.add(
             AiInteraction(
                 context_type="chat",
@@ -338,6 +375,7 @@ class ChatService(ToolsMixin, TurnContextMixin):
                 price_source="unknown",
                 latency_ms=latency_ms,
                 metadata_json=accounting.metadata(),
+                **extra,
             )
         )
 
@@ -500,7 +538,13 @@ class ChatService(ToolsMixin, TurnContextMixin):
             return False
 
     def prepare_turn_context(
-        self, chat_session: ChatSession, user_message: ChatMessage
+        self,
+        chat_session: ChatSession,
+        user_message: ChatMessage,
+        *,
+        persona_override: str | None = None,
+        persona_override_locale: str | None = None,
+        persona_override_version: str | None = None,
     ) -> TurnPrep:
         path = self.messages(chat_session.id)
         target_index = next(
@@ -565,6 +609,29 @@ class ChatService(ToolsMixin, TurnContextMixin):
             context.update(guard)
         if exercise_guard is not None:
             context.update(exercise_guard)
+        snapshot: PersonaSnapshot | None = None
+        language: LanguageSelection | None = None
+        if personas_enabled(self._session):
+            profile = self._session.get(Profile, chat_session.profile_id)
+            runtime = persona_tool_runtime_from_profile(
+                self._session,
+                chat_session.profile_id,
+                has_course=chat_session.course_id is not None,
+                has_registry=len(registry) > 0,
+                quizme=bool(chat_session.quizme),
+            )
+            snapshot = resolve_turn_persona(
+                self._session,
+                chat_session=chat_session,
+                user_id=profile.user_id if profile is not None else None,
+                profile_id=chat_session.profile_id,
+                runtime=runtime,
+                override=persona_override,
+                override_locale=persona_override_locale,
+                override_version_id=persona_override_version,
+            )
+            if snapshot is not None and snapshot.response_language:
+                language = persona_language(None, snapshot)
         return TurnPrep(
             history=history,
             chunks=chunks,
@@ -577,6 +644,9 @@ class ChatService(ToolsMixin, TurnContextMixin):
             context=context,
             question=user_message.blocks[0]["md"],
             turn_warning=turn_warning,
+            persona=snapshot,
+            bound_tool_keys=snapshot.bound_tool_keys if snapshot is not None else None,
+            language=language,
         )
 
     def prepare_turn_contract(self, chat_session: ChatSession, prep: TurnPrep) -> None:
@@ -592,6 +662,39 @@ class ChatService(ToolsMixin, TurnContextMixin):
             contract = list(CHAT_ANSWER_CONTRACT)
         if prep.guard_rule_text is not None:
             contract.append(Constraint("no_answer_reveal"))
+        if prep.persona is not None:
+            overlay = render_persona_overlay(
+                prep.persona, context=prep.persona.variable_snapshot
+            )
+            always = always_skill_texts(
+                self._session,
+                prep.persona,
+                context=prep.persona.variable_snapshot,
+            )
+            system_base = compose_system_base(
+                system_base, overlay=overlay.text, always_skill_texts=always
+            )
+            actor = "system"
+            profile = self._session.get(Profile, chat_session.profile_id)
+            if profile is not None:
+                actor = profile.user_id
+            audit_persona_selection(
+                self._session,
+                snapshot=prep.persona,
+                session_id=chat_session.id,
+                actor=actor,
+            )
+            if overlay.used_fallback:
+                record_persona_audit(
+                    self._session,
+                    action="persona.fallback",
+                    resource=(
+                        f"{chat_session.id}:{prep.persona.persona_id or '-'}:"
+                        f"{overlay.error or 'render_error'}"
+                    ),
+                    outcome=overlay.fallback_to or "base",
+                    actor=actor,
+                )
         prep.system_base = system_base
         prep.contract = contract
         prep.skill_version_id = skill_version_id
@@ -643,6 +746,12 @@ class ChatService(ToolsMixin, TurnContextMixin):
         }
         if reasoning_parts:
             trace["thinking"] = "".join(reasoning_parts)
+        persona_trace: dict[str, Any] | None = None
+        if prep.persona is not None:
+            persona_trace = trace_persona(
+                prep.persona, prompt_sha=prep.prompt_hash or ""
+            )
+            trace["persona"] = persona_trace
         if stream_interruption is not None:
             trace["interruption"] = stream_interruption
             emit(
@@ -651,6 +760,7 @@ class ChatService(ToolsMixin, TurnContextMixin):
                     partial=bool(final_output.strip()),
                 )
             )
+        skill_version_ids = [prep.skill_version_id] if prep.skill_version_id else []
         self._log_interaction(
             chat_session.id,
             model_name,
@@ -658,6 +768,9 @@ class ChatService(ToolsMixin, TurnContextMixin):
             final_output,
             latency_ms,
             skill_version_id=prep.skill_version_id,
+            persona=prep.persona,
+            prompt_sha=prep.prompt_hash,
+            skill_version_ids=skill_version_ids,
         )
 
         citations = _extract_citations(final_output, chunks)
@@ -739,6 +852,14 @@ class ChatService(ToolsMixin, TurnContextMixin):
                 action=action,
                 status="proposed",
             )
+            if prep.persona is not None:
+                proposal.persona_version_id = prep.persona.version_id
+                proposal.persona_locale = prep.persona.locale
+                proposal.persona_locale_id = prep.persona.locale_id
+                proposal.variable_snapshot = cast(
+                    PersonaVariableSnapshot, dict(prep.persona.variable_snapshot)
+                )
+                proposal.bound_tool_keys = sorted(prep.persona.bound_tool_keys)
             store_proposal_state(
                 proposal,
                 payload=stored_payload,

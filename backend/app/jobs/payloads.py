@@ -22,6 +22,10 @@ class ChatTurnPayload(TypedDict, total=False):
     user_message_id: Required[str]
     output_language: str | None
     output_language_source: str | None
+    # Regenerate/HITL replay keeps the turn's persona version (plan 87b §6.5).
+    persona_override: str | None
+    persona_override_locale: str | None
+    persona_override_version: str | None
 
 
 class DrawingOcrPayload(TypedDict, total=False):

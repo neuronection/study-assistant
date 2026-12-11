@@ -136,6 +136,56 @@ def test_injected_audit_failure_rolls_back_the_mutation(
     assert db_session.get(AiPersona, persona_id) is None
 
 
+def test_admin_mutation_audit_carries_ids_not_prompt_text(client) -> None:
+    from app.domain.models import AiPersona
+
+    created = client.post(
+        "/api/v1/admin/personas",
+        json={
+            "name": "Audited instance",
+            "prompt_template": "TOP SECRET ADMIN PROMPT",
+            "status": "draft",
+        },
+    )
+    assert created.status_code == 201, created.text
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        rows = list(
+            session.scalars(
+                select(AuditEvent).where(AuditEvent.action == "persona.create")
+            )
+        )
+        persona = session.get(AiPersona, created.json()["id"])
+    assert persona is not None
+    assert any(persona.id in (row.resource or "") for row in rows)
+    assert all("SECRET" not in str(row.resource) for row in rows)
+    assert all("SECRET" not in (row.outcome or "") for row in rows)
+
+
+def test_injected_audit_failure_rolls_back_admin_create(
+    client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api import personas_admin
+
+    def boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("audit sink down")
+
+    monkeypatch.setattr(personas_admin, "record_persona_audit", boom)
+    with pytest.raises(RuntimeError):
+        client.post(
+            "/api/v1/admin/personas",
+            json={"name": "Rolled back", "prompt_template": "x"},
+        )
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        from app.domain.models import AiPersona
+
+        assert (
+            session.scalars(
+                select(AiPersona).where(AiPersona.name == "Rolled back")
+            ).first()
+            is None
+        )
+
+
 def test_attribution_and_trace_payloads_are_ids_and_hashes_only(
     db_session: Session,
 ) -> None:
