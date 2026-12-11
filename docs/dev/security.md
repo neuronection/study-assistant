@@ -221,6 +221,35 @@ per-product plaintext-tolerance ledger.
 - Uploads are capped at 200 MB (`MAX_UPLOAD_BYTES`); unknown types are refused
   at the door with a machine-readable reason.
 
+## Admin surface contract
+
+- The family admin-surface contract (`contracts/admin-surface.json`,
+  ADR-0082) is vendored byte-identically from `dev`; the canonical copy and the
+  gate live there, not here. `contracts/admin-routes.source.json` enumerates the
+  real admin routes and `contracts/admin-routes.json` is generated from it
+  (method + path + name + class + permission/scope + resource or
+  `manual_review`). Never hand-edit the generated manifest.
+- Admin classification comes from `require_admin` and the admin settings nav,
+  never from an `/admin` path prefix. Study's contract-mapped resources are
+  `app.users`, `ai.tasks` and `app.storage`. Backup, `admin/retrieval`, AI
+  provider/model administration, instance auth-mode and skill administration
+  are explicit `manual_review` debt owned by study (target phase 4, expiry
+  `2027-02-01`). Search-provider routes stay user/profile-scoped and are
+  intentionally not admin routes.
+- `frontend/src/features/settings/adminSurface.test.ts` proves route ↔ resource
+  coverage, rejects an undeclared admin resource, and records the query-grammar
+  homes (`/settings?tab=users`, `/settings?tab=ai`) exactly — a bare
+  `/settings` would lose the tab. The test also pins the Users and AI tabs as
+  admin-only in `SettingsPage.tsx`.
+- Regenerate and gate with the family dev tooling (canonical contract, this
+  checkout as `--repo-root`):
+
+```bash
+python3 "$DEV/scripts/generate-admin-routes.py" --repo-root . \
+  --product study-assistant --check --strict
+python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
+```
+
 ## The AI trust boundary
 
 Model output is **untrusted input**. The rules:

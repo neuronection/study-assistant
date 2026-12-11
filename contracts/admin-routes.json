@@ -1,0 +1,818 @@
+{
+  "generated_by": "scripts/generate-admin-routes.py",
+  "product": "study-assistant",
+  "routes": [
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "instance auth-mode transition is require_admin-gated but instance.auth_mode is not yet a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "update_instance",
+      "path": "/api/v1/admin/instance",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_coverage",
+      "path": "/api/v1/admin/retrieval/coverage",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "post_cutover",
+      "path": "/api/v1/admin/retrieval/cutover",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "post_maintenance",
+      "path": "/api/v1/admin/retrieval/maintenance",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_overview",
+      "path": "/api/v1/admin/retrieval/overview",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_quality",
+      "path": "/api/v1/admin/retrieval/quality",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "post_quality_compare",
+      "path": "/api/v1/admin/retrieval/quality/compare",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_query_health",
+      "path": "/api/v1/admin/retrieval/query-health",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "post_reindex",
+      "path": "/api/v1/admin/retrieval/reindex",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_runs",
+      "path": "/api/v1/admin/retrieval/runs",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "post_cancel_run",
+      "path": "/api/v1/admin/retrieval/runs/{run_id}/cancel",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "post_retry_run",
+      "path": "/api/v1/admin/retrieval/runs/{run_id}/retry",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_spaces",
+      "path": "/api/v1/admin/retrieval/spaces",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "post_build_space",
+      "path": "/api/v1/admin/retrieval/spaces",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "post_activate_space",
+      "path": "/api/v1/admin/retrieval/spaces/{space_id}/activate",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "post_drop_space",
+      "path": "/api/v1/admin/retrieval/spaces/{space_id}/drop",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "post_retire_space",
+      "path": "/api/v1/admin/retrieval/spaces/{space_id}/retire",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "retrieval admin routes are require_admin-gated but tools.retrieval has no admin-surface resource declaration for study",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_usage",
+      "path": "/api/v1/admin/retrieval/usage",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "get_storage_status",
+      "path": "/api/v1/admin/storage/status",
+      "permission": "is_admin",
+      "resource": "app.storage",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "list_users",
+      "path": "/api/v1/admin/users",
+      "permission": "is_admin",
+      "resource": "app.users",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "PATCH",
+      "name": "update_user",
+      "path": "/api/v1/admin/users/{user_id}",
+      "permission": "is_admin",
+      "resource": "app.users",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "POST",
+      "name": "force_logout_user",
+      "path": "/api/v1/admin/users/{user_id}/force-logout",
+      "permission": "is_admin",
+      "resource": "app.users",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "POST",
+      "name": "reset_user_password",
+      "path": "/api/v1/admin/users/{user_id}/reset-password",
+      "permission": "is_admin",
+      "resource": "app.users",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "backup routes are require_admin-gated but app.backup is not yet a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "create_backup_now",
+      "path": "/api/v1/backup/create",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "backup routes are require_admin-gated but app.backup is not yet a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "export_backup",
+      "path": "/api/v1/backup/export",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "backup routes are require_admin-gated but app.backup is not yet a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "restore_backup",
+      "path": "/api/v1/backup/restore",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "backup routes are require_admin-gated but app.backup is not yet a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "PUT",
+      "name": "backup_settings",
+      "path": "/api/v1/backup/settings",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "backup routes are require_admin-gated but app.backup is not yet a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "backup_status",
+      "path": "/api/v1/backup/status",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "backup routes are require_admin-gated but app.backup is not yet a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "delete_backup",
+      "path": "/api/v1/backup/{name}",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "backup routes are require_admin-gated but app.backup is not yet a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "restore_backup_by_name",
+      "path": "/api/v1/backup/{name}/restore",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI model admin routes are require_admin-gated but ai.models is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "create_model",
+      "path": "/api/v1/models",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI model admin routes are require_admin-gated but ai.models is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "delete_model",
+      "path": "/api/v1/models/{model_id}",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI model admin routes are require_admin-gated but ai.models is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "update_model",
+      "path": "/api/v1/models/{model_id}",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_providers",
+      "path": "/api/v1/providers",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "create_provider",
+      "path": "/api/v1/providers",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "detect_local",
+      "path": "/api/v1/providers/detect-local",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "setup_preset_provider",
+      "path": "/api/v1/providers/{preset_key}/setup",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "delete_provider",
+      "path": "/api/v1/providers/{provider_id}",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "update_provider",
+      "path": "/api/v1/providers/{provider_id}",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "discover_models",
+      "path": "/api/v1/providers/{provider_id}/models",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "remote_models",
+      "path": "/api/v1/providers/{provider_id}/remote-models",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "PUT",
+      "name": "set_provider_default",
+      "path": "/api/v1/providers/{provider_id}/set-default",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "test_provider",
+      "path": "/api/v1/providers/{provider_id}/test",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "add_course_type",
+      "path": "/api/v1/skills/course-types",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "update_course_type",
+      "path": "/api/v1/skills/course-types/{course_type_id}",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "export_pack",
+      "path": "/api/v1/skills/export",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "import_pack",
+      "path": "/api/v1/skills/packs/import",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "test_run",
+      "path": "/api/v1/skills/test-run",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "restore_default",
+      "path": "/api/v1/skills/{skill_key}/restore",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "PUT",
+      "name": "put_task_default",
+      "path": "/api/v1/tasks/defaults/{requires}",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "PUT",
+      "name": "put_task",
+      "path": "/api/v1/tasks/{task}",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "PUT",
+      "name": "put_task_budget",
+      "path": "/api/v1/tasks/{task}/budget",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "settings.ai",
+      "path": "/settings",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "scope": "system",
+      "source": "nav_admin",
+      "ui_route": "/settings?tab=ai"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "settings.users",
+      "path": "/settings",
+      "permission": "is_admin",
+      "resource": "app.users",
+      "scope": "system",
+      "source": "nav_admin",
+      "ui_route": "/settings?tab=users"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "settings.developer.storage",
+      "path": "/settings/developer",
+      "permission": "is_admin",
+      "resource": "app.storage",
+      "scope": "system",
+      "source": "nav_admin",
+      "ui_route": "/settings/developer"
+    }
+  ],
+  "schema": 1
+}
