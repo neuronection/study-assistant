@@ -396,6 +396,10 @@ def resolution(
     service = SkillService(session)
     chain = service.resolution_chain(skill_key, course_id)
     version = service.resolve(skill_key, course_id)
+    if not actor.is_admin:
+        # A non-admin may see only their own course leg; instance-scope
+        # version metadata (system/course_type) is admin-only.
+        chain = {key: value for key, value in chain.items() if key == "course"}
     if version is not None and not _readable_version(session, actor, version):
         version = None
     return {

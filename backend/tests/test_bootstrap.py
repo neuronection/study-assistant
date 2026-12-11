@@ -1,19 +1,24 @@
-"""First-admin bootstrap window (plan 88a §4.3).
+"""First-admin bootstrap window (plan 88a §4.3; security fixes B1/M1/M3).
 
-The anonymous registration window closes after the first user. An optional
-one-time setup token is bound to zero users, expiring and audited; an
-explicit `registration_enabled=False` keeps the kit's refusal.
+On a server, a tokenless remote first registration is refused. The first
+claim needs an expiring one-time setup token or a loopback caller. The
+window closes after the first user, the bootstrap claim is atomic across
+processes, and an explicit `registration_enabled=False` keeps the kit's
+refusal.
 """
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Barrier
 
 from conftest import AnonymousTestClient
 from fastapi import FastAPI
-from sqlalchemy import select
+from sqlalchemy import func, select
 
+from app.auth.stores import StudyUserStore
 from app.core.config import Settings
 from app.domain.models import AuditEvent, User
 from app.main import create_app
@@ -43,9 +48,31 @@ def register(
     )
 
 
-def test_first_anonymous_admin_works_then_registration_closes(tmp_path: Path) -> None:
+def test_tokenless_remote_first_registration_is_refused(tmp_path: Path) -> None:
     app = create_app(settings(tmp_path))
     with AnonymousTestClient(app) as client:
+        refused = register(client, "first@study.local")
+        assert refused.status_code == 403, refused.text
+        with app.state.session_factory() as session:
+            assert session.scalars(select(User)).all() == []
+
+
+def test_proxied_loopback_does_not_enable_tokenless_setup(tmp_path: Path) -> None:
+    app = create_app(settings(tmp_path))
+    with AnonymousTestClient(
+        app,
+        client=("127.0.0.1", 50000),
+        headers={"X-Forwarded-For": "203.0.113.9"},
+    ) as client:
+        refused = register(client, "proxied@study.local")
+        assert refused.status_code == 403, refused.text
+        with app.state.session_factory() as session:
+            assert session.scalars(select(User)).all() == []
+
+
+def test_loopback_tokenless_setup_works_then_registration_closes(tmp_path: Path) -> None:
+    app = create_app(settings(tmp_path))
+    with AnonymousTestClient(app, client=("127.0.0.1", 50000)) as client:
         first = register(client, "first@study.local")
         assert first.status_code == 201, first.text
         assert first.json()["is_admin"] is True
@@ -118,15 +145,69 @@ def test_expired_setup_token_fails_closed(tmp_path: Path) -> None:
             assert session.scalars(select(User)).all() == []
 
 
+def test_setup_token_without_expiry_fails_closed(tmp_path: Path) -> None:
+    app = create_app(settings(tmp_path, setup_token="no-expiry-token"))
+    with AnonymousTestClient(app) as client:
+        refused = register(client, "no-expiry@study.local", token="no-expiry-token")
+        assert refused.status_code == 403, refused.text
+        with app.state.session_factory() as session:
+            assert session.scalars(select(User)).all() == []
+            actions = [row.action for row in session.scalars(select(AuditEvent))]
+        assert "auth.setup_claim" in actions
+
+
 def test_operator_can_opt_back_into_open_self_signup(tmp_path: Path) -> None:
     app = create_app(settings(tmp_path, registration_closed_after_setup=False))
-    with AnonymousTestClient(app) as client:
+    with AnonymousTestClient(app, client=("127.0.0.1", 50000)) as client:
         first = register(client, "optin-first@study.local")
         assert first.status_code == 201, first.text
         assert first.json()["is_admin"] is True
         second = register(client, "optin-second@study.local")
         assert second.status_code == 201, second.text
         assert second.json()["is_admin"] is False
+
+
+def test_concurrent_first_registration_claims_one_admin(tmp_path: Path) -> None:
+    app = create_app(settings(tmp_path))
+    assert isinstance(app, FastAPI)
+    barrier = Barrier(2)
+
+    def create(email: str) -> bool:
+        store = StudyUserStore(app.state.session_factory)
+        barrier.wait()
+        user = store.create(email=email, password_hash=None, is_admin=None)
+        return user.is_admin
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(create, ["race-a@study.local", "race-b@study.local"]))
+
+    assert results.count(True) == 1
+    assert results.count(False) == 1
+    with app.state.session_factory() as session:
+        admins = int(
+            session.scalar(
+                select(func.count()).select_from(User).where(User.is_admin.is_(True))
+            )
+            or 0
+        )
+    assert admins == 1
+
+
+def test_instance_config_exposes_typed_registration_state(tmp_path: Path) -> None:
+    app = create_app(settings(tmp_path))
+    with AnonymousTestClient(app) as client:
+        body = client.get("/api/v1/instance/config").json()
+    assert body["registration_enabled"] is True
+    assert body["registration_open"] is False
+    assert body["registration_closed"] == "setup_token_required"
+
+    disabled = create_app(
+        settings(tmp_path / "disabled", registration_enabled=False)
+    )
+    with AnonymousTestClient(disabled) as client:
+        body = client.get("/api/v1/instance/config").json()
+    assert body["registration_open"] is False
+    assert body["registration_closed"] == "disabled"
 
 
 def test_desktop_registration_keeps_kit_owned_mode_semantics(tmp_path: Path) -> None:
@@ -141,7 +222,7 @@ def test_desktop_registration_keeps_kit_owned_mode_semantics(tmp_path: Path) -> 
 def test_first_admin_audit_actor_is_not_a_secret(tmp_path: Path) -> None:
     app = create_app(settings(tmp_path))
     assert isinstance(app, FastAPI)
-    with AnonymousTestClient(app) as client:
+    with AnonymousTestClient(app, client=("127.0.0.1", 50000)) as client:
         assert register(client, "audit-first@study.local").status_code == 201
     with app.state.session_factory() as session:  # type: ignore[attr-defined]
         rows = session.scalars(select(AuditEvent).where(AuditEvent.action == "auth.register")).all()

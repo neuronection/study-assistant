@@ -10,8 +10,9 @@ from __future__ import annotations
 from conftest import AnonymousTestClient, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
-from app.domain.models import Course
+from app.domain.models import AuditEvent, Course
 
 
 def plain_client(app: FastAPI, email: str) -> tuple[TestClient, str]:
@@ -126,6 +127,64 @@ def test_course_task_overrides_are_course_owner_scoped(client: TestClient) -> No
     )
     assert admin_put.status_code == 200
     assert other
+
+
+def test_ai_config_mutations_are_audited_without_key_material(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    secret = "sk-audit-secret-material"
+    created = client.post(
+        "/api/v1/providers",
+        json={
+            "name": "Audit provider",
+            "type": "openai_compatible",
+            "base_url": "https://example.test/v1",
+            "api_key": secret,
+        },
+    )
+    assert created.status_code == 201, created.text
+    provider_id = created.json()["id"]
+
+    model = client.post(
+        "/api/v1/models",
+        json={"provider_id": provider_id, "external_id": "audit-model"},
+    )
+    assert model.status_code == 201, model.text
+    model_id = model.json()["id"]
+
+    assert (
+        client.put("/api/v1/tasks/defaults/text", json={"model_id": model_id}).status_code
+        == 200
+    )
+    assert (
+        client.put("/api/v1/tasks/chat", json={"model_id": model_id}).status_code == 200
+    )
+    assert (
+        client.put("/api/v1/tasks/chat/budget", json={"monthly_cap_usd": 1}).status_code
+        == 200
+    )
+    assert client.delete(f"/api/v1/models/{model_id}").status_code == 204
+    assert client.delete(f"/api/v1/providers/{provider_id}").status_code == 204
+
+    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+        rows = session.scalars(
+            select(AuditEvent).where(AuditEvent.action.like("admin.ai.%"))
+        ).all()
+    actions = {row.action for row in rows}
+    assert {
+        "admin.ai.provider_create",
+        "admin.ai.model_create",
+        "admin.ai.task_default",
+        "admin.ai.task_update",
+        "admin.ai.task_budget",
+        "admin.ai.model_delete",
+        "admin.ai.provider_delete",
+    } <= actions
+    serialized = " ".join(
+        f"{row.actor} {row.action} {row.resource} {row.outcome}" for row in rows
+    )
+    assert secret not in serialized
+    assert "api_key" not in serialized
 
 
 def test_admin_flow_stays_green(client: TestClient) -> None:

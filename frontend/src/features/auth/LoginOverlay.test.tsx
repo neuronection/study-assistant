@@ -9,6 +9,18 @@ vi.mock('@/lib/api/client', () => ({
   apiFetch: vi.fn(),
 }))
 
+const registrationState = vi.hoisted(() => ({ open: true }))
+vi.mock('@/lib/use-identity-mode', () => ({
+  useIdentityMode: () => ({
+    identityMode: 'server',
+    isDesktop: false,
+    registrationOpen: registrationState.open,
+    registrationClosed: registrationState.open ? null : 'setup_completed',
+    isPending: false,
+    isError: false,
+  }),
+}))
+
 const mockedFetch = vi.mocked(apiFetch)
 
 function respond(status: number, body: unknown): Response {
@@ -21,6 +33,7 @@ function respond(status: number, body: unknown): Response {
 describe('LoginOverlay', () => {
   beforeEach(() => {
     mockedFetch.mockReset()
+    registrationState.open = true
   })
 
   it('signs in and reports success', async () => {
@@ -69,6 +82,15 @@ describe('LoginOverlay', () => {
       '/api/v1/auth/register',
       expect.objectContaining({ method: 'POST' }),
     )
+  })
+
+  it('hides the sign-up link when registration is closed', () => {
+    registrationState.open = false
+    render(<LoginOverlay onSignedIn={vi.fn()} />)
+    expect(
+      screen.queryByRole('button', { name: /create one|konto/i }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /sign in|anmelden/i })).toBeInTheDocument()
   })
 
   it('shows the server error detail on failure', async () => {

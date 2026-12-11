@@ -9129,8 +9129,15 @@ export interface components {
             demo_mode: boolean;
             /** Identity Mode */
             identity_mode: string;
+            /** Registration Closed */
+            registration_closed?: string | null;
             /** Registration Enabled */
             registration_enabled: boolean;
+            /**
+             * Registration Open
+             * @default false
+             */
+            registration_open: boolean;
         };
         /** InstanceUpdateIn */
         InstanceUpdateIn: {

@@ -7748,8 +7748,24 @@
             "title": "Identity Mode",
             "type": "string"
           },
+          "registration_closed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Closed"
+          },
           "registration_enabled": {
             "title": "Registration Enabled",
+            "type": "boolean"
+          },
+          "registration_open": {
+            "default": false,
+            "title": "Registration Open",
             "type": "boolean"
           }
         },

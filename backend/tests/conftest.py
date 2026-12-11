@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import uuid
 from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -363,6 +364,9 @@ AnonymousTestClient = _ReentrantTestClient
 fastapi_testclient.TestClient = AuthedTestClient  # type: ignore[misc, assignment]
 
 
+TEST_SETUP_TOKEN = "test-setup-token"
+
+
 def _settings(tmp_path: Path) -> Settings:
     return Settings(
         data_dir=tmp_path,
@@ -374,6 +378,10 @@ def _settings(tmp_path: Path) -> Settings:
         # first admin exists; production defaults to closed-after-setup
         # (plan 88a §4.3) and has its own test_bootstrap.py coverage.
         registration_closed_after_setup=False,
+        # A fresh server instance now needs a one-time setup token for the
+        # first claim (security fix B1). raw_client sends it below.
+        setup_token=TEST_SETUP_TOKEN,
+        setup_token_expires_at=datetime.now(UTC) + timedelta(days=1),
     )
 
 
@@ -382,7 +390,9 @@ def raw_client(tmp_path: Path) -> Iterator[TestClient]:
     """Anonymous client — for auth-flow tests that must observe
     first-user-admin and unauthenticated states."""
     app = create_app(_settings(tmp_path))
-    with AnonymousTestClient(app) as test_client:
+    with AnonymousTestClient(
+        app, headers={"X-Setup-Token": TEST_SETUP_TOKEN}
+    ) as test_client:
         yield test_client
 
 

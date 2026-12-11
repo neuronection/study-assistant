@@ -337,7 +337,15 @@ class SkillService:
         )
 
     def _valid_replacement(self, version: SkillVersion) -> SkillVersion | None:
-        earlier = self._session.scalars(
+        """Latest valid version in the *same* (skill, scope_type, scope_ref).
+
+        A scan must never promote a system version into a course/course_type
+        slot: the scope boundary is part of the authorization model. When no
+        valid same-scope row exists the caller keeps the invalid row active
+        but render refuses it (quarantined), so a scope never ends with zero
+        active versions and no foreign row is activated.
+        """
+        candidates = self._session.scalars(
             select(SkillVersion)
             .where(
                 SkillVersion.skill_id == version.skill_id,
@@ -347,19 +355,6 @@ class SkillService:
             )
             .order_by(SkillVersion.version.desc())
         )
-        candidates = list(earlier)
-        if version.scope_type != "system":
-            candidates.extend(
-                self._session.scalars(
-                    select(SkillVersion)
-                    .where(
-                        SkillVersion.skill_id == version.skill_id,
-                        SkillVersion.scope_type == "system",
-                        SkillVersion.scope_ref.is_(None),
-                    )
-                    .order_by(SkillVersion.version.desc())
-                )
-            )
         for candidate in candidates:
             try:
                 validate_template(candidate.system_template, CONTEXT_VARS)

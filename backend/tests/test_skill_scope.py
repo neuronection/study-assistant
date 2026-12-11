@@ -75,6 +75,11 @@ def test_non_admin_cannot_write_or_read_instance_scopes(client: TestClient) -> N
     )
     assert denied.status_code == 403, denied.text
 
+    # resolution without an owned course exposes no instance-scope metadata
+    bare = plain.get("/api/v1/skills/tutor.hint/resolution")
+    assert bare.status_code == 200
+    assert bare.json() == {"chain": {}, "active": None}
+
     # admin-only authoring utilities
     assert (
         plain.post("/api/v1/skills/test-run", json={"skill_key": "tutor.hint"}).status_code
@@ -166,6 +171,7 @@ def test_course_owner_can_write_own_course_and_foreign_is_hidden(client: TestCli
         "/api/v1/skills/tutor.hint/resolution", params={"course_id": own_course}
     )
     assert owned_resolution.status_code == 200
+    assert set(owned_resolution.json()["chain"]) == {"course"}
     assert owned_resolution.json()["chain"]["course"].startswith("v")
 
     # admin may manage either course

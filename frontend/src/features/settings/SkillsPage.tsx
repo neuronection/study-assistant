@@ -259,65 +259,76 @@ export function SkillsEditor({ skillKey, name, courseId, courseTypeId, onBack }:
             {t('skills.testRun')}
           </Button>
         ) : null}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!active}
-          onClick={() => {
-            const blob = new Blob(
-              [
-                JSON.stringify(
-                  {
-                    system_template: systemTemplate || active?.system_template,
-                    user_template: userTemplate || active?.user_template || '',
-                    contract: active?.contract ?? {},
-                  },
-                  null,
-                  2
-                ),
-              ],
-              { type: 'application/json' }
-            )
-            const url = URL.createObjectURL(blob)
-            const anchor = document.createElement('a')
-            anchor.href = url
-            anchor.download = `${skillKey}.skill.json`
-            anchor.click()
-            URL.revokeObjectURL(url)
-          }}
-        >
-          <Download aria-hidden />
-          {t('skills.exportPack')}
-        </Button>
-        <input
-          id="skill-import"
-          type="file"
-          accept="application/json,.json"
-          className="hidden"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            if (!file) {
-              return
-            }
-            void file
-              .text()
-              .then((text) => {
-                const parsed = JSON.parse(text) as { system_template?: string; user_template?: string }
-                if (!parsed.system_template) {
-                  throw new Error('missing system_template')
+        {isAdmin ? (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!active}
+              onClick={() => {
+                const blob = new Blob(
+                  [
+                    JSON.stringify(
+                      {
+                        system_template: systemTemplate || active?.system_template,
+                        user_template: userTemplate || active?.user_template || '',
+                        contract: active?.contract ?? {},
+                      },
+                      null,
+                      2
+                    ),
+                  ],
+                  { type: 'application/json' }
+                )
+                const url = URL.createObjectURL(blob)
+                const anchor = document.createElement('a')
+                anchor.href = url
+                anchor.download = `${skillKey}.skill.json`
+                anchor.click()
+                URL.revokeObjectURL(url)
+              }}
+            >
+              <Download aria-hidden />
+              {t('skills.exportPack')}
+            </Button>
+            <input
+              id="skill-import"
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (!file) {
+                  return
                 }
-                setSystemTemplate(parsed.system_template)
-                setUserTemplate(parsed.user_template ?? '')
-                setMessage(t('skills.imported'))
-              })
-              .catch((error: Error) => setMessage(error.message))
-            event.target.value = ''
-          }}
-        />
-        <Button variant="outline" size="sm" onClick={() => document.getElementById('skill-import')?.click()}>
-          <Upload aria-hidden />
-          {t('skills.importPack')}
-        </Button>
+                void file
+                  .text()
+                  .then((text) => {
+                    const parsed = JSON.parse(text) as {
+                      system_template?: string
+                      user_template?: string
+                    }
+                    if (!parsed.system_template) {
+                      throw new Error('missing system_template')
+                    }
+                    setSystemTemplate(parsed.system_template)
+                    setUserTemplate(parsed.user_template ?? '')
+                    setMessage(t('skills.imported'))
+                  })
+                  .catch((error: Error) => setMessage(error.message))
+                event.target.value = ''
+              }}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById('skill-import')?.click()}
+            >
+              <Upload aria-hidden />
+              {t('skills.importPack')}
+            </Button>
+          </>
+        ) : null}
       </div>
 
       {testResult ? (

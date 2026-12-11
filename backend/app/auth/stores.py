@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from nx_auth.audit import AuditEvent, AuditSink
 from nx_auth.lockout import ensure_aware
 from nx_auth.protocols import EmailAlreadyExists, SessionRecord, UserRecord
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -33,6 +33,11 @@ from app.domain.models.user_profile import default_profile_details
 from app.services.platform.user_profiles import is_missing_table_error
 
 _EPOCH: datetime = datetime(1970, 1, 1, tzinfo=UTC)
+# One row claimed atomically by the first bootstrap create. The unique PK
+# on `instance_settings.key` is the cross-process mutex: the loser inserts
+# nothing and becomes a non-admin. The marker lives in the same transaction
+# as the user row, so a failed create rolls both back.
+BOOTSTRAP_CLAIM_KEY = "bootstrap.first_admin_claim"
 
 # Identity events write ids only: never the old/new name, avatar bytes or any
 # other profile value (plan 86 Phase 1/2 audit rule).
@@ -124,15 +129,20 @@ class StudyUserStore:
         with self._create_lock, self._factory() as session:
             if session.scalar(select(UserRow.id).where(UserRow.email == normalized)):
                 raise EmailAlreadyExists(normalized)
-            first = session.scalar(select(func.count()).select_from(UserRow)) or 0
+            candidate_id = user_id if user_id is not None else str(uuid.uuid4())
+            first = int(session.scalar(select(func.count()).select_from(UserRow)) or 0) == 0
             # is_admin: None lets §12's first-user-admin bootstrap apply; an
             # explicit False (demo principal, §13) is honored even as user #1.
+            if is_admin is None:
+                admin = first and self._claim_first_admin(session, candidate_id)
+            else:
+                admin = is_admin
             row = UserRow(
-                id=user_id if user_id is not None else str(uuid.uuid4()),
+                id=candidate_id,
                 email=normalized,
                 password_hash=password_hash,
                 full_name=full_name,
-                is_admin=int(first) == 0 if is_admin is None else is_admin,
+                is_admin=admin,
             )
             session.add(row)
             session.flush()  # the profile FK needs the user row visible
@@ -166,6 +176,30 @@ class StudyUserStore:
             session.commit()
             session.refresh(row)
             return _record(row)
+
+    def _claim_first_admin(self, session: Session, candidate_id: str) -> bool:
+        """Atomically claim the one bootstrap admin slot (M3).
+
+        `instance_settings.key` is a primary key, so `ON CONFLICT DO NOTHING`
+        gives cross-process mutual exclusion on both SQLite and PostgreSQL.
+        The insert and the user row commit together; a failed create rolls
+        the claim back.
+        """
+        session.execute(
+            text(
+                "INSERT INTO instance_settings (key, value, updated_at) "
+                "VALUES (:key, :value, :updated_at) ON CONFLICT (key) DO NOTHING"
+            ),
+            {
+                "key": BOOTSTRAP_CLAIM_KEY,
+                "value": candidate_id,
+                "updated_at": datetime.now(UTC),
+            },
+        )
+        owner = session.scalar(
+            select(InstanceSettingRow.value).where(InstanceSettingRow.key == BOOTSTRAP_CLAIM_KEY)
+        )
+        return str(owner) == candidate_id
 
     def set_login_failures(self, user_id: str, failed: int, locked_until: datetime | None) -> None:
         with self._factory() as session:

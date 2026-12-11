@@ -137,6 +137,70 @@ def test_scan_deactivates_invalid_version_and_reports_restore_map(
     assert (data_dir / "skill-template-scan.json").is_file()
 
 
+def test_scan_never_promotes_a_system_version_into_a_course_slot(
+    client: TestClient,
+) -> None:
+    app = client.app
+    course = client.post("/api/v1/courses", json={"title": "Scan scope course"}).json()
+    course_id = str(course["id"])
+    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+        skill = session.scalars(select(Skill).where(Skill.key == "tutor.hint")).one()
+        system_active = session.scalars(
+            select(SkillVersion).where(
+                SkillVersion.skill_id == skill.id,
+                SkillVersion.scope_type == "system",
+                SkillVersion.is_active.is_(True),
+            )
+        ).all()
+        system_ids = {row.id for row in system_active}
+        invalid = SkillVersion(
+            skill_id=skill.id,
+            scope_type="course",
+            scope_ref=course_id,
+            version=5,
+            system_template=MALICIOUS[0],
+            user_template="",
+            is_active=True,
+            created_at=utcnow(),
+        )
+        session.add(invalid)
+        session.commit()
+
+        report = SkillService(session).scan_active_templates()
+        session.commit()
+        session.refresh(invalid)
+        for row in session.scalars(
+            select(SkillVersion).where(SkillVersion.id.in_(system_ids))
+        ):
+            assert row.is_active is True, "a system row must never be changed by a course scan"
+        # No same-scope replacement: keep the invalid row active (render
+        # quarantines it) rather than zero-activating the course scope.
+        assert invalid.is_active is True
+        assert report["deactivated"] == []
+        assert any(entry["id"] == invalid.id for entry in report["kept_active"])
+
+        # A valid same-scope version is the only thing the scan may activate.
+        valid = SkillVersion(
+            skill_id=skill.id,
+            scope_type="course",
+            scope_ref=course_id,
+            version=4,
+            system_template="Valid course {{hint_level}}",
+            user_template="",
+            is_active=False,
+            created_at=utcnow(),
+        )
+        session.add(valid)
+        session.commit()
+        report = SkillService(session).scan_active_templates()
+        session.commit()
+        session.refresh(invalid)
+        session.refresh(valid)
+        assert invalid.is_active is False
+        assert valid.is_active is True
+        assert report["restore"][invalid.id] == valid.id
+
+
 def test_invalid_stored_row_never_returns_raw_template(client: TestClient) -> None:
     app = client.app
     with app.state.session_factory() as session:  # type: ignore[attr-defined]

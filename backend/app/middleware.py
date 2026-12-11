@@ -13,14 +13,12 @@ import contextlib
 import hmac
 import json
 from collections.abc import Callable
-from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from nx_auth.headers import HeaderPolicy, SecurityHeadersMiddleware, desktop_csp, web_csp
 from nx_auth.ratelimit import InMemoryCounter, RateLimitPolicy, client_ip, mount_rate_limit
-from sqlalchemy import func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .core.config import Settings
@@ -32,12 +30,16 @@ from .core.profile_context import (
     set_active_user,
     set_content_language_seed,
 )
-from .domain.models import User
 from .services.platform.profiles import (
     get_or_create_default,
     get_owned_profile,
     last_used_profile,
     touch_last_used,
+)
+from .services.platform.registration import (
+    registration_window_open,
+    setup_token_matches,
+    user_count,
 )
 
 # Login-shaped endpoints ride the AUTH bucket (career's rule, family law
@@ -201,40 +203,46 @@ class RegistrationWindowMiddleware:
             scope["type"] != "http"
             or scope.get("method") != "POST"
             or scope.get("path") != "/api/v1/auth/register"
-            or not self.settings.registration_enabled
-            # Desktop is local-first: the kit already gates signup by the
-            # instance mode (open ⇒ 404; authenticated ⇒ allowed after the
-            # owner transition). The server bootstrap window is not applied.
-            or str(self.settings.identity_mode) == "desktop"
         ):
             await self.app(scope, receive, send)
             return
         with self.session_factory() as session:
-            user_count = int(session.scalar(select(func.count()).select_from(User)) or 0)
-        if user_count > 0:
-            if self.settings.registration_closed_after_setup:
-                self._record(scope, "auth.register", "denied")
-                await _send_json_error(send, 403, "Registration is disabled")
-                return
-            await self.app(scope, receive, send)
+            count = user_count(session)
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        supplied = headers.get("x-setup-token")
+        token_valid = setup_token_matches(self.settings, supplied)
+        client = scope.get("client")
+        client_host = client[0] if client else None
+        proxied = bool(headers.get("x-forwarded-for")) or self.settings.trusted_proxy_count > 0
+        is_open, reason = registration_window_open(
+            self.settings,
+            count=count,
+            client_host=client_host,
+            token_valid=token_valid,
+            proxied=proxied,
+        )
+        if not is_open:
+            token_related = bool(reason and reason.startswith("setup_token"))
+            self._record(
+                scope, "auth.setup_claim" if token_related else "auth.register", "denied"
+            )
+            detail = (
+                "A valid setup token is required"
+                if token_related
+                else "Registration is disabled"
+            )
+            await _send_json_error(send, 403, detail)
             return
-        if self.settings.setup_token:
-            headers = {
-                key.decode("latin-1").lower(): value.decode("latin-1")
-                for key, value in scope.get("headers", [])
-            }
-            supplied = headers.get("x-setup-token", "")
-            expires_at = self.settings.setup_token_expires_at
-            expired = False
-            if expires_at is not None:
-                if expires_at.tzinfo is None:
-                    expires_at = expires_at.replace(tzinfo=UTC)
-                expired = datetime.now(UTC) >= expires_at
-            if (
-                not supplied
-                or expired
-                or not hmac.compare_digest(supplied, self.settings.setup_token)
-            ):
+        if (
+            count == 0
+            and self.settings.setup_token
+            and str(self.settings.identity_mode) != "desktop"
+        ):
+            if not token_valid:
+                # Defensive: the window only opens with a valid token here.
                 self._record(scope, "auth.setup_claim", "denied")
                 await _send_json_error(send, 403, "A valid setup token is required")
                 return

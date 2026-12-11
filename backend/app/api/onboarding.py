@@ -22,11 +22,10 @@ from ..pipelines.chunking import chunk_markdown
 from ..pipelines.ingest import _store_extraction
 from ..services.content.materials import detect_kind
 from ..services.knowledge.tree import TreeError, TreeService
-from ..services.platform.profiles import ensure_default_profile
 from ..services.study.cards import create_card_exercise
 from ..storage.blobs import BlobStore
 from ..storage.fts import sync_material_fts
-from .deps import get_session
+from .deps import get_session, get_settings_profile_id
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 
@@ -90,7 +89,10 @@ class OnboardingStateOut(BaseModel):
 
 
 @router.get("/state", response_model=OnboardingStateOut)
-def get_onboarding_state(session: Session = Depends(get_session)) -> dict[str, Any]:
+def get_onboarding_state(
+    profile_id: str = Depends(get_settings_profile_id),
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
     has_provider = session.query(Provider.id).first() is not None
     has_enabled_model = (
         session.query(AiModel.id).filter(AiModel.enabled.is_(True)).first() is not None
@@ -101,11 +103,16 @@ def get_onboarding_state(session: Session = Depends(get_session)) -> dict[str, A
         .filter(DefaultTaskAssignment.model_id.isnot(None))
         .all()
     ]
-    has_course = session.query(Course.id).filter(Course.hidden.is_(False)).first() is not None
+    has_course = (
+        session.query(Course.id)
+        .filter(Course.profile_id == profile_id, Course.hidden.is_(False))
+        .first()
+        is not None
+    )
     has_material = (
         session.query(Material.id)
         .join(Course, Material.course_id == Course.id)
-        .filter(Course.hidden.is_(False))
+        .filter(Course.profile_id == profile_id, Course.hidden.is_(False))
         .first()
         is not None
     )
@@ -253,15 +260,20 @@ def _seed_sample_study_content(session: Session, course: Course) -> tuple[int, i
 
 @router.post("/sample", status_code=201, response_model=SampleCourseOut)
 def create_sample_course(
-    request: Request, session: Session = Depends(get_session)
+    request: Request,
+    profile_id: str = Depends(get_settings_profile_id),
+    session: Session = Depends(get_session),
 ) -> dict[str, Any]:
-    profile = ensure_default_profile(session)
-    existing = session.query(Course).filter(Course.title == SAMPLE_COURSE_TITLE).first()
+    existing = (
+        session.query(Course)
+        .filter(Course.profile_id == profile_id, Course.title == SAMPLE_COURSE_TITLE)
+        .first()
+    )
     if existing is not None:
         return {"course_id": existing.id, "materials": 0, "created": False}
 
     course = Course(
-        profile_id=profile.id,
+        profile_id=profile_id,
         title=SAMPLE_COURSE_TITLE,
         subject="Mathematics",
         level="Introductory",
@@ -277,7 +289,7 @@ def create_sample_course(
         data = markdown.encode("utf-8")
         stored = blobs.put(data, mime="text/markdown", session=session)
         material = Material(
-            profile_id=profile.id,
+            profile_id=profile_id,
             course_id=course.id,
             kind=detect_kind(filename),
             title=filename.removesuffix(".md"),
