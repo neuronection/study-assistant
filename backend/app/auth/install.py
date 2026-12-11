@@ -152,6 +152,11 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         instance=instance_store,
         profiles=StudyProfileStore(session_factory, language_seed=settings.content_language_seed),
         audit=StudyAuditSink(session_factory),
+        # ADR-0082/plan 88b: study's dated step-up delta (owner: study,
+        # expiry 2027-02-01). There is no product step-up verifier yet;
+        # sensitive admin routes still require admin + the kit's password/
+        # lockout re-verification, and the delta is recorded in the ADR.
+        step_up_mode="delta",
         shell_secret=shell_secret,
         # Navigation-served content (PDF iframes, <img>) cannot carry
         # X-Shell-Token — the blobs route skips the shell gate but stays

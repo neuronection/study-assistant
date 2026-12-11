@@ -52,7 +52,7 @@ def test_head_is_user_profile_avatar(tmp_path: Path) -> None:
     command.upgrade(cfg, "head")
     with sqlite3.connect(db_path) as raw:
         version = raw.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-    assert version == HEAD_REVISION == "0039_auth_session_device_facts"
+    assert version == HEAD_REVISION
     assert {"user_profiles", "user_profile_links"} <= _tables(db_path)
 
 

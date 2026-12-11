@@ -67,7 +67,7 @@ def test_upgrade_adds_nullable_device_fact_columns(tmp_path: Path) -> None:
 
     with sqlite3.connect(db_path) as raw:
         version = raw.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-    assert version == HEAD_REVISION == "0039_auth_session_device_facts"
+    assert version == HEAD_REVISION
 
     columns = _columns(db_path)
     assert columns["ip"][2] == "VARCHAR(45)"

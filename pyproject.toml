@@ -14,4 +14,10 @@ dev = [
 # `/me/sessions/revoke-others` and the last-admin deletion guard.
 # Dev loop for kit work: `uv pip install -e ../auth-kit` after `uv sync`
 # (a sync reverts to the pinned copy). Phase 0.8 (PyPI): drop this entry.
-neuronection-auth-kit = { git = "https://github.com/neuronection/auth-kit", rev = "2e78eb56f8291c9205f875e8b27fd4d48d850a84" }
+#
+# plan 88b adoption: the breaking admin/step-up seam is the rebased local
+# `feat/plan-88b-auth-kit` tip c81d8d9 (seam commits fbe0729 + c81d8d9 on
+# top of origin/main 2e78eb, so session device facts/revoke-others survive).
+# The branch is not on origin yet, so this worktree pins the local auth-kit
+# worktree; switch this to a git `rev = "c81d8d9..."` source once pushed.
+neuronection-auth-kit = { path = "../../../auth-kit/worktrees/plan-88b-auth-kit", editable = true }

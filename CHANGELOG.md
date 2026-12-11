@@ -21,6 +21,7 @@ Release history from before the public launch lives in the
 - **Course bundles cannot inject templates.** Bundle skill overrides are validated through the restricted skill-template validator and invalid entries are skipped.
 - **Skill read/scan boundaries are tighter.** Non-admin resolution exposes only the caller's course leg; the boot scan only replaces an invalid row within the same `(skill_id, scope_type, scope_ref)` and never promotes a system version into a course slot.
 - **Onboarding state/sample is profile-scoped**, and non-admins no longer see local skill import/export controls. The unused `jinja2` dependency was removed.
+- **The auth-kit admin seam is adopted.** `StudyUserStore.apply_user_mutation` and `StudyAuditSink.record_in_session` make role/activation, password-reset and force-logout mutations atomic with their required audit row; the last-active-admin guard is race-safe, and `audit_events.details` carries bounded non-secret display fields. `install(step_up_mode="delta")` records study's dated ADR-0082 step-up delta. Admin user routes no longer return 500 under the new kit.
 
 ### Added
 

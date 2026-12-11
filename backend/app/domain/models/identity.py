@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...storage.db import Base as Base
+from ..payloads import AuditDetails
 from .core import utcnow as utcnow
 
 _UUID = Uuid(as_uuid=False)
@@ -91,6 +92,9 @@ class AuditEvent(Base):
     resource: Mapped[str] = mapped_column(String(500), default="")
     tenant_id: Mapped[str | None] = mapped_column(_UUID, nullable=True, index=True)
     outcome: Mapped[str] = mapped_column(String(50))
+    # Additive non-secret display metadata from the auth kit (is_admin /
+    # is_active on admin mutations); never credentials.
+    details: Mapped[AuditDetails | None] = mapped_column(_JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 

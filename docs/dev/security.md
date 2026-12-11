@@ -136,6 +136,17 @@ per-product plaintext-tolerance ledger.
   the same transaction. Only IDs/task names are recorded — never an API
   key, masked key or request body. Pinned by
   `tests/test_ai_config_gate.py`.
+- **Admin user mutations are transactional (auth-kit plan 88b).**
+  `StudyUserStore.apply_user_mutation` applies the role/activation,
+  password-reset or force-logout change, the `ver` bump, the
+  last-active-admin guard and the required audit row on one session;
+  `StudyAuditSink.record_in_session` inserts into that same transaction.
+  An audit-write failure rolls the mutation back (500), and a foreign
+  store without the transactional method is refused rather than falling
+  back to a best-effort audit. `audit_events.details` carries bounded
+  non-secret display fields. `install(step_up_mode="delta")` records
+  study's dated ADR-0082 exception (owner study, expiry 2027-02-01).
+  Pinned by `tests/test_admin_transactional.py`.
 - **App-level rate limiting + hardened response headers.** The
   kit's family limiter (`nx_auth.ratelimit`) mounts with study's policy:
   in-memory counter (single-process topology), Settings-routed

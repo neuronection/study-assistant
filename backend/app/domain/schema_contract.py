@@ -120,6 +120,7 @@ JSON_SPECIES: dict[str, str] = {
     "notifications.source_ref": STATE,
     "answers.error_tags": LIST,
     "activation_events.props": STATE,
+    "audit_events.details": STATE,
     "artifacts.spec": DOCUMENT,
     "answers.feedback": DOCUMENT,
     "answers.help_events": DOCUMENT,
