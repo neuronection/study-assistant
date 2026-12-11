@@ -674,3 +674,51 @@ class PriceSource(StrVocab):
     BUILTIN = "builtin"
     LOCAL = "local"
     UNKNOWN = "unknown"
+
+
+class PersonaScope(StrVocab):
+    """Study implements the system and user scopes only (ADR-0083 §2)."""
+
+    SYSTEM = "system"
+    USER = "user"
+
+
+class PersonaStatus(StrVocab):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    ARCHIVED = "archived"
+
+
+class PersonaTemplateEngine(StrVocab):
+    """`restricted` is the authorable dialect; `jinja_sandboxed` is seed-only."""
+
+    RESTRICTED = "restricted"
+    JINJA_SANDBOXED = "jinja_sandboxed"
+
+
+class PersonaToolMode(StrVocab):
+    """Persona tool intent; the runtime intersection stays the authority."""
+
+    INHERIT = "inherit"
+    ALLOW = "allow"
+    DENY = "deny"
+
+
+class SkillActivation(StrVocab):
+    """Skills v1 accepts everything in the contract; study's API narrows to always|off."""
+
+    ALWAYS = "always"
+    AVAILABLE = "available"
+    MANUAL = "manual"
+    OFF = "off"
+
+
+class ContentLocaleStatus(StrVocab):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    SUPERSEDED = "superseded"
+
+
+class ContentLocaleSource(StrVocab):
+    AUTHORED = "authored"
+    MACHINE = "machine"

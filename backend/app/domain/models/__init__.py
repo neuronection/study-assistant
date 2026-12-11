@@ -187,10 +187,31 @@ from .ops import (
     SkillVersion as SkillVersion,
 )
 from .ops import (
+    SkillVersionLocale as SkillVersionLocale,
+)
+from .ops import (
     StudyGoal as StudyGoal,
 )
 from .ops import (
     TaskAssignment as TaskAssignment,
+)
+from .persona import (
+    AiPersona as AiPersona,
+)
+from .persona import (
+    AiPersonaDefault as AiPersonaDefault,
+)
+from .persona import (
+    AiPersonaLocale as AiPersonaLocale,
+)
+from .persona import (
+    AiPersonaSkillDefault as AiPersonaSkillDefault,
+)
+from .persona import (
+    AiPersonaToolRule as AiPersonaToolRule,
+)
+from .persona import (
+    AiPersonaVersion as AiPersonaVersion,
 )
 from .retrieval import (
     RetrievalCoverageSnapshot as RetrievalCoverageSnapshot,

@@ -8,6 +8,7 @@ from ..payloads import (
     CitationList,
     MentionList,
     MentionRegistryList,
+    PersonaVariableSnapshot,
     ProposalPayload,
     ProposalResult,
     ReadList,
@@ -124,6 +125,12 @@ class ChatSession(Base):
     context: Mapped[ChatSessionContext | None] = mapped_column(JSON)
     mention_registry: Mapped[MentionRegistryList | None] = mapped_column(JSON)
     active_root_id: Mapped[str | None] = mapped_column(_UUID)
+    # Conversation persona pin (plan 87b): switching is a session write that
+    # applies from the next turn; old conversations survive a persona delete.
+    persona_id: Mapped[str | None] = mapped_column(
+        _UUID, ForeignKey("ai_personas.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    persona_locale: Mapped[str | None] = mapped_column(String(20), nullable=True)
     quizme: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -207,6 +214,16 @@ class ChatProposal(Base):
     payload_schema_version: Mapped[int] = mapped_column(
         Integer, default=1, server_default=text("1")
     )
+    # Frozen persona snapshot for audit/replay and regenerate (plan 87b §6.5).
+    persona_version_id: Mapped[str | None] = mapped_column(
+        _UUID, ForeignKey("ai_persona_versions.id", ondelete="SET NULL"), nullable=True
+    )
+    persona_locale: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    persona_locale_id: Mapped[str | None] = mapped_column(
+        _UUID, ForeignKey("ai_persona_locales.id", ondelete="SET NULL"), nullable=True
+    )
+    variable_snapshot: Mapped[PersonaVariableSnapshot | None] = mapped_column(JSON)
+    bound_tool_keys: Mapped[StringList | None] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(20), default=ChatProposalStatus.PROPOSED.value)
     result: Mapped[ProposalResult | None] = mapped_column(JSON)
     result_schema_version: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
