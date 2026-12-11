@@ -21,7 +21,6 @@ from ....ai.contracts.contracts import (
 )
 from ....ai.flow_events_chat import flow_finished_event, flow_interrupted_event
 from ....ai.gateway import LLMGateway, Message
-from ....ai.mcp_resources import build_resource_tool_doc
 from ....ai.mentions import MentionRegistry
 from ....ai.parsing import blocks_to_md as _blocks_to_md
 from ....ai.parsing import parse_answer_blocks
@@ -45,7 +44,6 @@ from ....ai.tokenizers import (
 from ....ai.tokenizers import (
     token_count as _token_count,
 )
-from ....ai.tools import CHAT_TOOL_DOC, QUIZ_TOOL_DOC
 from ....ai.widgets import CHAT_WIDGET_DOC
 from ....core.vocab import ChatProposalStatus
 from ....domain.models import (
@@ -56,6 +54,7 @@ from ....domain.models import (
     TreeNode,
 )
 from ....domain.payloads import ChatSessionContext
+from ..personas import compose_system_base, quiz_doc_for, tool_surface
 from ..proposal_actions import (
     capture_proposal_snapshot,
     proposal_full_payload,
@@ -413,14 +412,27 @@ class ChatService(ToolsMixin, TurnContextMixin):
         native_tools: bool = False,
         chat_session: ChatSession | None = None,
         proposal_feedback: str | None = None,
+        persona_overlay: str = "",
+        always_skill_texts: tuple[str, ...] = (),
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> list[Message]:
+        system_base = compose_system_base(
+            system_base,
+            overlay=persona_overlay,
+            always_skill_texts=always_skill_texts,
+        )
+        quizme = chat_session is not None and chat_session.quizme
         if native_tools:
             system = f"{system_base}\n\n{CHAT_WIDGET_DOC}"
-            if chat_session is not None and chat_session.quizme:
-                system = f"{system}\n\n{QUIZ_TOOL_DOC}"
+            quiz_doc = quiz_doc_for(bound_tool_keys, quizme=quizme)
+            if quiz_doc:
+                system = f"{system}\n\n{quiz_doc}"
         else:
-            resource_doc = build_resource_tool_doc()
-            system = f"{system_base}\n\n{CHAT_TOOL_DOC}\n\n{CHAT_WIDGET_DOC}\n\n{resource_doc}"
+            surface = tool_surface(bound_tool_keys)
+            system = (
+                f"{system_base}\n\n{surface.tool_doc}\n\n{CHAT_WIDGET_DOC}"
+                f"\n\n{surface.resource_doc}"
+            )
         if chat_session is not None and chat_session.quizme:
             system = f"{system}\n\n{QUIZME_SYSTEM}"
             pending = pending_state(chat_session.quiz_pending_row)

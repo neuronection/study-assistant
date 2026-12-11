@@ -63,6 +63,7 @@ from ...services.platform.chat.service import (
     Emitter,
     TurnPrep,
 )
+from ...services.platform.personas import record_persona_tool_denial
 from ..chat_models import degrade_native_tools
 from ..contracts.contracts import ValidationResult, validate
 from ..flow_events_chat import flow_started_event, node_started_event, tool_call_event
@@ -304,9 +305,19 @@ def _consume_stream(
     buffer: list[str] = []
     native_raw: list[dict[str, Any]] = []
     reasoning: list[str] = []
+    persona = getattr(deps.prep, "persona", None) if deps.prep is not None else None
+    bound = getattr(persona, "bound_tool_keys", None)
+    stream_kwargs: dict[str, Any] = {}
+    if bound is not None:
+        # Only pass the filter when a persona is resolved: legacy gateways
+        # (flag off and pre-persona tests) keep their exact call signature.
+        stream_kwargs["bound_tool_keys"] = bound
     try:
         for part in deps.gateway.stream_events(
-            CHAT_TASK, messages, course_id=deps.chat_session.course_id
+            CHAT_TASK,
+            messages,
+            course_id=deps.chat_session.course_id,
+            **stream_kwargs,
         ):
             if deps.stopped():
                 return buffer, native_raw, reasoning, STOP_MESSAGE
@@ -365,6 +376,8 @@ def _execute_tools(
 ) -> dict[str, Any]:
     assert deps.prep is not None
     registry = deps.prep.registry
+    persona = getattr(deps.prep, "persona", None)
+    bound_tool_keys = getattr(persona, "bound_tool_keys", None)
     results: list[str] = []
     executed_math = False
     read_used = state["read_used"]
@@ -375,6 +388,30 @@ def _execute_tools(
     tool_calls_seen = list(state["tool_calls_seen"])
     for kind, argument in tool_calls:
         tool_start_ms = deps.elapsed_ms()
+        if bound_tool_keys is not None and kind not in bound_tool_keys:
+            # Executor re-check (plan 87 §4.7): filtering the model-facing
+            # surface is not authorization. A hidden kind is typed, not
+            # executed, and audited with ids only.
+            denial = "error: tool not available in this persona"
+            results.append(f"{kind} {argument} -> {denial}".strip())
+            record_persona_tool_denial(
+                deps.service._session,
+                session_id=deps.chat_session.id,
+                tool_key=kind,
+            )
+            denied_entry = _tool_entry(
+                deps,
+                kind,
+                argument,
+                "denied",
+                tool_start_ms,
+                denial,
+                "tool not available",
+            )
+            denied_entry["status"] = "error"
+            tool_calls_seen.append(denied_entry)
+            deps.emit(tool_call_event(denied_entry))
+            continue
         tool_phase = (
             "reading" if kind in READISH_TOOLS else "plotting" if kind == "PLOT" else "computing"
         )
@@ -584,7 +621,7 @@ def _execute_tools(
                 )
                 continue
             executed_math = True
-            result = run_tool_line(kind, argument)
+            result = run_tool_line(kind, argument, bound_tool_keys=bound_tool_keys)
             results.append(f"{kind} {argument} -> {result}")
             tool_calls_seen.append(
                 _tool_entry(

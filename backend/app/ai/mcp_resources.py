@@ -644,9 +644,19 @@ RESOURCE_TOOLS: list[dict[str, Any]] = [
 RESOURCE_TOOL_BY_KEYWORD = {tool["keyword"]: tool for tool in RESOURCE_TOOLS}
 
 
-def resource_native_schemas() -> list[dict[str, Any]]:
+def _visible_resource_tools(
+    bound_tool_keys: frozenset[str] | None = None,
+) -> list[dict[str, Any]]:
+    if bound_tool_keys is None:
+        return list(RESOURCE_TOOLS)
+    return [tool for tool in RESOURCE_TOOLS if tool["keyword"] in bound_tool_keys]
+
+
+def resource_native_schemas(
+    bound_tool_keys: frozenset[str] | None = None,
+) -> list[dict[str, Any]]:
     schemas: list[dict[str, Any]] = []
-    for tool in RESOURCE_TOOLS:
+    for tool in _visible_resource_tools(bound_tool_keys):
         if tool["arg"] == "node":
             parameters: dict[str, Any] = {
                 "type": "object",
@@ -680,12 +690,14 @@ def resource_native_schemas() -> list[dict[str, Any]]:
     return schemas
 
 
-def build_resource_tool_doc() -> str:
+def build_resource_tool_doc(
+    bound_tool_keys: frozenset[str] | None = None,
+) -> str:
     sections = [
         "You may also browse the learner's data with these read-only tools. "
         "Emit EXACTLY one tool line, nothing else:"
     ]
-    for tool in RESOURCE_TOOLS:
+    for tool in _visible_resource_tools(bound_tool_keys):
         keyword = tool["keyword"]
         body = f"{keyword} <node>" if tool["arg"] == "node" else keyword
         lines = [body, f"  {tool['description'].splitlines()[0]}"]
