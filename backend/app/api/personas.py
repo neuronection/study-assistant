@@ -70,8 +70,18 @@ from .persona_schemas import (
     PersonaVersionOut,
 )
 
-router = APIRouter(prefix="/personas", tags=["personas"])
-defaults_router = APIRouter(prefix="/persona-defaults", tags=["personas"])
+# Defence in depth: the middleware already enforces a session, but every
+# read route also declares the dependency so a future mount cannot expose it.
+router = APIRouter(
+    prefix="/personas",
+    tags=["personas"],
+    dependencies=[Depends(get_current_user)],
+)
+defaults_router = APIRouter(
+    prefix="/persona-defaults",
+    tags=["personas"],
+    dependencies=[Depends(get_current_user)],
+)
 
 _CONFLICT_CODES = {
     "duplicate_name",
@@ -127,7 +137,24 @@ def _version_out(
     )
 
 
-def persona_out(session: Session, persona: AiPersona) -> PersonaOut:
+def _viewer_version(
+    session: Session, persona: AiPersona
+) -> AiPersonaVersion | None:
+    """The version a non-admin caller may see: published pointer only."""
+    if persona.scope == "system":
+        return pointer_version(session, persona)
+    return latest_version(session, persona)
+
+
+def persona_out(
+    session: Session, persona: AiPersona, *, include_drafts: bool = False
+) -> PersonaOut:
+    pointer = pointer_version(session, persona)
+    latest = latest_version(session, persona)
+    if persona.scope == "system" and not include_drafts:
+        # A published system row's draft versions are admin-only: never leak
+        # an unpublished prompt through the user-facing list/bootstrap.
+        latest = pointer
     return PersonaOut(
         id=persona.id,
         key=persona.key,
@@ -141,12 +168,8 @@ def persona_out(session: Session, persona: AiPersona) -> PersonaOut:
         forked_from_id=persona.forked_from_id,
         created_at=persona.created_at,
         updated_at=persona.updated_at,
-        current_version=_version_out(
-            pointer_version(session, persona), current_id=persona.current_version_id
-        ),
-        latest_version=_version_out(
-            latest_version(session, persona), current_id=persona.current_version_id
-        ),
+        current_version=_version_out(pointer, current_id=persona.current_version_id),
+        latest_version=_version_out(latest, current_id=persona.current_version_id),
     )
 
 
@@ -188,14 +211,24 @@ def _skill_default_out(session: Session, entry: Any) -> PersonaSkillDefaultOut:
     )
 
 
-def persona_detail(session: Session, persona: AiPersona, profile_id: str) -> PersonaDetailOut:
+def persona_detail(
+    session: Session,
+    persona: AiPersona,
+    profile_id: str,
+    *,
+    include_drafts: bool = False,
+) -> PersonaDetailOut:
     versions = persona_versions(session, persona)
     current = latest_version(session, persona)
+    if persona.scope == "system" and not include_drafts:
+        pointer = pointer_version(session, persona)
+        current = pointer
+        versions = [pointer] if pointer is not None else []
     version_ids = {version.id for version in versions}
     current_locales = persona_locales(session, current) if current is not None else []
     current_rules = persona_tool_rules(session, current) if current is not None else []
     current_skills = persona_skill_defaults(session, current) if current is not None else []
-    base = persona_out(session, persona)
+    base = persona_out(session, persona, include_drafts=include_drafts)
     version_rows: list[PersonaVersionOut] = []
     for version in versions:
         if version.id not in version_ids:
@@ -495,7 +528,7 @@ def get_locales(
         )
     except PersonaError as error:
         raise persona_http_error(error) from error
-    version = latest_version(session, persona)
+    version = _viewer_version(session, persona)
     if version is None:
         return []
     return [
@@ -542,7 +575,7 @@ def put_locales(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    version = latest_version(session, persona)
+    version = _viewer_version(session, persona)
     if version is None:
         return []
     return [
@@ -573,7 +606,7 @@ def get_tools(
         )
     except PersonaError as error:
         raise persona_http_error(error) from error
-    version = latest_version(session, persona)
+    version = _viewer_version(session, persona)
     if version is None:
         return []
     return [
@@ -625,7 +658,7 @@ def get_skills(
         )
     except PersonaError as error:
         raise persona_http_error(error) from error
-    version = latest_version(session, persona)
+    version = _viewer_version(session, persona)
     if version is None:
         return []
     return [
@@ -678,7 +711,7 @@ def preview_persona(
         )
     except PersonaError as error:
         raise persona_http_error(error) from error
-    version = latest_version(session, persona)
+    version = _viewer_version(session, persona)
     if version is None:
         raise HTTPException(
             status_code=404,

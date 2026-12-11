@@ -56,6 +56,7 @@ from ...domain.models import (
     AiPersonaToolRule,
     AiPersonaVersion,
     AuditEvent,
+    ChatProposal,
     ChatSession,
     Course,
     CourseType,
@@ -418,10 +419,21 @@ def check_persona_tool_escalation(
     tool_keys: Sequence[str],
     runtime: ToolRuntime,
 ) -> None:
-    """Reject a save that names a tool outside the caller-visible catalog."""
-    names = {entry.tool_key for entry in tool_registry(runtime)}
+    """Reject a save that names a tool outside the caller-visible catalog.
+
+    Existence is not enough: an internal, always-on or non-selectable
+    infrastructure row is not persona-authorable even if it exists in the
+    registry.
+    """
+    entries = {entry.tool_key: entry for entry in tool_registry(runtime)}
     for key in tool_keys:
-        if key not in names:
+        entry = entries.get(key)
+        if (
+            entry is None
+            or entry.internal
+            or entry.always_on
+            or not entry.persona_selectable
+        ):
             raise PersonaError("tool_unavailable", f"tool '{key}' is not available")
 
 
@@ -924,6 +936,7 @@ def resolve_turn_persona(
     override: str | None = None,
     override_locale: str | None = None,
     override_version_id: str | None = None,
+    override_snapshot: dict[str, Any] | None = None,
 ) -> PersonaSnapshot | None:
     """Resolve the turn's persona once; flag off returns ``None``.
 
@@ -935,6 +948,10 @@ def resolve_turn_persona(
     ``override_version_id`` is the regenerate/HITL replay input: when it
     belongs to the overridden persona, that immutable version is used even
     after a publish moved the current pointer (the turn keeps its version).
+
+    ``override_snapshot`` freezes the original turn's runtime variables
+    (``now``/course/user/locale) so a replay renders the same overlay and the
+    same prompt hash instead of re-reading the clock and session context.
     """
     if not personas_enabled(db):
         return None
@@ -956,6 +973,21 @@ def resolve_turn_persona(
     fallback_to: str | None = None
     persona: AiPersona | None = None
     forced_version: AiPersonaVersion | None = None
+
+    def variables_for(locale_value: str, response_language: str = "auto") -> dict[str, Any]:
+        if override_snapshot is not None:
+            return cast(
+                dict[str, Any], _bounded_context_value(dict(override_snapshot))
+            )
+        return build_variable_snapshot(
+            now=resolved_now,
+            user=user,
+            course=course,
+            course_type=course_type,
+            locale=locale_value,
+            ui_locale=ui_locale or "en",
+            response_language=response_language,
+        )
 
     if override:
         candidate = _visible_persona(
@@ -991,14 +1023,7 @@ def resolve_turn_persona(
 
     if persona is None:
         policy = resolve_tool_policy(runtime, [])
-        variables = build_variable_snapshot(
-            now=resolved_now,
-            user=user,
-            course=course,
-            course_type=course_type,
-            locale=requested_locale or "en",
-            ui_locale=ui_locale or "en",
-        )
+        variables = variables_for(requested_locale or "en")
         return _empty_snapshot(
             fallback_from=fallback_from,
             fallback_to=fallback_to or "base",
@@ -1022,14 +1047,7 @@ def resolve_turn_persona(
             fallback_to = fallback_to or f"v{version.version}"
     if version is None:
         policy = resolve_tool_policy(runtime, [])
-        variables = build_variable_snapshot(
-            now=resolved_now,
-            user=user,
-            course=course,
-            course_type=course_type,
-            locale=requested_locale or "en",
-            ui_locale=ui_locale or "en",
-        )
+        variables = variables_for(requested_locale or "en")
         return _empty_snapshot(
             fallback_from=fallback_from or "version_missing",
             fallback_to=fallback_to or "base",
@@ -1057,15 +1075,7 @@ def resolve_turn_persona(
     language_notes = (
         locale_row.language_notes if locale_row is not None else version.language_notes
     ) or ""
-    variables = build_variable_snapshot(
-        now=resolved_now,
-        user=user,
-        course=course,
-        course_type=course_type,
-        locale=effective_locale,
-        ui_locale=ui_locale or "en",
-        response_language=response_language or "auto",
-    )
+    variables = variables_for(effective_locale, response_language or "auto")
     snapshot = PersonaSnapshot(
         enabled=True,
         persona_id=persona.id,
@@ -1150,7 +1160,11 @@ def trace_persona(
     *,
     prompt_sha: str,
 ) -> dict[str, Any]:
-    """The `chat_messages.trace["persona"]` document (ids only)."""
+    """The `chat_messages.trace["persona"]` document.
+
+    Ids/hashes plus the frozen runtime variable snapshot (never rendered
+    prompt text) so regenerate/HITL replay can render the same overlay.
+    """
     if snapshot is None:
         return {}
     return {
@@ -1159,6 +1173,7 @@ def trace_persona(
         "locale": snapshot.locale,
         "locale_id": snapshot.locale_id,
         "prompt_hash": prompt_sha,
+        "variable_snapshot": dict(snapshot.variable_snapshot),
     }
 
 
@@ -2211,7 +2226,10 @@ def duplicate_persona(
         copyable=True,
         prompt_template=version.prompt_template,
         variables_schema=dict(version.variables_schema or {}),
-        template_engine=version.template_engine,
+        # A copy is user-authored: the sandbox engine is seed-only, so never
+        # carry it across the copy boundary. The restricted validator decides
+        # whether the source text is copyable.
+        template_engine=RESTRICTED_ENGINE,
         response_language=version.response_language,
         language_notes=version.language_notes,
         generation_config=dict(version.generation_config or {}),
@@ -2461,6 +2479,30 @@ def persona_version_diff(
     }
 
 
+def proposal_persona_replay(
+    db: Session, proposal: ChatProposal
+) -> dict[str, Any]:
+    """Replay args for a HITL proposal: use its frozen turn snapshot.
+
+    Study applies proposals deterministically, so approval does not render a
+    prompt; if a resume/replay path needs one, this is the only accepted
+    source of the persona/version/locale/variables (never a re-read clock).
+    """
+    version = (
+        db.get(AiPersonaVersion, proposal.persona_version_id)
+        if proposal.persona_version_id
+        else None
+    )
+    return {
+        "persona_override": version.persona_id if version is not None else None,
+        "persona_override_locale": proposal.persona_locale,
+        "persona_override_version": version.id if version is not None else None,
+        "persona_override_snapshot": (
+            dict(proposal.variable_snapshot) if proposal.variable_snapshot else None
+        ),
+    }
+
+
 def check_pinned_persona(
     db: Session,
     chat_session: ChatSession,
@@ -2564,6 +2606,7 @@ __all__ = [
     "personas_enabled",
     "pointer_version",
     "prompt_hash",
+    "proposal_persona_replay",
     "publish_persona",
     "quiz_doc_for",
     "record_persona_audit",

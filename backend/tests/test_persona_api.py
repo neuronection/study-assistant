@@ -211,6 +211,24 @@ def test_duplicate_drops_a_stale_tool_and_names_it(client: TestClient) -> None:
     assert [row["tool_key"] for row in copied.json()["tools"]] == ["CALC"]
 
 
+def test_duplicate_forces_the_restricted_engine(client: TestClient) -> None:
+    enable(client)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+        source, _version = create_persona(
+            session,
+            scope="system",
+            name="Sandbox seed",
+            prompt="Seed overlay",
+            template_engine="jinja_sandboxed",
+        )
+        source_id = source.id
+    copied = client.post(f"/api/v1/personas/{source_id}/duplicate", json={})
+    assert copied.status_code == 201, copied.text
+    assert copied.json()["current_version"]["template_engine"] == "restricted"
+
+
 def test_locales_tools_skills_and_preview(client: TestClient) -> None:
     enable(client)
     created = client.post("/api/v1/personas", json=persona_body(name="Editor")).json()

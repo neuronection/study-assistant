@@ -1213,6 +1213,7 @@ def regenerate_message(
         "persona_override": persona.get("id"),
         "persona_override_locale": persona.get("locale"),
         "persona_override_version": persona.get("version_id"),
+        "persona_override_snapshot": persona.get("variable_snapshot"),
     }
     with request.app.state.turn_locks.get(chat_session.id):
         service.select_message(message)
@@ -1360,6 +1361,7 @@ def make_chat_turn_handler(
                     persona_override=payload.get("persona_override"),
                     persona_override_locale=payload.get("persona_override_locale"),
                     persona_override_version=payload.get("persona_override_version"),
+                    persona_override_snapshot=payload.get("persona_override_snapshot"),
                 )
             except Exception as error:
                 detail = sanitize_error_detail(str(error)) or error.__class__.__name__

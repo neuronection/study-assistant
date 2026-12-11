@@ -26,6 +26,7 @@ class ChatTurnPayload(TypedDict, total=False):
     persona_override: str | None
     persona_override_locale: str | None
     persona_override_version: str | None
+    persona_override_snapshot: dict[str, object] | None
 
 
 class DrawingOcrPayload(TypedDict, total=False):

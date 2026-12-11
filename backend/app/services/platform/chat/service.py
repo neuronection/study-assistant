@@ -545,6 +545,7 @@ class ChatService(ToolsMixin, TurnContextMixin):
         persona_override: str | None = None,
         persona_override_locale: str | None = None,
         persona_override_version: str | None = None,
+        persona_override_snapshot: dict[str, Any] | None = None,
     ) -> TurnPrep:
         path = self.messages(chat_session.id)
         target_index = next(
@@ -629,6 +630,7 @@ class ChatService(ToolsMixin, TurnContextMixin):
                 override=persona_override,
                 override_locale=persona_override_locale,
                 override_version_id=persona_override_version,
+                override_snapshot=persona_override_snapshot,
             )
             if snapshot is not None and snapshot.response_language:
                 language = persona_language(None, snapshot)

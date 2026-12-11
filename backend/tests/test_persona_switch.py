@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
 from conftest import _settings, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -144,6 +146,100 @@ def test_regenerate_keeps_the_turn_version_after_a_publish(tmp_path: Path) -> No
             assert job is not None
             assert job.payload["persona_override"] == persona["id"]
             assert job.payload["persona_override_version"] == original_version
+
+
+def test_regenerate_reuses_the_frozen_variable_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services.platform import personas as persona_service
+
+    first_now = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
+    later_now = datetime(2026, 6, 1, 18, 30, tzinfo=UTC)
+    monkeypatch.setattr(persona_service, "utcnow", lambda: first_now)
+
+    client = enabled_client(tmp_path, ["First clock answer.", "Regenerated answer."])
+    with client:
+        created = client.post(
+            "/api/v1/personas",
+            json={
+                "name": "Clock persona",
+                "prompt_template": "It is {{now}}.",
+                "variables_schema": {"now": {}},
+            },
+        )
+        assert created.status_code == 201, created.text
+        persona = created.json()
+        session_id = client.post("/api/v1/chat/sessions", json={}).json()["id"]
+        assert switch(client, session_id, persona["id"]).status_code == 200
+        client.post(
+            f"/api/v1/chat/sessions/{session_id}/messages",
+            json={"content": "What time?"},
+        )
+        messages = wait_for_assistant(client, session_id)
+        first_trace = messages[-1]["trace"]["persona"]
+        user_message_id = messages[0]["id"]
+        assert first_trace["variable_snapshot"]["now"] == first_now.isoformat(
+            timespec="seconds"
+        )
+
+        monkeypatch.setattr(persona_service, "utcnow", lambda: later_now)
+        regenerated = client.post(f"/api/v1/chat/messages/{user_message_id}/regenerate")
+        assert regenerated.status_code == 200, regenerated.text
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            messages = client.get(
+                f"/api/v1/chat/sessions/{session_id}/messages"
+            ).json()
+            if messages and messages[-1]["markdown"] == "Regenerated answer.":
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError(f"regenerated answer missing: {messages!r}")
+
+        replay_trace = messages[-1]["trace"]["persona"]
+        assert replay_trace["prompt_hash"] == first_trace["prompt_hash"]
+        assert replay_trace["variable_snapshot"]["now"] == first_trace[
+            "variable_snapshot"
+        ]["now"]
+
+
+def test_proposal_replay_uses_the_frozen_snapshot(tmp_path: Path) -> None:
+    from app.domain.models import AiPersonaVersion
+    from app.services.platform.personas import proposal_persona_replay
+
+    client = enabled_client(tmp_path, ["ok"])
+    with client:
+        persona = create_persona(client, "Proposal persona")
+        chat_session_id = client.post("/api/v1/chat/sessions", json={}).json()["id"]
+        app = client.app
+        assert isinstance(app, FastAPI)
+        with app.state.session_factory() as session:  # type: ignore[attr-defined]
+            version = session.get(AiPersonaVersion, persona["current_version"]["id"])
+            assert version is not None
+            message = ChatMessage(
+                session_id=chat_session_id,
+                role="assistant",
+                blocks=[{"type": "text", "md": "host"}],
+            )
+            session.add(message)
+            session.flush()
+            proposal = ChatProposal(
+                message_id=message.id,
+                action="create_note",
+                payload={"title": "x", "body_md": "y"},
+                persona_version_id=version.id,
+                persona_locale="en",
+                variable_snapshot={"now": "2026-01-01T09:00:00+00:00"},
+                bound_tool_keys=["CALC"],
+            )
+            session.add(proposal)
+            session.commit()
+            replay = proposal_persona_replay(session, proposal)
+        assert replay["persona_override"] == persona["id"]
+        assert replay["persona_override_version"] == persona["current_version"]["id"]
+        assert replay["persona_override_snapshot"] == {
+            "now": "2026-01-01T09:00:00+00:00"
+        }
 
 
 def test_pending_hitl_blocks_switch_until_resolved(tmp_path: Path) -> None:

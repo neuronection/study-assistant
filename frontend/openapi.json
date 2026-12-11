@@ -3008,6 +3008,11 @@
             "title": "Prompt Hash",
             "type": "string"
           },
+          "variable_snapshot": {
+            "additionalProperties": true,
+            "title": "Variable Snapshot",
+            "type": "object"
+          },
           "version_id": {
             "title": "Version Id",
             "type": "string"

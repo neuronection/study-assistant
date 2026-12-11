@@ -347,6 +347,8 @@ class ChatTracePersona(TypedDict, total=False):
     locale: str | None
     locale_id: str | None
     prompt_hash: str
+    # Frozen runtime values (no rendered prompt text) for replay/regenerate.
+    variable_snapshot: dict[str, Any]
 
 
 class ChatTrace(TypedDict, total=False):

@@ -7938,6 +7938,10 @@ export interface components {
             locale_id?: string | null;
             /** Prompt Hash */
             prompt_hash?: string;
+            /** Variable Snapshot */
+            variable_snapshot?: {
+                [key: string]: unknown;
+            };
             /** Version Id */
             version_id?: string;
         };

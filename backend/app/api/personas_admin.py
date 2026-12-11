@@ -76,7 +76,10 @@ def admin_list_personas(
     except PersonaError as error:
         raise persona_http_error(error) from error
     profile_id = _profile_id(session)
-    return [persona_detail(session, persona, profile_id) for persona in personas]
+    return [
+        persona_detail(session, persona, profile_id, include_drafts=True)
+        for persona in personas
+    ]
 
 
 @router.post("", response_model=PersonaDetailOut, status_code=201)
@@ -106,7 +109,9 @@ def admin_create_persona(
             tool_rules=[rule.model_dump() for rule in body.tools],
             skill_defaults=[entry.model_dump() for entry in body.skills],
             locales=[locale.model_dump() for locale in body.locales],
-            status=body.status,
+            # Creation never publishes: `status` is ignored so going live
+            # always goes through the diff-confirming publish route below.
+            status=None,
         )
         record_persona_audit(
             session,
@@ -118,7 +123,7 @@ def admin_create_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return persona_detail(session, persona, _profile_id(session))
+    return persona_detail(session, persona, _profile_id(session), include_drafts=True)
 
 
 @router.get("/{persona_id}", response_model=PersonaDetailOut)
@@ -132,7 +137,7 @@ def admin_get_persona(
         persona = persona_for_read(session, persona_id, user_id="", profile_id="", admin=True)
     except PersonaError as error:
         raise persona_http_error(error) from error
-    return persona_detail(session, persona, _profile_id(session))
+    return persona_detail(session, persona, _profile_id(session), include_drafts=True)
 
 
 @router.patch("/{persona_id}", response_model=PersonaDetailOut)
@@ -187,7 +192,7 @@ def admin_patch_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return persona_detail(session, persona, _profile_id(session))
+    return persona_detail(session, persona, _profile_id(session), include_drafts=True)
 
 
 @router.post("/{persona_id}/publish", response_model=PersonaVersionOut)
@@ -241,7 +246,7 @@ def admin_archive_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return persona_detail(session, persona, _profile_id(session))
+    return persona_detail(session, persona, _profile_id(session), include_drafts=True)
 
 
 @router.get("/{persona_id}/versions", response_model=list[PersonaVersionOut])

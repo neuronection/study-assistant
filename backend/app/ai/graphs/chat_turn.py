@@ -190,6 +190,7 @@ class ChatTurnDeps:
         persona_override: str | None = None,
         persona_override_locale: str | None = None,
         persona_override_version: str | None = None,
+        persona_override_snapshot: dict[str, Any] | None = None,
     ) -> None:
         self.service = service
         self.gateway = gateway
@@ -204,6 +205,7 @@ class ChatTurnDeps:
         self.persona_override = persona_override
         self.persona_override_locale = persona_override_locale
         self.persona_override_version = persona_override_version
+        self.persona_override_snapshot = persona_override_snapshot
 
     def elapsed_ms(self) -> int:
         return int((time.monotonic() - self.started) * 1000)
@@ -240,6 +242,7 @@ def _retrieve(deps: ChatTurnDeps, _state: ChatTurnState) -> dict[str, Any]:
         persona_override=deps.persona_override,
         persona_override_locale=deps.persona_override_locale,
         persona_override_version=deps.persona_override_version,
+        persona_override_snapshot=deps.persona_override_snapshot,
     )
     deps.prep = prep
     return {

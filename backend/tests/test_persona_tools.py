@@ -13,6 +13,7 @@ from app.ai.tools import CHAT_TOOL_CATALOG
 from app.domain.models import AiPersonaToolRule
 from app.services.platform.personas import (
     PersonaError,
+    ToolRegistryEntry,
     ToolRuntime,
     check_persona_tool_escalation,
     check_skill_activation,
@@ -139,6 +140,28 @@ def test_save_rejects_unknown_and_infrastructure_tools() -> None:
             check_persona_tool_escalation([infra], runtime)
     # A known but currently unconfigured tool is selectable (resolves off).
     check_persona_tool_escalation(["SEARCH"], ToolRuntime())
+
+
+def test_save_rejects_infrastructure_or_non_selectable_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    infra = ToolRegistryEntry(
+        tool_key="INFRA",
+        category="agentic",
+        requires=(),
+        available=True,
+        internal=False,
+        persona_selectable=False,
+        always_on=True,
+    )
+    monkeypatch.setattr(
+        "app.services.platform.personas.tool_registry",
+        lambda runtime: (*tool_registry(runtime), infra),
+    )
+    for key in ("INFRA", "NOPE"):
+        with pytest.raises(PersonaError) as error:
+            check_persona_tool_escalation([key], full_runtime())
+        assert error.value.code == "tool_unavailable"
 
 
 def test_native_binder_never_sees_a_hidden_tool() -> None:
