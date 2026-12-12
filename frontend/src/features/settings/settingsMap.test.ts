@@ -66,7 +66,7 @@ describe('settings-map contract', () => {
     const personas = declared.find((tab) => tab.id === 'personas-admin')
     expect(personas?.admin).toBe(true)
     expect(personas?.group).toBe('tools')
-    expect(personas?.sections).toBeUndefined()
+    expect(personas?.sections).toEqual([{ id: 'personas', domains: ['tools.personas'] }])
   })
 
   test("the declared tools tab sections match the app's tools sections", () => {
@@ -138,7 +138,7 @@ describe('settings-map contract', () => {
 
     const admin = declared.find((tab) => tab.id === 'personas-admin')
     expect(admin?.admin).toBe(true)
-    expect(admin?.domains).toEqual(['tools.personas'])
+    expect(admin?.sections).toEqual([{ id: 'personas', domains: ['tools.personas'] }])
   })
 
   test('app.storage is aligned for study and hosted by the developer storage section', () => {
