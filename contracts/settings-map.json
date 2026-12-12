@@ -265,7 +265,7 @@
         "career-assistant": "aligned (plan 87a)",
         "study-assistant": "aligned (plan 87b: Tools → Personas + the admin-gated Instance personas tab)",
         "health-assistant/core": "pending",
-        "desktop-assistant": "pending"
+        "desktop-assistant": "aligned (plan 87d T5: Settings → Personas, local built-in + user rows)"
       }
     },
     {
@@ -687,6 +687,19 @@
           ]
         },
         {
+          "id": "personas",
+          "group": "tools",
+          "sections": [
+            {
+              "id": "personas",
+              "domains": [
+                "tools.personas"
+              ]
+            }
+          ],
+          "note": "Plan 87d T5: local built-in + user personas, list → full-page editor, no admin surface"
+        },
+        {
           "id": "data",
           "group": "app",
           "sections": [
@@ -758,6 +771,7 @@
         "voice",
         "hub",
         "tools",
+        "personas",
         "data",
         "apps",
         "notifications",
@@ -1054,7 +1068,10 @@
               ]
             }
           ],
-          "note": "personal personas (plan 87a); the admin instance surface is personas-admin"
+          "note": "personal personas (plan 87a); the admin instance surface is personas-admin",
+          "domains": [
+            "tools.personas"
+          ]
         },
         {
           "id": "personas-admin",
@@ -1069,7 +1086,10 @@
               ]
             }
           ],
-          "note": "instance personas (plan 87a); declared as tools.personas"
+          "note": "instance personas (plan 87a); declared as tools.personas",
+          "domains": [
+            "tools.personas"
+          ]
         },
         {
           "id": "automations",
