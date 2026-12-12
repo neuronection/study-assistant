@@ -20,6 +20,7 @@ from ..services.platform.personas import (
     archive_persona,
     create_persona,
     list_system_personas,
+    move_persona_to_draft,
     persona_for_read,
     persona_for_write,
     persona_version_diff,
@@ -229,6 +230,37 @@ def admin_archive_persona(
             session,
             action="persona.archive",
             resource=f"{persona.id}:{persona.scope}",
+            actor=actor.user_id,
+        )
+        session.commit()
+    except PersonaError as error:
+        session.rollback()
+        raise persona_http_error(error) from error
+    return persona_detail(session, persona, _profile_id(session), include_drafts=True)
+
+
+@router.post("/{persona_id}/draft", response_model=PersonaDetailOut)
+def admin_move_persona_to_draft(
+    persona_id: str,
+    actor: Principal = Depends(require_admin),
+    session: Session = Depends(get_session),
+) -> PersonaDetailOut:
+    """Move a published or archived instance persona back to draft.
+
+    Semantics: a new immutable draft version is copied from the current
+    published pointer; the pointer is cleared and the status becomes
+    ``draft``. New conversations can no longer select it, while existing
+    conversations keep using their last published version. No historical
+    version, locale, tool rule or skill row is mutated. The action is audited
+    as ``persona.draft`` in the same transaction.
+    """
+    try:
+        persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
+        version = move_persona_to_draft(session, persona, actor_id=actor.user_id)
+        record_persona_audit(
+            session,
+            action="persona.draft",
+            resource=f"{persona.id}:v{version.version}:{version.content_hash}",
             actor=actor.user_id,
         )
         session.commit()

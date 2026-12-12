@@ -49,7 +49,14 @@ large): `pngquant`, `gifsicle`, `ffmpeg`.
 - `docs/SCREENSHOTS.md` (+ `SCREENSHOTS.MOBILE.md` when mobile is
   captured) — the generated gallery, registered in `docs/docs-tree.json`.
 - Scenes live in `scripts/ui-capture/scenes.mjs`: add a page = add an
-  object; per-scene `narration` lines feed the future AI-video tour.
+  object; per-scene `narration` lines feed the future AI-video tour. The
+  persona scenes (`personas`, `personas-dark`, `personas-sidebar`,
+  `personas-sidebar-dark`) capture the picker in the page and docked sidebar,
+  in light and dark theme, with the 320 px `rail` viewport where the page
+  allows it; their beats cover the Default/Current picker and Pending switch.
+- A scene step may use `{ "action": "evaluate", "script": "…" }` for a
+  repo-owned deterministic DOM/localStorage tweak (the persona scenes use it
+  to select the light/dark token set without a live theme click).
 
 ## After the first capture (one-time wiring)
 

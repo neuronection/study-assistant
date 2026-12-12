@@ -26,6 +26,7 @@ const setPersonaDefault = vi.fn()
 const getAdminPersonaDiff = vi.fn()
 const publishAdminPersona = vi.fn()
 const archiveAdminPersona = vi.fn()
+const moveAdminPersonaToDraft = vi.fn()
 const lockAdminPersonaDefault = vi.fn()
 const setAdminPersonaDefault = vi.fn()
 const restoreAdminPersonaVersion = vi.fn()
@@ -55,6 +56,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       publishAdminPersona(...(args as [string, object])),
     archiveAdminPersona: (...args: unknown[]) =>
       archiveAdminPersona(...(args as [string])),
+    moveAdminPersonaToDraft: (...args: unknown[]) =>
+      moveAdminPersonaToDraft(...(args as [string])),
     lockAdminPersonaDefault: (...args: unknown[]) =>
       lockAdminPersonaDefault(...(args as [boolean])),
     setAdminPersonaDefault: (...args: unknown[]) =>
@@ -263,6 +266,7 @@ describe('persona editor', () => {
     })
     publishAdminPersona.mockResolvedValue(version({ version: 2 }))
     archiveAdminPersona.mockResolvedValue(detail({ scope: 'system', status: 'archived' }))
+    moveAdminPersonaToDraft.mockResolvedValue(detail({ scope: 'system', status: 'draft' }))
     lockAdminPersonaDefault.mockResolvedValue({
       scope: 'system',
       persona_id: null,
@@ -596,6 +600,8 @@ describe('persona editor', () => {
     fireEvent.click(screen.getByRole('switch', { name: /Lock the instance default/ }))
     await waitFor(() => expect(lockAdminPersonaDefault).toHaveBeenCalledWith(true))
 
+    expect(screen.getByRole('button', { name: 'Move to draft' })).toBeDisabled()
+
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
     const archiveDialog = await screen.findByRole('dialog')
     fireEvent.click(within(archiveDialog).getByRole('button', { name: 'Archive' }))
@@ -607,6 +613,27 @@ describe('persona editor', () => {
     await waitFor(() =>
       expect(restoreAdminPersonaVersion).toHaveBeenCalledWith('p-1', 1),
     )
+  })
+
+  test('A29b the admin editor moves a published persona back to draft after confirmation', async () => {
+    getAdminPersona.mockResolvedValueOnce(
+      detail({ scope: 'system', status: 'published' }),
+    )
+    const { onSaved } = renderEditor('system')
+    await waitForEditor()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move to draft' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByRole('heading', { name: 'Move persona to draft' }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/existing conversations keep their last published version/),
+    ).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move to draft' }))
+    await waitFor(() => expect(moveAdminPersonaToDraft).toHaveBeenCalledWith('p-1'))
+    expect(onSaved).toHaveBeenCalled()
   })
 
   test('A20 the editor has no axe violations and stays inside a 320 px column', async () => {

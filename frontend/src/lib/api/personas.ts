@@ -249,6 +249,18 @@ export async function archiveAdminPersona(personaId: string): Promise<PersonaDet
   return json<PersonaDetail>(response)
 }
 
+/** Copy the live version into a new draft, clear the pointer and go to draft. */
+export async function moveAdminPersonaToDraft(
+  personaId: string,
+): Promise<PersonaDetail> {
+  const response = await apiFetch(`/api/v1/admin/personas/${personaId}/draft`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  })
+  return json<PersonaDetail>(response)
+}
+
 export async function listAdminPersonaVersions(
   personaId: string,
 ): Promise<PersonaVersion[]> {

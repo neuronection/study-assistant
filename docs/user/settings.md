@@ -109,10 +109,14 @@ The Tools tab gathers every web-facing and indexing surface:
 ## Instance personas (admin)
 
 Admin-only tab (`/settings?tab=personas-admin`): publish versioned system
-personas, open their version history/diff, restore a version, archive them, and
-set or lock the default for everyone in the instance. Publishing requires a
-change note and a prompt diff. Non-admins cannot open the tab, even by URL, and
-never see a private profile persona here.
+personas, open their version history/diff, restore a version, move a published
+or archived persona back to draft, archive them, and set or lock the default
+for everyone in the instance. Publishing requires a change note and a prompt
+diff. Moving to draft copies the live version into a new draft and keeps every
+historical version intact: new chats fall back to the instance default, while
+conversations already using the persona keep their last published version.
+Non-admins cannot open the tab, even by URL, and never see a private profile
+persona here.
 
 ## Account and users
 

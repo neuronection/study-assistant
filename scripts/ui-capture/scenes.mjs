@@ -136,17 +136,166 @@ export const scenes = [
   {
     name: "personas",
     group: "Material",
-    caption: "Persona picker — the conversation's behavior identity, opened from the chat header.",
-    narration: "Pick a persona for this conversation — it applies from your next message and only narrows the tools you already have.",
+    caption:
+      "Persona picker — grouped instance rows with the Default and Current badges; choosing another row shows the Pending state.",
+    narration:
+      "Pick a persona for this conversation — it applies from your next message and only narrows the tools you already have.",
     path: "/chat",
-    interactions: [
-      { action: "waitFor", selector: '[data-as="persona-trigger"]', timeout: 15000 },
-      { action: "click", selector: '[data-as="persona-trigger"]' },
-      { action: "waitFor", selector: '[data-as="persona-picker"]', timeout: 10000 },
-      { action: "wait", ms: 500 },
-    ],
     viewports: ["desktop", "rail"],
-    waitForSelector: '[data-as="persona-picker"]',
+    waitForSelector: '[data-as="chat-composer"] textarea',
+    beats: [
+      {
+        id: "picker",
+        caption: "Default and Current rows in the grouped picker.",
+        still: true,
+        actions: [
+          {
+            action: "evaluate",
+            script:
+              "document.documentElement.classList.remove('dark'); localStorage.setItem('ca.theme','light')",
+          },
+          { action: "waitFor", selector: '[data-as="persona-trigger"]', timeout: 15000 },
+          {
+            action: "evaluate",
+            script: `document.querySelector('[data-as="persona-trigger"]')?.click()`,
+          },
+          { action: "waitFor", selector: '[data-as="persona-picker"]', timeout: 10000 },
+          { action: "wait", ms: 500 },
+        ],
+        waitForSelector: '[data-as="persona-picker"]',
+        holdMs: 2500,
+      },
+      {
+        id: "pending",
+        caption:
+          "Choosing another persona pins it as Pending until the next message; the active persona stays Current.",
+        actions: [
+          {
+            action: "evaluate",
+            script: `document.querySelector('[data-persona-row]:not([disabled]):not([aria-current="true"])')?.click()`,
+          },
+          { action: "wait", ms: 800 },
+        ],
+        holdMs: 2400,
+      },
+    ],
+  },
+  {
+    name: "personas-dark",
+    group: "Material",
+    caption:
+      "Persona picker in dark theme — the same Default, Current and Pending states with the dark token set.",
+    narration:
+      "Dark or light, the persona picker keeps the same behavior identity and narrow-only tool set.",
+    path: "/chat",
+    viewports: ["desktop", "rail"],
+    waitForSelector: '[data-as="chat-composer"] textarea',
+    beats: [
+      {
+        id: "picker",
+        caption: "The picker in dark theme at desktop and 320 px rail widths.",
+        still: true,
+        actions: [
+          {
+            action: "evaluate",
+            script:
+              "document.documentElement.classList.add('dark'); localStorage.setItem('ca.theme','dark')",
+          },
+          { action: "waitFor", selector: '[data-as="persona-trigger"]', timeout: 15000 },
+          {
+            action: "evaluate",
+            script: `document.querySelector('[data-as="persona-trigger"]')?.click()`,
+          },
+          { action: "waitFor", selector: '[data-as="persona-picker"]', timeout: 10000 },
+          { action: "wait", ms: 500 },
+        ],
+        waitForSelector: '[data-as="persona-picker"]',
+        holdMs: 2500,
+      },
+      {
+        id: "pending",
+        caption:
+          "The same Pending switch in dark theme; the chosen persona applies from the next message.",
+        actions: [
+          {
+            action: "evaluate",
+            script: `document.querySelector('[data-persona-row]:not([disabled]):not([aria-current="true"])')?.click()`,
+          },
+          { action: "wait", ms: 800 },
+        ],
+        holdMs: 2400,
+      },
+    ],
+  },
+  {
+    name: "personas-sidebar",
+    group: "Material",
+    caption:
+      "Persona picker in the docked chat sidebar — the same picker opens beside any page.",
+    narration:
+      "Open the docked assistant and change its persona without leaving the page you are studying.",
+    path: "/",
+    viewports: ["desktop"],
+    waitForSelector: 'button[title="Open chat"]',
+    beats: [
+      {
+        id: "sidebar",
+        caption: "The docked chat sidebar with the persona picker open.",
+        still: true,
+        actions: [
+          {
+            action: "evaluate",
+            script:
+              "document.documentElement.classList.remove('dark'); localStorage.setItem('ca.theme','light')",
+          },
+          { action: "click", selector: 'button[title="Open chat"]' },
+          { action: "waitFor", selector: '[data-as="persona-trigger"]', timeout: 15000 },
+          {
+            action: "evaluate",
+            script: `document.querySelector('[data-as="persona-trigger"]')?.click()`,
+          },
+          { action: "waitFor", selector: '[data-as="persona-picker"]', timeout: 10000 },
+          { action: "wait", ms: 500 },
+        ],
+        waitForSelector: '[data-as="persona-picker"]',
+        holdMs: 2500,
+      },
+    ],
+  },
+  {
+    name: "personas-sidebar-dark",
+    group: "Material",
+    caption:
+      "Persona picker in the docked chat sidebar, dark theme — readable at the sidebar width.",
+    narration:
+      "The docked assistant keeps the persona picker readable in dark theme beside any page.",
+    path: "/",
+    viewports: ["desktop"],
+    waitForSelector: 'button[title="Open chat"]',
+    beats: [
+      {
+        id: "sidebar",
+        caption: "The docked chat sidebar with the persona picker open in dark theme.",
+        still: true,
+        actions: [
+          {
+            action: "evaluate",
+            script:
+              "document.documentElement.classList.add('dark'); localStorage.setItem('ca.theme','dark')",
+          },
+          { action: "click", selector: 'button[title="Open chat"]' },
+          { action: "waitFor", selector: '[data-as="persona-trigger"]', timeout: 15000 },
+          {
+            action: "evaluate",
+            script: `document.querySelector('[data-as="persona-trigger"]')?.click()`,
+          },
+          { action: "waitFor", selector: '[data-as="persona-picker"]', timeout: 10000 },
+          { action: "wait", ms: 500 },
+        ],
+        waitForSelector: '[data-as="persona-picker"]',
+        holdMs: 2500,
+      },
+    ],
   },
   {
     name: "scores",

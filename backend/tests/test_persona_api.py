@@ -383,6 +383,47 @@ def test_admin_create_publish_archive_versions_diff_restore(client: TestClient) 
     } <= actions
 
 
+def test_admin_move_to_draft_clears_the_pointer_and_audits(client: TestClient) -> None:
+    api = "/api/v1/admin/personas"
+    created = client.post(
+        api,
+        json={"name": "Draftable instance", "prompt_template": "published v1"},
+    )
+    assert created.status_code == 201, created.text
+    persona_id = created.json()["id"]
+
+    # A never-published draft has nothing to copy.
+    empty = client.post(f"{api}/{persona_id}/draft")
+    assert empty.status_code == 409, empty.text
+    assert empty.json()["detail"]["code"] == "no_published_version"
+
+    diff = client.get(f"{api}/{persona_id}/versions/1/diff").json()
+    published = client.post(
+        f"{api}/{persona_id}/publish",
+        json={"change_note": "v1", "confirm_diff_hash": diff["diff_hash"]},
+    )
+    assert published.status_code == 200, published.text
+
+    moved = client.post(f"{api}/{persona_id}/draft")
+    assert moved.status_code == 200, moved.text
+    body = moved.json()
+    assert body["status"] == "draft"
+    assert body["current_version"] is None
+    assert [row["version"] for row in body["versions"]] == [2, 1]
+    assert body["versions"][0]["is_current"] is False
+    assert body["versions"][0]["published_at"] is None
+    assert body["versions"][1]["published_at"] is not None
+
+    again = client.post(f"{api}/{persona_id}/draft")
+    assert again.status_code == 409
+    assert again.json()["detail"]["code"] == "no_published_version"
+
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        rows = list(session.scalars(select(AuditEvent).where(AuditEvent.action == "persona.draft")))
+    assert any(persona_id in (row.resource or "") for row in rows)
+    assert all("published v1" not in (row.resource or "") for row in rows)
+
+
 def test_non_admin_is_403_on_admin_routes(client: TestClient) -> None:
     enable(client)
     other = other_user_client(client)

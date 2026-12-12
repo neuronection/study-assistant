@@ -538,7 +538,8 @@
         "A switch applies from the next message; earlier turns keep their attribution",
         "Personal personas are private to the active study profile",
         "Tool rules are enforced in the native binder and the degraded executor",
-        "Instance personas are versioned; publish requires a diff and a change note"
+        "Instance personas are versioned; publish requires a diff and a change note",
+        "Moving an instance persona to draft copies the live version and keeps existing conversations on their last published version"
       ],
       "links": [
         {

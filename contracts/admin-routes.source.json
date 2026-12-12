@@ -874,6 +874,16 @@
       "resource": "tools.personas"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/personas/{persona_id}/draft",
+      "name": "admin_move_persona_to_draft",
+      "class": "session",
+      "permission": "is_admin",
+      "scope": "system",
+      "source": "require_admin",
+      "resource": "tools.personas"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/personas/{persona_id}/versions",
       "name": "admin_versions",

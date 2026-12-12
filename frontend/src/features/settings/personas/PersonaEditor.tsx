@@ -3,6 +3,7 @@ import {
   Archive,
   Copy,
   Eye,
+  FilePen,
   Lock,
   Save,
   Sparkles,
@@ -36,6 +37,7 @@ import {
   getPersonaDetail,
   listPersonaToolCatalog,
   lockAdminPersonaDefault,
+  moveAdminPersonaToDraft,
   previewPersona,
   publishAdminPersona,
   restoreAdminPersonaVersion,
@@ -97,7 +99,7 @@ interface FormState {
   skills: PersonaSkillDraft[]
 }
 
-type ConfirmKind = 'delete' | 'archive' | 'leave' | 'restore'
+type ConfirmKind = 'delete' | 'archive' | 'draft' | 'leave' | 'restore'
 
 export interface PersonaEditorProps {
   /** Null creates a new persona in the requested scope. */
@@ -568,6 +570,11 @@ function PersonaEditorForm({
         onBack()
       } else if (confirm.kind === 'archive') {
         await archiveAdminPersona(detail.id)
+        invalidate()
+        setConfirm(null)
+        onSaved?.(null)
+      } else if (confirm.kind === 'draft') {
+        await moveAdminPersonaToDraft(detail.id)
         invalidate()
         setConfirm(null)
         onSaved?.(null)
@@ -1164,6 +1171,16 @@ function PersonaEditorForm({
                 type="button"
                 size="sm"
                 variant="outline"
+                onClick={() => setConfirm({ kind: 'draft' })}
+                disabled={detail.status === 'draft'}
+              >
+                <FilePen aria-hidden />
+                {t('settings.personas.moveToDraft')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
                 onClick={() => setConfirm({ kind: 'archive' })}
                 disabled={detail.status === 'archived'}
               >
@@ -1260,27 +1277,33 @@ function PersonaEditorForm({
             ? t('settings.personas.deleteTitle')
             : confirm?.kind === 'archive'
               ? t('settings.personas.archiveTitle')
-              : confirm?.kind === 'restore'
-                ? t('settings.personas.restoreTitle')
-                : t('settings.personas.leaveTitle')
+              : confirm?.kind === 'draft'
+                ? t('settings.personas.moveToDraftTitle')
+                : confirm?.kind === 'restore'
+                  ? t('settings.personas.restoreTitle')
+                  : t('settings.personas.leaveTitle')
         }
         description={
           confirm?.kind === 'delete'
             ? t('settings.personas.deleteHint')
             : confirm?.kind === 'archive'
               ? t('settings.personas.archiveHint')
-              : confirm?.kind === 'restore'
-                ? t('settings.personas.restoreHint')
-                : t('settings.personas.leaveHint')
+              : confirm?.kind === 'draft'
+                ? t('settings.personas.moveToDraftHint')
+                : confirm?.kind === 'restore'
+                  ? t('settings.personas.restoreHint')
+                  : t('settings.personas.leaveHint')
         }
         confirmLabel={
           confirm?.kind === 'delete'
             ? t('settings.personas.delete')
             : confirm?.kind === 'archive'
               ? t('settings.personas.archive')
-              : confirm?.kind === 'restore'
-                ? t('settings.personas.restoreVersion')
-                : t('settings.personas.leaveConfirm')
+              : confirm?.kind === 'draft'
+                ? t('settings.personas.moveToDraft')
+                : confirm?.kind === 'restore'
+                  ? t('settings.personas.restoreVersion')
+                  : t('settings.personas.leaveConfirm')
         }
         cancelLabel={t('settings.personas.cancel')}
         destructive={confirm?.kind === 'delete' || confirm?.kind === 'leave'}

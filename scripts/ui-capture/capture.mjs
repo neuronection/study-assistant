@@ -520,6 +520,9 @@ async function runStep(page, step, base, strict, issues = null) {
     case "navigate":
       await tryRun(() => page.goto(`${base}${step.path}`, { waitUntil: "networkidle", timeout: 30000 }), `navigate ${step.path}`);
       break;
+    case "evaluate":
+      await tryRun(() => page.evaluate(step.script), "evaluate");
+      break;
     default:
       console.warn(`    unknown interaction: ${step.action}`);
       issues?.warnings?.push?.(`unknown interaction: ${step.action}`);

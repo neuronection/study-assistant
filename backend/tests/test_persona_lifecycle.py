@@ -15,11 +15,13 @@ from persona_helpers import (
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domain.models import AiPersona, AiPersonaDefault, Profile
+from app.domain.models import AiPersona, AiPersonaDefault, AiPersonaVersion, Profile
 from app.services.platform.personas import (
     PersonaError,
     PersonaUnavailable,
     ensure_user_default_change_allowed,
+    list_visible_personas,
+    move_persona_to_draft,
     resolve_turn_persona,
     system_default_locked,
 )
@@ -62,6 +64,85 @@ def test_publish_v2_applies_to_the_next_turn_and_past_snapshot_stays_v1(
     assert second.version_id == v2.id
     # The earlier turn's snapshot is immutable and keeps its version.
     assert first.version == 1
+
+
+def test_move_to_draft_copies_the_live_version_and_keeps_existing_chats(
+    db_session: Session,
+) -> None:
+    user, profile = create_user_profile(db_session)
+    enable_personas(db_session)
+    persona, published = create_persona(
+        db_session,
+        scope="system",
+        name="Draft-bound instance",
+        prompt="published v1",
+    )
+    pinned_session = create_session(db_session, profile_id=profile.id, persona_id=persona.id)
+    before = resolve_turn_persona(
+        db_session,
+        chat_session=pinned_session,
+        user_id=user.id,
+        profile_id=profile.id,
+        runtime=full_runtime(),
+    )
+    assert before is not None and before.version_id == published.id
+
+    draft = move_persona_to_draft(db_session, persona, actor_id=user.id)
+    db_session.commit()
+    db_session.expire_all()
+
+    stored = db_session.get(AiPersona, persona.id)
+    assert stored is not None
+    assert stored.status == "draft"
+    assert stored.current_version_id is None
+    assert draft.version == 2
+    assert draft.published_at is None
+    assert draft.prompt_template == "published v1"
+    source = db_session.get(AiPersonaVersion, published.id)
+    assert source is not None and source.prompt_template == "published v1"
+
+    # New conversations cannot select the draft.
+    assert persona.id not in {
+        row.id for row in list_visible_personas(db_session, user_id=user.id, profile_id=profile.id)
+    }
+    fresh = create_session(db_session, profile_id=profile.id)
+    default = resolve_turn_persona(
+        db_session,
+        chat_session=fresh,
+        user_id=user.id,
+        profile_id=profile.id,
+        runtime=full_runtime(),
+    )
+    assert default is not None and default.key == "study-tutor"
+
+    # The existing pin keeps the last published version, not the new draft.
+    after = resolve_turn_persona(
+        db_session,
+        chat_session=pinned_session,
+        user_id=user.id,
+        profile_id=profile.id,
+        runtime=full_runtime(),
+    )
+    assert after is not None
+    assert after.persona_id == persona.id
+    assert after.version_id == published.id
+    assert after.version == 1
+    assert after.prompt_template == "published v1"
+
+
+def test_move_to_draft_without_a_published_version_is_rejected(db_session: Session) -> None:
+    user, _profile = create_user_profile(db_session)
+    enable_personas(db_session)
+    persona, _ = create_persona(
+        db_session,
+        scope="system",
+        name="Never published",
+        status="draft",
+        set_current=False,
+    )
+    with pytest.raises(PersonaError) as error:
+        move_persona_to_draft(db_session, persona, actor_id=user.id)
+    assert error.value.code == "no_published_version"
 
 
 def test_archive_hides_new_chats_but_keeps_the_pinned_one(db_session: Session) -> None:

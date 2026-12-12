@@ -82,6 +82,7 @@ def test_admin_cannot_read_a_private_row(client: TestClient) -> None:
         ).status_code
         == 404
     )
+    assert client.post(f"/api/v1/admin/personas/{created['id']}/draft").status_code == 404
 
 
 def test_non_admin_cannot_read_system_drafts(client: TestClient) -> None:
