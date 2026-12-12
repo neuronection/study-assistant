@@ -262,7 +262,7 @@
       "secrets": "none",
       "scope": "user + tenant + system (per product); profile-local desktop",
       "adopters": {
-        "career-assistant": "pending",
+        "career-assistant": "aligned (plan 87a)",
         "study-assistant": "aligned (plan 87b: Tools → Personas + the admin-gated Instance personas tab)",
         "health-assistant/core": "pending",
         "desktop-assistant": "pending"
@@ -874,10 +874,15 @@
           "id": "personas-admin",
           "group": "tools",
           "admin": true,
-          "domains": [
-            "tools.personas"
-          ],
-          "note": "instance personas (plan 87b)"
+          "note": "instance personas (plan 87b)",
+          "sections": [
+            {
+              "id": "personas",
+              "domains": [
+                "tools.personas"
+              ]
+            }
+          ]
         },
         {
           "id": "data",
@@ -1038,6 +1043,35 @@
           "note": "plan 27 Phase 3: the former AI-config web tab split into web-search (SearXNG URL) + connectors (GitHub token); plan 32 Phase 1 broadened connectors to also host job-source connector instances (manifest catalog + x-secret slots + probes); plan 119 added the MCP server section (endpoint + token lifecycle, per-scope tool/resource visibility, opt-in write switch); plan 154 split the connectors section into mcp (the MCP server surface) and sources (job-source + extension ingestion); plan 186 split the sources domains into tools.job-sources + tools.extensions (section split pending); plan 212 adds the posting-hygiene console"
         },
         {
+          "id": "personas",
+          "group": "tools",
+          "scope": "user",
+          "sections": [
+            {
+              "id": "personas",
+              "domains": [
+                "tools.personas"
+              ]
+            }
+          ],
+          "note": "personal personas (plan 87a); the admin instance surface is personas-admin"
+        },
+        {
+          "id": "personas-admin",
+          "group": "tools",
+          "admin": true,
+          "scope": "system",
+          "sections": [
+            {
+              "id": "personas",
+              "domains": [
+                "tools.personas"
+              ]
+            }
+          ],
+          "note": "instance personas (plan 87a); declared as tools.personas"
+        },
+        {
           "id": "automations",
           "group": "automations",
           "domains": [
@@ -1083,6 +1117,8 @@
         "ai",
         "ai-admin",
         "tools",
+        "personas-admin",
+        "personas",
         "automations",
         "taxonomy",
         "companies",

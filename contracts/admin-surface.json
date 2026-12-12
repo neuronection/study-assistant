@@ -1707,10 +1707,10 @@
             ],
             "conformance": "frontend/src/tests/adminSurface.test.ts",
             "evidence": {
-              "run": "ci/admin-surface",
-              "command": "pnpm test -- --run adminSurface",
+              "run": "career-assistant/frontend",
+              "command": "npm run test -- --run adminSurface",
               "exit": 0,
-              "date": "2026-12-11"
+              "date": "2026-12-12"
             }
           }
         },
