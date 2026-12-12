@@ -622,6 +622,17 @@
     },
     {
       "class": "session",
+      "method": "GET",
+      "name": "bootstrap",
+      "path": "/api/v1/personas/bootstrap",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "source": "nav_user",
+      "ui_route": "/settings?tab=tools"
+    },
+    {
+      "class": "session",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",

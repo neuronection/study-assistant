@@ -943,6 +943,17 @@
       "source": "nav_admin",
       "resource": "tools.personas",
       "ui_route": "/settings?tab=personas-admin"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/personas/bootstrap",
+      "name": "bootstrap",
+      "class": "session",
+      "permission": "authenticated",
+      "scope": "user",
+      "source": "nav_user",
+      "resource": "tools.personas",
+      "ui_route": "/settings?tab=tools"
     }
   ]
 }
