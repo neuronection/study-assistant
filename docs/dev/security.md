@@ -145,7 +145,7 @@ per-product plaintext-tolerance ledger.
   store without the transactional method is refused rather than falling
   back to a best-effort audit. `audit_events.details` carries bounded
   non-secret display fields. `install(step_up_mode="delta")` records
-  study's dated ADR-0082 exception (owner study, expiry 2027-02-01).
+  study's dated family admin-surface exception (owner study, expiry 2027-02-01).
   Pinned by `tests/test_admin_transactional.py`.
 - **App-level rate limiting + hardened response headers.** The
   kit's family limiter (`nx_auth.ratelimit`) mounts with study's policy:
