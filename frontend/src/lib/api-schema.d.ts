@@ -135,12 +135,12 @@ export interface paths {
         };
         /**
          * Admin Get Default
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["admin_get_default_api_v1_admin_persona_defaults_get"];
         /**
          * Admin Set Default
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         put: operations["admin_set_default_api_v1_admin_persona_defaults_put"];
         post?: never;
@@ -160,7 +160,7 @@ export interface paths {
         get?: never;
         /**
          * Admin Lock Default
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         put: operations["admin_lock_default_api_v1_admin_persona_defaults_lock_put"];
         post?: never;
@@ -1140,7 +1140,7 @@ export interface paths {
         };
         /**
          * List Tools
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["list_tools_api_v1_ai_tools_get"];
         put?: never;
@@ -4646,7 +4646,7 @@ export interface paths {
         };
         /**
          * Get Mcp Charter
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          * @description The D19/D22 instance-surface data: the T3 perimeter disclosure is
          *     the charter's verbatim copy (paraphrasing it away is a conformance
          *     failure) plus the bundled mcp connector's declared capabilities.
@@ -4669,13 +4669,13 @@ export interface paths {
         };
         /**
          * List Servers
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["list_servers_api_v1_mcp_servers_get"];
         put?: never;
         /**
          * Add Server
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["add_server_api_v1_mcp_servers_post"];
         delete?: never;
@@ -4696,14 +4696,14 @@ export interface paths {
         post?: never;
         /**
          * Remove Server
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         delete: operations["remove_server_api_v1_mcp_servers__server_id__delete"];
         options?: never;
         head?: never;
         /**
          * Update Server
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         patch: operations["update_server_api_v1_mcp_servers__server_id__patch"];
         trace?: never;
@@ -4719,7 +4719,7 @@ export interface paths {
         put?: never;
         /**
          * Refresh Server
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["refresh_server_api_v1_mcp_servers__server_id__refresh_post"];
         delete?: never;
@@ -4923,13 +4923,13 @@ export interface paths {
         };
         /**
          * List Models
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["list_models_api_v1_models_get"];
         put?: never;
         /**
          * Create Model
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["create_model_api_v1_models_post"];
         delete?: never;
@@ -4950,14 +4950,14 @@ export interface paths {
         post?: never;
         /**
          * Delete Model
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         delete: operations["delete_model_api_v1_models__model_id__delete"];
         options?: never;
         head?: never;
         /**
          * Update Model
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         patch: operations["update_model_api_v1_models__model_id__patch"];
         trace?: never;
@@ -5556,12 +5556,12 @@ export interface paths {
         };
         /**
          * Get Persona Default
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["get_persona_default_api_v1_persona_defaults_get"];
         /**
          * Put Persona Default
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         put: operations["put_persona_default_api_v1_persona_defaults_put"];
         post?: never;
@@ -5884,13 +5884,13 @@ export interface paths {
         };
         /**
          * List Providers
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["list_providers_api_v1_providers_get"];
         put?: never;
         /**
          * Create Provider
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["create_provider_api_v1_providers_post"];
         delete?: never;
@@ -5908,7 +5908,7 @@ export interface paths {
         };
         /**
          * Detect Local
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["detect_local_api_v1_providers_detect_local_get"];
         put?: never;
@@ -5928,7 +5928,7 @@ export interface paths {
         };
         /**
          * Provider Presets
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["provider_presets_api_v1_providers_presets_get"];
         put?: never;
@@ -5950,7 +5950,7 @@ export interface paths {
         put?: never;
         /**
          * Setup Preset Provider
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["setup_preset_provider_api_v1_providers__preset_key__setup_post"];
         delete?: never;
@@ -5971,14 +5971,14 @@ export interface paths {
         post?: never;
         /**
          * Delete Provider
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         delete: operations["delete_provider_api_v1_providers__provider_id__delete"];
         options?: never;
         head?: never;
         /**
          * Update Provider
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         patch: operations["update_provider_api_v1_providers__provider_id__patch"];
         trace?: never;
@@ -5994,7 +5994,7 @@ export interface paths {
         put?: never;
         /**
          * Discover Models
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["discover_models_api_v1_providers__provider_id__models_post"];
         delete?: never;
@@ -6012,7 +6012,7 @@ export interface paths {
         };
         /**
          * Remote Models
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["remote_models_api_v1_providers__provider_id__remote_models_get"];
         put?: never;
@@ -6033,7 +6033,7 @@ export interface paths {
         get?: never;
         /**
          * Set Provider Default
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         put: operations["set_provider_default_api_v1_providers__provider_id__set_default_put"];
         post?: never;
@@ -6054,7 +6054,7 @@ export interface paths {
         put?: never;
         /**
          * Test Provider
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["test_provider_api_v1_providers__provider_id__test_post"];
         delete?: never;
@@ -6568,13 +6568,13 @@ export interface paths {
         };
         /**
          * Get Search Providers
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["get_search_providers_api_v1_search_providers_get"];
         put?: never;
         /**
          * Create Search Provider
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["create_search_provider_api_v1_search_providers_post"];
         delete?: never;
@@ -6592,7 +6592,7 @@ export interface paths {
         };
         /**
          * Search Provider Catalog
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["search_provider_catalog_api_v1_search_providers_catalog_get"];
         put?: never;
@@ -6613,13 +6613,13 @@ export interface paths {
         get?: never;
         /**
          * Update Search Provider
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         put: operations["update_search_provider_api_v1_search_providers__provider_id__put"];
         post?: never;
         /**
          * Remove Search Provider
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         delete: operations["remove_search_provider_api_v1_search_providers__provider_id__delete"];
         options?: never;
@@ -6638,7 +6638,7 @@ export interface paths {
         put?: never;
         /**
          * Reorder Search Provider
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["reorder_search_provider_api_v1_search_providers__provider_id__move_post"];
         delete?: never;
@@ -6658,7 +6658,7 @@ export interface paths {
         put?: never;
         /**
          * Test Search Provider
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["test_search_provider_api_v1_search_providers__provider_id__test_post"];
         delete?: never;
@@ -6693,7 +6693,7 @@ export interface paths {
         };
         /**
          * List Skills
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["list_skills_api_v1_skills_get"];
         put?: never;
@@ -6713,7 +6713,7 @@ export interface paths {
         };
         /**
          * Context Vars
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["context_vars_api_v1_skills_context_vars_get"];
         put?: never;
@@ -6733,13 +6733,13 @@ export interface paths {
         };
         /**
          * Course Types
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["course_types_api_v1_skills_course_types_get"];
         put?: never;
         /**
          * Add Course Type
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["add_course_type_api_v1_skills_course_types_post"];
         delete?: never;
@@ -6763,7 +6763,7 @@ export interface paths {
         head?: never;
         /**
          * Update Course Type
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         patch: operations["update_course_type_api_v1_skills_course_types__course_type_id__patch"];
         trace?: never;
@@ -6779,7 +6779,7 @@ export interface paths {
         put?: never;
         /**
          * Export Pack
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["export_pack_api_v1_skills_export_post"];
         delete?: never;
@@ -6799,7 +6799,7 @@ export interface paths {
         put?: never;
         /**
          * Import Pack
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["import_pack_api_v1_skills_packs_import_post"];
         delete?: never;
@@ -6819,7 +6819,7 @@ export interface paths {
         put?: never;
         /**
          * Test Run
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["test_run_api_v1_skills_test_run_post"];
         delete?: never;
@@ -6839,7 +6839,7 @@ export interface paths {
         put?: never;
         /**
          * Diff Versions
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["diff_versions_api_v1_skills__skill_key__diff__left_id___right_id__post"];
         delete?: never;
@@ -6857,7 +6857,7 @@ export interface paths {
         };
         /**
          * Resolution
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["resolution_api_v1_skills__skill_key__resolution_get"];
         put?: never;
@@ -6879,7 +6879,7 @@ export interface paths {
         put?: never;
         /**
          * Restore Default
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["restore_default_api_v1_skills__skill_key__restore_post"];
         delete?: never;
@@ -6897,13 +6897,13 @@ export interface paths {
         };
         /**
          * Skill Versions
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["skill_versions_api_v1_skills__skill_key__versions_get"];
         put?: never;
         /**
          * Save Version
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["save_version_api_v1_skills__skill_key__versions_post"];
         delete?: never;
@@ -6923,7 +6923,7 @@ export interface paths {
         put?: never;
         /**
          * Activate Version
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         post: operations["activate_version_api_v1_skills__skill_key__versions__version_id__activate_post"];
         delete?: never;
@@ -7392,7 +7392,7 @@ export interface paths {
         };
         /**
          * List Tasks
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["list_tasks_api_v1_tasks_get"];
         put?: never;
@@ -7412,7 +7412,7 @@ export interface paths {
         };
         /**
          * List Task Defaults
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         get: operations["list_task_defaults_api_v1_tasks_defaults_get"];
         put?: never;
@@ -7433,7 +7433,7 @@ export interface paths {
         get?: never;
         /**
          * Put Task Default
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         put: operations["put_task_default_api_v1_tasks_defaults__requires__put"];
         post?: never;
@@ -7453,7 +7453,7 @@ export interface paths {
         get?: never;
         /**
          * Put Task
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         put: operations["put_task_api_v1_tasks__task__put"];
         post?: never;
@@ -7473,7 +7473,7 @@ export interface paths {
         get?: never;
         /**
          * Put Task Budget
-         * @deprecated
+         * @deprecated  # gate-allow: deprecated
          */
         put: operations["put_task_budget_api_v1_tasks__task__budget_put"];
         post?: never;

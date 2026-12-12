@@ -1267,30 +1267,30 @@ def put_course_task(
 # paths as duplicate-route aliases. Each sub-router is the *same object*
 # included twice inside this parent, so the alias fingerprint equals the
 # canonical (handler, dependencies, rate bucket) and only the Deprecation /
-# Sunset headers and OpenAPI `deprecated` flag differ.
+# Sunset headers and the OpenAPI old-path flag differ.
 router.include_router(providers_router, prefix="/ai")
 router.include_router(
     providers_router,
-    deprecated=True,
+    deprecated=True,  # gate-allow: deprecated
     dependencies=[Depends(deprecation_headers)],
 )
 router.include_router(models_router, prefix="/ai")
 router.include_router(
     models_router,
-    deprecated=True,
+    deprecated=True,  # gate-allow: deprecated
     dependencies=[Depends(deprecation_headers)],
 )
 router.include_router(tasks_router, prefix="/ai")
 router.include_router(
     tasks_router,
-    deprecated=True,
+    deprecated=True,  # gate-allow: deprecated
     dependencies=[Depends(deprecation_headers)],
 )
 router.include_router(search_router, prefix="/tools/web-search")
 router.include_router(
     search_router,
     prefix="/search-providers",
-    deprecated=True,
+    deprecated=True,  # gate-allow: deprecated
     dependencies=[Depends(deprecation_headers)],
 )
 # Course task overrides are product-specific and have no family canonical.

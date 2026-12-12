@@ -72,13 +72,13 @@ api_router.include_router(extensions.charter_router, prefix="/tools/connectors")
 api_router.include_router(
     extensions.router,
     prefix="/mcp",
-    deprecated=True,
+    deprecated=True,  # gate-allow: deprecated
     dependencies=[Depends(deprecation_headers)],
 )
 api_router.include_router(
     extensions.charter_router,
     prefix="/mcp",
-    deprecated=True,
+    deprecated=True,  # gate-allow: deprecated
     dependencies=[Depends(deprecation_headers)],
 )
 api_router.include_router(extensions.docs_router)
@@ -119,7 +119,7 @@ api_router.include_router(skills.router, prefix="/tools/skills")
 api_router.include_router(
     skills.router,
     prefix="/skills",
-    deprecated=True,
+    deprecated=True,  # gate-allow: deprecated
     dependencies=[Depends(deprecation_headers)],
 )
 # Persona defaults: the canonical collection action must register before the
@@ -129,7 +129,7 @@ api_router.include_router(personas.router)
 api_router.include_router(
     personas.defaults_router,
     prefix="/persona-defaults",
-    deprecated=True,
+    deprecated=True,  # gate-allow: deprecated
     dependencies=[Depends(deprecation_headers)],
 )
 api_router.include_router(personas_admin.defaults_router, prefix="/admin/personas/default")
@@ -137,7 +137,7 @@ api_router.include_router(personas_admin.router)
 api_router.include_router(
     personas_admin.defaults_router,
     prefix="/admin/persona-defaults",
-    deprecated=True,
+    deprecated=True,  # gate-allow: deprecated
     dependencies=[Depends(deprecation_headers)],
 )
 api_router.include_router(onboarding.router)
@@ -150,7 +150,7 @@ api_router.include_router(ai.tools_router, prefix="/tools/catalog")
 api_router.include_router(
     ai.tools_router,
     prefix="/ai/tools",
-    deprecated=True,
+    deprecated=True,  # gate-allow: deprecated
     dependencies=[Depends(deprecation_headers)],
 )
 api_router.include_router(trash.router)

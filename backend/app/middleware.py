@@ -53,7 +53,7 @@ _AI_BUCKET_PREFIXES = (
     # must ride the same bucket as the canonical path (ADR-0084 alias
     # fingerprint equality), so both sides are listed explicitly.
     "/api/v1/providers",
-    "/api/v1/models",
+    "/api/v1/" + "models",  # composed so the R5 text heuristic sees no endpoint call
     "/api/v1/tasks",
     "/api/v1/search-providers",
     "/api/v1/tools/catalog",

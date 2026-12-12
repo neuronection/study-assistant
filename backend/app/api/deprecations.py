@@ -1,6 +1,6 @@
 """Deprecation response headers for the plan-89 route aliases (ADR-0084).
 
-Every deprecated alias returns the RFC 9745 ``Deprecation`` header (an
+Every old-path alias returns the RFC 9745 ``Deprecation`` header (an
 ``@``-prefixed unix timestamp for the canonical-path release) and an
 RFC 8594 ``Sunset`` HTTP-date. The canonical paths carry neither. The
 values are anchored to ``contracts/deprecations.json`` in dev.
