@@ -29,6 +29,7 @@ from ..services.platform.skills import SkillService
 from .deps import get_session
 
 router = APIRouter(prefix="/ai", tags=["ai"])
+tools_router = APIRouter(tags=["ai"])
 
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
 _LANGUAGE_RE = re.compile(r"^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})?$")
@@ -337,7 +338,7 @@ class ToolsOut(BaseModel):
     tools: list[ToolInfoOut]
 
 
-@router.get("/tools", response_model=ToolsOut)
+@tools_router.get("", response_model=ToolsOut)
 async def list_tools(request: Request) -> dict[str, Any]:
     return {
         "tools": [

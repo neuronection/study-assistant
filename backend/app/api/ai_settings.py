@@ -64,6 +64,7 @@ from ..extensions.search import (
     search_provider_views,
     upsert_search_provider,
 )
+from .deprecations import deprecation_headers
 from .deps import get_session, require_admin
 from .schemas import (
     CourseDefaultTaskOut,
@@ -81,6 +82,11 @@ from .schemas import (
 )
 
 router = APIRouter(tags=["ai"])
+providers_router = APIRouter(tags=["ai"])
+models_router = APIRouter(tags=["ai"])
+tasks_router = APIRouter(tags=["ai"])
+search_router = APIRouter(tags=["ai"])
+courses_router = APIRouter(tags=["ai"])
 
 
 def _audit_ai(session: Session, actor: Principal, action: str, resource: str) -> None:
@@ -153,7 +159,7 @@ _CATALOG_PATH = (
 )
 
 
-@router.get("/search-providers", response_model=SearchProvidersOut)
+@search_router.get("", response_model=SearchProvidersOut)
 def get_search_providers(session: Session = Depends(get_session)) -> SearchProvidersOut:
     profile = _ensure_profile(session)
     return SearchProvidersOut(
@@ -161,12 +167,12 @@ def get_search_providers(session: Session = Depends(get_session)) -> SearchProvi
     )
 
 
-@router.get("/search-providers/catalog", response_model=dict[str, Any])
+@search_router.get("/catalog", response_model=dict[str, Any])
 def search_provider_catalog() -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(_CATALOG_PATH.read_text(encoding="utf-8")))
 
 
-@router.post("/search-providers", response_model=SearchProviderOut, status_code=201)
+@search_router.post("", response_model=SearchProviderOut, status_code=201)
 def create_search_provider(
     body: SearchProviderIn, session: Session = Depends(get_session)
 ) -> SearchProviderOut:
@@ -182,7 +188,7 @@ def create_search_provider(
     return _provider_view(view)
 
 
-@router.put("/search-providers/{provider_id}", response_model=SearchProviderOut)
+@search_router.put("/{provider_id}", response_model=SearchProviderOut)
 def update_search_provider(
     provider_id: str, body: SearchProviderIn, session: Session = Depends(get_session)
 ) -> SearchProviderOut:
@@ -205,7 +211,7 @@ class SearchProviderMoveIn(BaseModel):
     direction: str = Field(pattern="^(up|down)$")
 
 
-@router.post("/search-providers/{provider_id}/move", response_model=SearchProvidersOut)
+@search_router.post("/{provider_id}/move", response_model=SearchProvidersOut)
 def reorder_search_provider(
     provider_id: str,
     body: SearchProviderMoveIn,
@@ -221,14 +227,14 @@ def reorder_search_provider(
     return SearchProvidersOut(providers=[_provider_view(view) for view in views])
 
 
-@router.delete("/search-providers/{provider_id}", status_code=204)
+@search_router.delete("/{provider_id}", status_code=204)
 def remove_search_provider(provider_id: str, session: Session = Depends(get_session)) -> None:
     profile = _ensure_profile(session)
     if not delete_search_provider(session, profile.id, provider_id):
         raise HTTPException(status_code=404, detail="provider not found")
 
 
-@router.post("/search-providers/{provider_id}/test", response_model=SearchProviderProbeOut)
+@search_router.post("/{provider_id}/test", response_model=SearchProviderProbeOut)
 def test_search_provider(
     provider_id: str, request: Request, session: Session = Depends(get_session)
 ) -> SearchProviderProbeOut:
@@ -284,7 +290,7 @@ class PresetOut(BaseModel):
     free_tier_note: str | None = None
 
 
-@router.get("/providers/presets", response_model=dict[str, PresetOut])
+@providers_router.get("/providers/presets", response_model=dict[str, PresetOut])
 def provider_presets() -> dict[str, PresetOut]:
     return {
         key: PresetOut(
@@ -334,7 +340,7 @@ class SetupOut(BaseModel):
     assigned_decision_slots: dict[str, str] | None = None
 
 
-@router.post(
+@providers_router.post(
     "/providers/{preset_key}/setup",
     response_model=SetupOut,
     dependencies=[Depends(require_admin)],
@@ -401,7 +407,7 @@ class SetDefaultIn(BaseModel):
     task: str = Field(default="chat", max_length=40)
 
 
-@router.put(
+@providers_router.put(
     "/providers/{provider_id}/set-default",
     response_model=TaskOut,
     dependencies=[Depends(require_admin)],
@@ -434,7 +440,7 @@ class LocalEngineHitOut(BaseModel):
     models: list[str]
 
 
-@router.get(
+@providers_router.get(
     "/providers/detect-local",
     response_model=list[LocalEngineHitOut],
     dependencies=[Depends(require_admin)],
@@ -453,7 +459,7 @@ def detect_local(session: Session = Depends(get_session)) -> list[LocalEngineHit
     ]
 
 
-@router.get(
+@providers_router.get(
     "/providers",
     response_model=list[ProviderOut],
     dependencies=[Depends(require_admin)],
@@ -466,7 +472,7 @@ def list_providers(session: Session = Depends(get_session)) -> list[ProviderOut]
     ]
 
 
-@router.post(
+@providers_router.post(
     "/providers",
     response_model=ProviderOut,
     status_code=201,
@@ -503,7 +509,7 @@ def create_provider(
     return _provider_out(service, provider)
 
 
-@router.patch(
+@providers_router.patch(
     "/providers/{provider_id}",
     response_model=ProviderOut,
     dependencies=[Depends(require_admin)],
@@ -537,7 +543,7 @@ def update_provider(
     return _provider_out(service, provider)
 
 
-@router.delete(
+@providers_router.delete(
     "/providers/{provider_id}",
     status_code=204,
     dependencies=[Depends(require_admin)],
@@ -553,7 +559,7 @@ def delete_provider(
     session.commit()
 
 
-@router.post(
+@providers_router.post(
     "/providers/{provider_id}/test",
     response_model=ProviderOut,
     dependencies=[Depends(require_admin)],
@@ -632,7 +638,7 @@ def _remote_error_detail(service: ProvidersService, provider: Provider, error: E
     return str(error)[:300]
 
 
-@router.post(
+@providers_router.post(
     "/providers/{provider_id}/models",
     response_model=list[ModelOut],
     dependencies=[Depends(require_admin)],
@@ -658,7 +664,7 @@ def discover_models(
     return [_model_out(model) for model in models]
 
 
-@router.get(
+@providers_router.get(
     "/providers/{provider_id}/remote-models",
     response_model=list[RemoteModelOut],
     dependencies=[Depends(require_admin)],
@@ -695,7 +701,7 @@ def _model_out(model: AiModel) -> ModelOut:
     )
 
 
-@router.get("/models", response_model=list[ModelOut])
+@models_router.get("/models", response_model=list[ModelOut])
 def list_models(
     provider_id: str | None = None, session: Session = Depends(get_session)
 ) -> list[ModelOut]:
@@ -705,7 +711,7 @@ def list_models(
     return [_model_out(model) for model in session.scalars(query)]
 
 
-@router.post(
+@models_router.post(
     "/models",
     response_model=ModelOut,
     dependencies=[Depends(require_admin)],
@@ -776,7 +782,7 @@ def create_model(
     return _model_out(model)
 
 
-@router.delete(
+@models_router.delete(
     "/models/{model_id}",
     status_code=204,
     dependencies=[Depends(require_admin)],
@@ -814,7 +820,7 @@ def delete_model(
     session.commit()
 
 
-@router.patch(
+@models_router.patch(
     "/models/{model_id}",
     response_model=ModelOut,
     dependencies=[Depends(require_admin)],
@@ -885,7 +891,7 @@ def _task_out(
     )
 
 
-@router.get("/tasks", response_model=list[TaskOut])
+@tasks_router.get("/tasks", response_model=list[TaskOut])
 def list_tasks(session: Session = Depends(get_session)) -> list[TaskOut]:
     assignments = list_assignments(session)
     defaults = list_default_assignments(session)
@@ -907,7 +913,7 @@ def list_tasks(session: Session = Depends(get_session)) -> list[TaskOut]:
     return result
 
 
-@router.get("/tasks/defaults", response_model=list[DefaultTaskOut])
+@tasks_router.get("/tasks/defaults", response_model=list[DefaultTaskOut])
 def list_task_defaults(session: Session = Depends(get_session)) -> list[DefaultTaskOut]:
     defaults = list_default_assignments(session)
     labels = {model.id: model.label for model in session.scalars(select(AiModel))}
@@ -951,7 +957,7 @@ def _decision_inherit_label(session: Session, requires: str) -> str | None:
     return label or None
 
 
-@router.put(
+@tasks_router.put(
     "/tasks/defaults/{requires}",
     response_model=DefaultTaskOut,
     dependencies=[Depends(require_admin)],
@@ -984,7 +990,7 @@ class BudgetIn(BaseModel):
     monthly_cap_usd: float | None = Field(default=None, ge=0)
 
 
-@router.put(
+@tasks_router.put(
     "/tasks/{task}/budget",
     response_model=TaskOut,
     dependencies=[Depends(require_admin)],
@@ -1028,7 +1034,7 @@ def put_task_budget(
     )
 
 
-@router.put(
+@tasks_router.put(
     "/tasks/{task}",
     response_model=TaskOut,
     dependencies=[Depends(require_admin)],
@@ -1175,7 +1181,7 @@ def _get_course_or_404(course_id: str, session: Session, actor: Principal | None
     return course
 
 
-@router.get("/courses/{course_id}/tasks", response_model=list[CourseTaskOut])
+@courses_router.get("/courses/{course_id}/tasks", response_model=list[CourseTaskOut])
 def list_course_tasks(
     course_id: str,
     actor: Principal = Depends(get_current_user),
@@ -1189,7 +1195,7 @@ def list_course_tasks(
     ]
 
 
-@router.get(
+@courses_router.get(
     "/courses/{course_id}/tasks/defaults",
     response_model=list[CourseDefaultTaskOut],
 )
@@ -1205,7 +1211,7 @@ def list_course_task_defaults(
     ]
 
 
-@router.put(
+@courses_router.put(
     "/courses/{course_id}/tasks/defaults/{requires}",
     response_model=CourseDefaultTaskOut,
 )
@@ -1236,7 +1242,7 @@ def put_course_task_default(
     return _course_default_out(session, requires, row)
 
 
-@router.put("/courses/{course_id}/tasks/{task}", response_model=CourseTaskOut)
+@courses_router.put("/courses/{course_id}/tasks/{task}", response_model=CourseTaskOut)
 def put_course_task(
     course_id: str,
     task: str,
@@ -1255,3 +1261,37 @@ def put_course_task(
     session.commit()
     task_def = next(t for t in TASK_DEFS if t.task == task)
     return _course_task_out(session, task_def, override, course_id)
+
+
+# Plan 89-2 (ADR-0084): resource-first canonical paths, with the old root
+# paths as duplicate-route aliases. Each sub-router is the *same object*
+# included twice inside this parent, so the alias fingerprint equals the
+# canonical (handler, dependencies, rate bucket) and only the Deprecation /
+# Sunset headers and OpenAPI `deprecated` flag differ.
+router.include_router(providers_router, prefix="/ai")
+router.include_router(
+    providers_router,
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+router.include_router(models_router, prefix="/ai")
+router.include_router(
+    models_router,
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+router.include_router(tasks_router, prefix="/ai")
+router.include_router(
+    tasks_router,
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+router.include_router(search_router, prefix="/tools/web-search")
+router.include_router(
+    search_router,
+    prefix="/search-providers",
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+# Course task overrides are product-specific and have no family canonical.
+router.include_router(courses_router)

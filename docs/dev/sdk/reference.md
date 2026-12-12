@@ -68,8 +68,8 @@ sub-enum `yes · no · after-delay · after-config-change` and optional
 
 ## The instance-status vocabulary (D7/D21)
 
-`GET /api/v1/mcp/servers` rows carry the family surface, derived from
-the preference row without a migration:
+`GET /api/v1/tools/connectors/servers` rows carry the family surface, derived
+from the preference row without a migration:
 
 | Field | Values / meaning |
 |---|---|
@@ -82,13 +82,16 @@ the preference row without a migration:
 
 | Route | Purpose |
 |---|---|
-| `GET /api/v1/mcp/servers` | list instances + status surface + `declared_contracts` |
-| `POST /api/v1/mcp/servers` | create (disabled; validates transport rules + bounds) |
-| `PATCH /api/v1/mcp/servers/{id}` | update config, enable/disable, per-tool `enabled`/`contract`/`url_pattern` |
-| `DELETE /api/v1/mcp/servers/{id}` | remove row + keyring slots |
-| `POST /api/v1/mcp/servers/{id}/refresh` | spawn + list tools (explicit; never auto-enables) |
-| `GET /api/v1/mcp/charter` | the T3 perimeter disclosure verbatim + the mcp connector's capabilities |
+| `GET /api/v1/tools/connectors/servers` | list instances + status surface + `declared_contracts` |
+| `POST /api/v1/tools/connectors/servers` | create (disabled; validates transport rules + bounds) |
+| `PATCH /api/v1/tools/connectors/servers/{id}` | update config, enable/disable, per-tool `enabled`/`contract`/`url_pattern` |
+| `DELETE /api/v1/tools/connectors/servers/{id}` | remove row + keyring slots |
+| `POST /api/v1/tools/connectors/servers/{id}/refresh` | spawn + list tools (explicit; never auto-enables) |
+| `GET /api/v1/tools/connectors/charter` | the T3 perimeter disclosure verbatim + the mcp connector's capabilities |
 | `POST /api/v1/discovery/search` | run DISCOVER (`query`, optional `providers` filter by provider id) |
+
+The old `/api/v1/mcp/*` paths remain deprecated aliases for the compatibility
+window; new clients use `/api/v1/tools/connectors/*`.
 
 Errors surface the charter typed model (`ExtensionError` → HTTP 422
 `invalid`, 502 on spawn/tool failures with `last_error` recorded).

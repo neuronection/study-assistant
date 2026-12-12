@@ -7,7 +7,7 @@ export type McpCharter = components['schemas']['McpCharterOut']
 export type { McpServerToolInfo } from './hand-types'
 
 export async function listMcpServers(): Promise<McpServerRow[]> {
-  const response = await apiFetch('/api/v1/mcp/servers')
+  const response = await apiFetch('/api/v1/tools/connectors/servers')
   return json<McpServerRow[]>(response)
 }
 
@@ -22,7 +22,7 @@ export async function createMcpServer(body: {
   token?: string | null
   env?: Record<string, string> | null
 }): Promise<McpServerRow> {
-  const response = await apiFetch('/api/v1/mcp/servers', {
+  const response = await apiFetch('/api/v1/tools/connectors/servers', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -51,7 +51,7 @@ export async function updateMcpServer(
     }[]
   }
 ): Promise<McpServerRow> {
-  const response = await apiFetch(`/api/v1/mcp/servers/${id}`, {
+  const response = await apiFetch(`/api/v1/tools/connectors/servers/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -60,20 +60,20 @@ export async function updateMcpServer(
 }
 
 export async function deleteMcpServer(id: string): Promise<void> {
-  const response = await apiFetch(`/api/v1/mcp/servers/${id}`, { method: 'DELETE' })
+  const response = await apiFetch(`/api/v1/tools/connectors/servers/${id}`, { method: 'DELETE' })
   if (!response.ok && response.status !== 204) {
     throw new Error(`delete failed: ${response.status}`)
   }
 }
 
 export async function refreshMcpServer(id: string | string): Promise<McpServerRow> {
-  const response = await apiFetch(`/api/v1/mcp/servers/${id}/refresh`, {
+  const response = await apiFetch(`/api/v1/tools/connectors/servers/${id}/refresh`, {
     method: 'POST',
   })
   return json<McpServerRow>(response)
 }
 
 export async function getMcpCharter(): Promise<McpCharter> {
-  const response = await apiFetch('/api/v1/mcp/charter')
+  const response = await apiFetch('/api/v1/tools/connectors/charter')
   return json<McpCharter>(response)
 }

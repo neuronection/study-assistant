@@ -31,7 +31,7 @@ export async function previewAiContext(
 }
 
 export async function listAiTools(): Promise<AiToolInfo[]> {
-  const response = await apiFetch('/api/v1/ai/tools')
+  const response = await apiFetch('/api/v1/tools/catalog')
   const body = await json<{ tools: AiToolInfo[] }>(response)
   return body.tools
 }
@@ -93,6 +93,6 @@ export async function speakText(text: string): Promise<Blob> {
 }
 
 export async function contextVars(): Promise<Record<string, { type: string; docs: string }>> {
-  const response = await apiFetch('/api/v1/skills/context-vars')
+  const response = await apiFetch('/api/v1/tools/skills/context-vars')
   return json<Record<string, { type: string; docs: string }>>(response)
 }

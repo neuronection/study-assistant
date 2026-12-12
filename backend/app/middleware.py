@@ -46,7 +46,19 @@ from .services.platform.registration import (
 # since plan 21); AI surfaces (the gateway-backed /ai + /chat routes)
 # ride AI; every other /api/ path rides DEFAULT.
 _AUTH_BUCKET_SUFFIXES = ("/auth/login", "/auth/register", "/admin/instance", "/me/password")
-_AI_BUCKET_PREFIXES = ("/api/v1/ai", "/api/v1/chat")
+_AI_BUCKET_PREFIXES = (
+    "/api/v1/ai",
+    "/api/v1/chat",
+    # Plan 89-2 aliases and their canonical tool paths. The old root paths
+    # must ride the same bucket as the canonical path (ADR-0084 alias
+    # fingerprint equality), so both sides are listed explicitly.
+    "/api/v1/providers",
+    "/api/v1/models",
+    "/api/v1/tasks",
+    "/api/v1/search-providers",
+    "/api/v1/tools/catalog",
+    "/api/v1/tools/web-search",
+)
 
 
 def api_bucket_for(scope: dict[str, Any]) -> str | None:
