@@ -532,7 +532,7 @@
       "verb": "Pick how the tutor behaves, per conversation",
       "summary": "Choose a built-in, instance or personal persona for one conversation; a persona can narrow the tools you already have but never unlock new ones. Admins publish instance personas and lock the instance default.",
       "category": "ai",
-      "status": "beta",
+      "status": "shipped",
       "order": 45,
       "proofs": [
         "A switch applies from the next message; earlier turns keep their attribution",
