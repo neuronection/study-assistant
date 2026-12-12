@@ -1553,11 +1553,11 @@
             "update": "persona:write",
             "archive": "persona:write",
             "delete": "persona:write",
-            "duplicate": "persona:write",
             "publish": "persona:write",
             "default": "persona:write",
             "lock": "persona:write",
-            "export": "persona:write"
+            "export": "persona:write",
+            "duplicate": "persona:write"
           },
           "role_flag": {
             "read": "authenticated",
@@ -1565,11 +1565,11 @@
             "update": "authenticated",
             "archive": "authenticated",
             "delete": "authenticated",
-            "duplicate": "authenticated",
             "publish": "is_admin",
             "default": "is_admin",
             "lock": "is_admin",
-            "export": "authenticated"
+            "export": "authenticated",
+            "duplicate": "authenticated"
           }
         },
         "audit": {
@@ -1718,23 +1718,26 @@
           "placement": {
             "shell": "settings",
             "settings_home": {
-              "tab": "personas-admin"
+              "tab": "tools"
             }
           },
           "ui_routes": {
-            "system": "/settings?tab=personas-admin"
+            "system": "/settings?tab=personas-admin",
+            "user": "/settings?tab=tools"
           },
           "scopes": [
-            "system"
+            "system",
+            "user"
           ],
           "route_floor": {
-            "system": "system"
+            "system": "system",
+            "user": "user"
           },
           "visibility": {
-            "owner_field": null,
-            "scope_predicate": "actor.system",
-            "read_scope": "system",
-            "write_scope": "system",
+            "owner_field": "profile_id",
+            "scope_predicate": "profile_id = actor.profile OR actor.system",
+            "read_scope": "system/user",
+            "write_scope": "system/user",
             "list_test": "tests/test_persona_authz.py::test_persona_scope"
           },
           "defaulting": {
@@ -1742,7 +1745,7 @@
               "user",
               "system"
             ],
-            "scope_field": "scope_ref",
+            "scope_field": "profile_id",
             "lock_action": "lock"
           },
           "locking": {
@@ -1757,8 +1760,7 @@
             "destructive": [
               "delete"
             ],
-            "confirmation": "server_typed_echo",
-            "bulk_max": 1,
+            "bulk_max": 50,
             "bulk_erase_forbidden": true,
             "requires_step_up": [
               "publish",
@@ -1788,17 +1790,18 @@
           "adoption": {
             "status": "pending",
             "owner": "study",
-            "target_phase": "87b-5",
+            "target_phase": "4",
             "expiry": "2027-02-01",
             "allowlist": [
-              "/settings?tab=personas-admin"
+              "/settings?tab=personas-admin",
+              "/settings?tab=tools"
             ],
             "conformance": "frontend/src/features/settings/adminSurface.test.ts",
             "evidence": {
               "run": "ci/admin-surface",
-              "command": "pnpm test -- src/features/settings/adminSurface.test.ts",
+              "command": "pnpm test -- --run adminSurface",
               "exit": 0,
-              "date": "2026-12-12"
+              "date": "2026-12-11"
             }
           }
         },

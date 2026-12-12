@@ -5,19 +5,19 @@
   "purpose": "One family taxonomy for settings surfaces: what a setting IS decides where it LIVES. Canonical per ADR-0033 / ADR-0031 (sync-and-gate): this file is the master; product repos vendor it byte-identical under contracts/ and scripts/verify-wiring.sh flags drift. A setting may not ship (or move) in any product without a domain entry (or adopter line) here.",
   "groups": {
     "ai": {
-      "title": "AI \u2014 model access & assignment",
-      "membership": "If the setting names a provider endpoint, a model-API key, a model row, or a capability-to-model assignment slot, it is ai.*. Nothing else may live under the AI tabs \u2014 not web search, not discovery, not integrations, not behavior knobs."
+      "title": "AI — model access & assignment",
+      "membership": "If the setting names a provider endpoint, a model-API key, a model row, or a capability-to-model assignment slot, it is ai.*. Nothing else may live under the AI tabs — not web search, not discovery, not integrations, not behavior knobs."
     },
     "tools": {
-      "title": "Tools \u2014 non-model capabilities",
-      "membership": "If the assistant invokes it at run time as a capability/tool and it is not a model, it is tools.*: web search providers, discovery sources, scanned sources, translation, generated-content language policy, indexing, memories, the tool catalog, connectors, skills. Decision and agent BEHAVIOR (thresholds, scope, rules, iterations) lives here too \u2014 their SETUP (provider, model, assignment) stays in ai.* (ADR-0032)."
+      "title": "Tools — non-model capabilities",
+      "membership": "If the assistant invokes it at run time as a capability/tool and it is not a model, it is tools.*: web search providers, discovery sources, scanned sources, translation, generated-content language policy, indexing, memories, the tool catalog, connectors, skills. Decision and agent BEHAVIOR (thresholds, scope, rules, iterations) lives here too — their SETUP (provider, model, assignment) stays in ai.* (ADR-0032)."
     },
     "automations": {
-      "title": "Automations \u2014 scheduled autonomous runs",
+      "title": "Automations — scheduled autonomous runs",
       "membership": "If the setting defines or schedules an autonomous run (prompt or mini-app schedule, saved-search digest rhythms: interval/daily/weekly/cron, timezone, enable), it is automations.*."
     },
     "app": {
-      "title": "App-level \u2014 the product itself",
+      "title": "App-level — the product itself",
       "membership": "Settings about the product rather than the assistant's capabilities: general/appearance/interface language (device/user; instance default where offered), account & security, data (backup/export/trash), users (admin), developer/diagnostics, voice I/O, hotkeys, commands, mini-apps, notifications. Family-constrained only by the naming and i18n rules; product-specific tabs are declared per product below."
     }
   },
@@ -31,7 +31,7 @@
         "tab": "ai",
         "section": "providers"
       },
-      "secrets": "product secret store (OS keyring / Fernet atrest) \u2014 never a plaintext column",
+      "secrets": "product secret store (OS keyring / Fernet atrest) — never a plaintext column",
       "scope": "user + system (multi-user web) / profile (local-first desktop)",
       "adopters": {
         "desktop-assistant": "aligned",
@@ -62,7 +62,7 @@
       "id": "ai.tasks",
       "group": "ai",
       "title": "Task assignments",
-      "definition": "Capability/task \u2192 model slots (text/vision/stt/tts/embeddings), the decision default slot (decision) and its decision:<kind> override slots, primary + fallback \u2014 resolution per ADR-0036 (kind override \u2192 decision default \u2192 unassigned). Capability defaults are single-slot per ADR-0037 (fallbacks live only on specialist assignments: task rows and decision:<kind> overrides). Includes the decision-group privacy note.",
+      "definition": "Capability/task → model slots (text/vision/stt/tts/embeddings), the decision default slot (decision) and its decision:<kind> override slots, primary + fallback — resolution per ADR-0036 (kind override → decision default → unassigned). Capability defaults are single-slot per ADR-0037 (fallbacks live only on specialist assignments: task rows and decision:<kind> overrides). Includes the decision-group privacy note.",
       "home": {
         "tab": "ai",
         "section": "tasks"
@@ -85,12 +85,12 @@
         "tab": "tools",
         "section": "web-search"
       },
-      "secrets": "product secret store \u2014 never a plaintext column",
+      "secrets": "product secret store — never a plaintext column",
       "scope": "user (web) / profile (desktop)",
       "adopters": {
-        "desktop-assistant": "aligned (section id 'search': ordered multi-provider list; catalog + fixtures vendored, parity wall \u2014 plan 28 Phase 3)",
+        "desktop-assistant": "aligned (section id 'search': ordered multi-provider list; catalog + fixtures vendored, parity wall — plan 28 Phase 3)",
         "study-assistant": "aligned (multi-provider family shape since plan 28 Phase 1: ordered providers[] + vendored adapter core, ADR-0035)",
-        "career-assistant": "aligned (ordered providers[] shape + catalog since plan 28 Phase 4; career's SSRF-guarded searxng transport stays app-side \u2014 searxng ships, keyed POST providers wait for guarded adapters)",
+        "career-assistant": "aligned (ordered providers[] shape + catalog since plan 28 Phase 4; career's SSRF-guarded searxng transport stays app-side — searxng ships, keyed POST providers wait for guarded adapters)",
         "health-assistant/core": "n/a (no web search yet)"
       }
     },
@@ -155,7 +155,7 @@
       "scope": "profile",
       "adopters": {
         "desktop-assistant": "aligned (section id 'translation')",
-        "career-assistant": "n/a (no provider surface: the TRANSLATE gateway task and offline local-model batches cover generation \u2014 plan 121; the catalog-overlay review queue lives in the Taxonomy admin page, not settings)"
+        "career-assistant": "n/a (no provider surface: the TRANSLATE gateway task and offline local-model batches cover generation — plan 121; the catalog-overlay review queue lives in the Taxonomy admin page, not settings)"
       }
     },
     {
@@ -177,7 +177,7 @@
       "id": "tools.decisions",
       "group": "tools",
       "title": "Decision behavior",
-      "definition": "How the assistant decides: act/confirm thresholds, scope, route tools, prompt steer, rules, version pinning. Setup (provider/model/assignment) is ai.* (ADR-0032) \u2014 only behavior lives here.",
+      "definition": "How the assistant decides: act/confirm thresholds, scope, route tools, prompt steer, rules, version pinning. Setup (provider/model/assignment) is ai.* (ADR-0032) — only behavior lives here.",
       "home": {
         "tab": "tools",
         "section": "decisions"
@@ -221,18 +221,18 @@
     {
       "id": "tools.connectors",
       "group": "tools",
-      "title": "Connectors \u2014 the MCP server surface",
+      "title": "Connectors — the MCP server surface",
       "definition": "The MCP server section: endpoint + transport, the write-access switch, client tokens (sealed, shown once), the live tool catalog and the recent-call audit.",
       "home": {
         "tab": "tools",
         "section": "mcp"
       },
-      "secrets": "product secret store \u2014 never a plaintext column",
+      "secrets": "product secret store — never a plaintext column",
       "scope": "user",
       "adopters": {
-        "study-assistant": "aligned (connectors section manages MCP server instances \u2014 D19 rows with keyring token/env slots, per-tool allowlists, explicit refresh \u2014 plus the read-only MCP resource-server info card, ADR-0012; plan 32 Phase 7)",
+        "study-assistant": "aligned (connectors section manages MCP server instances — D19 rows with keyring token/env slots, per-tool allowlists, explicit refresh — plus the read-only MCP resource-server info card, ADR-0012; plan 32 Phase 7)",
         "career-assistant": "aligned (plan 148: MCP-only after sources split off)",
-        "health-assistant/core": "n/a (data-source connectors \u2014 the extension integrations \u2014 live in the user-tier Integrations page: config-flow instances with sealed credential slots, not the tools tab; the tools tab hosts only tools.agent)"
+        "health-assistant/core": "n/a (data-source connectors — the extension integrations — live in the user-tier Integrations page: config-flow instances with sealed credential slots, not the tools tab; the tools tab hosts only tools.agent)"
       }
     },
     {
@@ -311,7 +311,7 @@
       },
       "scope": "device/user (desktop or About route)",
       "adopters": {
-        "desktop-assistant": "aligned (About \u2192 Updates)",
+        "desktop-assistant": "aligned (About → Updates)",
         "career-assistant": "aligned (About route + version badge)",
         "study-assistant": "aligned (About route + sidebar version badge)",
         "health-assistant/core": "n/a (no version-check surface yet)"
@@ -428,7 +428,7 @@
       "home": {
         "tab": "notifications"
       },
-      "secrets": "channel credentials/feed tokens in the product secret store \u2014 never preference JSON",
+      "secrets": "channel credentials/feed tokens in the product secret store — never preference JSON",
       "scope": "user + instance default where offered",
       "adopters": {
         "career-assistant": "aligned (Notifications tab; channel secrets sealed)",
@@ -476,7 +476,7 @@
       "id": "app.data",
       "group": "app",
       "title": "Data & Cost",
-      "definition": "Local AI usage ledger (recorded call-time micro-USD cost, tokens, unpriced/partial counts) and the per-model price overrides/effective built-in list prices. Price is a per-model attribute; the editor lives here in P1 (Data & Cost \u2192 Prices), the ledger is app.*, and a later single move to ai.models is allowed only as a move, never a second editor.",
+      "definition": "Local AI usage ledger (recorded call-time micro-USD cost, tokens, unpriced/partial counts) and the per-model price overrides/effective built-in list prices. Price is a per-model attribute; the editor lives here in P1 (Data & Cost → Prices), the ledger is app.*, and a later single move to ai.models is allowed only as a move, never a second editor.",
       "home": {
         "tab": "data",
         "section": "overview"
@@ -508,13 +508,13 @@
     {
       "id": "tools.job-sources",
       "group": "tools",
-      "title": "Job sources \u2014 posting ingestion",
+      "title": "Job sources — posting ingestion",
       "definition": "Job-source connector instances (catalog-driven, sealed secrets, probes, query plans, presets).",
       "home": {
         "tab": "tools",
         "section": "job-sources"
       },
-      "secrets": "product secret store \u2014 sealed at rest, shown as hints only",
+      "secrets": "product secret store — sealed at rest, shown as hints only",
       "scope": "instance (admin)",
       "adopters": {
         "career-assistant": "aligned (plan 154: split from tools.connectors; plan 186: extension sources split off)"
@@ -523,13 +523,13 @@
     {
       "id": "tools.extensions",
       "group": "tools",
-      "title": "Extension sources \u2014 third-party source bundles",
+      "title": "Extension sources — third-party source bundles",
       "definition": "Extension sources imported from git (digest-pinned, consent-gated, managed spawns): third-party posting bundles an admin installs onto a running instance.",
       "home": {
         "tab": "tools",
         "section": "extensions"
       },
-      "secrets": "product secret store \u2014 sealed at rest, shown as hints only",
+      "secrets": "product secret store — sealed at rest, shown as hints only",
       "scope": "instance (admin)",
       "adopters": {
         "career-assistant": "aligned (plan 186: split from the combined sources domain)"
@@ -556,7 +556,7 @@
       "id": "tools.mappings",
       "group": "tools",
       "title": "Job mappings",
-      "definition": "Job-post \u2192 job-type mapping operations: coverage funnel (active/described/extracted/mapped/accounted-for), unmapped triage with typed outcomes, per-source and per-job-type breakdowns, decision trace, extraction and re-decide run controls. The mapping behavior switches stay in Taxonomy; the embeddings index stays tools.retrieval.",
+      "definition": "Job-post → job-type mapping operations: coverage funnel (active/described/extracted/mapped/accounted-for), unmapped triage with typed outcomes, per-source and per-job-type breakdowns, decision trace, extraction and re-decide run controls. The mapping behavior switches stay in Taxonomy; the embeddings index stays tools.retrieval.",
       "home": {
         "tab": "tools",
         "section": "mappings"
@@ -587,10 +587,10 @@
     "INV-1: An 'aligned' surface hosts only domains whose group matches its tab's group. AI tabs (personal and instance) host exactly ai.* domains.",
     "INV-2: Web search provider config (tools.web-search) never appears under AI providers, models, or tasks.",
     "INV-3: Behavior (tools.decisions, tools.agent) never carries setup; setup (key, model, assignment) never carries behavior.",
-    "INV-4: Secrets for ai.* and tools.* domains go to the product secret store (OS keyring on desktop, Fernet atrest / keyring seal on web) \u2014 never plaintext config or preference JSON.",
+    "INV-4: Secrets for ai.* and tools.* domains go to the product secret store (OS keyring on desktop, Fernet atrest / keyring seal on web) — never plaintext config or preference JSON.",
     "INV-5: Tab and section ids are kebab-case ASCII; labels resolve through the product's i18n layer (settings.tabs.<id> pattern where the app has i18n keys).",
     "INV-6: Settings deep links use the grammar declared per product in `products.<id>.url_grammar` (`query` = ?tab=<id>&section=<id>; `route` = /settings/<tab> with ?section=<id>; desktop = settings-shell navigation). Legacy ids/routes redirect, never 404.",
-    "INV-7: A product's declared nav (products block) matches its actual UI arrays \u2014 enforced by a per-product conformance test against the vendored copy of this file.",
+    "INV-7: A product's declared nav (products block) matches its actual UI arrays — enforced by a per-product conformance test against the vendored copy of this file.",
     "INV-8: New settings classify here before the UI ships: the PR adds the domain entry (or an adopter line) in the same wave.",
     "INV-9: A product's `tabs` is the shipped truth; `target_tabs` is the plan-82 target. `status` is `aligned` only after the product UI moves; a map change alone never flips it.",
     "INV-10: A product adopting the family settings IA declares a `general` tab in `target_tabs`; `app.language.home.tab` is `general`; the current and target quick-switch surfaces are recorded (`quick_switch`, `quick_switch_target`)."
@@ -810,7 +810,7 @@
               ]
             }
           ],
-          "note": "hosts exactly ai.* since plan 27 Phase 2 \u2014 legacy ?section=skills|mcp deep links redirect to the tools tab"
+          "note": "hosts exactly ai.* since plan 27 Phase 2 — legacy ?section=skills|mcp deep links redirect to the tools tab"
         },
         {
           "id": "tools",
@@ -868,7 +868,7 @@
               "note": "personal (profile-scoped) personas; plan 87b"
             }
           ],
-          "note": "assembled across plan 27 Phases 1\u20132: cards that used to sit under AI providers + the former top-level 'search' tab + the former AI skills/mcp sections"
+          "note": "assembled across plan 27 Phases 1–2: cards that used to sit under AI providers + the former top-level 'search' tab + the former AI skills/mcp sections"
         },
         {
           "id": "personas-admin",
@@ -962,7 +962,7 @@
               ]
             }
           ],
-          "note": "personal AI configuration (user scope) since ADR-0069 / plan 215; hosts exactly ai.* since plan 27 Phase 3 \u2014 the former admin 'web' tab moved to tools; legacy ?tab=web redirects"
+          "note": "personal AI configuration (user scope) since ADR-0069 / plan 215; hosts exactly ai.* since plan 27 Phase 3 — the former admin 'web' tab moved to tools; legacy ?tab=web redirects"
         },
         {
           "id": "ai-admin",
@@ -989,7 +989,7 @@
               ]
             }
           ],
-          "note": "instance AI configuration (system scope, admins) since ADR-0069 / plan 215 \u2014 the personal surface is 'ai'"
+          "note": "instance AI configuration (system scope, admins) since ADR-0069 / plan 215 — the personal surface is 'ai'"
         },
         {
           "id": "tools",
@@ -1014,7 +1014,7 @@
                 "tools.job-sources",
                 "tools.extensions"
               ],
-              "note": "plan 186 split the domains; the section id stays 'sources' until the UI split ships (plan 186 step 3) \u2014 one section hosting both domains keeps INV-7 true in the interim"
+              "note": "plan 186 split the domains; the section id stays 'sources' until the UI split ships (plan 186 step 3) — one section hosting both domains keeps INV-7 true in the interim"
             },
             {
               "id": "retrieval",
@@ -1054,7 +1054,7 @@
           "id": "companies",
           "group": "app",
           "admin": true,
-          "note": "plan 135: the company-matching review surface (aliases with provenance/state, never-link exclusions, the gray-band queue, merge suggestions, matcher thresholds) \u2014 an admin review surface after the taxonomy-tab precedent, not a behavior-knob settings group; the thresholds are matcher rules, not tools.* sections"
+          "note": "plan 135: the company-matching review surface (aliases with provenance/state, never-link exclusions, the gray-band queue, merge suggestions, matcher thresholds) — an admin review surface after the taxonomy-tab precedent, not a behavior-knob settings group; the thresholds are matcher rules, not tools.* sections"
         },
         {
           "id": "users",
@@ -1122,7 +1122,7 @@
               ]
             }
           ],
-          "note": "scope-tiered navs (user/tenant/system) stay product-specific; hosts exactly ai.* since plan 27 Phase 4 \u2014 legacy ?tab=agent redirects to the tier's tools page"
+          "note": "scope-tiered navs (user/tenant/system) stay product-specific; hosts exactly ai.* since plan 27 Phase 4 — legacy ?tab=agent redirects to the tier's tools page"
         },
         {
           "id": "data",
@@ -1195,7 +1195,7 @@
         {
           "id": "settings",
           "group": "app",
-          "note": "connection + preferences only (localStorage); out of scope until it grows BYOK (plan 26 \u00a712)"
+          "note": "connection + preferences only (localStorage); out of scope until it grows BYOK (plan 26 §12)"
         }
       ],
       "url_grammar": "route",
