@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any, cast
 
 from conftest import AnonymousTestClient, mint_session
 from fastapi import FastAPI
@@ -89,8 +90,8 @@ def _common(path: str) -> str | None:
     return None
 
 
-def _schema(client: TestClient) -> dict:
-    return client.app.openapi()
+def _schema(client: TestClient) -> dict[str, Any]:
+    return cast("dict[str, Any]", cast(Any, client.app).openapi())
 
 
 def _plain_client(app: FastAPI, email: str = "surface-plain@study.local") -> TestClient:
@@ -101,12 +102,12 @@ def _plain_client(app: FastAPI, email: str = "surface-plain@study.local") -> Tes
     )
 
 
-def _assert_alias_headers(response) -> None:
+def _assert_alias_headers(response: Any) -> None:
     assert response.headers["Deprecation"] == DEPRECATION_HEADER
     assert response.headers["Sunset"] == SUNSET_HEADER
 
 
-def test_contract_declares_study_resources_and_aliases():
+def test_contract_declares_study_resources_and_aliases() -> None:
     contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
     resources = {row["id"]: row for row in contract["resources"]}
     adoption = contract["products"][PRODUCT]["resources"]
@@ -146,11 +147,11 @@ def test_contract_declares_study_resources_and_aliases():
         assert alias["conformance"] == "backend/tests/test_api_surface.py"
 
 
-def _under(paths: dict, base: str) -> list[str]:
+def _under(paths: dict[str, Any], base: str) -> list[str]:
     return [path for path in paths if path == base or path.startswith(base + "/")]
 
 
-def test_canonical_and_alias_paths_are_mounted(client: TestClient):
+def test_canonical_and_alias_paths_are_mounted(client: TestClient) -> None:
     paths = _schema(client)["paths"]
     for path in CANONICAL.values():
         mounted = _under(paths, path)
@@ -179,7 +180,7 @@ def test_canonical_and_alias_paths_are_mounted(client: TestClient):
                 assert operation.get("deprecated") is True, (method, live)
 
 
-def test_operation_ids_are_globally_unique_and_tagged(client: TestClient):
+def test_operation_ids_are_globally_unique_and_tagged(client: TestClient) -> None:
     operation_ids: list[str] = []
     for path, methods in _schema(client)["paths"].items():
         for method, operation in methods.items():
@@ -193,7 +194,7 @@ def test_operation_ids_are_globally_unique_and_tagged(client: TestClient):
     assert len(operation_ids) == len(set(operation_ids))
 
 
-def test_extracted_artifact_matches_the_live_common_routes(client: TestClient):
+def test_extracted_artifact_matches_the_live_common_routes(client: TestClient) -> None:
     schema = _schema(client)
     live = {
         (method.upper(), path)
@@ -209,14 +210,14 @@ def test_extracted_artifact_matches_the_live_common_routes(client: TestClient):
         assert row["name"]
 
 
-def test_old_and_canonical_paths_share_a_rate_bucket():
+def test_old_and_canonical_paths_share_a_rate_bucket() -> None:
     for old, canonical, expected in RATE_BUCKET_PAIRS:
         old_bucket = api_bucket_for({"path": old})
         new_bucket = api_bucket_for({"path": canonical})
         assert old_bucket == new_bucket == expected, (old, canonical, old_bucket, new_bucket)
 
 
-def test_persona_default_route_order_and_alias_parity(client: TestClient):
+def test_persona_default_route_order_and_alias_parity(client: TestClient) -> None:
     app = client.app
     assert isinstance(app, FastAPI)
     with app.state.session_factory() as session:
@@ -260,7 +261,7 @@ def test_persona_default_route_order_and_alias_parity(client: TestClient):
     _assert_alias_headers(legacy_locked)
     client.put("/api/v1/admin/personas/default/lock", json={"locked": False})
 
-    plain = _plain_client(client.app)
+    plain = _plain_client(cast(FastAPI, client.app))
     assert plain.get("/api/v1/personas/default").status_code == 200
     assert plain.get("/api/v1/persona-defaults").status_code == 200
     assert plain.get("/api/v1/admin/personas/default").status_code == 403
@@ -272,7 +273,7 @@ def test_persona_default_route_order_and_alias_parity(client: TestClient):
     assert canonical_anon.status_code == alias_anon.status_code == 401
 
 
-def test_ai_config_alias_parity(client: TestClient):
+def test_ai_config_alias_parity(client: TestClient) -> None:
     pairs = (
         ("/api/v1/ai/providers", "/api/v1/providers"),
         ("/api/v1/ai/providers/presets", "/api/v1/providers/presets"),
@@ -288,7 +289,7 @@ def test_ai_config_alias_parity(client: TestClient):
         assert "Deprecation" not in canonical_response.headers
         _assert_alias_headers(alias_response)
 
-    plain = _plain_client(client.app, "surface-ai@study.local")
+    plain = _plain_client(cast(FastAPI, client.app), "surface-ai@study.local")
     for canonical, alias in (("/api/v1/ai/providers", "/api/v1/providers"),):
         assert plain.get(canonical).status_code == 403
         assert plain.get(alias).status_code == 403
@@ -303,7 +304,7 @@ def test_ai_config_alias_parity(client: TestClient):
         assert canonical_response.json() == alias_response.json()
 
 
-def test_tools_alias_parity(client: TestClient):
+def test_tools_alias_parity(client: TestClient) -> None:
     pairs = (
         ("/api/v1/tools/connectors/servers", "/api/v1/mcp/servers"),
         ("/api/v1/tools/connectors/charter", "/api/v1/mcp/charter"),
