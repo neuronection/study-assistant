@@ -52,7 +52,7 @@ directory. The settings surfaces follow the family settings map
 
 The instance lifecycle, end to end:
 
-1. **Create (disabled)** — `POST /api/v1/mcp/servers` validates the
+1. **Create (disabled)** — `POST /api/v1/tools/connectors/servers` validates the
    shape (transport rules, limits from the
    [Authoring tables](authoring-and-configuration.md)), stores the row
    with `enabled: false`, seals token/env into the keyring.

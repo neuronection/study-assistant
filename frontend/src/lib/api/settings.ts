@@ -22,12 +22,12 @@ export type SkillInfo = Schemas['SkillOut']
 export type SkillVersionInfo = Schemas['VersionOut']
 
 export async function listProviders(): Promise<Provider[]> {
-  const response = await apiFetch('/api/v1/providers')
+  const response = await apiFetch('/api/v1/ai/providers')
   return json<Provider[]>(response)
 }
 
 export async function listPresets(): Promise<Record<string, ProviderPreset>> {
-  const response = await apiFetch('/api/v1/providers/presets')
+  const response = await apiFetch('/api/v1/ai/providers/presets')
   return json<Record<string, ProviderPreset>>(response)
 }
 
@@ -37,7 +37,7 @@ export async function setupProviderPreset(
   presetKey: string,
   body: { api_key?: string | null; name?: string | null; options?: ProviderSetupOptions | null }
 ): Promise<ProviderSetupResult> {
-  const response = await apiFetch(`/api/v1/providers/${presetKey}/setup`, {
+  const response = await apiFetch(`/api/v1/ai/providers/${presetKey}/setup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -49,7 +49,7 @@ export async function setProviderDefault(
   providerId: string,
   body: { model_name: string; task?: string }
 ): Promise<void> {
-  const response = await apiFetch(`/api/v1/providers/${providerId}/set-default`, {
+  const response = await apiFetch(`/api/v1/ai/providers/${providerId}/set-default`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -78,7 +78,7 @@ export function setupErrorDetail(detail: unknown): ProviderSetupErrorDetail | nu
 }
 
 export async function detectLocalEngines(): Promise<LocalEngineHit[]> {
-  const response = await apiFetch('/api/v1/providers/detect-local')
+  const response = await apiFetch('/api/v1/ai/providers/detect-local')
   return json<LocalEngineHit[]>(response)
 }
 
@@ -90,7 +90,7 @@ export async function createProvider(body: {
   is_local?: boolean | null
   country?: string | null
 }): Promise<Provider> {
-  const response = await apiFetch('/api/v1/providers', {
+  const response = await apiFetch('/api/v1/ai/providers', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -99,7 +99,7 @@ export async function createProvider(body: {
 }
 
 export async function testProvider(id: string): Promise<Provider> {
-  const response = await apiFetch(`/api/v1/providers/${id}/test`, { method: 'POST' })
+  const response = await apiFetch(`/api/v1/ai/providers/${id}/test`, { method: 'POST' })
   return json<Provider>(response)
 }
 
@@ -114,7 +114,7 @@ export async function updateProvider(
     country?: string | null
   }
 ): Promise<Provider> {
-  const response = await apiFetch(`/api/v1/providers/${id}`, {
+  const response = await apiFetch(`/api/v1/ai/providers/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -123,24 +123,24 @@ export async function updateProvider(
 }
 
 export async function deleteProvider(id: string): Promise<void> {
-  const response = await apiFetch(`/api/v1/providers/${id}`, { method: 'DELETE' })
+  const response = await apiFetch(`/api/v1/ai/providers/${id}`, { method: 'DELETE' })
   if (!response.ok && response.status !== 204) {
     throw new Error(`delete failed: ${response.status}`)
   }
 }
 
 export async function listModels(): Promise<AiModel[]> {
-  const response = await apiFetch('/api/v1/models')
+  const response = await apiFetch('/api/v1/ai/models')
   return json<AiModel[]>(response)
 }
 
 export async function discoverModels(providerId: string): Promise<AiModel[]> {
-  const response = await apiFetch(`/api/v1/providers/${providerId}/models`, { method: 'POST' })
+  const response = await apiFetch(`/api/v1/ai/providers/${providerId}/models`, { method: 'POST' })
   return json<AiModel[]>(response)
 }
 
 export async function listRemoteModels(providerId: string): Promise<RemoteModelInfo[]> {
-  const response = await apiFetch(`/api/v1/providers/${providerId}/remote-models`)
+  const response = await apiFetch(`/api/v1/ai/providers/${providerId}/remote-models`)
   return json<RemoteModelInfo[]>(response)
 }
 
@@ -155,7 +155,7 @@ export async function createModel(body: {
   max_tokens?: number | null
   decision_transport?: string | null
 }): Promise<AiModel> {
-  const response = await apiFetch('/api/v1/models', {
+  const response = await apiFetch('/api/v1/ai/models', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -175,7 +175,7 @@ export async function updateModel(
     decision_transport?: string | null
   }
 ): Promise<AiModel> {
-  const response = await apiFetch(`/api/v1/models/${id}`, {
+  const response = await apiFetch(`/api/v1/ai/models/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -184,14 +184,14 @@ export async function updateModel(
 }
 
 export async function deleteModel(id: string): Promise<void> {
-  const response = await apiFetch(`/api/v1/models/${id}`, { method: 'DELETE' })
+  const response = await apiFetch(`/api/v1/ai/models/${id}`, { method: 'DELETE' })
   if (!response.ok && response.status !== 204) {
     throw new Error(`delete failed: ${response.status}`)
   }
 }
 
 export async function listTasks(): Promise<TaskInfo[]> {
-  const response = await apiFetch('/api/v1/tasks')
+  const response = await apiFetch('/api/v1/ai/tasks')
   return json<TaskInfo[]>(response)
 }
 
@@ -200,7 +200,7 @@ export async function assignTask(
   modelId: string | null,
   fallbackModelId: string | null = null
 ): Promise<TaskInfo> {
-  const response = await apiFetch(`/api/v1/tasks/${task}`, {
+  const response = await apiFetch(`/api/v1/ai/tasks/${task}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model_id: modelId, fallback_model_id: fallbackModelId }),
@@ -209,7 +209,7 @@ export async function assignTask(
 }
 
 export async function listTaskDefaults(): Promise<DefaultTaskInfo[]> {
-  const response = await apiFetch('/api/v1/tasks/defaults')
+  const response = await apiFetch('/api/v1/ai/tasks/defaults')
   return json<DefaultTaskInfo[]>(response)
 }
 
@@ -218,7 +218,7 @@ export async function assignTaskDefault(
   modelId: string | null,
   fallbackModelId: string | null = null
 ): Promise<DefaultTaskInfo> {
-  const response = await apiFetch(`/api/v1/tasks/defaults/${requires}`, {
+  const response = await apiFetch(`/api/v1/ai/tasks/defaults/${requires}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model_id: modelId, fallback_model_id: fallbackModelId }),
@@ -279,7 +279,7 @@ export async function setTaskBudget(
   task: string,
   monthlyCapUsd: number | null
 ): Promise<TaskInfo> {
-  const response = await apiFetch(`/api/v1/tasks/${task}/budget`, {
+  const response = await apiFetch(`/api/v1/ai/tasks/${task}/budget`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ monthly_cap_usd: monthlyCapUsd }),
@@ -288,12 +288,12 @@ export async function setTaskBudget(
 }
 
 export async function listSkills(): Promise<SkillInfo[]> {
-  const response = await apiFetch('/api/v1/skills')
+  const response = await apiFetch('/api/v1/tools/skills')
   return json<SkillInfo[]>(response)
 }
 
 export async function skillVersions(skillKey: string): Promise<SkillVersionInfo[]> {
-  const response = await apiFetch(`/api/v1/skills/${skillKey}/versions`)
+  const response = await apiFetch(`/api/v1/tools/skills/${skillKey}/versions`)
   return json<SkillVersionInfo[]>(response)
 }
 
@@ -307,7 +307,7 @@ export async function saveSkillVersion(
     contract?: Record<string, unknown> | null
   }
 ): Promise<SkillVersionInfo> {
-  const response = await apiFetch(`/api/v1/skills/${skillKey}/versions`, {
+  const response = await apiFetch(`/api/v1/tools/skills/${skillKey}/versions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -320,14 +320,14 @@ export async function activateSkillVersion(
   versionId: string
 ): Promise<SkillVersionInfo> {
   const response = await apiFetch(
-    `/api/v1/skills/${skillKey}/versions/${versionId}/activate`,
+    `/api/v1/tools/skills/${skillKey}/versions/${versionId}/activate`,
     { method: 'POST' }
   )
   return json<SkillVersionInfo>(response)
 }
 
 export async function restoreSkillDefault(skillKey: string): Promise<SkillVersionInfo> {
-  const response = await apiFetch(`/api/v1/skills/${skillKey}/restore`, { method: 'POST' })
+  const response = await apiFetch(`/api/v1/tools/skills/${skillKey}/restore`, { method: 'POST' })
   return json<SkillVersionInfo>(response)
 }
 
@@ -336,7 +336,7 @@ export type SkillPackPreview = components['schemas']['SkillPackPreviewOut']
 export type SkillPackCommit = components['schemas']['SkillPackCommitOut']
 
 export async function exportSkillPack(keys: string[]): Promise<SkillPack> {
-  const response = await apiFetch('/api/v1/skills/export', {
+  const response = await apiFetch('/api/v1/tools/skills/export', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ keys }),
@@ -345,7 +345,7 @@ export async function exportSkillPack(keys: string[]): Promise<SkillPack> {
 }
 
 export async function importSkillPackPreview(pack: unknown): Promise<SkillPackPreview> {
-  const response = await apiFetch('/api/v1/skills/packs/import?dry_run=true', {
+  const response = await apiFetch('/api/v1/tools/skills/packs/import?dry_run=true', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(pack),
@@ -358,7 +358,7 @@ export async function importSkillPackCommit(
   resolutions: Record<string, string>
 ): Promise<SkillPackCommit> {
   const query = new URLSearchParams({ dry_run: 'false', resolutions: JSON.stringify(resolutions) })
-  const response = await apiFetch(`/api/v1/skills/packs/import?${query.toString()}`, {
+  const response = await apiFetch(`/api/v1/tools/skills/packs/import?${query.toString()}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(pack),
@@ -371,7 +371,7 @@ export async function skillResolution(
   courseId?: string | null
 ): Promise<{ chain: Record<string, string>; active: SkillVersionInfo | null }> {
   const params = courseId ? `?course_id=${courseId}` : ''
-  const response = await apiFetch(`/api/v1/skills/${skillKey}/resolution${params}`)
+  const response = await apiFetch(`/api/v1/tools/skills/${skillKey}/resolution${params}`)
   return json<{ chain: Record<string, string>; active: SkillVersionInfo | null }>(response)
 }
 
@@ -384,7 +384,7 @@ export async function skillTestRun(
   constraints: { kind: string; params: Record<string, unknown> }[]
   skill_version_id: string
 }> {
-  const response = await apiFetch('/api/v1/skills/test-run', {
+  const response = await apiFetch('/api/v1/tools/skills/test-run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ skill_key: skillKey, context }),

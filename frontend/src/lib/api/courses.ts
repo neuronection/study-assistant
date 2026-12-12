@@ -407,7 +407,7 @@ export async function listStudyStates(): Promise<Record<string, { status: string
 }
 
 export async function listCourseTypes(): Promise<CourseTypeInfo[]> {
-  const response = await apiFetch('/api/v1/skills/course-types')
+  const response = await apiFetch('/api/v1/tools/skills/course-types')
   return json<CourseTypeInfo[]>(response)
 }
 
@@ -416,7 +416,7 @@ export async function createCourseType(body: {
   name: string
   description?: string | null
 }): Promise<CourseTypeInfo> {
-  const response = await apiFetch('/api/v1/skills/course-types', {
+  const response = await apiFetch('/api/v1/tools/skills/course-types', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

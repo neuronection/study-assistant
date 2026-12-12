@@ -26416,6 +26416,7 @@
     },
     "/api/v1/admin/persona-defaults": {
       "get": {
+        "deprecated": true,
         "operationId": "admin_get_default_api_v1_admin_persona_defaults_get",
         "parameters": [
           {
@@ -26457,6 +26458,7 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "operationId": "admin_set_default_api_v1_admin_persona_defaults_put",
         "parameters": [
           {
@@ -26526,6 +26528,7 @@
     },
     "/api/v1/admin/persona-defaults/lock": {
       "put": {
+        "deprecated": true,
         "operationId": "admin_lock_default_api_v1_admin_persona_defaults_lock_put",
         "requestBody": {
           "content": {
@@ -26652,6 +26655,157 @@
           }
         },
         "summary": "Admin Create Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/default": {
+      "get": {
+        "operationId": "admin_get_default_api_v1_admin_personas_default_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "system",
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaDefaultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Get Default",
+        "tags": [
+          "personas-admin"
+        ]
+      },
+      "put": {
+        "operationId": "admin_set_default_api_v1_admin_personas_default_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "system",
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "locked",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locked"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaDefaultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Set Default",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/default/lock": {
+      "put": {
+        "operationId": "admin_lock_default_api_v1_admin_personas_default_lock_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultLockPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaDefaultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Lock Default",
         "tags": [
           "personas-admin"
         ]
@@ -28374,6 +28528,187 @@
         ]
       }
     },
+    "/api/v1/ai/models": {
+      "get": {
+        "operationId": "list_models_api_v1_ai_models_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "provider_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelOut"
+                  },
+                  "title": "Response List Models Api V1 Ai Models Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Models",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      },
+      "post": {
+        "operationId": "create_model_api_v1_ai_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Model",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/models/{model_id}": {
+      "delete": {
+        "operationId": "delete_model_api_v1_ai_models__model_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Model",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      },
+      "patch": {
+        "operationId": "update_model_api_v1_ai_models__model_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Model",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
     "/api/v1/ai/prices": {
       "get": {
         "operationId": "list_prices_api_v1_ai_prices_get",
@@ -28469,6 +28804,454 @@
         ]
       }
     },
+    "/api/v1/ai/providers": {
+      "get": {
+        "operationId": "list_providers_api_v1_ai_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderOut"
+                  },
+                  "title": "Response List Providers Api V1 Ai Providers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Providers",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      },
+      "post": {
+        "operationId": "create_provider_api_v1_ai_providers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Provider",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/providers/detect-local": {
+      "get": {
+        "operationId": "detect_local_api_v1_ai_providers_detect_local_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocalEngineHitOut"
+                  },
+                  "title": "Response Detect Local Api V1 Ai Providers Detect Local Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Detect Local",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/providers/presets": {
+      "get": {
+        "operationId": "provider_presets_api_v1_ai_providers_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/PresetOut"
+                  },
+                  "title": "Response Provider Presets Api V1 Ai Providers Presets Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Provider Presets",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/providers/{preset_key}/setup": {
+      "post": {
+        "operationId": "setup_preset_provider_api_v1_ai_providers__preset_key__setup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_key",
+            "required": true,
+            "schema": {
+              "title": "Preset Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderSetupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setup Preset Provider",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/providers/{provider_id}": {
+      "delete": {
+        "operationId": "delete_provider_api_v1_ai_providers__provider_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Provider",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      },
+      "patch": {
+        "operationId": "update_provider_api_v1_ai_providers__provider_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Provider",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/providers/{provider_id}/models": {
+      "post": {
+        "operationId": "discover_models_api_v1_ai_providers__provider_id__models_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelOut"
+                  },
+                  "title": "Response Discover Models Api V1 Ai Providers  Provider Id  Models Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discover Models",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/providers/{provider_id}/remote-models": {
+      "get": {
+        "operationId": "remote_models_api_v1_ai_providers__provider_id__remote_models_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RemoteModelOut"
+                  },
+                  "title": "Response Remote Models Api V1 Ai Providers  Provider Id  Remote Models Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remote Models",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/providers/{provider_id}/set-default": {
+      "put": {
+        "operationId": "set_provider_default_api_v1_ai_providers__provider_id__set_default_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDefaultIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Provider Default",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/providers/{provider_id}/test": {
+      "post": {
+        "operationId": "test_provider_api_v1_ai_providers__provider_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Provider",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
     "/api/v1/ai/speak": {
       "post": {
         "operationId": "speak_text_api_v1_ai_speak_post",
@@ -28508,8 +29291,220 @@
         ]
       }
     },
+    "/api/v1/ai/tasks": {
+      "get": {
+        "operationId": "list_tasks_api_v1_ai_tasks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TaskOut"
+                  },
+                  "title": "Response List Tasks Api V1 Ai Tasks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Tasks",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/tasks/defaults": {
+      "get": {
+        "operationId": "list_task_defaults_api_v1_ai_tasks_defaults_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DefaultTaskOut"
+                  },
+                  "title": "Response List Task Defaults Api V1 Ai Tasks Defaults Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Task Defaults",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/tasks/defaults/{requires}": {
+      "put": {
+        "operationId": "put_task_default_api_v1_ai_tasks_defaults__requires__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requires",
+            "required": true,
+            "schema": {
+              "title": "Requires",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskAssignmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultTaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Task Default",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/tasks/{task}": {
+      "put": {
+        "operationId": "put_task_api_v1_ai_tasks__task__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "title": "Task",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskAssignmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Task",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/tasks/{task}/budget": {
+      "put": {
+        "operationId": "put_task_budget_api_v1_ai_tasks__task__budget_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "title": "Task",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Task Budget",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
     "/api/v1/ai/tools": {
       "get": {
+        "deprecated": true,
         "operationId": "list_tools_api_v1_ai_tools_get",
         "responses": {
           "200": {
@@ -33246,6 +34241,7 @@
         },
         "summary": "List Course Tasks",
         "tags": [
+          "ai",
           "ai"
         ]
       }
@@ -33292,6 +34288,7 @@
         },
         "summary": "List Course Task Defaults",
         "tags": [
+          "ai",
           "ai"
         ]
       }
@@ -33353,6 +34350,7 @@
         },
         "summary": "Put Course Task Default",
         "tags": [
+          "ai",
           "ai"
         ]
       }
@@ -33414,6 +34412,7 @@
         },
         "summary": "Put Course Task",
         "tags": [
+          "ai",
           "ai"
         ]
       }
@@ -39267,6 +40266,7 @@
     },
     "/api/v1/mcp/charter": {
       "get": {
+        "deprecated": true,
         "description": "The D19/D22 instance-surface data: the T3 perimeter disclosure is\nthe charter's verbatim copy (paraphrasing it away is a conformance\nfailure) plus the bundled mcp connector's declared capabilities.",
         "operationId": "get_mcp_charter_api_v1_mcp_charter_get",
         "responses": {
@@ -39289,6 +40289,7 @@
     },
     "/api/v1/mcp/servers": {
       "get": {
+        "deprecated": true,
         "operationId": "list_servers_api_v1_mcp_servers_get",
         "responses": {
           "200": {
@@ -39312,6 +40313,7 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "add_server_api_v1_mcp_servers_post",
         "requestBody": {
           "content": {
@@ -39353,6 +40355,7 @@
     },
     "/api/v1/mcp/servers/{server_id}": {
       "delete": {
+        "deprecated": true,
         "operationId": "remove_server_api_v1_mcp_servers__server_id__delete",
         "parameters": [
           {
@@ -39386,6 +40389,7 @@
         ]
       },
       "patch": {
+        "deprecated": true,
         "operationId": "update_server_api_v1_mcp_servers__server_id__patch",
         "parameters": [
           {
@@ -39438,6 +40442,7 @@
     },
     "/api/v1/mcp/servers/{server_id}/refresh": {
       "post": {
+        "deprecated": true,
         "operationId": "refresh_server_api_v1_mcp_servers__server_id__refresh_post",
         "parameters": [
           {
@@ -39936,6 +40941,7 @@
     },
     "/api/v1/models": {
       "get": {
+        "deprecated": true,
         "operationId": "list_models_api_v1_models_get",
         "parameters": [
           {
@@ -39983,10 +40989,12 @@
         },
         "summary": "List Models",
         "tags": [
+          "ai",
           "ai"
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "create_model_api_v1_models_post",
         "requestBody": {
           "content": {
@@ -40022,12 +41030,14 @@
         },
         "summary": "Create Model",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/models/{model_id}": {
       "delete": {
+        "deprecated": true,
         "operationId": "delete_model_api_v1_models__model_id__delete",
         "parameters": [
           {
@@ -40057,10 +41067,12 @@
         },
         "summary": "Delete Model",
         "tags": [
+          "ai",
           "ai"
         ]
       },
       "patch": {
+        "deprecated": true,
         "operationId": "update_model_api_v1_models__model_id__patch",
         "parameters": [
           {
@@ -40107,6 +41119,7 @@
         },
         "summary": "Update Model",
         "tags": [
+          "ai",
           "ai"
         ]
       }
@@ -42064,6 +43077,7 @@
     },
     "/api/v1/persona-defaults": {
       "get": {
+        "deprecated": true,
         "operationId": "get_persona_default_api_v1_persona_defaults_get",
         "responses": {
           "200": {
@@ -42083,6 +43097,7 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "operationId": "put_persona_default_api_v1_persona_defaults_put",
         "requestBody": {
           "content": {
@@ -42230,6 +43245,66 @@
           }
         },
         "summary": "Bootstrap",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/default": {
+      "get": {
+        "operationId": "get_persona_default_api_v1_personas_default_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaDefaultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Persona Default",
+        "tags": [
+          "personas"
+        ]
+      },
+      "put": {
+        "operationId": "put_persona_default_api_v1_personas_default_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaDefaultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Persona Default",
         "tags": [
           "personas"
         ]
@@ -43200,6 +44275,7 @@
     },
     "/api/v1/providers": {
       "get": {
+        "deprecated": true,
         "operationId": "list_providers_api_v1_providers_get",
         "responses": {
           "200": {
@@ -43219,10 +44295,12 @@
         },
         "summary": "List Providers",
         "tags": [
+          "ai",
           "ai"
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "create_provider_api_v1_providers_post",
         "requestBody": {
           "content": {
@@ -43258,12 +44336,14 @@
         },
         "summary": "Create Provider",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/providers/detect-local": {
       "get": {
+        "deprecated": true,
         "operationId": "detect_local_api_v1_providers_detect_local_get",
         "responses": {
           "200": {
@@ -43283,12 +44363,14 @@
         },
         "summary": "Detect Local",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/providers/presets": {
       "get": {
+        "deprecated": true,
         "operationId": "provider_presets_api_v1_providers_presets_get",
         "responses": {
           "200": {
@@ -43308,12 +44390,14 @@
         },
         "summary": "Provider Presets",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/providers/{preset_key}/setup": {
       "post": {
+        "deprecated": true,
         "operationId": "setup_preset_provider_api_v1_providers__preset_key__setup_post",
         "parameters": [
           {
@@ -43360,12 +44444,14 @@
         },
         "summary": "Setup Preset Provider",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/providers/{provider_id}": {
       "delete": {
+        "deprecated": true,
         "operationId": "delete_provider_api_v1_providers__provider_id__delete",
         "parameters": [
           {
@@ -43395,10 +44481,12 @@
         },
         "summary": "Delete Provider",
         "tags": [
+          "ai",
           "ai"
         ]
       },
       "patch": {
+        "deprecated": true,
         "operationId": "update_provider_api_v1_providers__provider_id__patch",
         "parameters": [
           {
@@ -43445,12 +44533,14 @@
         },
         "summary": "Update Provider",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/providers/{provider_id}/models": {
       "post": {
+        "deprecated": true,
         "operationId": "discover_models_api_v1_providers__provider_id__models_post",
         "parameters": [
           {
@@ -43491,12 +44581,14 @@
         },
         "summary": "Discover Models",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/providers/{provider_id}/remote-models": {
       "get": {
+        "deprecated": true,
         "operationId": "remote_models_api_v1_providers__provider_id__remote_models_get",
         "parameters": [
           {
@@ -43537,12 +44629,14 @@
         },
         "summary": "Remote Models",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/providers/{provider_id}/set-default": {
       "put": {
+        "deprecated": true,
         "operationId": "set_provider_default_api_v1_providers__provider_id__set_default_put",
         "parameters": [
           {
@@ -43589,12 +44683,14 @@
         },
         "summary": "Set Provider Default",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/providers/{provider_id}/test": {
       "post": {
+        "deprecated": true,
         "operationId": "test_provider_api_v1_providers__provider_id__test_post",
         "parameters": [
           {
@@ -43631,6 +44727,7 @@
         },
         "summary": "Test Provider",
         "tags": [
+          "ai",
           "ai"
         ]
       }
@@ -45274,6 +46371,7 @@
     },
     "/api/v1/search-providers": {
       "get": {
+        "deprecated": true,
         "operationId": "get_search_providers_api_v1_search_providers_get",
         "responses": {
           "200": {
@@ -45289,10 +46387,12 @@
         },
         "summary": "Get Search Providers",
         "tags": [
+          "ai",
           "ai"
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "create_search_provider_api_v1_search_providers_post",
         "requestBody": {
           "content": {
@@ -45328,12 +46428,14 @@
         },
         "summary": "Create Search Provider",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/search-providers/catalog": {
       "get": {
+        "deprecated": true,
         "operationId": "search_provider_catalog_api_v1_search_providers_catalog_get",
         "responses": {
           "200": {
@@ -45351,12 +46453,14 @@
         },
         "summary": "Search Provider Catalog",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/search-providers/{provider_id}": {
       "delete": {
+        "deprecated": true,
         "operationId": "remove_search_provider_api_v1_search_providers__provider_id__delete",
         "parameters": [
           {
@@ -45386,10 +46490,12 @@
         },
         "summary": "Remove Search Provider",
         "tags": [
+          "ai",
           "ai"
         ]
       },
       "put": {
+        "deprecated": true,
         "operationId": "update_search_provider_api_v1_search_providers__provider_id__put",
         "parameters": [
           {
@@ -45436,12 +46542,14 @@
         },
         "summary": "Update Search Provider",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/search-providers/{provider_id}/move": {
       "post": {
+        "deprecated": true,
         "operationId": "reorder_search_provider_api_v1_search_providers__provider_id__move_post",
         "parameters": [
           {
@@ -45488,12 +46596,14 @@
         },
         "summary": "Reorder Search Provider",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/search-providers/{provider_id}/test": {
       "post": {
+        "deprecated": true,
         "operationId": "test_search_provider_api_v1_search_providers__provider_id__test_post",
         "parameters": [
           {
@@ -45530,6 +46640,7 @@
         },
         "summary": "Test Search Provider",
         "tags": [
+          "ai",
           "ai"
         ]
       }
@@ -45550,6 +46661,7 @@
     },
     "/api/v1/skills": {
       "get": {
+        "deprecated": true,
         "operationId": "list_skills_api_v1_skills_get",
         "responses": {
           "200": {
@@ -45575,6 +46687,7 @@
     },
     "/api/v1/skills/context-vars": {
       "get": {
+        "deprecated": true,
         "operationId": "context_vars_api_v1_skills_context_vars_get",
         "responses": {
           "200": {
@@ -45603,6 +46716,7 @@
     },
     "/api/v1/skills/course-types": {
       "get": {
+        "deprecated": true,
         "operationId": "course_types_api_v1_skills_course_types_get",
         "responses": {
           "200": {
@@ -45626,6 +46740,7 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "add_course_type_api_v1_skills_course_types_post",
         "requestBody": {
           "content": {
@@ -45667,6 +46782,7 @@
     },
     "/api/v1/skills/course-types/{course_type_id}": {
       "patch": {
+        "deprecated": true,
         "operationId": "update_course_type_api_v1_skills_course_types__course_type_id__patch",
         "parameters": [
           {
@@ -45719,6 +46835,7 @@
     },
     "/api/v1/skills/export": {
       "post": {
+        "deprecated": true,
         "operationId": "export_pack_api_v1_skills_export_post",
         "requestBody": {
           "content": {
@@ -45760,6 +46877,7 @@
     },
     "/api/v1/skills/packs/import": {
       "post": {
+        "deprecated": true,
         "operationId": "import_pack_api_v1_skills_packs_import_post",
         "parameters": [
           {
@@ -45821,6 +46939,7 @@
     },
     "/api/v1/skills/test-run": {
       "post": {
+        "deprecated": true,
         "operationId": "test_run_api_v1_skills_test_run_post",
         "requestBody": {
           "content": {
@@ -45862,6 +46981,7 @@
     },
     "/api/v1/skills/{skill_key}/diff/{left_id}/{right_id}": {
       "post": {
+        "deprecated": true,
         "operationId": "diff_versions_api_v1_skills__skill_key__diff__left_id___right_id__post",
         "parameters": [
           {
@@ -45922,6 +47042,7 @@
     },
     "/api/v1/skills/{skill_key}/resolution": {
       "get": {
+        "deprecated": true,
         "operationId": "resolution_api_v1_skills__skill_key__resolution_get",
         "parameters": [
           {
@@ -45980,6 +47101,7 @@
     },
     "/api/v1/skills/{skill_key}/restore": {
       "post": {
+        "deprecated": true,
         "operationId": "restore_default_api_v1_skills__skill_key__restore_post",
         "parameters": [
           {
@@ -46022,6 +47144,7 @@
     },
     "/api/v1/skills/{skill_key}/versions": {
       "get": {
+        "deprecated": true,
         "operationId": "skill_versions_api_v1_skills__skill_key__versions_get",
         "parameters": [
           {
@@ -46066,6 +47189,7 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "save_version_api_v1_skills__skill_key__versions_post",
         "parameters": [
           {
@@ -46118,6 +47242,7 @@
     },
     "/api/v1/skills/{skill_key}/versions/{version_id}/activate": {
       "post": {
+        "deprecated": true,
         "operationId": "activate_version_api_v1_skills__skill_key__versions__version_id__activate_post",
         "parameters": [
           {
@@ -47612,6 +48737,7 @@
     },
     "/api/v1/tasks": {
       "get": {
+        "deprecated": true,
         "operationId": "list_tasks_api_v1_tasks_get",
         "responses": {
           "200": {
@@ -47631,12 +48757,14 @@
         },
         "summary": "List Tasks",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/tasks/defaults": {
       "get": {
+        "deprecated": true,
         "operationId": "list_task_defaults_api_v1_tasks_defaults_get",
         "responses": {
           "200": {
@@ -47656,12 +48784,14 @@
         },
         "summary": "List Task Defaults",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/tasks/defaults/{requires}": {
       "put": {
+        "deprecated": true,
         "operationId": "put_task_default_api_v1_tasks_defaults__requires__put",
         "parameters": [
           {
@@ -47708,12 +48838,14 @@
         },
         "summary": "Put Task Default",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/tasks/{task}": {
       "put": {
+        "deprecated": true,
         "operationId": "put_task_api_v1_tasks__task__put",
         "parameters": [
           {
@@ -47760,12 +48892,14 @@
         },
         "summary": "Put Task",
         "tags": [
+          "ai",
           "ai"
         ]
       }
     },
     "/api/v1/tasks/{task}/budget": {
       "put": {
+        "deprecated": true,
         "operationId": "put_task_budget_api_v1_tasks__task__budget_put",
         "parameters": [
           {
@@ -47812,6 +48946,1129 @@
         },
         "summary": "Put Task Budget",
         "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/tools/catalog": {
+      "get": {
+        "operationId": "list_tools_api_v1_tools_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Tools",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/tools/connectors/charter": {
+      "get": {
+        "description": "The D19/D22 instance-surface data: the T3 perimeter disclosure is\nthe charter's verbatim copy (paraphrasing it away is a conformance\nfailure) plus the bundled mcp connector's declared capabilities.",
+        "operationId": "get_mcp_charter_api_v1_tools_connectors_charter_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpCharterOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Mcp Charter",
+        "tags": [
+          "mcp-servers"
+        ]
+      }
+    },
+    "/api/v1/tools/connectors/servers": {
+      "get": {
+        "operationId": "list_servers_api_v1_tools_connectors_servers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpServerOut"
+                  },
+                  "title": "Response List Servers Api V1 Tools Connectors Servers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Servers",
+        "tags": [
+          "mcp-servers"
+        ]
+      },
+      "post": {
+        "operationId": "add_server_api_v1_tools_connectors_servers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpServerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Server",
+        "tags": [
+          "mcp-servers"
+        ]
+      }
+    },
+    "/api/v1/tools/connectors/servers/{server_id}": {
+      "delete": {
+        "operationId": "remove_server_api_v1_tools_connectors_servers__server_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "title": "Server Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Server",
+        "tags": [
+          "mcp-servers"
+        ]
+      },
+      "patch": {
+        "operationId": "update_server_api_v1_tools_connectors_servers__server_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "title": "Server Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpServerPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Server",
+        "tags": [
+          "mcp-servers"
+        ]
+      }
+    },
+    "/api/v1/tools/connectors/servers/{server_id}/refresh": {
+      "post": {
+        "operationId": "refresh_server_api_v1_tools_connectors_servers__server_id__refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "title": "Server Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Server",
+        "tags": [
+          "mcp-servers"
+        ]
+      }
+    },
+    "/api/v1/tools/skills": {
+      "get": {
+        "operationId": "list_skills_api_v1_tools_skills_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillOut"
+                  },
+                  "title": "Response List Skills Api V1 Tools Skills Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Skills",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/context-vars": {
+      "get": {
+        "operationId": "context_vars_api_v1_tools_skills_context_vars_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "title": "Response Context Vars Api V1 Tools Skills Context Vars Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Context Vars",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/course-types": {
+      "get": {
+        "operationId": "course_types_api_v1_tools_skills_course_types_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CourseTypeOut"
+                  },
+                  "title": "Response Course Types Api V1 Tools Skills Course Types Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Course Types",
+        "tags": [
+          "skills"
+        ]
+      },
+      "post": {
+        "operationId": "add_course_type_api_v1_tools_skills_course_types_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseTypeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseTypeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Course Type",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/course-types/{course_type_id}": {
+      "patch": {
+        "operationId": "update_course_type_api_v1_tools_skills_course_types__course_type_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_type_id",
+            "required": true,
+            "schema": {
+              "title": "Course Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseTypeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseTypeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Course Type",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/export": {
+      "post": {
+        "operationId": "export_pack_api_v1_tools_skills_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillPackExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillPackOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Pack",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/packs/import": {
+      "post": {
+        "operationId": "import_pack_api_v1_tools_skills_packs_import_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resolutions",
+            "required": false,
+            "schema": {
+              "default": "{}",
+              "title": "Resolutions",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SkillPackPreviewOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SkillPackCommitOut"
+                    }
+                  ],
+                  "title": "Response Import Pack Api V1 Tools Skills Packs Import Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Pack",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/test-run": {
+      "post": {
+        "operationId": "test_run_api_v1_tools_skills_test_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Run",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/{skill_key}/diff/{left_id}/{right_id}": {
+      "post": {
+        "operationId": "diff_versions_api_v1_tools_skills__skill_key__diff__left_id___right_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill_key",
+            "required": true,
+            "schema": {
+              "title": "Skill Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "left_id",
+            "required": true,
+            "schema": {
+              "title": "Left Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "right_id",
+            "required": true,
+            "schema": {
+              "title": "Right Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiffOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diff Versions",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/{skill_key}/resolution": {
+      "get": {
+        "operationId": "resolution_api_v1_tools_skills__skill_key__resolution_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill_key",
+            "required": true,
+            "schema": {
+              "title": "Skill Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "course_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Course Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolutionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolution",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/{skill_key}/restore": {
+      "post": {
+        "operationId": "restore_default_api_v1_tools_skills__skill_key__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill_key",
+            "required": true,
+            "schema": {
+              "title": "Skill Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Default",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/{skill_key}/versions": {
+      "get": {
+        "operationId": "skill_versions_api_v1_tools_skills__skill_key__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill_key",
+            "required": true,
+            "schema": {
+              "title": "Skill Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VersionOut"
+                  },
+                  "title": "Response Skill Versions Api V1 Tools Skills  Skill Key  Versions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Skill Versions",
+        "tags": [
+          "skills"
+        ]
+      },
+      "post": {
+        "operationId": "save_version_api_v1_tools_skills__skill_key__versions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill_key",
+            "required": true,
+            "schema": {
+              "title": "Skill Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Version",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/skills/{skill_key}/versions/{version_id}/activate": {
+      "post": {
+        "operationId": "activate_version_api_v1_tools_skills__skill_key__versions__version_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill_key",
+            "required": true,
+            "schema": {
+              "title": "Skill Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Version",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/api/v1/tools/web-search": {
+      "get": {
+        "operationId": "get_search_providers_api_v1_tools_web_search_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchProvidersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Search Providers",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      },
+      "post": {
+        "operationId": "create_search_provider_api_v1_tools_web_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchProviderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Search Provider",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/tools/web-search/catalog": {
+      "get": {
+        "operationId": "search_provider_catalog_api_v1_tools_web_search_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Search Provider Catalog Api V1 Tools Web Search Catalog Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Search Provider Catalog",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/tools/web-search/{provider_id}": {
+      "delete": {
+        "operationId": "remove_search_provider_api_v1_tools_web_search__provider_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Search Provider",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      },
+      "put": {
+        "operationId": "update_search_provider_api_v1_tools_web_search__provider_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchProviderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Search Provider",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/tools/web-search/{provider_id}/move": {
+      "post": {
+        "operationId": "reorder_search_provider_api_v1_tools_web_search__provider_id__move_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchProviderMoveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchProvidersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reorder Search Provider",
+        "tags": [
+          "ai",
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/tools/web-search/{provider_id}/test": {
+      "post": {
+        "operationId": "test_search_provider_api_v1_tools_web_search__provider_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchProviderProbeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Search Provider",
+        "tags": [
+          "ai",
           "ai"
         ]
       }

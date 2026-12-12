@@ -58,7 +58,7 @@ the normal parse pipeline.
 
 **Consent** — the T3 perimeter disclosure (charter
 `t3PerimeterDisclosure`, rendered verbatim on the connector card and at
-`GET /api/v1/mcp/charter`): an external server runs as a separate
+`GET /api/v1/tools/connectors/charter`): an external server runs as a separate
 process outside the app's network perimeter. Enabling a server is the
 consent act; the disclosure text is data, not copy.
 

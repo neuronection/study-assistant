@@ -170,9 +170,9 @@ function routeErrors(route: AdminRoute): string[] {
   if (route.permission) {
     const roleFlag = resource.baseline?.permission?.role_flag ?? {}
     if (route.scope === 'user') {
-      // A user-scope settings home is not an admin surface. It must still be
-      // a declared ui_route and carry the resource's user read permission.
-      if (config.ui_routes?.user !== route.ui_route) {
+      // A user-scope row that claims a settings home is not an admin surface.
+      // Plain user API rows (plan-89 canonical paths) need no settings home.
+      if (route.ui_route && config.ui_routes?.user !== route.ui_route) {
         errors.push(`${routeKey(route)}: user route is not declared for ${route.resource}`)
       }
       if (route.permission !== roleFlag.read) {
@@ -328,7 +328,7 @@ describe('study admin surface (plan 88c)', () => {
       ]),
     )
     expect(manifest.routes.filter((route) => route.resource === 'tools.personas')).toHaveLength(
-      15,
+      35,
     )
     const personal = manifest.routes.find(
       (route) =>
@@ -354,10 +354,10 @@ describe('study admin surface (plan 88c)', () => {
   test('the real admin route groups are all present (no omitted surface)', () => {
     const hasReview = (route: AdminRoute) => Boolean(route.manual_review)
     const groups: Array<[string, (route: AdminRoute) => boolean, number]> = [
-      ['app.users', (route) => route.resource === 'app.users', 5],
-      ['ai.tasks', (route) => route.resource === 'ai.tasks', 5],
-      ['app.storage', (route) => route.resource === 'app.storage', 2],
-      ['tools.personas', (route) => route.resource === 'tools.personas', 15],
+      ['app.users', (route) => route.resource === 'app.users', 4],
+      ['ai.tasks', (route) => route.resource === 'ai.tasks', 3],
+      ['app.storage', (route) => route.resource === 'app.storage', 1],
+      ['tools.personas', (route) => route.resource === 'tools.personas', 35],
       ['backup', (route) => hasReview(route) && route.path?.startsWith('/api/v1/backup/') === true, 7],
       [
         'retrieval',
@@ -366,11 +366,44 @@ describe('study admin surface (plan 88c)', () => {
       ],
       [
         'ai.providers',
-        (route) => hasReview(route) && route.path?.startsWith('/api/v1/providers') === true,
-        9,
+        (route) =>
+          hasReview(route) &&
+          (route.path?.startsWith('/api/v1/providers') === true ||
+            route.path?.startsWith('/api/v1/ai/providers') === true),
+        22,
       ],
-      ['ai.models', (route) => hasReview(route) && route.path?.startsWith('/api/v1/models') === true, 3],
-      ['skills', (route) => hasReview(route) && route.path?.startsWith('/api/v1/skills') === true, 6],
+      [
+        'ai.models',
+        (route) =>
+          hasReview(route) &&
+          (route.path?.startsWith('/api/v1/models') === true ||
+            route.path?.startsWith('/api/v1/ai/models') === true),
+        8,
+      ],
+      [
+        'skills',
+        (route) =>
+          hasReview(route) &&
+          (route.path?.startsWith('/api/v1/skills') === true ||
+            route.path?.startsWith('/api/v1/tools/skills') === true),
+        28,
+      ],
+      [
+        'tools.connectors',
+        (route) =>
+          hasReview(route) &&
+          (route.path?.startsWith('/api/v1/mcp') === true ||
+            route.path?.startsWith('/api/v1/tools/connectors') === true),
+        12,
+      ],
+      [
+        'tools.web-search',
+        (route) =>
+          hasReview(route) &&
+          (route.path?.startsWith('/api/v1/search-providers') === true ||
+            route.path?.startsWith('/api/v1/tools/web-search') === true),
+        14,
+      ],
       [
         'instance.auth_mode',
         (route) => hasReview(route) && route.path === '/api/v1/admin/instance',
@@ -380,7 +413,7 @@ describe('study admin surface (plan 88c)', () => {
     for (const [label, matches, expected] of groups) {
       expect(manifest.routes.filter(matches), `${label} admin routes`).toHaveLength(expected)
     }
-    expect(manifest.routes).toHaveLength(70)
+    expect(manifest.routes).toHaveLength(161)
   })
 
   test('the Users auth-mode control is declared as reviewed debt, not dropped', () => {

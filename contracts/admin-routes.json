@@ -19,134 +19,222 @@
       "source": "require_admin"
     },
     {
+      "alias_kind": "route",
+      "alias_of": "/api/v1/admin/personas/default",
       "class": "session",
+      "common_resource": "tools.personas",
+      "deprecated": true,
+      "deprecation_id": "route-study-admin-persona-defaults",
       "method": "GET",
-      "name": "admin_get_default",
+      "name": "admin_get_default_api_v1_admin_persona_defaults_get",
       "path": "/api/v1/admin/persona-defaults",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
+      "alias_kind": "route",
+      "alias_of": "/api/v1/admin/personas/default",
       "class": "session",
+      "common_resource": "tools.personas",
+      "deprecated": true,
+      "deprecation_id": "route-study-admin-persona-defaults",
       "method": "PUT",
-      "name": "admin_set_default",
+      "name": "admin_set_default_api_v1_admin_persona_defaults_put",
       "path": "/api/v1/admin/persona-defaults",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
+      "alias_kind": "route",
+      "alias_of": "/api/v1/admin/personas/default",
       "class": "session",
+      "common_resource": "tools.personas",
+      "deprecated": true,
+      "deprecation_id": "route-study-admin-persona-defaults",
       "method": "PUT",
-      "name": "admin_lock_default",
+      "name": "admin_lock_default_api_v1_admin_persona_defaults_lock_put",
       "path": "/api/v1/admin/persona-defaults/lock",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "GET",
-      "name": "admin_list_personas",
+      "name": "admin_list_personas_api_v1_admin_personas_get",
       "path": "/api/v1/admin/personas",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "nav_admin",
+      "ui_route": "/settings?tab=personas-admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "POST",
-      "name": "admin_create_persona",
+      "name": "admin_create_persona_api_v1_admin_personas_post",
       "path": "/api/v1/admin/personas",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "GET",
-      "name": "admin_get_persona",
+      "name": "admin_get_default_api_v1_admin_personas_default_get",
+      "path": "/api/v1/admin/personas/default",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "variant": "admin-tenant"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "PUT",
+      "name": "admin_set_default_api_v1_admin_personas_default_put",
+      "path": "/api/v1/admin/personas/default",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "variant": "admin-tenant"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "PUT",
+      "name": "admin_lock_default_api_v1_admin_personas_default_lock_put",
+      "path": "/api/v1/admin/personas/default/lock",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "variant": "admin-tenant"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "admin_get_persona_api_v1_admin_personas__persona_id__get",
       "path": "/api/v1/admin/personas/{persona_id}",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "PATCH",
-      "name": "admin_patch_persona",
+      "name": "admin_patch_persona_api_v1_admin_personas__persona_id__patch",
       "path": "/api/v1/admin/personas/{persona_id}",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "POST",
-      "name": "admin_archive_persona",
+      "name": "admin_archive_persona_api_v1_admin_personas__persona_id__archive_post",
       "path": "/api/v1/admin/personas/{persona_id}/archive",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "POST",
-      "name": "admin_move_persona_to_draft",
+      "name": "admin_move_persona_to_draft_api_v1_admin_personas__persona_id__draft_post",
       "path": "/api/v1/admin/personas/{persona_id}/draft",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "POST",
-      "name": "admin_publish_persona",
+      "name": "admin_publish_persona_api_v1_admin_personas__persona_id__publish_post",
       "path": "/api/v1/admin/personas/{persona_id}/publish",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "GET",
-      "name": "admin_versions",
+      "name": "admin_versions_api_v1_admin_personas__persona_id__versions_get",
       "path": "/api/v1/admin/personas/{persona_id}/versions",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "GET",
-      "name": "admin_version_diff",
+      "name": "admin_version_diff_api_v1_admin_personas__persona_id__versions__version__diff_get",
       "path": "/api/v1/admin/personas/{persona_id}/versions/{version}/diff",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "POST",
-      "name": "admin_restore_version",
+      "name": "admin_restore_version_api_v1_admin_personas__persona_id__versions__version__restore_post",
       "path": "/api/v1/admin/personas/{persona_id}/versions/{version}/restore",
       "permission": "is_admin",
       "resource": "tools.personas",
+      "role": "is_admin",
       "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "admin-tenant"
     },
     {
       "class": "session",
@@ -428,7 +516,8 @@
       "permission": "is_admin",
       "resource": "app.storage",
       "scope": "system",
-      "source": "require_admin"
+      "source": "nav_admin",
+      "ui_route": "/settings/developer"
     },
     {
       "class": "session",
@@ -438,7 +527,8 @@
       "permission": "is_admin",
       "resource": "app.users",
       "scope": "system",
-      "source": "require_admin"
+      "source": "nav_admin",
+      "ui_route": "/settings?tab=users"
     },
     {
       "class": "session",
@@ -469,6 +559,302 @@
       "resource": "app.users",
       "scope": "system",
       "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_models_api_v1_ai_models_get",
+      "path": "/api/v1/ai/models",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "create_model_api_v1_ai_models_post",
+      "path": "/api/v1/ai/models",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "delete_model_api_v1_ai_models__model_id__delete",
+      "path": "/api/v1/ai/models/{model_id}",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "update_model_api_v1_ai_models__model_id__patch",
+      "path": "/api/v1/ai/models/{model_id}",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_providers_api_v1_ai_providers_get",
+      "path": "/api/v1/ai/providers",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "create_provider_api_v1_ai_providers_post",
+      "path": "/api/v1/ai/providers",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "detect_local_api_v1_ai_providers_detect_local_get",
+      "path": "/api/v1/ai/providers/detect-local",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "provider_presets_api_v1_ai_providers_presets_get",
+      "path": "/api/v1/ai/providers/presets",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "setup_preset_provider_api_v1_ai_providers__preset_key__setup_post",
+      "path": "/api/v1/ai/providers/{preset_key}/setup",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "delete_provider_api_v1_ai_providers__provider_id__delete",
+      "path": "/api/v1/ai/providers/{provider_id}",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "update_provider_api_v1_ai_providers__provider_id__patch",
+      "path": "/api/v1/ai/providers/{provider_id}",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "discover_models_api_v1_ai_providers__provider_id__models_post",
+      "path": "/api/v1/ai/providers/{provider_id}/models",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "remote_models_api_v1_ai_providers__provider_id__remote_models_get",
+      "path": "/api/v1/ai/providers/{provider_id}/remote-models",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "PUT",
+      "name": "set_provider_default_api_v1_ai_providers__provider_id__set_default_put",
+      "path": "/api/v1/ai/providers/{provider_id}/set-default",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "test_provider_api_v1_ai_providers__provider_id__test_post",
+      "path": "/api/v1/ai/providers/{provider_id}/test",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "ai.tasks",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "user-safe AI task/config reads; the study admin-surface ai.tasks resource is system-scoped, so these effective reads stay owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_tasks_api_v1_ai_tasks_get",
+      "path": "/api/v1/ai/tasks",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "ai.tasks",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "user-safe AI task/config reads; the study admin-surface ai.tasks resource is system-scoped, so these effective reads stay owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_task_defaults_api_v1_ai_tasks_defaults_get",
+      "path": "/api/v1/ai/tasks/defaults",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "ai.tasks",
+      "method": "PUT",
+      "name": "put_task_default_api_v1_ai_tasks_defaults__requires__put",
+      "path": "/api/v1/ai/tasks/defaults/{requires}",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "role": "is_admin",
+      "scope": "system",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "ai.tasks",
+      "method": "PUT",
+      "name": "put_task_api_v1_ai_tasks__task__put",
+      "path": "/api/v1/ai/tasks/{task}",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "nav_admin",
+      "ui_route": "/settings?tab=ai",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "ai.tasks",
+      "method": "PUT",
+      "name": "put_task_budget_api_v1_ai_tasks__task__budget_put",
+      "path": "/api/v1/ai/tasks/{task}/budget",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "role": "is_admin",
+      "scope": "system",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "route",
+      "alias_of": "/api/v1/tools/catalog",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-ai-tools",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.catalog is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_tools_api_v1_ai_tools_get",
+      "path": "/api/v1/ai/tools",
+      "variant": "user"
     },
     {
       "class": "session",
@@ -583,297 +969,1102 @@
       "source": "require_admin"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/connectors",
       "class": "session",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI model admin routes are require_admin-gated but ai.models is not a declared admin-surface resource",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_mcp_charter_api_v1_mcp_charter_get",
+      "path": "/api/v1/mcp/charter",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/connectors",
+      "class": "session",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_servers_api_v1_mcp_servers_get",
+      "path": "/api/v1/mcp/servers",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/connectors",
+      "class": "session",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
-      "name": "create_model",
-      "path": "/api/v1/models",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "name": "add_server_api_v1_mcp_servers_post",
+      "path": "/api/v1/mcp/servers",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/connectors",
       "class": "session",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI model admin routes are require_admin-gated but ai.models is not a declared admin-surface resource",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "DELETE",
-      "name": "delete_model",
-      "path": "/api/v1/models/{model_id}",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "name": "remove_server_api_v1_mcp_servers__server_id__delete",
+      "path": "/api/v1/mcp/servers/{server_id}",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/connectors",
       "class": "session",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI model admin routes are require_admin-gated but ai.models is not a declared admin-surface resource",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "PATCH",
-      "name": "update_model",
+      "name": "update_server_api_v1_mcp_servers__server_id__patch",
+      "path": "/api/v1/mcp/servers/{server_id}",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/connectors",
+      "class": "session",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "refresh_server_api_v1_mcp_servers__server_id__refresh_post",
+      "path": "/api/v1/mcp/servers/{server_id}/refresh",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/models",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-models",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_models_api_v1_models_get",
+      "path": "/api/v1/models",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/models",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-models",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "create_model_api_v1_models_post",
+      "path": "/api/v1/models",
+      "source": "require_admin",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/models",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-models",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "delete_model_api_v1_models__model_id__delete",
       "path": "/api/v1/models/{model_id}",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/models",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-models",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "update_model_api_v1_models__model_id__patch",
+      "path": "/api/v1/models/{model_id}",
+      "source": "require_admin",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "route",
+      "alias_of": "/api/v1/personas/default",
+      "class": "session",
+      "common_resource": "tools.personas",
+      "deprecated": true,
+      "deprecation_id": "route-study-persona-defaults",
+      "method": "GET",
+      "name": "get_persona_default_api_v1_persona_defaults_get",
+      "path": "/api/v1/persona-defaults",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "route",
+      "alias_of": "/api/v1/personas/default",
+      "class": "session",
+      "common_resource": "tools.personas",
+      "deprecated": true,
+      "deprecation_id": "route-study-persona-defaults",
+      "method": "PUT",
+      "name": "put_persona_default_api_v1_persona_defaults_put",
+      "path": "/api/v1/persona-defaults",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
       "method": "GET",
-      "name": "bootstrap",
+      "name": "list_personas_api_v1_personas_get",
+      "path": "/api/v1/personas",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "create_persona_route_api_v1_personas_post",
+      "path": "/api/v1/personas",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "bootstrap_api_v1_personas_bootstrap_get",
       "path": "/api/v1/personas/bootstrap",
       "permission": "authenticated",
       "resource": "tools.personas",
       "scope": "user",
       "source": "nav_user",
-      "ui_route": "/settings?tab=tools"
+      "ui_route": "/settings?tab=tools",
+      "variant": "user"
     },
     {
       "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_persona_default_api_v1_personas_default_get",
+      "path": "/api/v1/personas/default",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "PUT",
+      "name": "put_persona_default_api_v1_personas_default_put",
+      "path": "/api/v1/personas/default",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "list_persona_tools_api_v1_personas_tools_get",
+      "path": "/api/v1/personas/tools",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "DELETE",
+      "name": "delete_persona_route_api_v1_personas__persona_id__delete",
+      "path": "/api/v1/personas/{persona_id}",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_persona_api_v1_personas__persona_id__get",
+      "path": "/api/v1/personas/{persona_id}",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "PATCH",
+      "name": "patch_persona_api_v1_personas__persona_id__patch",
+      "path": "/api/v1/personas/{persona_id}",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "duplicate_persona_route_api_v1_personas__persona_id__duplicate_post",
+      "path": "/api/v1/personas/{persona_id}/duplicate",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_locales_api_v1_personas__persona_id__locales_get",
+      "path": "/api/v1/personas/{persona_id}/locales",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "PUT",
+      "name": "put_locales_api_v1_personas__persona_id__locales_put",
+      "path": "/api/v1/personas/{persona_id}/locales",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "preview_persona_api_v1_personas__persona_id__preview_post",
+      "path": "/api/v1/personas/{persona_id}/preview",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_skills_api_v1_personas__persona_id__skills_get",
+      "path": "/api/v1/personas/{persona_id}/skills",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "PUT",
+      "name": "put_skills_api_v1_personas__persona_id__skills_put",
+      "path": "/api/v1/personas/{persona_id}/skills",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_tools_api_v1_personas__persona_id__tools_get",
+      "path": "/api/v1/personas/{persona_id}/tools",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "PUT",
+      "name": "put_tools_api_v1_personas__persona_id__tools_put",
+      "path": "/api/v1/personas/{persona_id}/tools",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
-      "name": "list_providers",
+      "name": "list_providers_api_v1_providers_get",
       "path": "/api/v1/providers",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
-      "name": "create_provider",
+      "name": "create_provider_api_v1_providers_post",
       "path": "/api/v1/providers",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
-      "name": "detect_local",
+      "name": "detect_local_api_v1_providers_detect_local_get",
       "path": "/api/v1/providers/detect-local",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "provider_presets_api_v1_providers_presets_get",
+      "path": "/api/v1/providers/presets",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
-      "name": "setup_preset_provider",
+      "name": "setup_preset_provider_api_v1_providers__preset_key__setup_post",
       "path": "/api/v1/providers/{preset_key}/setup",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "DELETE",
-      "name": "delete_provider",
+      "name": "delete_provider_api_v1_providers__provider_id__delete",
       "path": "/api/v1/providers/{provider_id}",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "PATCH",
-      "name": "update_provider",
+      "name": "update_provider_api_v1_providers__provider_id__patch",
       "path": "/api/v1/providers/{provider_id}",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
-      "name": "discover_models",
+      "name": "discover_models_api_v1_providers__provider_id__models_post",
       "path": "/api/v1/providers/{provider_id}/models",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
-      "name": "remote_models",
+      "name": "remote_models_api_v1_providers__provider_id__remote_models_get",
       "path": "/api/v1/providers/{provider_id}/remote-models",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
       "method": "PUT",
-      "name": "set_provider_default",
+      "name": "set_provider_default_api_v1_providers__provider_id__set_default_put",
       "path": "/api/v1/providers/{provider_id}/set-default",
-      "permission": "is_admin",
-      "resource": "ai.tasks",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/providers",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "AI provider admin routes are require_admin-gated but ai.providers is not a declared admin-surface resource",
+        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
-      "name": "test_provider",
+      "name": "test_provider_api_v1_providers__provider_id__test_post",
       "path": "/api/v1/providers/{provider_id}/test",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/web-search",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_search_providers_api_v1_search_providers_get",
+      "path": "/api/v1/search-providers",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/web-search",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
-      "name": "add_course_type",
-      "path": "/api/v1/skills/course-types",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "name": "create_search_provider_api_v1_search_providers_post",
+      "path": "/api/v1/search-providers",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/web-search",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "search_provider_catalog_api_v1_search_providers_catalog_get",
+      "path": "/api/v1/search-providers/catalog",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/web-search",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "remove_search_provider_api_v1_search_providers__provider_id__delete",
+      "path": "/api/v1/search-providers/{provider_id}",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/web-search",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "PUT",
+      "name": "update_search_provider_api_v1_search_providers__provider_id__put",
+      "path": "/api/v1/search-providers/{provider_id}",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/web-search",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "reorder_search_provider_api_v1_search_providers__provider_id__move_post",
+      "path": "/api/v1/search-providers/{provider_id}/move",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/web-search",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "test_search_provider_api_v1_search_providers__provider_id__test_post",
+      "path": "/api/v1/search-providers/{provider_id}/test",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_skills_api_v1_skills_get",
+      "path": "/api/v1/skills",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "context_vars_api_v1_skills_context_vars_get",
+      "path": "/api/v1/skills/context-vars",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "course_types_api_v1_skills_course_types_get",
+      "path": "/api/v1/skills/course-types",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "add_course_type_api_v1_skills_course_types_post",
+      "path": "/api/v1/skills/course-types",
+      "source": "require_admin",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "PATCH",
-      "name": "update_course_type",
+      "name": "update_course_type_api_v1_skills_course_types__course_type_id__patch",
       "path": "/api/v1/skills/course-types/{course_type_id}",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
-      "name": "export_pack",
+      "name": "export_pack_api_v1_skills_export_post",
       "path": "/api/v1/skills/export",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
-      "name": "import_pack",
+      "name": "import_pack_api_v1_skills_packs_import_post",
       "path": "/api/v1/skills/packs/import",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
       "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
-      "name": "test_run",
+      "name": "test_run_api_v1_skills_test_run_post",
       "path": "/api/v1/skills/test-run",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "source": "require_admin",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "diff_versions_api_v1_skills__skill_key__diff__left_id___right_id__post",
+      "path": "/api/v1/skills/{skill_key}/diff/{left_id}/{right_id}",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "resolution_api_v1_skills__skill_key__resolution_get",
+      "path": "/api/v1/skills/{skill_key}/resolution",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "restore_default_api_v1_skills__skill_key__restore_post",
+      "path": "/api/v1/skills/{skill_key}/restore",
+      "source": "require_admin",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "skill_versions_api_v1_skills__skill_key__versions_get",
+      "path": "/api/v1/skills/{skill_key}/versions",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "save_version_api_v1_skills__skill_key__versions_post",
+      "path": "/api/v1/skills/{skill_key}/versions",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/skills",
+      "class": "session",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "activate_version_api_v1_skills__skill_key__versions__version_id__activate_post",
+      "path": "/api/v1/skills/{skill_key}/versions/{version_id}/activate",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/tasks",
+      "class": "session",
+      "common_resource": "ai.tasks",
+      "deprecated": true,
+      "deprecation_id": "route-study-tasks",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.tasks is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_tasks_api_v1_tasks_get",
+      "path": "/api/v1/tasks",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/tasks",
+      "class": "session",
+      "common_resource": "ai.tasks",
+      "deprecated": true,
+      "deprecation_id": "route-study-tasks",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.tasks is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_task_defaults_api_v1_tasks_defaults_get",
+      "path": "/api/v1/tasks/defaults",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/tasks",
+      "class": "session",
+      "common_resource": "ai.tasks",
+      "deprecated": true,
+      "deprecation_id": "route-study-tasks",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.tasks is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "PUT",
+      "name": "put_task_default_api_v1_tasks_defaults__requires__put",
+      "path": "/api/v1/tasks/defaults/{requires}",
+      "source": "require_admin",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/tasks",
+      "class": "session",
+      "common_resource": "ai.tasks",
+      "deprecated": true,
+      "deprecation_id": "route-study-tasks",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.tasks is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "PUT",
+      "name": "put_task_api_v1_tasks__task__put",
+      "path": "/api/v1/tasks/{task}",
+      "source": "require_admin",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/ai/tasks",
+      "class": "session",
+      "common_resource": "ai.tasks",
+      "deprecated": true,
+      "deprecation_id": "route-study-tasks",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "ai.tasks is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "PUT",
+      "name": "put_task_budget_api_v1_tasks__task__budget_put",
+      "path": "/api/v1/tasks/{task}/budget",
+      "source": "require_admin",
+      "variant": "user"
     },
     {
       "class": "session",
@@ -881,89 +2072,397 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "skill administration routes are require_admin-gated but no admin-surface resource is declared",
+        "reason": "tools.catalog is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_tools_api_v1_tools_catalog_get",
+      "path": "/api/v1/tools/catalog",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.connectors",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_mcp_charter_api_v1_tools_connectors_charter_get",
+      "path": "/api/v1/tools/connectors/charter",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.connectors",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_servers_api_v1_tools_connectors_servers_get",
+      "path": "/api/v1/tools/connectors/servers",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.connectors",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
-      "name": "restore_default",
-      "path": "/api/v1/skills/{skill_key}/restore",
-      "permission": "is_admin",
-      "scope": "system",
-      "source": "require_admin"
+      "name": "add_server_api_v1_tools_connectors_servers_post",
+      "path": "/api/v1/tools/connectors/servers",
+      "variant": "user"
     },
     {
       "class": "session",
+      "common_resource": "tools.connectors",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "remove_server_api_v1_tools_connectors_servers__server_id__delete",
+      "path": "/api/v1/tools/connectors/servers/{server_id}",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.connectors",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "update_server_api_v1_tools_connectors_servers__server_id__patch",
+      "path": "/api/v1/tools/connectors/servers/{server_id}",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.connectors",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.connectors is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "refresh_server_api_v1_tools_connectors_servers__server_id__refresh_post",
+      "path": "/api/v1/tools/connectors/servers/{server_id}/refresh",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "list_skills_api_v1_tools_skills_get",
+      "path": "/api/v1/tools/skills",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "context_vars_api_v1_tools_skills_context_vars_get",
+      "path": "/api/v1/tools/skills/context-vars",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "course_types_api_v1_tools_skills_course_types_get",
+      "path": "/api/v1/tools/skills/course-types",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "add_course_type_api_v1_tools_skills_course_types_post",
+      "path": "/api/v1/tools/skills/course-types",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "update_course_type_api_v1_tools_skills_course_types__course_type_id__patch",
+      "path": "/api/v1/tools/skills/course-types/{course_type_id}",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "export_pack_api_v1_tools_skills_export_post",
+      "path": "/api/v1/tools/skills/export",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "import_pack_api_v1_tools_skills_packs_import_post",
+      "path": "/api/v1/tools/skills/packs/import",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "test_run_api_v1_tools_skills_test_run_post",
+      "path": "/api/v1/tools/skills/test-run",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "diff_versions_api_v1_tools_skills__skill_key__diff__left_id___right_id__post",
+      "path": "/api/v1/tools/skills/{skill_key}/diff/{left_id}/{right_id}",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "resolution_api_v1_tools_skills__skill_key__resolution_get",
+      "path": "/api/v1/tools/skills/{skill_key}/resolution",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "restore_default_api_v1_tools_skills__skill_key__restore_post",
+      "path": "/api/v1/tools/skills/{skill_key}/restore",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "skill_versions_api_v1_tools_skills__skill_key__versions_get",
+      "path": "/api/v1/tools/skills/{skill_key}/versions",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "save_version_api_v1_tools_skills__skill_key__versions_post",
+      "path": "/api/v1/tools/skills/{skill_key}/versions",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.skills is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "activate_version_api_v1_tools_skills__skill_key__versions__version_id__activate_post",
+      "path": "/api/v1/tools/skills/{skill_key}/versions/{version_id}/activate",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_search_providers_api_v1_tools_web_search_get",
+      "path": "/api/v1/tools/web-search",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "create_search_provider_api_v1_tools_web_search_post",
+      "path": "/api/v1/tools/web-search",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "search_provider_catalog_api_v1_tools_web_search_catalog_get",
+      "path": "/api/v1/tools/web-search/catalog",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "remove_search_provider_api_v1_tools_web_search__provider_id__delete",
+      "path": "/api/v1/tools/web-search/{provider_id}",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
       "method": "PUT",
-      "name": "put_task_default",
-      "path": "/api/v1/tasks/defaults/{requires}",
-      "permission": "is_admin",
-      "resource": "ai.tasks",
-      "scope": "system",
-      "source": "require_admin"
+      "name": "update_search_provider_api_v1_tools_web_search__provider_id__put",
+      "path": "/api/v1/tools/web-search/{provider_id}",
+      "variant": "user"
     },
     {
       "class": "session",
-      "method": "PUT",
-      "name": "put_task",
-      "path": "/api/v1/tasks/{task}",
-      "permission": "is_admin",
-      "resource": "ai.tasks",
-      "scope": "system",
-      "source": "require_admin"
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "reorder_search_provider_api_v1_tools_web_search__provider_id__move_post",
+      "path": "/api/v1/tools/web-search/{provider_id}/move",
+      "variant": "user"
     },
     {
       "class": "session",
-      "method": "PUT",
-      "name": "put_task_budget",
-      "path": "/api/v1/tasks/{task}/budget",
-      "permission": "is_admin",
-      "resource": "ai.tasks",
-      "scope": "system",
-      "source": "require_admin"
-    },
-    {
-      "class": "session",
-      "method": "GET",
-      "name": "settings.ai",
-      "path": "/settings",
-      "permission": "is_admin",
-      "resource": "ai.tasks",
-      "scope": "system",
-      "source": "nav_admin",
-      "ui_route": "/settings?tab=ai"
-    },
-    {
-      "class": "session",
-      "method": "GET",
-      "name": "settings.personas.admin",
-      "path": "/settings",
-      "permission": "is_admin",
-      "resource": "tools.personas",
-      "scope": "system",
-      "source": "nav_admin",
-      "ui_route": "/settings?tab=personas-admin"
-    },
-    {
-      "class": "session",
-      "method": "GET",
-      "name": "settings.users",
-      "path": "/settings",
-      "permission": "is_admin",
-      "resource": "app.users",
-      "scope": "system",
-      "source": "nav_admin",
-      "ui_route": "/settings?tab=users"
-    },
-    {
-      "class": "session",
-      "method": "GET",
-      "name": "settings.developer.storage",
-      "path": "/settings/developer",
-      "permission": "is_admin",
-      "resource": "app.storage",
-      "scope": "system",
-      "source": "nav_admin",
-      "ui_route": "/settings/developer"
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.web-search is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "test_search_provider_api_v1_tools_web_search__provider_id__test_post",
+      "path": "/api/v1/tools/web-search/{provider_id}/test",
+      "variant": "user"
     }
   ],
   "schema": 1

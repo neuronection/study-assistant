@@ -165,12 +165,12 @@ export async function listPersonaToolCatalog(): Promise<PersonaToolCatalogEntry[
 }
 
 export async function getPersonaDefault(): Promise<PersonaDefault> {
-  const response = await apiFetch('/api/v1/persona-defaults')
+  const response = await apiFetch('/api/v1/personas/default')
   return json<PersonaDefault>(response)
 }
 
 export async function setPersonaDefault(personaId: string): Promise<PersonaDefault> {
-  const response = await apiFetch('/api/v1/persona-defaults', {
+  const response = await apiFetch('/api/v1/personas/default', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ persona_id: personaId }),
@@ -290,7 +290,7 @@ export async function restoreAdminPersonaVersion(
 }
 
 export async function getAdminPersonaDefault(): Promise<PersonaDefault> {
-  const response = await apiFetch('/api/v1/admin/persona-defaults?scope=system')
+  const response = await apiFetch('/api/v1/admin/personas/default?scope=system')
   return json<PersonaDefault>(response)
 }
 
@@ -300,7 +300,7 @@ export async function setAdminPersonaDefault(
 ): Promise<PersonaDefault> {
   const query = locked === undefined ? '' : `&locked=${locked ? 'true' : 'false'}`
   const response = await apiFetch(
-    `/api/v1/admin/persona-defaults?scope=system${query}`,
+    `/api/v1/admin/personas/default?scope=system${query}`,
     putBody({ persona_id: personaId }),
   )
   return json<PersonaDefault>(response)
@@ -308,7 +308,7 @@ export async function setAdminPersonaDefault(
 
 export async function lockAdminPersonaDefault(locked: boolean): Promise<PersonaDefault> {
   const response = await apiFetch(
-    '/api/v1/admin/persona-defaults/lock',
+    '/api/v1/admin/personas/default/lock',
     putBody({ locked }),
   )
   return json<PersonaDefault>(response)

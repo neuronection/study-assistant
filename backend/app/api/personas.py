@@ -78,7 +78,6 @@ router = APIRouter(
     dependencies=[Depends(get_current_user)],
 )
 defaults_router = APIRouter(
-    prefix="/persona-defaults",
     tags=["personas"],
     dependencies=[Depends(get_current_user)],
 )

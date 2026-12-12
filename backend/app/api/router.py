@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from . import (
     activation,
@@ -51,6 +51,7 @@ from . import (
     study_sessions,
     trash,
 )
+from .deprecations import deprecation_headers
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -64,8 +65,22 @@ api_router.include_router(annotations.router)
 api_router.include_router(search.router)
 api_router.include_router(discovery.router)
 api_router.include_router(external_sources.router)
-api_router.include_router(extensions.router)
-api_router.include_router(extensions.charter_router)
+# MCP connectors: canonical /tools/connectors, /mcp kept as the registered
+# prefix alias for the compatibility window.
+api_router.include_router(extensions.router, prefix="/tools/connectors")
+api_router.include_router(extensions.charter_router, prefix="/tools/connectors")
+api_router.include_router(
+    extensions.router,
+    prefix="/mcp",
+    deprecated=True,  # gate-allow: deprecated
+    dependencies=[Depends(deprecation_headers)],
+)
+api_router.include_router(
+    extensions.charter_router,
+    prefix="/mcp",
+    deprecated=True,  # gate-allow: deprecated
+    dependencies=[Depends(deprecation_headers)],
+)
 api_router.include_router(extensions.docs_router)
 api_router.include_router(folders.router)
 api_router.include_router(courses.router)
@@ -99,13 +114,43 @@ api_router.include_router(plan.upcoming_router)
 api_router.include_router(config.router)
 api_router.include_router(sources.router)
 api_router.include_router(fs.router)
-api_router.include_router(skills.router)
+# Skills: canonical /tools/skills, /skills kept as the registered prefix alias.
+api_router.include_router(skills.router, prefix="/tools/skills")
+api_router.include_router(
+    skills.router,
+    prefix="/skills",
+    deprecated=True,  # gate-allow: deprecated
+    dependencies=[Depends(deprecation_headers)],
+)
+# Persona defaults: the canonical collection action must register before the
+# persona `/{persona_id}` route, or `default` is parsed as an id.
+api_router.include_router(personas.defaults_router, prefix="/personas/default")
 api_router.include_router(personas.router)
-api_router.include_router(personas.defaults_router)
+api_router.include_router(
+    personas.defaults_router,
+    prefix="/persona-defaults",
+    deprecated=True,  # gate-allow: deprecated
+    dependencies=[Depends(deprecation_headers)],
+)
+api_router.include_router(personas_admin.defaults_router, prefix="/admin/personas/default")
 api_router.include_router(personas_admin.router)
-api_router.include_router(personas_admin.defaults_router)
+api_router.include_router(
+    personas_admin.defaults_router,
+    prefix="/admin/persona-defaults",
+    deprecated=True,  # gate-allow: deprecated
+    dependencies=[Depends(deprecation_headers)],
+)
 api_router.include_router(onboarding.router)
 api_router.include_router(ai_settings.router)
 api_router.include_router(activation.router)
 api_router.include_router(ai.router)
+# Tool catalog: canonical /tools/catalog, /ai/tools kept as the registered
+# route alias (a noun rename a prefix mount cannot produce).
+api_router.include_router(ai.tools_router, prefix="/tools/catalog")
+api_router.include_router(
+    ai.tools_router,
+    prefix="/ai/tools",
+    deprecated=True,  # gate-allow: deprecated
+    dependencies=[Depends(deprecation_headers)],
+)
 api_router.include_router(trash.router)

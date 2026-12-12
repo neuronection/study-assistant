@@ -38,6 +38,16 @@ background work.
 | Data | `backup`, `trash`, `profiles` | Backups, trash/restore, profiles |
 | Planner | `plan` | Plan items and the upcoming view |
 | AI | `ai`, `ai_settings`, `skills` | Tools catalog, providers/models/tasks, skills |
+
+Plan 89-2 serves the shared resources at their family canonical paths:
+`/ai/{providers,models,tasks}` (model access and assignment), `/tools/catalog`,
+`/tools/connectors` (MCP servers + charter), `/tools/web-search` and
+`/tools/skills`, plus the persona collection actions `/personas/default` and
+`/admin/personas/default` (`/lock`). The old root paths (`/providers`,
+`/models`, `/tasks`, `/search-providers`, `/mcp`, `/skills`, `/ai/tools`,
+`/persona-defaults`, `/admin/persona-defaults`) remain as duplicate routes for
+one compatibility window; they carry `Deprecation`/`Sunset` headers and
+OpenAPI `deprecated: true`. New clients use the canonical paths.
 | Onboarding | `onboarding` | First-run state |
 
 DTOs are Pydantic models; shared schemas live in `api/schemas.py` and

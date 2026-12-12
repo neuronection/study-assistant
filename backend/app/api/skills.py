@@ -13,7 +13,7 @@ from ..domain.models import AuditEvent, Course, CourseType, Profile, SkillVersio
 from ..services.platform.skills import SkillsError, SkillService
 from .deps import get_session, require_admin
 
-router = APIRouter(prefix="/skills", tags=["skills"])
+router = APIRouter(tags=["skills"])
 
 
 class CourseTypeOut(BaseModel):

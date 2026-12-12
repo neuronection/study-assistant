@@ -9,7 +9,7 @@ contracts. Every table below is the validation code's actual law
 
 ## 1. The MCP registration shape
 
-`POST /api/v1/mcp/servers` (the connector card's add dialog):
+`POST /api/v1/tools/connectors/servers` (the connector card's add dialog):
 
 | Field | Type / bounds | Default | Notes |
 |---|---|---|---|

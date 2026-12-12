@@ -39,6 +39,8 @@ Release history from before the public launch lives in the
 
 ### Changed
 
+- **The common API resources now use the family canonical paths (plan 89-2).** AI configuration moved to `/api/v1/ai/{providers,models,tasks}` (subpaths included), the web-search provider surface to `/api/v1/tools/web-search`, MCP to `/api/v1/tools/connectors`, skill management to `/api/v1/tools/skills`, the tool catalog to `/api/v1/tools/catalog`, and persona defaults to `/api/v1/personas/default` and `/api/v1/admin/personas/default`. The old root paths (`/providers`, `/models`, `/tasks`, `/search-providers`, `/mcp`, `/skills`, `/ai/tools`, `/persona-defaults`, `/admin/persona-defaults`) remain mounted as duplicate-route aliases with `Deprecation`/`Sunset` headers and OpenAPI `deprecated: true` for one compatibility window; the frontend, generated OpenAPI/types and admin route manifest use the canonical paths. The extractor (`scripts/extract-api-routes.py`) and API-surface conformance test land with the change.
+
 - **The last remaining admin cannot delete their own account.** `DELETE /api/v1/me` refuses with `403` (and an audited denial) when the caller is the instance's only administrator, so an instance never loses its last admin through self-deletion.
 
 ### Changed

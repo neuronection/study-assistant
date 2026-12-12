@@ -153,18 +153,18 @@ export async function updateProfilePreferences(
 // Family web-search contract (ADR-0035 / plan 28): an ordered multi-provider
 // list — the first enabled provider that answers wins.
 export async function listSearchProviders(): Promise<SearchProvider[]> {
-  const response = await apiFetch('/api/v1/search-providers')
+  const response = await apiFetch('/api/v1/tools/web-search')
   const body = (await json<{ providers: SearchProvider[] }>(response)).providers
   return body
 }
 
 export async function getSearchProviderCatalog(): Promise<SearchProviderCatalog> {
-  const response = await apiFetch('/api/v1/search-providers/catalog')
+  const response = await apiFetch('/api/v1/tools/web-search/catalog')
   return json<SearchProviderCatalog>(response)
 }
 
 export async function createSearchProvider(body: Schemas['SearchProviderIn']): Promise<SearchProvider> {
-  const response = await apiFetch('/api/v1/search-providers', {
+  const response = await apiFetch('/api/v1/tools/web-search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -176,7 +176,7 @@ export async function updateSearchProvider(
   providerId: string,
   body: Schemas['SearchProviderIn'],
 ): Promise<SearchProvider> {
-  const response = await apiFetch(`/api/v1/search-providers/${providerId}`, {
+  const response = await apiFetch(`/api/v1/tools/web-search/${providerId}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -188,7 +188,7 @@ export async function moveSearchProvider(
   providerId: string,
   direction: 'up' | 'down',
 ): Promise<SearchProvider[]> {
-  const response = await apiFetch(`/api/v1/search-providers/${providerId}/move`, {
+  const response = await apiFetch(`/api/v1/tools/web-search/${providerId}/move`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ direction }),
@@ -197,7 +197,7 @@ export async function moveSearchProvider(
 }
 
 export async function deleteSearchProvider(providerId: string): Promise<void> {
-  const response = await apiFetch(`/api/v1/search-providers/${providerId}`, {
+  const response = await apiFetch(`/api/v1/tools/web-search/${providerId}`, {
     method: 'DELETE',
   })
   if (!response.ok && response.status !== 204) {
@@ -206,7 +206,7 @@ export async function deleteSearchProvider(providerId: string): Promise<void> {
 }
 
 export async function testSearchProvider(providerId: string): Promise<SearchProviderProbe> {
-  const response = await apiFetch(`/api/v1/search-providers/${providerId}/test`, {
+  const response = await apiFetch(`/api/v1/tools/web-search/${providerId}/test`, {
     method: 'POST',
   })
   return json<SearchProviderProbe>(response)

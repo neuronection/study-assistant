@@ -24,8 +24,8 @@ from ..extensions.registry import t3_perimeter_disclosure
 from ..services.platform.profiles import ensure_default_profile
 from .deps import get_session
 
-router = APIRouter(prefix="/mcp/servers", tags=["mcp-servers"])
-charter_router = APIRouter(prefix="/mcp", tags=["mcp-servers"])
+router = APIRouter(prefix="/servers", tags=["mcp-servers"])
+charter_router = APIRouter(tags=["mcp-servers"])
 
 
 class McpServerIn(BaseModel):

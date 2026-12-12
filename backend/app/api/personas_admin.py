@@ -49,7 +49,7 @@ from .persona_schemas import (
 from .personas import persona_detail, persona_http_error
 
 router = APIRouter(prefix="/admin/personas", tags=["personas-admin"])
-defaults_router = APIRouter(prefix="/admin/persona-defaults", tags=["personas-admin"])
+defaults_router = APIRouter(tags=["personas-admin"])
 
 
 def _version_out(version: object, current_id: str | None) -> PersonaVersionOut:
