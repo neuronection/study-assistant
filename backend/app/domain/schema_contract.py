@@ -23,6 +23,8 @@ from ..core.vocab import (
     ChatProposalStatus,
     CitationKind,
     ConceptRelation,
+    ContentLocaleSource,
+    ContentLocaleStatus,
     CourseOrigin,
     DegradedReason,
     DiscoveryKind,
@@ -40,6 +42,10 @@ from ..core.vocab import (
     NotificationKind,
     NotificationSeverity,
     PaperSource,
+    PersonaScope,
+    PersonaStatus,
+    PersonaTemplateEngine,
+    PersonaToolMode,
     PlanItemKind,
     PlanItemOrigin,
     ProfileLinkKind,
@@ -47,6 +53,7 @@ from ..core.vocab import (
     ProposalTargetKind,
     QuestionType,
     QuizVerdict,
+    SkillActivation,
     SolveInputKind,
     SolveIntent,
     SourcePreset,
@@ -68,6 +75,14 @@ IDENTITY = "identity"
 
 CLOSED_SETS: dict[str, type[StrVocab]] = {
     "activation_events.event": ActivationEvent,
+    "ai_persona_defaults.scope": PersonaScope,
+    "ai_persona_locales.source": ContentLocaleSource,
+    "ai_persona_locales.status": ContentLocaleStatus,
+    "ai_persona_skill_defaults.activation": SkillActivation,
+    "ai_persona_tool_rules.mode": PersonaToolMode,
+    "ai_persona_versions.template_engine": PersonaTemplateEngine,
+    "ai_personas.scope": PersonaScope,
+    "ai_personas.status": PersonaStatus,
     "artifacts.kind": ArtifactKind,
     "artifacts.status": ArtifactStatus,
     "attempts.mode": AttemptMode,
@@ -103,6 +118,9 @@ CLOSED_SETS: dict[str, type[StrVocab]] = {
     "questions.flag": ItemFlag,
     "questions.type": QuestionType,
     "retrieval_query_rollups.degraded_reason": DegradedReason,
+    "skill_version_locales.source": ContentLocaleSource,
+    "skill_version_locales.status": ContentLocaleStatus,
+    "skill_versions.activation": SkillActivation,
     "solve_entries.input_kind": SolveInputKind,
     "solve_entries.intent": SolveIntent,
     "studio_artifacts.kind": StudioArtifactKind,
@@ -115,6 +133,11 @@ JSON_SPECIES: dict[str, str] = {
     "activities.config": STATE,
     "activities.generated_from": STATE,
     "ai_interactions.metadata": STATE,
+    "ai_interactions.bound_tool_keys": LIST,
+    "ai_interactions.skill_version_ids": LIST,
+    "ai_persona_skill_defaults.variables": STATE,
+    "ai_persona_versions.generation_config": STATE,
+    "ai_persona_versions.variables_schema": STATE,
     "notifications.payload": STATE,
     "notifications.recipients": LIST,
     "notifications.source_ref": STATE,
@@ -142,6 +165,8 @@ JSON_SPECIES: dict[str, str] = {
     "chat_proposals.payload": STATE,
     "chat_proposals.result": STATE,
     "chat_proposals.target_node_path": LIST,
+    "chat_proposals.bound_tool_keys": LIST,
+    "chat_proposals.variable_snapshot": STATE,
     "chat_quiz_pendings.accept": LIST,
     "chat_quiz_pendings.choices": LIST,
     "chat_sessions.context": STATE,
@@ -202,6 +227,8 @@ JSON_SPECIES: dict[str, str] = {
     "retrieval_query_rollups.latency_histogram": STATE,
     "skill_versions.contract": STATE,
     "skill_versions.params": STATE,
+    "skill_versions.tool_keys": LIST,
+    "skill_versions.variables_schema": STATE,
     "step_attempts.feedback": DOCUMENT,
     "step_attempts.response": DOCUMENT,
     "step_attempts.state": STATE,
@@ -215,6 +242,23 @@ JSON_SPECIES: dict[str, str] = {
 PROFILE_SCOPE: dict[str, str] = {
     "activation_events": "profile_id",
     "activities": "profile_id",
+    "ai_persona_defaults": (
+        "scope='system' (instance) or scope='user' via scope_ref → profiles.id"
+    ),
+    "ai_persona_locales": (
+        "version_id → ai_persona_versions → ai_personas (system or profile-scoped)"
+    ),
+    "ai_persona_skill_defaults": (
+        "version_id → ai_persona_versions → ai_personas (system or profile-scoped)"
+    ),
+    "ai_persona_tool_rules": (
+        "version_id → ai_persona_versions → ai_personas (system or profile-scoped)"
+    ),
+    "ai_persona_versions": "persona_id → ai_personas (system or profile-scoped)",
+    "ai_personas": (
+        "scope='system' (instance) or scope='user' via scope_ref → profiles.id "
+        "(owner user_id → users.id)"
+    ),
     "artifacts": "profile_id",
     "ai_interactions": "operational (instance AI telemetry, no user-content record)",
     "ai_price_overrides": INSTANCE,
@@ -299,6 +343,9 @@ PROFILE_SCOPE: dict[str, str] = {
     "review_log": "card_id → exercises.profile_id",
     "skill_versions": (
         "catalogue; course/course_type overrides via scope_ref → courses.id/course_types.id"
+    ),
+    "skill_version_locales": (
+        "version_id → skill_versions (catalogue; course/course_type overrides)"
     ),
     "skills": CATALOGUE,
     "step_attempts": "session_id → exercise_sessions → exercises.profile_id",

@@ -63,10 +63,12 @@ from ...services.platform.chat.service import (
     Emitter,
     TurnPrep,
 )
+from ...services.platform.personas import prompt_hash, record_persona_tool_denial
 from ..chat_models import degrade_native_tools
 from ..contracts.contracts import ValidationResult, validate
 from ..flow_events_chat import flow_started_event, node_started_event, tool_call_event
 from ..gateway import LLMGateway, Message, ProviderError, is_tool_unsupported_error
+from ..language import apply_language
 from ..mcp_resources import RESOURCE_TOOL_BY_KEYWORD
 from ..tools import extract_tool_calls, run_tool_line, strip_tool_lines
 
@@ -184,6 +186,11 @@ class ChatTurnDeps:
         chat_session: ChatSession,
         user_message: ChatMessage,
         on_round_stream_end: Callable[[bool], None] | None = None,
+        *,
+        persona_override: str | None = None,
+        persona_override_locale: str | None = None,
+        persona_override_version: str | None = None,
+        persona_override_snapshot: dict[str, Any] | None = None,
     ) -> None:
         self.service = service
         self.gateway = gateway
@@ -195,6 +202,10 @@ class ChatTurnDeps:
         self.prep: TurnPrep | None = None
         self.validation: ValidationResult | None = None
         self.on_round_stream_end = on_round_stream_end
+        self.persona_override = persona_override
+        self.persona_override_locale = persona_override_locale
+        self.persona_override_version = persona_override_version
+        self.persona_override_snapshot = persona_override_snapshot
 
     def elapsed_ms(self) -> int:
         return int((time.monotonic() - self.started) * 1000)
@@ -225,7 +236,14 @@ def _fresh_round_scope() -> dict[str, Any]:
 
 
 def _retrieve(deps: ChatTurnDeps, _state: ChatTurnState) -> dict[str, Any]:
-    prep = deps.service.prepare_turn_context(deps.chat_session, deps.user_message)
+    prep = deps.service.prepare_turn_context(
+        deps.chat_session,
+        deps.user_message,
+        persona_override=deps.persona_override,
+        persona_override_locale=deps.persona_override_locale,
+        persona_override_version=deps.persona_override_version,
+        persona_override_snapshot=deps.persona_override_snapshot,
+    )
     deps.prep = prep
     return {
         "session_id": deps.chat_session.id,
@@ -272,6 +290,7 @@ def _round_messages(deps: ChatTurnDeps, prep: TurnPrep, state: ChatTurnState) ->
             native_tools=True,
             chat_session=deps.chat_session,
             proposal_feedback=prep.proposal_feedback,
+            bound_tool_keys=getattr(prep, "bound_tool_keys", None),
         )
         native_round = [
             Message(
@@ -295,6 +314,7 @@ def _round_messages(deps: ChatTurnDeps, prep: TurnPrep, state: ChatTurnState) ->
         dismissal_note=prep.dismissal_note,
         chat_session=deps.chat_session,
         proposal_feedback=prep.proposal_feedback,
+        bound_tool_keys=getattr(prep, "bound_tool_keys", None),
     )
 
 
@@ -304,10 +324,31 @@ def _consume_stream(
     buffer: list[str] = []
     native_raw: list[dict[str, Any]] = []
     reasoning: list[str] = []
+    prep = deps.prep
+    bound = getattr(prep, "bound_tool_keys", None) if prep is not None else None
+    stream_kwargs: dict[str, Any] = {}
+    if bound is not None:
+        # Only pass the filter when a persona is resolved: non-persona gateways
+        # (flag off and pre-persona tests) keep their exact call signature.
+        stream_kwargs["bound_tool_keys"] = bound
     try:
-        for part in deps.gateway.stream_events(
-            CHAT_TASK, messages, course_id=deps.chat_session.course_id
-        ):
+        language = getattr(prep, "language", None) if prep is not None else None
+        if language is not None:
+            stream = deps.gateway.stream_events_with_language(
+                CHAT_TASK,
+                messages,
+                language=language,
+                course_id=deps.chat_session.course_id,
+                **stream_kwargs,
+            )
+        else:
+            stream = deps.gateway.stream_events(
+                CHAT_TASK,
+                messages,
+                course_id=deps.chat_session.course_id,
+                **stream_kwargs,
+            )
+        for part in stream:
             if deps.stopped():
                 return buffer, native_raw, reasoning, STOP_MESSAGE
             if part.kind == "tool_call":
@@ -365,6 +406,10 @@ def _execute_tools(
 ) -> dict[str, Any]:
     assert deps.prep is not None
     registry = deps.prep.registry
+    bound_tool_keys = getattr(deps.prep, "bound_tool_keys", None)
+    if bound_tool_keys is None:
+        persona = getattr(deps.prep, "persona", None)
+        bound_tool_keys = getattr(persona, "bound_tool_keys", None)
     results: list[str] = []
     executed_math = False
     read_used = state["read_used"]
@@ -375,6 +420,30 @@ def _execute_tools(
     tool_calls_seen = list(state["tool_calls_seen"])
     for kind, argument in tool_calls:
         tool_start_ms = deps.elapsed_ms()
+        if bound_tool_keys is not None and kind not in bound_tool_keys:
+            # Executor re-check (plan 87 §4.7): filtering the model-facing
+            # surface is not authorization. A hidden kind is typed, not
+            # executed, and audited with ids only.
+            denial = "error: tool not available in this persona"
+            results.append(f"{kind} {argument} -> {denial}".strip())
+            record_persona_tool_denial(
+                deps.service._session,
+                session_id=deps.chat_session.id,
+                tool_key=kind,
+            )
+            denied_entry = _tool_entry(
+                deps,
+                kind,
+                argument,
+                "denied",
+                tool_start_ms,
+                denial,
+                "tool not available",
+            )
+            denied_entry["status"] = "error"
+            tool_calls_seen.append(denied_entry)
+            deps.emit(tool_call_event(denied_entry))
+            continue
         tool_phase = (
             "reading" if kind in READISH_TOOLS else "plotting" if kind == "PLOT" else "computing"
         )
@@ -584,7 +653,7 @@ def _execute_tools(
                 )
                 continue
             executed_math = True
-            result = run_tool_line(kind, argument)
+            result = run_tool_line(kind, argument, bound_tool_keys=bound_tool_keys)
             results.append(f"{kind} {argument} -> {result}")
             tool_calls_seen.append(
                 _tool_entry(
@@ -664,6 +733,11 @@ def _agent_round(deps: ChatTurnDeps, state: ChatTurnState) -> dict[str, Any]:
     round_phase = "repairing" if attempt > 0 else "thinking"
     deps.emit(node_started_event(round_phase))
     messages = _round_messages(deps, prep, state)
+    if getattr(prep, "persona", None) is not None and getattr(prep, "prompt_hash", None) is None:
+        effective = apply_language(
+            messages, task=CHAT_TASK, language=getattr(prep, "language", None)
+        )
+        prep.prompt_hash = prompt_hash(effective)
     buffer, native_raw, reasoning, interruption = _consume_stream(deps, state, messages)
     trace_rounds = list(state["trace_rounds"])
     reasoning_parts = list(state["reasoning_parts"])

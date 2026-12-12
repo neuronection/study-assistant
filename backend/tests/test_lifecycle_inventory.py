@@ -46,9 +46,14 @@ def test_deleted_items_is_the_single_tombstone_surface() -> None:
         for column in table.columns
         if column.name == "is_deleted" or column.name == "deleted_at"
     )
-    assert soft_delete == ["deleted_items.deleted_at"], (
-        "deleted_items is the only tombstone; soft-delete columns found: "
-        f"{[item for item in soft_delete if item != 'deleted_items.deleted_at']}"
+    # Plan 87b adds exactly one deliberate persona tombstone: a deleted
+    # persona keeps its identity so old conversations can name it and the
+    # key/name can be reused, while erasure still cascades with the owner.
+    allowed = {"ai_personas.deleted_at", "deleted_items.deleted_at"}
+    unexpected = [item for item in soft_delete if item not in allowed]
+    assert soft_delete == ["ai_personas.deleted_at", "deleted_items.deleted_at"], (
+        "tombstones are limited to deleted_items and ai_personas; soft-delete "
+        f"columns found: {unexpected}"
     )
 
 

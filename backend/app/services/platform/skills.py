@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 
 from ...ai.contracts.contracts import Constraint
 from ...ai.skills import CONTEXT_VARS, SEED_COURSE_TYPES, SEED_ERROR_PATTERNS, SEEDS
+from ...core.vocab import SkillActivation
 from ...domain.models import (
+    AiPersonaSkillDefault,
     AuditEvent,
     Course,
     CourseType,
@@ -147,6 +149,39 @@ class SkillService:
             if version is not None:
                 return version
         return None
+
+    def resolve_chat_skill_for_persona(
+        self,
+        version_id: str | None,
+        *,
+        key: str,
+        course_id: str | None = None,
+    ) -> SkillVersion | None:
+        """Chat task skill resolution with a persona default applied last.
+
+        The existing `course → course_type → system` chain is unchanged; a
+        persona can only select the task skill's activation (S4: `always|off`).
+        The task skill can never be disabled.
+        """
+        version = self.resolve(key, course_id=course_id)
+        if version_id is None:
+            return version
+        default = self._session.scalars(
+            select(AiPersonaSkillDefault).where(
+                AiPersonaSkillDefault.version_id == version_id,
+                AiPersonaSkillDefault.skill_key == key,
+            )
+        ).first()
+        if default is None:
+            return version
+        if default.activation not in {
+            SkillActivation.ALWAYS.value,
+            SkillActivation.OFF.value,
+        }:
+            raise SkillsError("activation_unsupported")
+        if default.activation == SkillActivation.OFF.value:
+            raise SkillsError("task_skill_protected")
+        return version
 
     def resolution_chain(self, key: str, course_id: str | None = None) -> dict[str, str]:
         skill = self._session.scalars(select(Skill).where(Skill.key == key)).first()

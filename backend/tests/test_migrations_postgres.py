@@ -19,6 +19,7 @@ from alembic.script import ScriptDirectory
 from filelock import FileLock
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, RowMapping, make_url
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -240,6 +241,93 @@ def test_pg_trgm_extension_installed(migrated_pg: Engine) -> None:
 def test_profiles_shape(migrated_pg: Engine) -> None:
     columns = _columns(migrated_pg, "profiles")
     assert columns["user_id"]["is_nullable"] == "NO"
+
+
+def test_persona_partial_uniques_are_enforced(migrated_pg: Engine) -> None:
+    """Plan 87b partial uniques work on PostgreSQL, not only SQLite."""
+    user_a, user_b = uuid.uuid4().hex, uuid.uuid4().hex
+    profile_a, profile_b = uuid.uuid4().hex, uuid.uuid4().hex
+    system_persona = uuid.uuid4().hex
+    user_persona_a = uuid.uuid4().hex
+    user_persona_b = uuid.uuid4().hex
+
+    with migrated_pg.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, email, full_name, is_active, is_admin, "
+                "failed_login_attempts, token_version, created_at, updated_at) "
+                "VALUES (:id, :email, '', true, false, 0, 1, now(), now())"
+            ),
+            {"id": user_a, "email": "pg-persona-a@test.local"},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO users (id, email, full_name, is_active, is_admin, "
+                "failed_login_attempts, token_version, created_at, updated_at) "
+                "VALUES (:id, :email, '', true, false, 0, 1, now(), now())"
+            ),
+            {"id": user_b, "email": "pg-persona-b@test.local"},
+        )
+        for profile_id, user_id in ((profile_a, user_a), (profile_b, user_b)):
+            connection.execute(
+                text(
+                    "INSERT INTO profiles (id, user_id, name, is_default, created_at, "
+                    "updated_at) VALUES (:id, :user_id, 'Default', true, now(), now())"
+                ),
+                {"id": profile_id, "user_id": user_id},
+            )
+
+        connection.execute(
+            text(
+                "INSERT INTO ai_personas "
+                "(id, key, scope, name, name_normalized, description, icon, accent, "
+                " status, copyable, created_at, updated_at) "
+                "VALUES (:id, 'system-key', 'system', 'System', 'system', '', "
+                " 'sparkles', 'neutral', 'published', true, now(), now())"
+            ),
+            {"id": system_persona},
+        )
+        with pytest.raises(IntegrityError), connection.begin_nested():
+            connection.execute(
+                text(
+                    "INSERT INTO ai_personas "
+                    "(id, key, scope, name, name_normalized, description, icon, "
+                    " accent, status, copyable, created_at, updated_at) "
+                    "VALUES (:id, 'system-key', 'system', 'Other', 'other', '', "
+                    " 'sparkles', 'neutral', 'published', true, now(), now())"
+                ),
+                {"id": uuid.uuid4().hex},
+            )
+
+        for persona_id, user_id, profile_id in (
+            (user_persona_a, user_a, profile_a),
+            (user_persona_b, user_b, profile_b),
+        ):
+            connection.execute(
+                text(
+                    "INSERT INTO ai_personas "
+                    "(id, key, scope, user_id, scope_ref, name, name_normalized, "
+                    " description, icon, accent, status, copyable, created_at, updated_at) "
+                    "VALUES (:id, 'mine', 'user', :user_id, :scope_ref, 'Mine', 'mine', "
+                    " '', 'sparkles', 'neutral', 'published', true, now(), now())"
+                ),
+                {"id": persona_id, "user_id": user_id, "scope_ref": profile_id},
+            )
+        with pytest.raises(IntegrityError), connection.begin_nested():
+            connection.execute(
+                text(
+                    "INSERT INTO ai_personas "
+                    "(id, key, scope, user_id, scope_ref, name, name_normalized, "
+                    " description, icon, accent, status, copyable, created_at, updated_at) "
+                    "VALUES (:id, 'mine', 'user', :user_id, :scope_ref, 'Mine', 'mine', "
+                    " '', 'sparkles', 'neutral', 'published', true, now(), now())"
+                ),
+                {
+                    "id": uuid.uuid4().hex,
+                    "user_id": user_a,
+                    "scope_ref": profile_a,
+                },
+            )
 
 
 def test_retrieval_ops_tables_and_job_result(migrated_pg: Engine) -> None:

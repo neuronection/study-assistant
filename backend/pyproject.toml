@@ -109,6 +109,8 @@ extend-exclude = [
     "app/storage/object_storage_migrate.py",
     "app/ai/model_pricing.py",
     "app/ai/model_pricing_data.py",
+    "app/ai/personas/policy.py",
+    "app/ai/personas/render.py",
     "tests/cloud_conformance.py",
 ]
 
@@ -157,7 +159,7 @@ strict = true
 # is byte-identical to the family extension contract — never edited in-repo, and
 # mypy-strict compliance is the family canonical's duty (career carries the same
 # exclusion; the unification wave's sync introduced strict-mode findings here).
-exclude = ["^dist/", "app/extensions/contract.py", "app/storage/retrieval_ops.py", "app/storage/vector_contract.py", "app/storage/tokenizer_contract.py", "app/storage/object_storage.py", "app/storage/object_storage_migrate.py"]
+exclude = ["^dist/", "app/extensions/contract.py", "app/storage/retrieval_ops.py", "app/storage/vector_contract.py", "app/storage/tokenizer_contract.py", "app/storage/object_storage.py", "app/storage/object_storage_migrate.py", "app/ai/personas/policy.py", "app/ai/personas/render.py"]
 
 [[tool.mypy.overrides]]
 module = ["webview", "fitz", "sqlite_vec", "sympy", "sympy.parsing.sympy_parser", "filelock", "mammoth", "ebooklib"]

@@ -587,9 +587,16 @@ class LLMGateway:
         language: LanguageSelection,
         model: ResolvedModel | None = None,
         course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Iterator[StreamChunk]:
         prepared = _prepared_messages(messages, task, language)
-        return self.stream_events(task, prepared, model, course_id)
+        return self.stream_events(
+            task,
+            prepared,
+            model,
+            course_id,
+            bound_tool_keys=bound_tool_keys,
+        )
 
     def transcribe(
         self,
@@ -712,10 +719,11 @@ class LLMGateway:
         messages: list[Message],
         holder: UsageHolder,
         cache_prefix: bool = False,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Iterator[StreamChunk]:
         chat_model = build_chat_model(resolved, self._transport, self._timeout)
         if "tools" in resolved.caps:
-            streamable = chat_model.bind_tools(chat_native_schemas())
+            streamable = chat_model.bind_tools(chat_native_schemas(bound_tool_keys))
         else:
             streamable = chat_model
         langchain_messages = to_langchain_messages(
@@ -760,6 +768,8 @@ class LLMGateway:
         messages: list[Message],
         model: ResolvedModel | None = None,
         course_id: str | None = None,
+        *,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Iterator[StreamChunk]:
         selection, effective_messages = self._prepare_language(task, messages)
         self._check_budget(task)
@@ -781,6 +791,7 @@ class LLMGateway:
                         effective_messages,
                         holder,
                         cache_prefix=task in _CACHED_TASK_NAMES,
+                        bound_tool_keys=bound_tool_keys,
                     ):
                         if chunk.kind == "text":
                             buffer.append(chunk.text)

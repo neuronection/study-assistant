@@ -20,6 +20,126 @@
     },
     {
       "class": "session",
+      "method": "GET",
+      "name": "admin_get_default",
+      "path": "/api/v1/admin/persona-defaults",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "PUT",
+      "name": "admin_set_default",
+      "path": "/api/v1/admin/persona-defaults",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "PUT",
+      "name": "admin_lock_default",
+      "path": "/api/v1/admin/persona-defaults/lock",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "admin_list_personas",
+      "path": "/api/v1/admin/personas",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "POST",
+      "name": "admin_create_persona",
+      "path": "/api/v1/admin/personas",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "admin_get_persona",
+      "path": "/api/v1/admin/personas/{persona_id}",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "PATCH",
+      "name": "admin_patch_persona",
+      "path": "/api/v1/admin/personas/{persona_id}",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "POST",
+      "name": "admin_archive_persona",
+      "path": "/api/v1/admin/personas/{persona_id}/archive",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "POST",
+      "name": "admin_publish_persona",
+      "path": "/api/v1/admin/personas/{persona_id}/publish",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "admin_versions",
+      "path": "/api/v1/admin/personas/{persona_id}/versions",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "admin_version_diff",
+      "path": "/api/v1/admin/personas/{persona_id}/versions/{version}/diff",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "POST",
+      "name": "admin_restore_version",
+      "path": "/api/v1/admin/personas/{persona_id}/versions/{version}/restore",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
@@ -502,6 +622,17 @@
     },
     {
       "class": "session",
+      "method": "GET",
+      "name": "bootstrap",
+      "path": "/api/v1/personas/bootstrap",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "source": "nav_user",
+      "ui_route": "/settings?tab=tools"
+    },
+    {
+      "class": "session",
       "manual_review": {
         "baseline_count": 1,
         "expiry": "2027-02-01",
@@ -790,6 +921,17 @@
       "scope": "system",
       "source": "nav_admin",
       "ui_route": "/settings?tab=ai"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "settings.personas.admin",
+      "path": "/settings",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "nav_admin",
+      "ui_route": "/settings?tab=personas-admin"
     },
     {
       "class": "session",

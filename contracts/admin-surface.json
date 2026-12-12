@@ -212,7 +212,7 @@
               "role",
               "is_active"
             ],
-            "transactional": false
+            "transactional": true
           },
           "safety": {
             "destructive": [
@@ -1518,6 +1518,378 @@
             "expiry": "2027-01-15",
             "allowlist": [
               "/admin/anatomy-atlas"
+            ],
+            "conformance": "frontend/src/tests/adminSurface.test.ts",
+            "evidence": {
+              "run": "ci/admin-surface",
+              "command": "pnpm test -- --run adminSurface",
+              "exit": 0,
+              "date": "2026-12-11"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "tools.personas",
+      "title": "Chat personas",
+      "baseline": {
+        "actions": [
+          "read",
+          "create",
+          "update",
+          "archive",
+          "delete",
+          "duplicate",
+          "publish",
+          "default",
+          "lock",
+          "export"
+        ],
+        "permission": {
+          "permission_catalog": {
+            "read": "persona:read",
+            "create": "persona:write",
+            "update": "persona:write",
+            "archive": "persona:write",
+            "delete": "persona:write",
+            "publish": "persona:write",
+            "default": "persona:write",
+            "lock": "persona:write",
+            "export": "persona:write",
+            "duplicate": "persona:write"
+          },
+          "role_flag": {
+            "read": "authenticated",
+            "create": "authenticated",
+            "update": "authenticated",
+            "archive": "authenticated",
+            "delete": "authenticated",
+            "publish": "is_admin",
+            "default": "is_admin",
+            "lock": "is_admin",
+            "export": "authenticated",
+            "duplicate": "authenticated"
+          }
+        },
+        "audit": {
+          "actions": {
+            "career-assistant": [
+              "persona.create",
+              "persona.update",
+              "persona.publish",
+              "persona.archive",
+              "persona.duplicate",
+              "persona.default.set",
+              "persona.default.lock"
+            ],
+            "health-assistant/core": [
+              "persona.create",
+              "persona.update",
+              "persona.publish",
+              "persona.archive",
+              "persona.default.set",
+              "persona.default.lock"
+            ],
+            "study-assistant": [
+              "persona.create",
+              "persona.update",
+              "persona.publish",
+              "persona.archive",
+              "persona.duplicate",
+              "persona.default.set",
+              "persona.default.lock",
+              "persona.version.restore"
+            ]
+          },
+          "fields": [
+            "persona",
+            "version",
+            "scope",
+            "default",
+            "tool_keys"
+          ],
+          "required": true,
+          "transactional": true
+        },
+        "secret_fields": [],
+        "display_fields": [
+          "name",
+          "scope",
+          "status",
+          "default",
+          "tool_keys"
+        ],
+        "lifecycle": "record"
+      },
+      "product_configs": {
+        "career-assistant": {
+          "placement": {
+            "shell": "settings",
+            "settings_home": {
+              "tab": "personas"
+            }
+          },
+          "ui_routes": {
+            "system": "/settings/personas-admin",
+            "user": "/settings/personas"
+          },
+          "scopes": [
+            "system",
+            "user"
+          ],
+          "route_floor": {
+            "system": "system",
+            "user": "user"
+          },
+          "visibility": {
+            "owner_field": "user_id",
+            "scope_predicate": "user_id = actor.id OR actor.system",
+            "read_scope": "system/user",
+            "write_scope": "system/user",
+            "list_test": "tests/test_admin_surface.py::test_persona_scope"
+          },
+          "defaulting": {
+            "chain": [
+              "user",
+              "system"
+            ],
+            "scope_field": "user_id",
+            "lock_action": "lock"
+          },
+          "locking": {
+            "field": "locked",
+            "owner_scope": [
+              "system"
+            ],
+            "unlock_action": "lock"
+          },
+          "delete_semantics": "archive",
+          "safety": {
+            "destructive": [
+              "delete"
+            ],
+            "bulk_max": 50,
+            "bulk_erase_forbidden": true,
+            "requires_step_up": [
+              "publish",
+              "default",
+              "lock",
+              "delete"
+            ],
+            "step_up": {
+              "mode": "delta",
+              "owner": "career",
+              "expiry": "2027-02-01"
+            },
+            "export_caps": {
+              "max_rows": 500,
+              "headers": [
+                "persona",
+                "version",
+                "scope",
+                "status"
+              ],
+              "neutralize_csv": true
+            }
+          },
+          "audit": {
+            "transactional": true
+          },
+          "adoption": {
+            "status": "pending",
+            "owner": "career",
+            "target_phase": "4",
+            "expiry": "2027-02-01",
+            "allowlist": [
+              "/settings/personas-admin",
+              "/settings/personas"
+            ],
+            "conformance": "frontend/src/tests/adminSurface.test.ts",
+            "evidence": {
+              "run": "career-assistant/frontend",
+              "command": "npm run test -- --run adminSurface",
+              "exit": 0,
+              "date": "2026-12-12"
+            }
+          }
+        },
+        "study-assistant": {
+          "placement": {
+            "shell": "settings",
+            "settings_home": {
+              "tab": "tools"
+            }
+          },
+          "ui_routes": {
+            "system": "/settings?tab=personas-admin",
+            "user": "/settings?tab=tools"
+          },
+          "scopes": [
+            "system",
+            "user"
+          ],
+          "route_floor": {
+            "system": "system",
+            "user": "user"
+          },
+          "visibility": {
+            "owner_field": "profile_id",
+            "scope_predicate": "profile_id = actor.profile OR actor.system",
+            "read_scope": "system/user",
+            "write_scope": "system/user",
+            "list_test": "tests/test_persona_authz.py::test_persona_scope"
+          },
+          "defaulting": {
+            "chain": [
+              "user",
+              "system"
+            ],
+            "scope_field": "profile_id",
+            "lock_action": "lock"
+          },
+          "locking": {
+            "field": "locked",
+            "owner_scope": [
+              "system"
+            ],
+            "unlock_action": "lock"
+          },
+          "delete_semantics": "archive",
+          "safety": {
+            "destructive": [
+              "delete"
+            ],
+            "bulk_max": 50,
+            "bulk_erase_forbidden": true,
+            "requires_step_up": [
+              "publish",
+              "default",
+              "lock",
+              "delete"
+            ],
+            "step_up": {
+              "mode": "delta",
+              "owner": "study",
+              "expiry": "2027-02-01"
+            },
+            "export_caps": {
+              "max_rows": 500,
+              "headers": [
+                "persona",
+                "version",
+                "scope",
+                "status"
+              ],
+              "neutralize_csv": true
+            }
+          },
+          "audit": {
+            "transactional": true
+          },
+          "adoption": {
+            "status": "pending",
+            "owner": "study",
+            "target_phase": "4",
+            "expiry": "2027-02-01",
+            "allowlist": [
+              "/settings?tab=personas-admin",
+              "/settings?tab=tools"
+            ],
+            "conformance": "frontend/src/features/settings/adminSurface.test.ts",
+            "evidence": {
+              "run": "ci/admin-surface",
+              "command": "pnpm test -- --run adminSurface",
+              "exit": 0,
+              "date": "2026-12-11"
+            }
+          }
+        },
+        "health-assistant/core": {
+          "placement": {
+            "shell": "admin",
+            "admin_nav": "Personas"
+          },
+          "ui_routes": {
+            "system": "/admin/system/personas",
+            "tenant": "/admin/tenant/personas",
+            "user": "/settings/personas"
+          },
+          "scopes": [
+            "system",
+            "tenant",
+            "user"
+          ],
+          "route_floor": {
+            "system": "system",
+            "tenant": "tenant",
+            "user": "own"
+          },
+          "visibility": {
+            "owner_field": "user_id",
+            "scope_predicate": "(scope = 'user' AND user_id = actor.id) OR (scope = 'tenant' AND tenant_id = actor.tenant) OR actor.system",
+            "read_scope": "system/tenant/user",
+            "write_scope": "system/tenant/user",
+            "list_test": "tests/test_persona_authz.py::test_persona_scope"
+          },
+          "defaulting": {
+            "chain": [
+              "user",
+              "tenant",
+              "system"
+            ],
+            "scope_field": "user_id/tenant_id",
+            "lock_action": "lock"
+          },
+          "locking": {
+            "field": "locked",
+            "owner_scope": [
+              "system",
+              "tenant"
+            ],
+            "unlock_action": "lock"
+          },
+          "delete_semantics": "archive",
+          "safety": {
+            "destructive": [
+              "delete"
+            ],
+            "bulk_max": 50,
+            "bulk_erase_forbidden": true,
+            "requires_step_up": [
+              "publish",
+              "default",
+              "lock",
+              "delete"
+            ],
+            "step_up": {
+              "mode": "delta",
+              "owner": "health",
+              "expiry": "2027-01-15"
+            },
+            "export_caps": {
+              "max_rows": 500,
+              "headers": [
+                "persona",
+                "version",
+                "scope",
+                "status"
+              ],
+              "neutralize_csv": true
+            }
+          },
+          "audit": {
+            "transactional": true
+          },
+          "adoption": {
+            "status": "pending",
+            "owner": "health",
+            "target_phase": "3",
+            "expiry": "2027-01-15",
+            "allowlist": [
+              "/admin/system/personas",
+              "/admin/tenant/personas",
+              "/settings/personas"
             ],
             "conformance": "frontend/src/tests/adminSurface.test.ts",
             "evidence": {

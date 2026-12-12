@@ -339,6 +339,18 @@ class ChatTraceRound(TypedDict, total=False):
     phase: str
 
 
+class ChatTracePersona(TypedDict, total=False):
+    """Per-message persona attribution stored under ``trace["persona"]``."""
+
+    id: str
+    version_id: str
+    locale: str | None
+    locale_id: str | None
+    prompt_hash: str
+    # Frozen runtime values (no rendered prompt text) for replay/regenerate.
+    variable_snapshot: dict[str, Any]
+
+
 class ChatTrace(TypedDict, total=False):
     run_id: str
     model: str | None
@@ -351,6 +363,7 @@ class ChatTrace(TypedDict, total=False):
     interruption: str
     proposals_dropped: list[str]
     turn_failed: bool
+    persona: ChatTracePersona
 
 
 class ProposalPayload(TypedDict, total=False):
@@ -735,6 +748,25 @@ class SkillContract(TypedDict, total=False):
     citation_if_context: bool
 
 
+# Persona authoring documents (plan 87b, ADR-0083). The schema/config
+# aliases are server projections validated at the boundary; v1 stores them
+# but does not apply generation_config (S5). The variable snapshot freezes
+# runtime values only — never rendered prompt text.
+type PersonaVariablesSchema = dict[str, Any]
+type PersonaGenerationConfig = dict[str, Any]
+type PersonaSkillVariables = dict[str, Any]
+type SkillVariablesSchema = dict[str, Any]
+
+
+class PersonaVariableSnapshot(TypedDict, total=False):
+    now: str
+    user_display_name: str
+    course_name: str
+    course_type: str
+    locale: str
+    response_language: str
+
+
 class TaskParams(TypedDict, total=False):
     monthly_cap_micros: int
     temperature: float
@@ -865,6 +897,8 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "audit_events.details": "AuditDetails",
     "activities.config": "ActivityConfig",
     "ai_interactions.metadata": "AiInteractionMetadata",
+    "ai_interactions.bound_tool_keys": "StringList",
+    "ai_interactions.skill_version_ids": "StringList",
     "notifications.payload": "NotificationPayload",
     "notifications.recipients": "StringList",
     "notifications.source_ref": "NotificationSourceRef",
@@ -890,6 +924,8 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "chat_proposals.payload": "ProposalPayload",
     "chat_proposals.result": "ProposalResult",
     "chat_proposals.target_node_path": "StringList",
+    "chat_proposals.bound_tool_keys": "StringList",
+    "chat_proposals.variable_snapshot": "PersonaVariableSnapshot",
     "chat_quiz_pendings.accept": "StringList",
     "chat_quiz_pendings.choices": "StringList",
     "chat_sessions.context": "ChatSessionContext",
@@ -953,6 +989,11 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "retrieval_query_rollups.latency_histogram": "LatencyHistogram",
     "skill_versions.contract": "SkillContract",
     "skill_versions.params": "SkillParams",
+    "skill_versions.tool_keys": "StringList",
+    "skill_versions.variables_schema": "SkillVariablesSchema",
+    "ai_persona_versions.variables_schema": "PersonaVariablesSchema",
+    "ai_persona_versions.generation_config": "PersonaGenerationConfig",
+    "ai_persona_skill_defaults.variables": "PersonaSkillVariables",
     "step_attempts.feedback": "FeedbackList",
     "step_attempts.response": "StepResponse",
     "step_attempts.state": "StepState",
@@ -1003,6 +1044,11 @@ PAYLOAD_TYPES: dict[str, object] = {
     "RubricDocument": RubricDocument,
     "SkillContract": SkillContract,
     "SkillParams": SkillParams,
+    "SkillVariablesSchema": SkillVariablesSchema,
+    "PersonaVariablesSchema": PersonaVariablesSchema,
+    "PersonaGenerationConfig": PersonaGenerationConfig,
+    "PersonaSkillVariables": PersonaSkillVariables,
+    "PersonaVariableSnapshot": PersonaVariableSnapshot,
     "StepFeedbackList": StepFeedbackList,
     "StepResponse": StepResponse,
     "StepState": StepState,

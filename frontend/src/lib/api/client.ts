@@ -104,6 +104,12 @@ export function markProfileSettled(): void {
   }
 }
 
+/** Read-only probe for surfaces that must not fetch before the boot gate
+ * settles (the persona switcher stays hidden until then). */
+export function isProfileSettled(): boolean {
+  return profileSettled
+}
+
 /** Test seam — the settled state is process-wide module state. */
 export function resetProfileGateForTests(): void {
   profileSettled = false

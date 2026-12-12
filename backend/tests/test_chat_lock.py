@@ -43,6 +43,7 @@ class LockCheckGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Any:
         from app.ai.gateway import StreamChunk
 

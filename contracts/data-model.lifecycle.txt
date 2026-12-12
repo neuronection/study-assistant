@@ -10,10 +10,11 @@
 #              trash snapshots)
 # transient    prunable at any time (sessions, pending quiz state, jobs)
 #
-# Tombstones exist ONLY in `deleted_items` (operational): it is the single
-# trash surface (plan 77-F snapshot restore). No other table carries
-# `deleted_at`/`is_deleted` soft-delete semantics; every other delete is a
-# hard delete, purge-only and cascade-complete.
+# Tombstones exist in `deleted_items` (operational), the single trash surface
+# (plan 77-F snapshot restore), and in `ai_personas.deleted_at` (plan 87b):
+# a deleted persona is tombstoned so old chats can still show "Deleted
+# persona" and the name/key can be reused. Every other delete is a hard
+# delete, purge-only and cascade-complete.
 
 # Device facts on auth_sessions (plan 86d.1): `ip` and `user_agent` are
 # captured at issuance and cleared on revoke; `last_seen_at` is the throttled
@@ -21,6 +22,12 @@
 # row on revoke/expiry, never retained past the session.
 activation_events :: operational
 activities :: record
+ai_personas :: record
+ai_persona_versions :: record
+ai_persona_locales :: record
+ai_persona_tool_rules :: record
+ai_persona_skill_defaults :: record
+ai_persona_defaults :: record
 artifacts :: record
 ai_interactions :: operational
 ai_price_overrides :: record
@@ -101,6 +108,7 @@ vector_spaces :: operational
 retrieval_query_rollups :: operational
 review_log :: record
 skill_versions :: record
+skill_version_locales :: record
 skills :: record
 step_attempts :: record
 study_goals :: record

@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/dictation'
 import { ChatComposer } from '@/components/ui/chat-composer'
 import { ChatPanel as ChatPanelHost } from '@/components/ui/chat-panel'
+import { PersonaSwitcher, type PersonaScope } from '@/components/ui/persona-switcher'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/popover'
 import { ChatReasoning } from '@/components/ui/chat-reasoning'
@@ -51,6 +52,8 @@ import { AttachMenu, CHAT_UPLOADS_FOLDER, ATTACH_KIND_ICONS, type PendingAttachm
 import { BranchTreeButton } from '@/features/chat/BranchTreeButton'
 import { AssistantAvatar } from '@/features/chat/AssistantAvatar'
 import { DrawingDialog, EquationDialog, ScreenshotDialog } from '@/features/chat/ComposerExtras'
+import { PersonaStatusStrip } from '@/features/chat/persona/PersonaStatusStrip'
+import { usePersonaSwitcher } from '@/features/chat/persona/usePersonaSwitcher'
 import { StudyChatSessionList } from '@/features/chat/StudyChatSessionList'
 import { toolCardProps } from '@/features/chat/tools/registry'
 import { useReasoningOpen } from '@/features/chat/useReasoningOpen'
@@ -223,6 +226,65 @@ export function StudyChatPanel({
     refetchInterval: sending ? 2000 : false,
   })
 
+  const persona = usePersonaSwitcher({
+    sessionId: activeSession,
+    sessionPersonaId: activeChatSession?.persona_id ?? null,
+    messages: messages.data,
+    sending,
+    onStop: () => void stream.stop(),
+  })
+  const personaSwitcherRef = useRef<HTMLDivElement>(null)
+  const openPersonaPicker = useCallback(() => {
+    personaSwitcherRef.current
+      ?.querySelector<HTMLButtonElement>('[data-as="persona-trigger"]')
+      ?.click()
+  }, [])
+  const personaLabels = useMemo(
+    () => ({
+      trigger: (name: string) => t('chat.personas.trigger', { name }),
+      triggerEmpty: t('chat.personas.triggerEmpty'),
+      pendingNote: (name: string) => t('chat.personas.pendingNote', { name }),
+      panelTitle: t('chat.personas.panelTitle'),
+      panelDescription: t('chat.personas.panelDescription'),
+      searchLabel: t('chat.personas.searchLabel'),
+      searchPlaceholder: t('chat.personas.searchPlaceholder'),
+      empty: t('chat.personas.empty'),
+      emptyQuery: (query: string) => t('chat.personas.emptyQuery', { query }),
+      clearSearch: t('chat.personas.clearSearch'),
+      loading: t('chat.personas.loading'),
+      retry: t('chat.personas.retry'),
+      currentBadge: t('chat.personas.currentBadge'),
+      defaultBadge: t('chat.personas.defaultBadge'),
+      pendingBadge: t('chat.personas.pendingBadge'),
+      archivedBadge: t('chat.personas.archivedBadge'),
+      unavailableBadge: t('chat.personas.unavailableBadge'),
+      managedByOrg: t('chat.personas.managedByOrg'),
+      rowLocked: t('chat.personas.rowLocked'),
+      makeDefault: (name: string) => t('chat.personas.makeDefault', { name }),
+      duplicate: (name: string) => t('chat.personas.duplicate', { name }),
+      manage: t('chat.personas.manage'),
+      create: t('chat.personas.create'),
+      back: t('chat.personas.back'),
+      replyLanguage: (language: string) => t('chat.personas.replyLanguage', { language }),
+      scopeLabel: (scope: PersonaScope) => t(`chat.personas.scope.${scope}`),
+      rowLabel: (name: string, scope: string) =>
+        t('chat.personas.rowLabel', { name, scope }),
+      searchToNarrow: t('chat.personas.searchToNarrow'),
+    }),
+    [t],
+  )
+  const showPersonaStrip =
+    persona.enabled &&
+    (persona.notice !== null ||
+      persona.blockSend ||
+      persona.archivedName !== null ||
+      persona.mode === 'pending' ||
+      persona.mode === 'queued' ||
+      persona.mode === 'blocked-hitl' ||
+      persona.mode === 'forbidden' ||
+      persona.mode === 'unavailable' ||
+      persona.mode === 'error')
+
   const branchSelect = useMutation({
     mutationFn: (messageId: string) => selectChatVariant(messageId),
     onSuccess: () => {
@@ -237,8 +299,19 @@ export function StudyChatPanel({
     if (content.length === 0 || sending) {
       return
     }
+    if (content === '/persona') {
+      if (persona.enabled && !persona.offline) {
+        setDraft('')
+        openPersonaPicker()
+      }
+      return
+    }
+    if (persona.blockSend) {
+      return
+    }
     const attachmentPayload = attachments.map(({ kind, id }) => ({ kind, id }))
     let targetSession = activeSession
+    let createdNew = false
     if (targetSession === null) {
       const created = await createChatSession(
         courseId,
@@ -246,14 +319,19 @@ export function StudyChatPanel({
         content.slice(0, 60),
       )
       targetSession = created.id
+      createdNew = true
       adoptingRef.current = created.id
       chat.adoptSession(created)
       onSessionCreated(created)
       await queryClient.invalidateQueries({ queryKey: ['chat-sessions'] })
     }
+    if (createdNew && !(await persona.pinForNewSession(targetSession))) {
+      return
+    }
     sentCountRef.current = messages.data?.length ?? 0
     const accepted = await chat.send(content, attachmentPayload)
     if (accepted) {
+      persona.commitAfterSend()
       setDraft('')
       setAttachments([])
     }
@@ -263,12 +341,16 @@ export function StudyChatPanel({
   }
 
   const handleEditResend = (messageId: string, content: string) => {
-    if (sending || content.length === 0) {
+    if (sending || content.length === 0 || persona.blockSend) {
       return
     }
     sentCountRef.current = messages.data?.length ?? 0
     chat.beginEdit(messageId)
-    void chat.send(content)
+    void chat.send(content).then((accepted) => {
+      if (accepted) {
+        persona.commitAfterSend()
+      }
+    })
   }
 
   const handleRegenerate = (userMessageId: string) => {
@@ -710,9 +792,45 @@ export function StudyChatPanel({
       <ChatPanelHost
         variant={variant}
         title={
-          <span className="flex items-center gap-2 text-sm font-semibold">
-            <MessageSquare className="size-4" aria-hidden />
-            {t('chat.title')}
+          <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+            <MessageSquare className="size-4 shrink-0" aria-hidden />
+            <span className="truncate">{t('chat.title')}</span>
+            {persona.enabled ? (
+              <PersonaSwitcher
+                ref={personaSwitcherRef}
+                personas={persona.personas}
+                currentId={persona.currentId}
+                pendingId={persona.pendingId}
+                onSelect={persona.select}
+                onSetDefault={persona.canSetDefault ? persona.makeDefault : undefined}
+                onManage={() =>
+                  void navigate({
+                    to: '/settings',
+                    search: { tab: 'tools', section: 'personas' },
+                  })
+                }
+                onCreate={() =>
+                  void navigate({
+                    to: '/settings',
+                    search: { tab: 'tools', section: 'personas' },
+                  })
+                }
+                onDuplicate={persona.duplicate}
+                loading={persona.loading}
+                error={persona.error}
+                onRetry={persona.retryList}
+                size={isPage ? 'md' : 'sm'}
+                disabled={persona.offline || persona.applying}
+                disabledReason={
+                  persona.offline
+                    ? t('chat.personas.offline')
+                    : persona.applying
+                      ? t('chat.personas.applying')
+                      : undefined
+                }
+                labels={personaLabels}
+              />
+            ) : null}
           </span>
         }
         actions={headerActions}
@@ -727,6 +845,14 @@ export function StudyChatPanel({
             if (message === undefined) {
               return null
             }
+            const tracePersonaId = message.trace?.persona?.id
+            const personaChip =
+              message.role !== 'user' &&
+              tracePersonaId !== undefined &&
+              tracePersonaId !== persona.currentId
+                ? (persona.personaNameForId(tracePersonaId) ??
+                  t('chat.personas.deletedName'))
+                : null
             return (
               <TranscriptMessage
                 view={view}
@@ -738,6 +864,7 @@ export function StudyChatPanel({
                 onSwitchVariant={(messageId) => branchSelect.mutate(messageId)}
                 actionPending={sending}
                 autoSpeak={prefs.autoSpeak && !sending && view.id === lastAssistantId}
+                personaChip={personaChip}
               />
             )
           }}
@@ -949,26 +1076,47 @@ export function StudyChatPanel({
             ) : undefined
           }
           suggestions={
-            dictation.status !== 'idle' || dictation.error !== null ? (
-              <DictationStrip
-                status={dictation.status}
-                seconds={dictation.seconds}
-                levelRef={dictation.levelRef}
-                error={dictation.error}
-                labels={{
-                  stop: t('dictation.stop'),
-                  cancel: t('dictation.cancel'),
-                  recording: t('dictation.recording'),
-                  transcribing: t('dictation.transcribing'),
-                  unsupported: t('dictation.unsupported'),
-                  denied: t('dictation.denied'),
-                  unassigned: t('dictation.unassigned'),
-                  failed: t('dictation.failedHint', { detail: '{detail}' }),
-                }}
-                onStop={() => void dictation.stop()}
-                onCancel={dictation.cancel}
-                onDismissError={dictation.dismissError}
-              />
+            showPersonaStrip ||
+            dictation.status !== 'idle' ||
+            dictation.error !== null ? (
+              <div className="flex flex-col gap-1">
+                {showPersonaStrip ? (
+                  <PersonaStatusStrip
+                    mode={persona.mode}
+                    pendingName={persona.pendingPersona?.name ?? null}
+                    queuedName={persona.queuedPersona?.name ?? null}
+                    notice={persona.notice}
+                    archivedName={persona.archivedName}
+                    blockSend={persona.blockSend}
+                    onUndo={() => void persona.undo()}
+                    onStopAndSwitch={persona.stopAndSwitch}
+                    onSwitchToDefault={persona.switchToDefault}
+                    onRetry={persona.retrySwitch}
+                    onDismissNotice={persona.dismissNotice}
+                  />
+                ) : null}
+                {dictation.status !== 'idle' || dictation.error !== null ? (
+                  <DictationStrip
+                    status={dictation.status}
+                    seconds={dictation.seconds}
+                    levelRef={dictation.levelRef}
+                    error={dictation.error}
+                    labels={{
+                      stop: t('dictation.stop'),
+                      cancel: t('dictation.cancel'),
+                      recording: t('dictation.recording'),
+                      transcribing: t('dictation.transcribing'),
+                      unsupported: t('dictation.unsupported'),
+                      denied: t('dictation.denied'),
+                      unassigned: t('dictation.unassigned'),
+                      failed: t('dictation.failedHint', { detail: '{detail}' }),
+                    }}
+                    onStop={() => void dictation.stop()}
+                    onCancel={dictation.cancel}
+                    onDismissError={dictation.dismissError}
+                  />
+                ) : null}
+              </div>
             ) : undefined
           }
           />

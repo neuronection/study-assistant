@@ -1,0 +1,462 @@
+"""Persona API: CRUD, profile scoping, validation codes and admin lifecycle."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from conftest import mint_session
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from persona_helpers import create_persona, create_user_profile, enable_personas
+from sqlalchemy import select
+
+from app.domain.models import AuditEvent
+
+
+def enable(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    with app.state.session_factory() as session:
+        enable_personas(session)
+
+
+def other_user_client(client: TestClient, email: str = "other@study.local") -> TestClient:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    cookie, csrf, profile = mint_session(app, email=email, is_admin=False)
+    return TestClient(
+        app,
+        headers={
+            "Cookie": cookie,
+            "X-CSRF-Token": csrf,
+            "X-Profile-Id": profile,
+        },
+    )
+
+
+def persona_body(**overrides: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "name": "My tutor",
+        "description": "Warm and concise",
+        "icon": "graduation-cap",
+        "accent": "ai",
+        "prompt_template": "Hello {{user.display_name}}.",
+        "variables_schema": {"user.display_name": {}},
+        "response_language": "auto",
+        "language_notes": "Prefer short paragraphs.",
+    }
+    body.update(overrides)
+    return body
+
+
+def test_user_create_list_get_patch_delete(client: TestClient) -> None:
+    enable(client)
+    created = client.post("/api/v1/personas", json=persona_body())
+    assert created.status_code == 201, created.text
+    row = created.json()
+    assert row["scope"] == "user"
+    assert row["status"] == "published"
+    assert row["current_version"]["version"] == 1
+    assert row["key"]
+
+    listed = client.get("/api/v1/personas")
+    assert listed.status_code == 200
+    keys = {entry["key"] for entry in listed.json()}
+    assert row["key"] in keys
+    assert "study-tutor" in keys  # built-in default stays visible
+
+    detail = client.get(f"/api/v1/personas/{row['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["current_version"]["prompt_template"].startswith("Hello")
+
+    patched = client.patch(
+        f"/api/v1/personas/{row['id']}",
+        json={"name": "My renamed tutor", "prompt_template": "Version two."},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["name"] == "My renamed tutor"
+    assert patched.json()["current_version"]["version"] == 2
+
+    deleted = client.delete(f"/api/v1/personas/{row['id']}")
+    assert deleted.status_code == 204
+    assert client.get(f"/api/v1/personas/{row['id']}").status_code == 404
+    assert client.post("/api/v1/personas", json=persona_body(name="Another")).status_code == 201
+
+
+def test_duplicate_name_is_409(client: TestClient) -> None:
+    enable(client)
+    assert client.post("/api/v1/personas", json=persona_body(name="Same")).status_code == 201
+    duplicate = client.post("/api/v1/personas", json=persona_body(name=" same "))
+    assert duplicate.status_code == 409
+    assert duplicate.json()["detail"]["code"] == "duplicate_name"
+
+
+def test_foreign_and_admin_private_rows_are_hidden_404(client: TestClient) -> None:
+    enable(client)
+    created = client.post("/api/v1/personas", json=persona_body(name="Private")).json()
+    other = other_user_client(client)
+    assert other.get(f"/api/v1/personas/{created['id']}").status_code == 404
+    assert (
+        other.patch(f"/api/v1/personas/{created['id']}", json={"name": "stolen"}).status_code == 404
+    )
+    assert other.delete(f"/api/v1/personas/{created['id']}").status_code == 404
+
+    admin_read = client.get(f"/api/v1/admin/personas/{created['id']}")
+    assert admin_read.status_code == 404
+    admin_list = client.get("/api/v1/admin/personas").json()
+    assert all(row["scope"] == "system" for row in admin_list)
+    assert created["id"] not in {row["id"] for row in admin_list}
+
+
+def test_client_scope_and_provider_fields_are_rejected(client: TestClient) -> None:
+    enable(client)
+    for field, value in (
+        ("scope", "system"),
+        ("scope_ref", "profile-1"),
+        ("user_id", "user-1"),
+        ("model", "openai/gpt"),
+        ("provider", "openai"),
+    ):
+        response = client.post("/api/v1/personas", json={**persona_body(), field: value})
+        assert response.status_code == 422, (field, response.text)
+
+
+def test_validation_codes_are_named(client: TestClient) -> None:
+    enable(client)
+    unknown = client.post(
+        "/api/v1/personas",
+        json=persona_body(
+            name="Unknown var",
+            prompt_template="Hi {{page.route}}",
+            variables_schema={"page.route": {}},
+        ),
+    )
+    assert unknown.status_code == 422
+    assert unknown.json()["detail"]["code"] == "unknown_variable"
+
+    engine = client.post(
+        "/api/v1/personas",
+        json=persona_body(name="Engine", template_engine="jinja_sandboxed"),
+    )
+    assert engine.status_code == 422
+    assert engine.json()["detail"]["code"] == "engine_not_assignable"
+
+    generation = client.post(
+        "/api/v1/personas",
+        json=persona_body(name="Generation", generation_config={"temperature": 0.5}),
+    )
+    assert generation.status_code == 201
+    provider = client.post(
+        "/api/v1/personas",
+        json=persona_body(name="Provider", generation_config={"provider": "openai"}),
+    )
+    assert provider.status_code == 422
+    assert provider.json()["detail"]["code"] == "generation_config_invalid"
+
+
+def test_duplicate_copies_and_copyable_false_is_403(client: TestClient) -> None:
+    enable(client)
+    source = client.post(
+        "/api/v1/personas",
+        json=persona_body(
+            name="Copy me",
+            tools=[{"tool_key": "CALC", "mode": "deny"}],
+            locales=[{"locale": "de", "name": "Kopiere mich"}],
+        ),
+    ).json()
+    copied = client.post(f"/api/v1/personas/{source['id']}/duplicate", json={"name": "My copy"})
+    assert copied.status_code == 201, copied.text
+    assert copied.json()["forked_from_id"] == source["id"]
+    assert copied.json()["tools"][0]["tool_key"] == "CALC"
+
+    locked = client.post("/api/v1/personas", json=persona_body(name="No copy", copyable=False))
+    assert locked.status_code == 201
+    denied = client.post(f"/api/v1/personas/{locked.json()['id']}/duplicate", json={})
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["code"] == "not_copyable"
+
+
+def test_duplicate_drops_a_stale_tool_and_names_it(client: TestClient) -> None:
+    enable(client)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    with app.state.session_factory() as session:
+        user, profile = create_user_profile(session, email="stale@study.local")
+        persona, _version = create_persona(
+            session,
+            scope="user",
+            user_id=user.id,
+            profile_id=profile.id,
+            name="Stale tools",
+            rules=(("REMOVED_TOOL", "deny"), ("CALC", "allow")),
+        )
+        persona_id = persona.id
+        profile_id = profile.id
+    cookie, csrf, _bound = mint_session(app, email="stale@study.local")
+    scoped = TestClient(
+        app,
+        headers={"Cookie": cookie, "X-CSRF-Token": csrf, "X-Profile-Id": profile_id},
+    )
+    copied = scoped.post(f"/api/v1/personas/{persona_id}/duplicate", json={})
+    assert copied.status_code == 201, copied.text
+    assert copied.json()["dropped_tools"] == ["REMOVED_TOOL"]
+    assert [row["tool_key"] for row in copied.json()["tools"]] == ["CALC"]
+
+
+def test_duplicate_forces_the_restricted_engine(client: TestClient) -> None:
+    enable(client)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    with app.state.session_factory() as session:
+        source, _version = create_persona(
+            session,
+            scope="system",
+            name="Sandbox seed",
+            prompt="Seed overlay",
+            template_engine="jinja_sandboxed",
+        )
+        source_id = source.id
+    copied = client.post(f"/api/v1/personas/{source_id}/duplicate", json={})
+    assert copied.status_code == 201, copied.text
+    assert copied.json()["current_version"]["template_engine"] == "restricted"
+
+
+def test_locales_tools_skills_and_preview(client: TestClient) -> None:
+    enable(client)
+    created = client.post("/api/v1/personas", json=persona_body(name="Editor")).json()
+    persona_id = created["id"]
+
+    locales = client.put(
+        f"/api/v1/personas/{persona_id}/locales",
+        json=[{"locale": "de", "name": "Mein Tutor", "language_notes": "Kurz."}],
+    )
+    assert locales.status_code == 200, locales.text
+    assert locales.json()[0]["revision"] == 1
+    localized_prompt = client.put(
+        f"/api/v1/personas/{persona_id}/locales",
+        json=[{"locale": "fr", "name": "Tuteur", "prompt_template": "bonjour"}],
+    )
+    assert localized_prompt.status_code == 422
+    assert localized_prompt.json()["detail"]["code"] == "localized_prompt_unsupported"
+
+    tools = client.put(
+        f"/api/v1/personas/{persona_id}/tools",
+        json={"rules": [{"tool_key": "READ", "mode": "allow"}]},
+    )
+    assert tools.status_code == 200, tools.text
+    assert tools.json()["tools"][0]["tool_key"] == "READ"
+    bad_tool = client.put(
+        f"/api/v1/personas/{persona_id}/tools",
+        json={"rules": [{"tool_key": "NOPE", "mode": "allow"}]},
+    )
+    assert bad_tool.status_code == 422
+    assert bad_tool.json()["detail"]["code"] == "tool_unavailable"
+
+    unsupported = client.put(
+        f"/api/v1/personas/{persona_id}/skills",
+        json={"skills": [{"skill_key": "chat.answer", "activation": "available"}]},
+    )
+    assert unsupported.status_code == 422
+    assert unsupported.json()["detail"]["code"] == "activation_unsupported"
+    protected = client.put(
+        f"/api/v1/personas/{persona_id}/skills",
+        json={"skills": [{"skill_key": "chat.answer", "activation": "off"}]},
+    )
+    assert protected.status_code == 422
+    assert protected.json()["detail"]["code"] == "task_skill_protected"
+
+    preview = client.post(
+        f"/api/v1/personas/{persona_id}/preview",
+        json={"sample": {"user": {"display_name": "Ada"}}},
+    )
+    assert preview.status_code == 200, preview.text
+    assert "Ada" in preview.json()["rendered_persona_layer"]
+    unknown = client.post(
+        f"/api/v1/personas/{persona_id}/preview",
+        json={
+            "sample": {},
+            "prompt_template": "Hi {{now}}",
+            "variables_schema": {},
+        },
+    )
+    assert unknown.status_code == 200
+    assert unknown.json()["error"] == "unknown_variable"
+
+
+def test_defaults_and_system_lock(client: TestClient) -> None:
+    enable(client)
+    mine = client.post("/api/v1/personas", json=persona_body(name="Default me")).json()
+    set_default = client.put("/api/v1/persona-defaults", json={"persona_id": mine["id"]})
+    assert set_default.status_code == 200, set_default.text
+    current = client.get("/api/v1/persona-defaults").json()
+    assert current["scope"] == "user"
+    assert current["persona_id"] == mine["id"]
+
+    locked = client.put("/api/v1/admin/persona-defaults/lock", json={"locked": True})
+    assert locked.status_code == 200, locked.text
+    blocked = client.put(
+        "/api/v1/persona-defaults",
+        json={"persona_id": "00000000-0000-0000-0000-000000000000"},
+    )
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["code"] == "default_locked"
+    unlocked = client.put("/api/v1/admin/persona-defaults/lock", json={"locked": False})
+    assert unlocked.status_code == 200
+
+
+def test_admin_create_publish_archive_versions_diff_restore(client: TestClient) -> None:
+    api = "/api/v1/admin/personas"
+    created = client.post(
+        api,
+        json={
+            "name": "Instance tutor",
+            "description": "Admin owned",
+            "prompt_template": "System overlay v1",
+            "status": "draft",
+        },
+    )
+    assert created.status_code == 201, created.text
+    persona = created.json()
+    assert persona["scope"] == "system"
+    assert persona["status"] == "draft"
+    drafts = client.get(api, params={"status": "draft"})
+    assert drafts.status_code == 200, drafts.text
+    assert persona["id"] in {row["id"] for row in drafts.json()}
+
+    versions = client.get(f"{api}/{persona['id']}/versions")
+    assert versions.status_code == 200
+    assert [row["version"] for row in versions.json()] == [1]
+    diff = client.get(f"{api}/{persona['id']}/versions/1/diff")
+    assert diff.status_code == 200, diff.text
+    diff_hash = diff.json()["diff_hash"]
+    published = client.post(
+        f"{api}/{persona['id']}/publish",
+        json={"change_note": "First publish", "confirm_diff_hash": diff_hash},
+    )
+    assert published.status_code == 200, published.text
+    assert published.json()["version"] == 1
+
+    patched = client.patch(
+        f"{api}/{persona['id']}",
+        json={"prompt_template": "System overlay v2"},
+    )
+    assert patched.status_code == 200, patched.text
+    versions = client.get(f"{api}/{persona['id']}/versions").json()
+    assert [row["version"] for row in versions] == [2, 1]
+    diff = client.get(f"{api}/{persona['id']}/versions/2/diff").json()
+    stale = client.post(
+        f"{api}/{persona['id']}/publish",
+        json={"change_note": "Stale", "confirm_diff_hash": "stale"},
+    )
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["code"] == "diff_changed"
+    published_v2 = client.post(
+        f"{api}/{persona['id']}/publish",
+        json={"change_note": "v2", "confirm_diff_hash": diff["diff_hash"]},
+    )
+    assert published_v2.status_code == 200
+    detail = client.get(f"{api}/{persona['id']}").json()
+    assert detail["current_version"]["version"] == 2
+
+    archived = client.post(f"{api}/{persona['id']}/archive")
+    assert archived.status_code == 200
+    assert archived.json()["status"] == "archived"
+
+    restored = client.post(f"{api}/{persona['id']}/versions/1/restore")
+    assert restored.status_code == 201, restored.text
+    assert restored.json()["version"] == 3
+    assert restored.json()["is_current"] is False
+
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        actions = {
+            row.action
+            for row in session.scalars(
+                select(AuditEvent).where(AuditEvent.action.like("persona.%"))
+            )
+        }
+    assert {
+        "persona.create",
+        "persona.update",
+        "persona.publish",
+        "persona.archive",
+        "persona.version.restore",
+    } <= actions
+
+
+def test_non_admin_is_403_on_admin_routes(client: TestClient) -> None:
+    enable(client)
+    other = other_user_client(client)
+    assert other.get("/api/v1/admin/personas").status_code == 403
+    assert other.post("/api/v1/admin/personas", json=persona_body()).status_code == 403
+
+
+def test_admin_create_rejects_provider_and_private_scope(client: TestClient) -> None:
+    enable(client)
+    assert (
+        client.post(
+            "/api/v1/admin/personas", json={**persona_body(), "provider": "openai"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post("/api/v1/admin/personas", json={**persona_body(), "scope": "user"}).status_code
+        == 422
+    )
+
+
+def test_bootstrap_flag_off_and_on(client: TestClient) -> None:
+    off = client.get("/api/v1/personas/bootstrap")
+    assert off.status_code == 200
+    assert off.json()["enabled"] is False
+    enable(client)
+    on = client.get("/api/v1/personas/bootstrap")
+    assert on.status_code == 200
+    payload = on.json()
+    assert payload["enabled"] is True
+    assert payload["default"]["key"] == "study-tutor"
+    assert payload["tool_catalog"]
+
+
+def test_profile_rows_do_not_leak_across_profiles_of_one_user(client: TestClient) -> None:
+    enable(client)
+    created = client.post("/api/v1/personas", json=persona_body(name="Profile one")).json()
+    app = client.app
+    assert isinstance(app, FastAPI)
+    # A second profile for the same user must not see profile one's rows.
+    cookie, csrf, first_profile = mint_session(app, email="session@study.local")
+    from app.domain.models import Profile
+    from app.services.platform.profiles import create_profile
+
+    with app.state.session_factory() as session:
+        first = session.get(Profile, first_profile)
+        assert first is not None
+        second_profile = create_profile(session, first.user_id, "Second profile").id
+        session.commit()
+    second = TestClient(
+        app,
+        headers={"Cookie": cookie, "X-CSRF-Token": csrf, "X-Profile-Id": second_profile},
+    )
+    assert second.get(f"/api/v1/personas/{created['id']}").status_code == 404
+    assert created["id"] not in {row["id"] for row in second.get("/api/v1/personas").json()}
+
+
+def test_erasure_of_a_profile_removes_private_personas(client: TestClient) -> None:
+    enable(client)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    with app.state.session_factory() as session:
+        user, profile = create_user_profile(session, email="erase@study.local")
+        persona, _version = create_persona(
+            session,
+            scope="user",
+            user_id=user.id,
+            profile_id=profile.id,
+            name="Erase me",
+        )
+        persona_id = persona.id
+        session.delete(profile)
+        session.commit()
+    with app.state.session_factory() as session:
+        from app.domain.models import AiPersona
+
+        assert session.get(AiPersona, persona_id) is None

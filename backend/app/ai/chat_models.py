@@ -61,14 +61,28 @@ def structured_output_supported(model: BaseChatModel) -> bool:
     return not (isinstance(profile, dict) and profile.get("structured_output") is False)
 
 
-def chat_native_schemas() -> list[dict[Any, Any]]:
-    from .mcp_resources import resource_native_schemas
-    from .tools import CHAT_TOOL_CATALOG, QUIZ_NATIVE_SCHEMA, native_tool_schemas
+def chat_native_schemas(
+    bound_tool_keys: frozenset[str] | None = None,
+) -> list[dict[Any, Any]]:
+    """Native tool schemas, optionally filtered to a persona's bound set.
 
+    ``None`` keeps the pre-persona full catalog (flag-off byte identity). A
+    frozen set is the only authority the binder sees; the executor re-checks
+    the same set (plan 87 §4.7 / 87b §6.3).
+    """
+    from .mcp_resources import resource_native_schemas
+    from .tools import CHAT_TOOL_CATALOG, QUIZ_TOOL, native_tool_schemas
+
+    catalog = CHAT_TOOL_CATALOG
+    include_quiz = True
+    if bound_tool_keys is not None:
+        catalog = [tool for tool in CHAT_TOOL_CATALOG if tool["name"] in bound_tool_keys]
+        include_quiz = QUIZ_TOOL["name"] in bound_tool_keys
+    quiz = [QUIZ_TOOL] if include_quiz else []
     return [
-        *native_tool_schemas(CHAT_TOOL_CATALOG),
-        *resource_native_schemas(),
-        *QUIZ_NATIVE_SCHEMA,
+        *native_tool_schemas(catalog),
+        *resource_native_schemas(bound_tool_keys),
+        *native_tool_schemas(quiz),
     ]
 
 

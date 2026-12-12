@@ -1,4 +1,10 @@
 from ...core.vocab import (
+    ContentLocaleSource as ContentLocaleSource,
+)
+from ...core.vocab import (
+    ContentLocaleStatus as ContentLocaleStatus,
+)
+from ...core.vocab import (
     GoalUnit as GoalUnit,
 )
 from ...core.vocab import (
@@ -14,6 +20,9 @@ from ...core.vocab import (
     PriceSource as PriceSource,
 )
 from ...core.vocab import (
+    SkillActivation as SkillActivation,
+)
+from ...core.vocab import (
     UsageSource as UsageSource,
 )
 from ..payloads import (
@@ -25,6 +34,7 @@ from ..payloads import (
     RunProgressDetail,
     SkillContract,
     SkillParams,
+    SkillVariablesSchema,
     StringList,
     TaskParams,
     TrashPayload,
@@ -379,6 +389,7 @@ class SkillVersion(Base):
             sqlite_where=text("scope_ref IS NULL"),
             postgresql_where=text("scope_ref IS NULL"),
         ),
+        vocab_check("activation", SkillActivation),
     )
 
     id: Mapped[str] = mapped_column(_UUID, primary_key=True, default=new_uuid)
@@ -390,10 +401,77 @@ class SkillVersion(Base):
     user_template: Mapped[str] = mapped_column(Text)
     params: Mapped[SkillParams | None] = mapped_column(JSON)
     contract: Mapped[SkillContract | None] = mapped_column(JSON)
+    # Persona/skill contract extension (plan 87b §5.3). Defaults preserve the
+    # non-chat resolution behavior for every pre-existing version.
+    default_locale: Mapped[str] = mapped_column(
+        String(20), default="en", server_default="en", nullable=False
+    )
+    activation: Mapped[str] = mapped_column(
+        String(10), default=SkillActivation.OFF, server_default="off", nullable=False
+    )
+    tool_keys: Mapped[StringList] = mapped_column(
+        JSON, default=list, server_default=text("'[]'"), nullable=False
+    )
+    variables_schema: Mapped[SkillVariablesSchema] = mapped_column(
+        JSON, default=dict, server_default=text("'{}'"), nullable=False
+    )
+    risk_class: Mapped[str] = mapped_column(
+        String(20), default="read-only", server_default="read-only", nullable=False
+    )
+    priority: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     skill: Mapped[Skill] = relationship(back_populates="versions")
+    locales: Mapped[list["SkillVersionLocale"]] = relationship(
+        back_populates="version", cascade="all, delete-orphan"
+    )
+
+
+class SkillVersionLocale(Base):
+    """Immutable localized skill metadata; v1 writes name/description only."""
+
+    __tablename__ = "skill_version_locales"
+    __table_args__ = (
+        UniqueConstraint(
+            "version_id",
+            "locale",
+            "revision",
+            name="uq_skill_version_locales_version_locale_revision",
+        ),
+        Index("ix_skill_version_locales_version_locale", "version_id", "locale"),
+        CheckConstraint("revision >= 1", name="revision_positive"),
+        vocab_check("status", ContentLocaleStatus),
+        vocab_check("source", ContentLocaleSource),
+    )
+
+    id: Mapped[str] = mapped_column(_UUID, primary_key=True, default=new_uuid)
+    version_id: Mapped[str] = mapped_column(
+        _UUID, ForeignKey("skill_versions.id", ondelete="CASCADE")
+    )
+    locale: Mapped[str] = mapped_column(String(20))
+    revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(
+        String(160), default="", server_default="", nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        String(12),
+        default=ContentLocaleStatus.PUBLISHED,
+        server_default="published",
+        nullable=False,
+    )
+    source: Mapped[str] = mapped_column(
+        String(10), default=ContentLocaleSource.AUTHORED, server_default="authored", nullable=False
+    )
+    source_hash: Mapped[str] = mapped_column(String(64))
+    reviewed_by: Mapped[str | None] = mapped_column(
+        _UUID, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    content_hash: Mapped[str] = mapped_column(String(64))
+
+    version: Mapped[SkillVersion] = relationship(back_populates="locales")
 
 
 class AiInteraction(Base):
@@ -420,6 +498,18 @@ class AiInteraction(Base):
     model_external_id: Mapped[str | None] = mapped_column(String(200))
     provider_key: Mapped[str | None] = mapped_column(String(40))
     skill_version_id: Mapped[str | None] = mapped_column(_UUID)
+    # Persona attribution (plan 87b §5.2). Deliberately no FKs: the
+    # operational ledger outlives persona rows; ids are plain columns.
+    persona_id: Mapped[str | None] = mapped_column(_UUID, nullable=True)
+    persona_version_id: Mapped[str | None] = mapped_column(_UUID, nullable=True)
+    persona_locale: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    persona_locale_id: Mapped[str | None] = mapped_column(_UUID, nullable=True)
+    prompt_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    skill_version_ids: Mapped[StringList | None] = mapped_column(JSON, nullable=True)
+    bound_tool_keys: Mapped[StringList | None] = mapped_column(JSON, nullable=True)
+    tool_policy_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    fallback_from: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    fallback_to: Mapped[str | None] = mapped_column(String(40), nullable=True)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     cached_input_tokens: Mapped[int | None] = mapped_column(Integer)

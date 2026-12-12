@@ -21,6 +21,7 @@ from ..core.jsonpatch import apply_patch
 from ..core.vocab import ChatProposalStatus, WsTopic
 from ..domain.models import (
     AiInteraction,
+    AiPersona,
     ChatMessage,
     ChatProposal,
     ChatSession,
@@ -31,10 +32,19 @@ from ..domain.models import (
 )
 from ..domain.payloads import ChatTrace, ProposalPayload, ProposalResult, TurnFailure
 from ..domain.proposal_contract import ProposalPayloadError, validate_proposal_payload
+from ..jobs.payloads import ChatTurnPayload
 from ..jobs.runner import JobError, JobHandler, JobRunner
 from ..services.knowledge.tree import TreeError, TreeService
 from ..services.platform.chat.errors import ChatError
 from ..services.platform.chat.service import ChatService, proposal_out
+from ..services.platform.personas import (
+    PersonaError,
+    PersonaUnavailable,
+    check_pinned_persona,
+    personas_enabled,
+    validate_response_language,
+    visible_persona,
+)
 from ..services.platform.profiles import ensure_default_profile
 from ..services.platform.proposal_actions import (
     POSTPROCESS_ACTIONS,
@@ -87,6 +97,8 @@ class SessionOut(BaseModel):
     use_embeddings: bool | None
     quizme: bool = False
     quiz_pending: QuizPendingOut | None = None
+    persona_id: str | None = None
+    persona_locale: str | None = None
     created_at: datetime
 
 
@@ -185,6 +197,17 @@ class SessionDeletedOut(BaseModel):
     deleted_item_id: str
 
 
+class SessionPersonaIn(BaseModel):
+    persona_id: str = Field(min_length=1)
+    locale: str | None = Field(default=None, max_length=35)
+
+
+class SessionPersonaOut(BaseModel):
+    session_id: str
+    persona_id: str
+    locale: str | None = None
+
+
 def _chat_service(request: Request, session: Session) -> ChatService:
     return ChatService(
         session,
@@ -204,6 +227,8 @@ def _session_out(chat_session: Any) -> SessionOut:
         use_embeddings=chat_session.use_embeddings,
         quizme=bool(chat_session.quizme),
         quiz_pending=_quiz_pending_out(chat_session),
+        persona_id=chat_session.persona_id,
+        persona_locale=chat_session.persona_locale,
         created_at=chat_session.created_at,
     )
 
@@ -426,6 +451,85 @@ def update_session(
             clear_pending(session, chat_session)
     session.commit()
     return _session_out(chat_session)
+
+
+@router.post("/sessions/{session_id}/persona", response_model=SessionPersonaOut)
+def switch_session_persona(
+    session_id: str,
+    body: SessionPersonaIn,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> SessionPersonaOut:
+    """Pin one persona to the conversation; applies from the next message."""
+    profile = ensure_default_profile(session)
+    service = _chat_service(request, session)
+    chat_session = service.get_session(session_id, profile.id)
+    if chat_session is None:
+        raise HTTPException(status_code=404, detail="chat session not found")
+    if not personas_enabled(session):
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "personas_disabled", "message": "personas are disabled"},
+        )
+    pending = session.scalars(
+        select(ChatProposal.id)
+        .join(ChatMessage, ChatProposal.message_id == ChatMessage.id)
+        .where(
+            ChatMessage.session_id == chat_session.id,
+            ChatProposal.status == ChatProposalStatus.PROPOSED.value,
+        )
+        .limit(1)
+    ).first()
+    if pending is not None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "pending_hitl",
+                "message": "resolve pending proposals before switching persona",
+            },
+        )
+    locale: str | None = None
+    if body.locale is not None:
+        try:
+            locale = validate_response_language(body.locale)
+        except PersonaError as error:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": error.code, "message": error.message},
+            ) from error
+        if locale == "auto":
+            locale = None
+    row = session.get(AiPersona, body.persona_id)
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "persona_not_found", "message": "persona not found"},
+        )
+    if row.deleted_at is not None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "persona_unavailable",
+                "message": "persona is unavailable",
+            },
+        )
+    if visible_persona(session, row.id, user_id=profile.user_id, profile_id=profile.id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "persona_not_found", "message": "persona not found"},
+        )
+    if row.status != "published":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "persona_unavailable",
+                "message": "persona is unavailable",
+            },
+        )
+    chat_session.persona_id = row.id
+    chat_session.persona_locale = locale
+    session.commit()
+    return SessionPersonaOut(session_id=chat_session.id, persona_id=row.id, locale=locale)
 
 
 @router.delete("/sessions/{session_id}", response_model=SessionDeletedOut)
@@ -899,6 +1003,19 @@ def send_message(
     chat_session = service.get_session(session_id, profile.id)
     if chat_session is None:
         raise HTTPException(status_code=404, detail="chat session not found")
+    if personas_enabled(session) and chat_session.persona_id is not None:
+        try:
+            check_pinned_persona(
+                session,
+                chat_session,
+                user_id=profile.user_id,
+                profile_id=profile.id,
+            )
+        except PersonaUnavailable as error:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "persona_unavailable", "message": "persona is unavailable"},
+            ) from error
     try:
         stored_mentions = service.attach(
             chat_session,
@@ -1080,13 +1197,19 @@ def regenerate_message(
     message, chat_session = _load_message_for_profile(session, message_id, profile.id)
     if message.role != "user":
         raise HTTPException(status_code=422, detail="only assistant answers can be regenerated")
+    answer = session.get(ChatMessage, message.active_child_id) if message.active_child_id else None
+    persona = ((answer.trace or {}).get("persona") if answer is not None else None) or {}
+    replay_payload: dict[str, Any] = {
+        "chat_session_id": chat_session.id,
+        "user_message_id": message.id,
+        "persona_override": persona.get("id"),
+        "persona_override_locale": persona.get("locale"),
+        "persona_override_version": persona.get("version_id"),
+        "persona_override_snapshot": persona.get("variable_snapshot"),
+    }
     with request.app.state.turn_locks.get(chat_session.id):
         service.select_message(message)
-        job = JobRunner.enqueue(
-            session,
-            "chat_turn",
-            {"chat_session_id": chat_session.id, "user_message_id": message.id},
-        )
+        job = JobRunner.enqueue(session, "chat_turn", cast(ChatTurnPayload, replay_payload))
     session.commit()
     request.app.state.jobs.wake()
     return TurnQueued(user_message=_message_out(message), job_id=job.id)
@@ -1217,7 +1340,19 @@ def make_chat_turn_handler(
                 turn_engine = turn_engine_provider() if turn_engine_provider is not None else None
                 if turn_engine is None:
                     raise JobError("chat turn engine is not available")
-                turn_engine.run(session, service, gateway, chat_session, pending, emit, stop_event)
+                turn_engine.run(
+                    session,
+                    service,
+                    gateway,
+                    chat_session,
+                    pending,
+                    emit,
+                    stop_event,
+                    persona_override=payload.get("persona_override"),
+                    persona_override_locale=payload.get("persona_override_locale"),
+                    persona_override_version=payload.get("persona_override_version"),
+                    persona_override_snapshot=payload.get("persona_override_snapshot"),
+                )
             except Exception as error:
                 detail = sanitize_error_detail(str(error)) or error.__class__.__name__
                 code = "ai_not_configured" if isinstance(error, TaskUnassigned) else "turn_error"

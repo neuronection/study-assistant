@@ -112,8 +112,8 @@ def test_turn_does_not_hold_the_write_lock_during_prepare(tmp_path: Path) -> Non
     entered = threading.Event()
     release = threading.Event()
 
-    def slow_prepare(self: Any, chat_session: Any, user_message: Any) -> Any:
-        prep = original_prepare(self, chat_session, user_message)
+    def slow_prepare(self: Any, chat_session: Any, user_message: Any, **kwargs: Any) -> Any:
+        prep = original_prepare(self, chat_session, user_message, **kwargs)
         entered.set()
         assert release.wait(timeout=30)
         return prep

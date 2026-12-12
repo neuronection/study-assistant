@@ -1,11 +1,11 @@
 # Settings reference
 
-Settings has six top-level tabs — **General**, **AI**, **Tools**,
-**Data**, **Users** and **Developer** — and every tab is URL-addressable,
-so you can bookmark or share a deep link (for example
-`/settings?tab=tools&section=web-search`). This page explains what each tab
-does. For the study features themselves, see the [user guide
-overview](README.md).
+Settings has six user-facing top-level tabs — **General**, **AI**, **Tools**,
+**Data**, **Users** and **Developer** — plus the admin-only **Instance
+personas** tab. Every tab is URL-addressable, so you can bookmark or share a
+deep link (for example `/settings?tab=tools&section=web-search`). This page
+explains what each tab does. For the study features themselves, see the [user
+guide overview](README.md).
 
 ## General
 
@@ -101,6 +101,18 @@ The Tools tab gathers every web-facing and indexing surface:
   card never writes: every action stays in the controls above it. See
   [Retrieval operations](../dev/retrieval-ops.md).
 - **Skills** — the prompt library; see [Skills & prompt library](skills.md).
+- **Personas** — personal behavior presets for chat. Create one, duplicate a
+  published instance persona, or leave the default. A persona can narrow the
+  tools you already have but cannot unlock new ones; it only applies from the
+  next message. See [Chat with your tutor](chat.md).
+
+## Instance personas (admin)
+
+Admin-only tab (`/settings?tab=personas-admin`): publish versioned system
+personas, open their version history/diff, restore a version, archive them, and
+set or lock the default for everyone in the instance. Publishing requires a
+change note and a prompt diff. Non-admins cannot open the tab, even by URL, and
+never see a private profile persona here.
 
 ## Account and users
 

@@ -41,6 +41,7 @@ class NativeGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Iterator[StreamChunk]:
         from app.ai.gateway import StreamChunk
 
@@ -355,6 +356,7 @@ class DegradingGateway(NativeGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Iterator[StreamChunk]:
         native = not any(
             isinstance(m.content, str) and "Emit EXACTLY one tool line" in m.content
@@ -406,6 +408,7 @@ class FailingGateway(NativeGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Iterator[StreamChunk]:
         from app.ai.gateway import ProviderError
 

@@ -210,6 +210,24 @@ RESOURCE_TOOL_KEYWORDS = (
     "DUE",
 )
 
+#: Registry metadata (plan 87 §4.7 / 87b §7.2). Every chat tool is read-only:
+#: study writes are Class-B proposals, never tool calls. `requires` names the
+#: runtime entitlement that must hold before the tool is available.
+CHAT_TOOL_METADATA: dict[str, dict[str, Any]] = {
+    "CALC": {"category": "agentic", "requires": ()},
+    "SYMPY": {"category": "agentic", "requires": ()},
+    "PLOT": {"category": "agentic", "requires": ()},
+    "READ": {"category": "retrieval", "requires": ("course_context",)},
+    "STATE": {"category": "retrieval", "requires": ("course_context",)},
+    "FIND": {"category": "retrieval", "requires": ("course_context",)},
+    "SEARCH": {"category": "external", "requires": ("search_provider",)},
+    "FETCH": {"category": "external", "requires": ("search_provider",)},
+    "DISCOVER": {"category": "external", "requires": ("discovery_provider",)},
+    "QUIZ": {"category": "action", "requires": ("quizme",)},
+}
+
+PERSONA_SELECTABLE = "persona_selectable"
+
 TOOL_LINE_RE = re.compile(
     r"^[ \t]*(CALC|SYMPY|READ|STATE|PLOT|SEARCH|FETCH|FIND|DISCOVER|"
     + "|".join(RESOURCE_TOOL_KEYWORDS)
@@ -218,7 +236,17 @@ TOOL_LINE_RE = re.compile(
 )
 
 
-def run_tool_line(kind: str, argument: str) -> str:
+def run_tool_line(
+    kind: str,
+    argument: str,
+    *,
+    bound_tool_keys: frozenset[str] | None = None,
+) -> str:
+    # Executor re-check (plan 87 §4.7 / 87b §6.3): a persona can only narrow
+    # the bound set. This path executes parsed free-text tool lines outside
+    # the native binder, so the frozen set must be enforced here too.
+    if bound_tool_keys is not None and kind not in bound_tool_keys:
+        return "error: tool not available in this persona"
     if kind in CAPABILITY_TOOL_NAMES:
         return (
             "error: HITL capability — propose it in your answer instead; "

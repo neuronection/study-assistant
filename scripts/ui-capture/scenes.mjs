@@ -134,6 +134,21 @@ export const scenes = [
     waitForSelector: ".katex",
   },
   {
+    name: "personas",
+    group: "Material",
+    caption: "Persona picker — the conversation's behavior identity, opened from the chat header.",
+    narration: "Pick a persona for this conversation — it applies from your next message and only narrows the tools you already have.",
+    path: "/chat",
+    interactions: [
+      { action: "waitFor", selector: '[data-as="persona-trigger"]', timeout: 15000 },
+      { action: "click", selector: '[data-as="persona-trigger"]' },
+      { action: "waitFor", selector: '[data-as="persona-picker"]', timeout: 10000 },
+      { action: "wait", ms: 500 },
+    ],
+    viewports: ["desktop", "rail"],
+    waitForSelector: '[data-as="persona-picker"]',
+  },
+  {
     name: "scores",
     group: "Progress",
     caption: "Scores — performance across quizzes, exercises and reviews.",

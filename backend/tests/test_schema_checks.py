@@ -65,6 +65,11 @@ def _row_values(table_name: str, column: str, value: str) -> dict[str, Any]:
                 values[table_column.name] = next(iter(enum)).value
             else:
                 values[table_column.name] = _placeholder(table_column)
+    # Scope/owner consistency checks require the companion columns even
+    # though they are nullable for the other scope.
+    if table_name in {"ai_personas", "ai_persona_defaults"} and values.get("scope") == "user":
+        values.setdefault("user_id", uuid4().hex)
+        values.setdefault("scope_ref", uuid4().hex)
     return values
 
 

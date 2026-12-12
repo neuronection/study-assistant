@@ -22,6 +22,11 @@ answers.feedback :: keep-open feedback document list
 answers.help_events :: keep-open help audit trail
 answers.response :: keep-open graded response document
 ai_interactions.metadata :: keep-open caller-supplied embedding tags (space_id/kind/view/chunk_index; schema version sibling; never text)
+ai_interactions.bound_tool_keys :: keep-open sorted frozen persona-bound tool key list (list[str])
+ai_interactions.skill_version_ids :: keep-open resolved task/persona skill version id list (list[str])
+ai_persona_skill_defaults.variables :: keep-open scalar persona skill variable map
+ai_persona_versions.generation_config :: keep-open bounded server persona generation config (stored only, never model/provider/secret)
+ai_persona_versions.variables_schema :: keep-open server projection of the persona variable allowlist (additionalProperties false)
 attempts.meta :: keep-open attempt metadata
 audit_events.details :: keep-open bounded non-secret admin display metadata (role/is_active; never credentials)
 capture_staging.meta :: keep-open capture metadata (client/page_count/note; CaptureMeta)
@@ -40,6 +45,8 @@ chat_messages.warnings :: keep-open warning strings
 chat_proposals.payload :: keep-open action-instruction document behind payload_schema_version (target, snapshot and anchors typed out)
 chat_proposals.result :: keep-open polymorphic outcome document behind result_schema_version
 chat_proposals.target_node_path :: keep-open display breadcrumb (list[str])
+chat_proposals.bound_tool_keys :: keep-open sorted frozen persona-bound tool key list (list[str])
+chat_proposals.variable_snapshot :: keep-open frozen runtime persona variable values (no prompt text)
 chat_quiz_pendings.accept :: keep-open accepted answer variants (list[str])
 chat_quiz_pendings.choices :: keep-open choice labels (list[str])
 chat_sessions.context :: keep-open turn binding state
@@ -106,6 +113,8 @@ questions.tags :: keep-open tag list
 retrieval_query_rollups.latency_histogram :: keep-open bounded latency histogram (le buckets + overflow; TTL 30d)
 skill_versions.contract :: keep-open skill contract knobs
 skill_versions.params :: keep-open skill parameter knobs
+skill_versions.tool_keys :: keep-open sorted skill-required tool key list (list[str])
+skill_versions.variables_schema :: keep-open server projection of the skill variable allowlist
 solve_entries.result :: keep-open typed verified-step result (SolveResult)
 studio_artifacts.spec :: keep-open typed slide-deck/handout spec (StudioArtifactSpec)
 step_attempts.feedback :: keep-open feedback document list
