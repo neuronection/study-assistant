@@ -1935,7 +1935,7 @@ wheels = [
 [[package]]
 name = "neuronection-auth-kit"
 version = "0.7.0"
-source = { editable = "../../../auth-kit/worktrees/plan-88b-auth-kit" }
+source = { git = "https://github.com/neuronection/auth-kit?rev=fe1c704d1d308e690a457eb827729da4665400ed#fe1c704d1d308e690a457eb827729da4665400ed" }
 dependencies = [
     { name = "bcrypt" },
     { name = "cryptography" },
@@ -1943,22 +1943,6 @@ dependencies = [
     { name = "pyjwt" },
     { name = "sqlalchemy" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "bcrypt", specifier = ">=4.1" },
-    { name = "cryptography", specifier = ">=42" },
-    { name = "fastapi", specifier = ">=0.115" },
-    { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
-    { name = "keyring", marker = "extra == 'dev'", specifier = ">=25" },
-    { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
-    { name = "pyjwt", specifier = ">=2.8" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
-    { name = "redis", marker = "extra == 'redis'", specifier = ">=5" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
-    { name = "sqlalchemy", specifier = ">=2.0.25" },
-]
-provides-extras = ["dev", "redis"]
 
 [[package]]
 name = "numpy"
@@ -3372,7 +3356,7 @@ requires-dist = [
     { name = "mammoth", specifier = ">=1.12.1" },
     { name = "mcp", specifier = ">=1.7" },
     { name = "mutagen", specifier = ">=1.48.1" },
-    { name = "neuronection-auth-kit", editable = "../../../auth-kit/worktrees/plan-88b-auth-kit" },
+    { name = "neuronection-auth-kit", git = "https://github.com/neuronection/auth-kit?rev=fe1c704d1d308e690a457eb827729da4665400ed" },
     { name = "numpy", specifier = ">=2.5.4" },
     { name = "opencv-python-headless", specifier = ">=5.0.0.93" },
     { name = "pillow", specifier = ">=11" },
