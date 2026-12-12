@@ -328,7 +328,7 @@ def _consume_stream(
     bound = getattr(prep, "bound_tool_keys", None) if prep is not None else None
     stream_kwargs: dict[str, Any] = {}
     if bound is not None:
-        # Only pass the filter when a persona is resolved: legacy gateways
+        # Only pass the filter when a persona is resolved: non-persona gateways
         # (flag off and pre-persona tests) keep their exact call signature.
         stream_kwargs["bound_tool_keys"] = bound
     try:
@@ -733,9 +733,7 @@ def _agent_round(deps: ChatTurnDeps, state: ChatTurnState) -> dict[str, Any]:
     round_phase = "repairing" if attempt > 0 else "thinking"
     deps.emit(node_started_event(round_phase))
     messages = _round_messages(deps, prep, state)
-    if getattr(prep, "persona", None) is not None and getattr(
-        prep, "prompt_hash", None
-    ) is None:
+    if getattr(prep, "persona", None) is not None and getattr(prep, "prompt_hash", None) is None:
         effective = apply_language(
             messages, task=CHAT_TASK, language=getattr(prep, "language", None)
         )

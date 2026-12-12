@@ -61,9 +61,7 @@ def test_stale_rule_warns_but_never_widens_or_breaks() -> None:
     assert any("unknown tool" in warning for warning in policy.warnings)
 
 
-def _policy_registry(
-    tool_key: str = "TOOL", *, risk: str = "read-only"
-) -> list[dict[str, Any]]:
+def _policy_registry(tool_key: str = "TOOL", *, risk: str = "read-only") -> list[dict[str, Any]]:
     return [
         {
             "tool_key": tool_key,
@@ -100,15 +98,11 @@ def test_locked_scope_rules_win_over_persona_intent() -> None:
             }
         )
 
-    locked_deny = resolve(
-        [{"tool_key": "TOOL", "decision": "deny", "locked": True}], "allow"
-    )
+    locked_deny = resolve([{"tool_key": "TOOL", "decision": "deny", "locked": True}], "allow")
     assert locked_deny["bound"] == []
     assert locked_deny["dropped"][0]["reason"] == "locked_deny"
 
-    locked_allow = resolve(
-        [{"tool_key": "TOOL", "decision": "allow", "locked": True}], "deny"
-    )
+    locked_allow = resolve([{"tool_key": "TOOL", "decision": "allow", "locked": True}], "deny")
     assert locked_allow["bound"] == []
     assert locked_allow["dropped"][0]["reason"] == "persona_deny"
 

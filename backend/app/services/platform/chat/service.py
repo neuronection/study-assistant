@@ -137,7 +137,7 @@ class TurnPrep:
     turn_warning: str | None = None
     proposal_feedback: str | None = None
     # Plan 87b T3: one frozen persona snapshot for the whole turn. `None`
-    # means the feature flag is off (byte-identical legacy composition).
+    # means the feature flag is off (byte-identical pre-persona composition).
     persona: PersonaSnapshot | None = None
     bound_tool_keys: frozenset[str] | None = None
     language: LanguageSelection | None = None
@@ -665,9 +665,7 @@ class ChatService(ToolsMixin, TurnContextMixin):
         if prep.guard_rule_text is not None:
             contract.append(Constraint("no_answer_reveal"))
         if prep.persona is not None:
-            overlay = render_persona_overlay(
-                prep.persona, context=prep.persona.variable_snapshot
-            )
+            overlay = render_persona_overlay(prep.persona, context=prep.persona.variable_snapshot)
             always = always_skill_texts(
                 self._session,
                 prep.persona,
@@ -750,9 +748,7 @@ class ChatService(ToolsMixin, TurnContextMixin):
             trace["thinking"] = "".join(reasoning_parts)
         persona_trace: dict[str, Any] | None = None
         if prep.persona is not None:
-            persona_trace = trace_persona(
-                prep.persona, prompt_sha=prep.prompt_hash or ""
-            )
+            persona_trace = trace_persona(prep.persona, prompt_sha=prep.prompt_hash or "")
             trace["persona"] = persona_trace
         if stream_interruption is not None:
             trace["interruption"] = stream_interruption

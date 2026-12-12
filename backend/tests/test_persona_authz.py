@@ -11,7 +11,7 @@ from persona_helpers import enable_personas
 def enable(client: TestClient) -> None:
     app = client.app
     assert isinstance(app, FastAPI)
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         enable_personas(session)
 
 
@@ -68,13 +68,20 @@ def test_admin_cannot_read_a_private_row(client: TestClient) -> None:
     enable(client)
     created = client.post("/api/v1/personas", json=body()).json()
     assert client.get(f"/api/v1/admin/personas/{created['id']}").status_code == 404
-    assert client.patch(
-        f"/api/v1/admin/personas/{created['id']}", json={"name": "hijack"}
-    ).status_code == 404
-    assert client.post(f"/api/v1/admin/personas/{created['id']}/publish", json={
-        "change_note": "x",
-        "confirm_diff_hash": "y",
-    }).status_code == 404
+    assert (
+        client.patch(f"/api/v1/admin/personas/{created['id']}", json={"name": "hijack"}).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/v1/admin/personas/{created['id']}/publish",
+            json={
+                "change_note": "x",
+                "confirm_diff_hash": "y",
+            },
+        ).status_code
+        == 404
+    )
 
 
 def test_non_admin_cannot_read_system_drafts(client: TestClient) -> None:
@@ -86,9 +93,7 @@ def test_non_admin_cannot_read_system_drafts(client: TestClient) -> None:
     assert draft.status_code == 201, draft.text
     peer = non_admin(client)
     assert peer.get(f"/api/v1/personas/{draft.json()['id']}").status_code == 404
-    assert draft.json()["id"] not in {
-        row["id"] for row in peer.get("/api/v1/personas").json()
-    }
+    assert draft.json()["id"] not in {row["id"] for row in peer.get("/api/v1/personas").json()}
 
 
 def test_published_system_never_leaks_an_admin_draft(client: TestClient) -> None:
@@ -137,12 +142,8 @@ def test_published_system_never_leaks_an_admin_draft(client: TestClient) -> None
 
 def test_copyable_false_duplicate_is_403(client: TestClient) -> None:
     enable(client)
-    created = client.post(
-        "/api/v1/personas", json={**body("No copy"), "copyable": False}
-    )
+    created = client.post("/api/v1/personas", json={**body("No copy"), "copyable": False})
     assert created.status_code == 201
-    denied = client.post(
-        f"/api/v1/personas/{created.json()['id']}/duplicate", json={}
-    )
+    denied = client.post(f"/api/v1/personas/{created.json()['id']}/duplicate", json={})
     assert denied.status_code == 403
     assert denied.json()["detail"]["code"] == "not_copyable"

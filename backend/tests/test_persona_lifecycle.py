@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 from persona_helpers import (
     add_persona_version,
     create_persona,
@@ -47,9 +48,7 @@ def test_publish_v2_applies_to_the_next_turn_and_past_snapshot_stays_v1(
     assert first is not None
     assert first.version == 1
 
-    v2 = add_persona_version(
-        db_session, persona, version=2, prompt="v2 overlay", current=True
-    )
+    v2 = add_persona_version(db_session, persona, version=2, prompt="v2 overlay", current=True)
     db_session.commit()
     second = resolve_turn_persona(
         db_session,
@@ -74,9 +73,7 @@ def test_archive_hides_new_chats_but_keeps_the_pinned_one(db_session: Session) -
         user_id=user.id,
         profile_id=profile.id,
     )
-    pinned_session = create_session(
-        db_session, profile_id=profile.id, persona_id=persona.id
-    )
+    pinned_session = create_session(db_session, profile_id=profile.id, persona_id=persona.id)
     persona.status = "archived"
     db_session.commit()
     pinned = resolve_turn_persona(
@@ -137,7 +134,7 @@ def test_locked_system_default_blocks_a_user_default_change(db_session: Session)
     assert error.value.code == "default_locked"
 
 
-def test_archived_system_persona_is_not_newly_selectable(client) -> None:
+def test_archived_system_persona_is_not_newly_selectable(client: TestClient) -> None:
     from persona_helpers import enable_personas
 
     with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
@@ -153,9 +150,7 @@ def test_archived_system_persona_is_not_newly_selectable(client) -> None:
     assert created.status_code == 201, created.text
     persona_id = created.json()["id"]
     assert client.post(f"/api/v1/admin/personas/{persona_id}/archive").status_code == 200
-    assert persona_id not in {
-        row["id"] for row in client.get("/api/v1/personas").json()
-    }
+    assert persona_id not in {row["id"] for row in client.get("/api/v1/personas").json()}
     session_id = client.post("/api/v1/chat/sessions", json={}).json()["id"]
     switched = client.post(
         f"/api/v1/chat/sessions/{session_id}/persona",
@@ -184,9 +179,5 @@ def test_profile_erasure_cascades_private_personas(db_session: Session) -> None:
 
 
 def test_builtin_seeds_are_present_and_idempotent(db_session: Session) -> None:
-    keys = set(
-        db_session.scalars(
-            select(AiPersona.key).where(AiPersona.seed_key.is_not(None))
-        )
-    )
+    keys = set(db_session.scalars(select(AiPersona.key).where(AiPersona.seed_key.is_not(None))))
     assert {"study-tutor", "study-exam-coach", "study-notes-editor"} <= keys

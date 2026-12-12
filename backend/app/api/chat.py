@@ -513,9 +513,7 @@ def switch_session_persona(
                 "message": "persona is unavailable",
             },
         )
-    if visible_persona(
-        session, row.id, user_id=profile.user_id, profile_id=profile.id
-    ) is None:
+    if visible_persona(session, row.id, user_id=profile.user_id, profile_id=profile.id) is None:
         raise HTTPException(
             status_code=404,
             detail={"code": "persona_not_found", "message": "persona not found"},
@@ -531,9 +529,7 @@ def switch_session_persona(
     chat_session.persona_id = row.id
     chat_session.persona_locale = locale
     session.commit()
-    return SessionPersonaOut(
-        session_id=chat_session.id, persona_id=row.id, locale=locale
-    )
+    return SessionPersonaOut(session_id=chat_session.id, persona_id=row.id, locale=locale)
 
 
 @router.delete("/sessions/{session_id}", response_model=SessionDeletedOut)
@@ -1201,11 +1197,7 @@ def regenerate_message(
     message, chat_session = _load_message_for_profile(session, message_id, profile.id)
     if message.role != "user":
         raise HTTPException(status_code=422, detail="only assistant answers can be regenerated")
-    answer = (
-        session.get(ChatMessage, message.active_child_id)
-        if message.active_child_id
-        else None
-    )
+    answer = session.get(ChatMessage, message.active_child_id) if message.active_child_id else None
     persona = ((answer.trace or {}).get("persona") if answer is not None else None) or {}
     replay_payload: dict[str, Any] = {
         "chat_session_id": chat_session.id,
@@ -1217,9 +1209,7 @@ def regenerate_message(
     }
     with request.app.state.turn_locks.get(chat_session.id):
         service.select_message(message)
-        job = JobRunner.enqueue(
-            session, "chat_turn", cast(ChatTurnPayload, replay_payload)
-        )
+        job = JobRunner.enqueue(session, "chat_turn", cast(ChatTurnPayload, replay_payload))
     session.commit()
     request.app.state.jobs.wake()
     return TurnQueued(user_message=_message_out(message), job_id=job.id)

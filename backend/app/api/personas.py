@@ -137,9 +137,7 @@ def _version_out(
     )
 
 
-def _viewer_version(
-    session: Session, persona: AiPersona
-) -> AiPersonaVersion | None:
+def _viewer_version(session: Session, persona: AiPersona) -> AiPersonaVersion | None:
     """The version a non-admin caller may see: published pointer only."""
     if persona.scope == "system":
         return pointer_version(session, persona)
@@ -294,12 +292,16 @@ def bootstrap(
     if session_id is not None:
         chat_session = session.get(ChatSession, session_id)
         if chat_session is not None and chat_session.profile_id == profile_id:
-            pinned = visible_persona(
-                session,
-                chat_session.persona_id,
-                user_id=user_id,
-                profile_id=profile_id,
-            ) if chat_session.persona_id else None
+            pinned = (
+                visible_persona(
+                    session,
+                    chat_session.persona_id,
+                    user_id=user_id,
+                    profile_id=profile_id,
+                )
+                if chat_session.persona_id
+                else None
+            )
     catalog = _catalog(session, profile_id)
     # A per-session entitlement preview; without a session the catalog is
     # still selectable and only "configure one" rows are marked unavailable.
@@ -388,9 +390,7 @@ def get_persona(
 ) -> PersonaDetailOut:
     user_id, profile_id = _bind(session)
     try:
-        persona = persona_for_read(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        persona = persona_for_read(session, persona_id, user_id=user_id, profile_id=profile_id)
     except PersonaError as error:
         raise persona_http_error(error) from error
     return persona_detail(session, persona, profile_id)
@@ -405,9 +405,7 @@ def patch_persona(
 ) -> PersonaDetailOut:
     user_id, profile_id = _bind(session)
     try:
-        persona = persona_for_write(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        persona = persona_for_write(session, persona_id, user_id=user_id, profile_id=profile_id)
         update_persona(
             session,
             persona,
@@ -424,14 +422,10 @@ def patch_persona(
             language_notes=body.language_notes,
             generation_config=body.generation_config,
             tool_rules=(
-                [rule.model_dump() for rule in body.tools]
-                if body.tools is not None
-                else None
+                [rule.model_dump() for rule in body.tools] if body.tools is not None else None
             ),
             skill_defaults=(
-                [entry.model_dump() for entry in body.skills]
-                if body.skills is not None
-                else None
+                [entry.model_dump() for entry in body.skills] if body.skills is not None else None
             ),
             locales=(
                 [locale.model_dump() for locale in body.locales]
@@ -460,9 +454,7 @@ def delete_persona_route(
 ) -> None:
     user_id, profile_id = _bind(session)
     try:
-        persona = persona_for_write(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        persona = persona_for_write(session, persona_id, user_id=user_id, profile_id=profile_id)
         delete_persona(session, persona, actor_id=actor.user_id)
         record_persona_audit(
             session,
@@ -489,9 +481,7 @@ def duplicate_persona_route(
 ) -> PersonaDuplicateOut:
     user_id, profile_id = _bind(session)
     try:
-        source = persona_for_read(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        source = persona_for_read(session, persona_id, user_id=user_id, profile_id=profile_id)
         persona, dropped = duplicate_persona(
             session,
             source,
@@ -511,9 +501,7 @@ def duplicate_persona_route(
         session.rollback()
         raise persona_http_error(error) from error
     detail = persona_detail(session, persona, profile_id)
-    return PersonaDuplicateOut(
-        **detail.model_dump(), dropped_tools=dropped
-    )
+    return PersonaDuplicateOut(**detail.model_dump(), dropped_tools=dropped)
 
 
 @router.get("/{persona_id}/locales", response_model=list[PersonaLocaleOut])
@@ -523,9 +511,7 @@ def get_locales(
 ) -> list[PersonaLocaleOut]:
     user_id, profile_id = _bind(session)
     try:
-        persona = persona_for_read(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        persona = persona_for_read(session, persona_id, user_id=user_id, profile_id=profile_id)
     except PersonaError as error:
         raise persona_http_error(error) from error
     version = _viewer_version(session, persona)
@@ -556,9 +542,7 @@ def put_locales(
 ) -> list[PersonaLocaleOut]:
     user_id, profile_id = _bind(session)
     try:
-        persona = persona_for_write(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        persona = persona_for_write(session, persona_id, user_id=user_id, profile_id=profile_id)
         replace_locales(
             session,
             persona,
@@ -601,17 +585,14 @@ def get_tools(
 ) -> list[PersonaToolRuleOut]:
     user_id, profile_id = _bind(session)
     try:
-        persona = persona_for_read(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        persona = persona_for_read(session, persona_id, user_id=user_id, profile_id=profile_id)
     except PersonaError as error:
         raise persona_http_error(error) from error
     version = _viewer_version(session, persona)
     if version is None:
         return []
     return [
-        _tool_rule_out(session, profile_id, rule)
-        for rule in persona_tool_rules(session, version)
+        _tool_rule_out(session, profile_id, rule) for rule in persona_tool_rules(session, version)
     ]
 
 
@@ -624,9 +605,7 @@ def put_tools(
 ) -> PersonaDetailOut:
     user_id, profile_id = _bind(session)
     try:
-        persona = persona_for_write(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        persona = persona_for_write(session, persona_id, user_id=user_id, profile_id=profile_id)
         update_persona(
             session,
             persona,
@@ -653,17 +632,14 @@ def get_skills(
 ) -> list[PersonaSkillDefaultOut]:
     user_id, profile_id = _bind(session)
     try:
-        persona = persona_for_read(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        persona = persona_for_read(session, persona_id, user_id=user_id, profile_id=profile_id)
     except PersonaError as error:
         raise persona_http_error(error) from error
     version = _viewer_version(session, persona)
     if version is None:
         return []
     return [
-        _skill_default_out(session, entry)
-        for entry in persona_skill_defaults(session, version)
+        _skill_default_out(session, entry) for entry in persona_skill_defaults(session, version)
     ]
 
 
@@ -676,9 +652,7 @@ def put_skills(
 ) -> PersonaDetailOut:
     user_id, profile_id = _bind(session)
     try:
-        persona = persona_for_write(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        persona = persona_for_write(session, persona_id, user_id=user_id, profile_id=profile_id)
         update_persona(
             session,
             persona,
@@ -706,9 +680,7 @@ def preview_persona(
 ) -> PersonaPreviewOut:
     user_id, profile_id = _bind(session)
     try:
-        persona = persona_for_read(
-            session, persona_id, user_id=user_id, profile_id=profile_id
-        )
+        persona = persona_for_read(session, persona_id, user_id=user_id, profile_id=profile_id)
     except PersonaError as error:
         raise persona_http_error(error) from error
     version = _viewer_version(session, persona)
@@ -717,11 +689,7 @@ def preview_persona(
             status_code=404,
             detail={"code": "version_not_found", "message": "persona has no version"},
         )
-    prompt = (
-        body.prompt_template
-        if body.prompt_template is not None
-        else version.prompt_template
-    )
+    prompt = body.prompt_template if body.prompt_template is not None else version.prompt_template
     schema = (
         body.variables_schema
         if body.variables_schema is not None
@@ -729,9 +697,7 @@ def preview_persona(
     )
     notes = body.language_notes if body.language_notes is not None else version.language_notes
     response_language = (
-        body.response_language
-        if body.response_language is not None
-        else version.response_language
+        body.response_language if body.response_language is not None else version.response_language
     )
     try:
         _engine, schema = validate_persona_save(template=prompt, variables_schema=schema)
@@ -786,9 +752,7 @@ def preview_persona(
 @defaults_router.get("", response_model=PersonaDefaultOut)
 def get_persona_default(session: Session = Depends(get_session)) -> PersonaDefaultOut:
     user_id, profile_id = _bind(session)
-    persona, _row, source = default_for_user(
-        session, user_id=user_id, profile_id=profile_id
-    )
+    persona, _row, source = default_for_user(session, user_id=user_id, profile_id=profile_id)
     return PersonaDefaultOut(
         scope=source if persona is not None else "none",
         persona_id=persona.id if persona is not None else None,

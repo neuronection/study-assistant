@@ -77,8 +77,7 @@ def admin_list_personas(
         raise persona_http_error(error) from error
     profile_id = _profile_id(session)
     return [
-        persona_detail(session, persona, profile_id, include_drafts=True)
-        for persona in personas
+        persona_detail(session, persona, profile_id, include_drafts=True) for persona in personas
     ]
 
 
@@ -148,9 +147,7 @@ def admin_patch_persona(
     session: Session = Depends(get_session),
 ) -> PersonaDetailOut:
     try:
-        persona = persona_for_write(
-            session, persona_id, user_id="", profile_id="", admin=True
-        )
+        persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         update_persona(
             session,
             persona,
@@ -167,14 +164,10 @@ def admin_patch_persona(
             language_notes=body.language_notes,
             generation_config=body.generation_config,
             tool_rules=(
-                [rule.model_dump() for rule in body.tools]
-                if body.tools is not None
-                else None
+                [rule.model_dump() for rule in body.tools] if body.tools is not None else None
             ),
             skill_defaults=(
-                [entry.model_dump() for entry in body.skills]
-                if body.skills is not None
-                else None
+                [entry.model_dump() for entry in body.skills] if body.skills is not None else None
             ),
             locales=(
                 [locale.model_dump() for locale in body.locales]
@@ -203,9 +196,7 @@ def admin_publish_persona(
     session: Session = Depends(get_session),
 ) -> PersonaVersionOut:
     try:
-        persona = persona_for_write(
-            session, persona_id, user_id="", profile_id="", admin=True
-        )
+        persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         version = publish_persona(
             session,
             persona,
@@ -232,9 +223,7 @@ def admin_archive_persona(
     session: Session = Depends(get_session),
 ) -> PersonaDetailOut:
     try:
-        persona = persona_for_write(
-            session, persona_id, user_id="", profile_id="", admin=True
-        )
+        persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         archive_persona(session, persona, actor_id=actor.user_id)
         record_persona_audit(
             session,
@@ -303,9 +292,7 @@ def admin_restore_version(
     session: Session = Depends(get_session),
 ) -> PersonaVersionOut:
     try:
-        persona = persona_for_write(
-            session, persona_id, user_id="", profile_id="", admin=True
-        )
+        persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         source = next(
             (
                 candidate
@@ -384,9 +371,7 @@ def admin_set_default(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return PersonaDefaultOut(
-        scope="system", persona_id=row.persona_id, locked=row.locked
-    )
+    return PersonaDefaultOut(scope="system", persona_id=row.persona_id, locked=row.locked)
 
 
 @defaults_router.put("/lock", response_model=PersonaDefaultOut)
@@ -407,9 +392,7 @@ def admin_lock_default(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return PersonaDefaultOut(
-        scope="system", persona_id=row.persona_id, locked=row.locked
-    )
+    return PersonaDefaultOut(scope="system", persona_id=row.persona_id, locked=row.locked)
 
 
 __all__ = ["defaults_router", "router"]

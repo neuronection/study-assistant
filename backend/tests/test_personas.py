@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from persona_helpers import (
@@ -32,7 +32,7 @@ from app.services.platform.personas import (
 
 
 def _service() -> ChatService:
-    return cast(ChatService, object.__new__(ChatService))
+    return object.__new__(ChatService)
 
 
 def _user_message() -> Any:
@@ -42,13 +42,16 @@ def _user_message() -> Any:
 def test_flag_off_returns_none_and_composition_is_byte_identical(db_session: Session) -> None:
     user, profile = create_user_profile(db_session)
     session = create_session(db_session, profile_id=profile.id)
-    assert resolve_turn_persona(
-        db_session,
-        chat_session=session,
-        user_id=user.id,
-        profile_id=profile.id,
-        runtime=full_runtime(),
-    ) is None
+    assert (
+        resolve_turn_persona(
+            db_session,
+            chat_session=session,
+            user_id=user.id,
+            profile_id=profile.id,
+            runtime=full_runtime(),
+        )
+        is None
+    )
 
     service = _service()
     baseline = service._build_messages(

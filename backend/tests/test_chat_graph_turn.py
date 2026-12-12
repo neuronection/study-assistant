@@ -370,6 +370,7 @@ class StoppableSlowGateway(ScriptedGateway):
         messages: list[Any],
         model: Any = None,
         course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Any:
         index = 0
         while not self.stop.is_set() and index < 400:

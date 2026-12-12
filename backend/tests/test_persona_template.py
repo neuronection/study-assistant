@@ -70,7 +70,7 @@ def _snapshot(
 
 @pytest.mark.parametrize("template", MALICIOUS)
 def test_malicious_templates_are_rejected_at_save(template: str) -> None:
-    schema = {
+    schema: dict[str, object] = {
         "user.display_name": {},
         "env.SECRET": {},
         "page.route": {},
@@ -110,7 +110,13 @@ def test_allowlist_is_intersected_with_code_allowlist() -> None:
             "env.SECRET": {},
         }
     ) == {"user.display_name"}
-    for schema in ({"page.route": {}}, {"env.SECRET": {}}, {"conversation.title": {}}):
+    cases: tuple[dict[str, object], ...] = (
+        {"page.route": {}},
+        {"env.SECRET": {}},
+        {"conversation.title": {}},
+    )
+    for raw in cases:
+        schema = raw
         with pytest.raises(PersonaError) as error:
             validate_persona_variables_schema(schema)
         assert error.value.code == "unknown_variable"
@@ -119,9 +125,7 @@ def test_allowlist_is_intersected_with_code_allowlist() -> None:
         prompt_template="{{page.route}}",
         variables_schema={"page.route": {}},
     )
-    rendered = render_persona_overlay(
-        snapshot, context={"page": {"route": "/courses/secret"}}
-    )
+    rendered = render_persona_overlay(snapshot, context={"page": {"route": "/courses/secret"}})
     assert rendered.text == ""
     assert rendered.used_fallback is True
     assert "secret" not in rendered.text

@@ -16,7 +16,7 @@ from app.domain.models import AuditEvent
 def enable(client: TestClient) -> None:
     app = client.app
     assert isinstance(app, FastAPI)
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         enable_personas(session)
 
 
@@ -80,9 +80,7 @@ def test_user_create_list_get_patch_delete(client: TestClient) -> None:
     deleted = client.delete(f"/api/v1/personas/{row['id']}")
     assert deleted.status_code == 204
     assert client.get(f"/api/v1/personas/{row['id']}").status_code == 404
-    assert client.post(
-        "/api/v1/personas", json=persona_body(name="Another")
-    ).status_code == 201
+    assert client.post("/api/v1/personas", json=persona_body(name="Another")).status_code == 201
 
 
 def test_duplicate_name_is_409(client: TestClient) -> None:
@@ -98,9 +96,9 @@ def test_foreign_and_admin_private_rows_are_hidden_404(client: TestClient) -> No
     created = client.post("/api/v1/personas", json=persona_body(name="Private")).json()
     other = other_user_client(client)
     assert other.get(f"/api/v1/personas/{created['id']}").status_code == 404
-    assert other.patch(
-        f"/api/v1/personas/{created['id']}", json={"name": "stolen"}
-    ).status_code == 404
+    assert (
+        other.patch(f"/api/v1/personas/{created['id']}", json={"name": "stolen"}).status_code == 404
+    )
     assert other.delete(f"/api/v1/personas/{created['id']}").status_code == 404
 
     admin_read = client.get(f"/api/v1/admin/personas/{created['id']}")
@@ -150,9 +148,7 @@ def test_validation_codes_are_named(client: TestClient) -> None:
     assert generation.status_code == 201
     provider = client.post(
         "/api/v1/personas",
-        json=persona_body(
-            name="Provider", generation_config={"provider": "openai"}
-        ),
+        json=persona_body(name="Provider", generation_config={"provider": "openai"}),
     )
     assert provider.status_code == 422
     assert provider.json()["detail"]["code"] == "generation_config_invalid"
@@ -168,16 +164,12 @@ def test_duplicate_copies_and_copyable_false_is_403(client: TestClient) -> None:
             locales=[{"locale": "de", "name": "Kopiere mich"}],
         ),
     ).json()
-    copied = client.post(
-        f"/api/v1/personas/{source['id']}/duplicate", json={"name": "My copy"}
-    )
+    copied = client.post(f"/api/v1/personas/{source['id']}/duplicate", json={"name": "My copy"})
     assert copied.status_code == 201, copied.text
     assert copied.json()["forked_from_id"] == source["id"]
     assert copied.json()["tools"][0]["tool_key"] == "CALC"
 
-    locked = client.post(
-        "/api/v1/personas", json=persona_body(name="No copy", copyable=False)
-    )
+    locked = client.post("/api/v1/personas", json=persona_body(name="No copy", copyable=False))
     assert locked.status_code == 201
     denied = client.post(f"/api/v1/personas/{locked.json()['id']}/duplicate", json={})
     assert denied.status_code == 403
@@ -188,7 +180,7 @@ def test_duplicate_drops_a_stale_tool_and_names_it(client: TestClient) -> None:
     enable(client)
     app = client.app
     assert isinstance(app, FastAPI)
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         user, profile = create_user_profile(session, email="stale@study.local")
         persona, _version = create_persona(
             session,
@@ -215,7 +207,7 @@ def test_duplicate_forces_the_restricted_engine(client: TestClient) -> None:
     enable(client)
     app = client.app
     assert isinstance(app, FastAPI)
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         source, _version = create_persona(
             session,
             scope="system",
@@ -379,9 +371,7 @@ def test_admin_create_publish_archive_versions_diff_restore(client: TestClient) 
         actions = {
             row.action
             for row in session.scalars(
-                select(AuditEvent).where(
-                    AuditEvent.action.like("persona.%")
-                )
+                select(AuditEvent).where(AuditEvent.action.like("persona.%"))
             )
         }
     assert {
@@ -402,12 +392,16 @@ def test_non_admin_is_403_on_admin_routes(client: TestClient) -> None:
 
 def test_admin_create_rejects_provider_and_private_scope(client: TestClient) -> None:
     enable(client)
-    assert client.post(
-        "/api/v1/admin/personas", json={**persona_body(), "provider": "openai"}
-    ).status_code == 422
-    assert client.post(
-        "/api/v1/admin/personas", json={**persona_body(), "scope": "user"}
-    ).status_code == 422
+    assert (
+        client.post(
+            "/api/v1/admin/personas", json={**persona_body(), "provider": "openai"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post("/api/v1/admin/personas", json={**persona_body(), "scope": "user"}).status_code
+        == 422
+    )
 
 
 def test_bootstrap_flag_off_and_on(client: TestClient) -> None:
@@ -433,7 +427,7 @@ def test_profile_rows_do_not_leak_across_profiles_of_one_user(client: TestClient
     from app.domain.models import Profile
     from app.services.platform.profiles import create_profile
 
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         first = session.get(Profile, first_profile)
         assert first is not None
         second_profile = create_profile(session, first.user_id, "Second profile").id
@@ -443,16 +437,14 @@ def test_profile_rows_do_not_leak_across_profiles_of_one_user(client: TestClient
         headers={"Cookie": cookie, "X-CSRF-Token": csrf, "X-Profile-Id": second_profile},
     )
     assert second.get(f"/api/v1/personas/{created['id']}").status_code == 404
-    assert created["id"] not in {
-        row["id"] for row in second.get("/api/v1/personas").json()
-    }
+    assert created["id"] not in {row["id"] for row in second.get("/api/v1/personas").json()}
 
 
 def test_erasure_of_a_profile_removes_private_personas(client: TestClient) -> None:
     enable(client)
     app = client.app
     assert isinstance(app, FastAPI)
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         user, profile = create_user_profile(session, email="erase@study.local")
         persona, _version = create_persona(
             session,
@@ -464,7 +456,7 @@ def test_erasure_of_a_profile_removes_private_personas(client: TestClient) -> No
         persona_id = persona.id
         session.delete(profile)
         session.commit()
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         from app.domain.models import AiPersona
 
         assert session.get(AiPersona, persona_id) is None

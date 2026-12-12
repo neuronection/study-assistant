@@ -25,6 +25,7 @@ class ReasoningGateway(ScriptedGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Iterator[StreamChunk]:
         text = self.generate(task, messages, model)
         yield StreamChunk("reasoning", "Let me think about the power rule.")

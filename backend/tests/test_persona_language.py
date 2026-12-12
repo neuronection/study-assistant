@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from persona_helpers import (
     create_persona,
     create_session,
@@ -35,7 +37,7 @@ def _persona_snapshot(
     profile_id: str,
     response_language: str = "auto",
     language_notes: str = "",
-):
+) -> Any:
     persona, _ = create_persona(
         db,
         scope="user",

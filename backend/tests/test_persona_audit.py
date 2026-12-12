@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from persona_helpers import (
     create_persona,
     create_session,
@@ -50,9 +51,7 @@ def test_selection_audit_is_ids_only_and_never_stores_prompt_text(
         runtime=full_runtime(),
     )
     assert snapshot is not None
-    audit_persona_selection(
-        db_session, snapshot=snapshot, session_id=session.id, actor=user.id
-    )
+    audit_persona_selection(db_session, snapshot=snapshot, session_id=session.id, actor=user.id)
     row = db_session.scalars(
         select(AuditEvent).where(AuditEvent.action == PERSONA_SELECT_ACTION)
     ).first()
@@ -78,9 +77,7 @@ def test_fallback_audit_names_the_fallback_not_the_prompt(db_session: Session) -
     )
     assert snapshot is not None
     assert snapshot.fallback_from == "override"
-    audit_persona_selection(
-        db_session, snapshot=snapshot, session_id=session.id, actor=user.id
-    )
+    audit_persona_selection(db_session, snapshot=snapshot, session_id=session.id, actor=user.id)
     row = db_session.scalars(
         select(AuditEvent).where(AuditEvent.action == PERSONA_FALLBACK_ACTION)
     ).first()
@@ -90,9 +87,7 @@ def test_fallback_audit_names_the_fallback_not_the_prompt(db_session: Session) -
 
 
 def test_tool_denial_audit_has_session_and_key_only(db_session: Session) -> None:
-    record_persona_tool_denial(
-        db_session, session_id="sess-9", tool_key="CALC", actor="user-1"
-    )
+    record_persona_tool_denial(db_session, session_id="sess-9", tool_key="CALC", actor="user-1")
     row = db_session.scalars(
         select(AuditEvent).where(AuditEvent.action == PERSONA_TOOL_DENIED_ACTION)
     ).first()
@@ -136,7 +131,7 @@ def test_injected_audit_failure_rolls_back_the_mutation(
     assert db_session.get(AiPersona, persona_id) is None
 
 
-def test_admin_mutation_audit_carries_ids_not_prompt_text(client) -> None:
+def test_admin_mutation_audit_carries_ids_not_prompt_text(client: TestClient) -> None:
     from app.domain.models import AiPersona
 
     created = client.post(
@@ -150,9 +145,7 @@ def test_admin_mutation_audit_carries_ids_not_prompt_text(client) -> None:
     assert created.status_code == 201, created.text
     with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
         rows = list(
-            session.scalars(
-                select(AuditEvent).where(AuditEvent.action == "persona.create")
-            )
+            session.scalars(select(AuditEvent).where(AuditEvent.action == "persona.create"))
         )
         persona = session.get(AiPersona, created.json()["id"])
     assert persona is not None
@@ -162,7 +155,7 @@ def test_admin_mutation_audit_carries_ids_not_prompt_text(client) -> None:
 
 
 def test_injected_audit_failure_rolls_back_admin_create(
-    client, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from app.api import personas_admin
 
@@ -179,9 +172,7 @@ def test_injected_audit_failure_rolls_back_admin_create(
         from app.domain.models import AiPersona
 
         assert (
-            session.scalars(
-                select(AiPersona).where(AiPersona.name == "Rolled back")
-            ).first()
+            session.scalars(select(AiPersona).where(AiPersona.name == "Rolled back")).first()
             is None
         )
 

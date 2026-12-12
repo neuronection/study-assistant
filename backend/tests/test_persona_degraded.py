@@ -79,9 +79,9 @@ def test_prompt_regex_still_parses_a_hidden_line() -> None:
     calls = extract_tool_calls("Let me compute.\nCALC 2+2\n")
     assert calls == [("CALC", "2+2")]
     # Parsing is not authorization: the frozen set still denies execution.
-    assert run_tool_line(
-        calls[0][0], calls[0][1], bound_tool_keys=frozenset()
-    ).startswith("error: tool not available")
+    assert run_tool_line(calls[0][0], calls[0][1], bound_tool_keys=frozenset()).startswith(
+        "error: tool not available"
+    )
 
 
 def test_denial_audit_carries_no_prompt_text(db_session: Session) -> None:

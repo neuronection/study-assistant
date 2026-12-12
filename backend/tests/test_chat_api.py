@@ -67,9 +67,7 @@ class ScriptedGateway(LLMGateway):
     ) -> Any:
         from app.ai.gateway import StreamChunk
 
-        for delta in self.stream(
-            task, messages, model, course_id, bound_tool_keys=bound_tool_keys
-        ):
+        for delta in self.stream(task, messages, model, course_id, bound_tool_keys=bound_tool_keys):
             yield StreamChunk("text", delta)
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from conftest import _settings, mint_session
@@ -39,7 +39,7 @@ def enabled_client(tmp_path: Path, responses: list[str]) -> TestClient:
         describer=NoDescriber(),  # type: ignore[arg-type]
     )
     client = TestClient(app)
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         enable_personas(session)
     return client
 
@@ -54,7 +54,7 @@ def create_persona(client: TestClient, name: str, prompt: str = "Be brief.") -> 
         },
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    return cast(dict[str, Any], response.json())
 
 
 def switch(client: TestClient, session_id: str, persona_id: str) -> Any:
@@ -86,7 +86,7 @@ def test_switch_applies_next_send_and_records_attribution(tmp_path: Path) -> Non
 
         app = client.app
         assert isinstance(app, FastAPI)
-        with app.state.session_factory() as session:  # type: ignore[attr-defined]
+        with app.state.session_factory() as session:
             interaction = session.scalars(
                 select(AiInteraction)
                 .where(AiInteraction.context_id == session_id)
@@ -127,9 +127,7 @@ def test_regenerate_keeps_the_turn_version_after_a_publish(tmp_path: Path) -> No
         assert regenerated.status_code == 200, regenerated.text
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
-            messages = client.get(
-                f"/api/v1/chat/sessions/{session_id}/messages"
-            ).json()
+            messages = client.get(f"/api/v1/chat/sessions/{session_id}/messages").json()
             if messages and messages[-1]["markdown"] == "Regenerated answer.":
                 break
             time.sleep(0.05)
@@ -139,7 +137,7 @@ def test_regenerate_keeps_the_turn_version_after_a_publish(tmp_path: Path) -> No
 
         app = client.app
         assert isinstance(app, FastAPI)
-        with app.state.session_factory() as session:  # type: ignore[attr-defined]
+        with app.state.session_factory() as session:
             job = session.scalars(
                 select(Job).where(Job.type == "chat_turn").order_by(Job.created_at.desc())
             ).first()
@@ -178,18 +176,14 @@ def test_regenerate_reuses_the_frozen_variable_snapshot(
         messages = wait_for_assistant(client, session_id)
         first_trace = messages[-1]["trace"]["persona"]
         user_message_id = messages[0]["id"]
-        assert first_trace["variable_snapshot"]["now"] == first_now.isoformat(
-            timespec="seconds"
-        )
+        assert first_trace["variable_snapshot"]["now"] == first_now.isoformat(timespec="seconds")
 
         monkeypatch.setattr(persona_service, "utcnow", lambda: later_now)
         regenerated = client.post(f"/api/v1/chat/messages/{user_message_id}/regenerate")
         assert regenerated.status_code == 200, regenerated.text
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
-            messages = client.get(
-                f"/api/v1/chat/sessions/{session_id}/messages"
-            ).json()
+            messages = client.get(f"/api/v1/chat/sessions/{session_id}/messages").json()
             if messages and messages[-1]["markdown"] == "Regenerated answer.":
                 break
             time.sleep(0.05)
@@ -198,9 +192,7 @@ def test_regenerate_reuses_the_frozen_variable_snapshot(
 
         replay_trace = messages[-1]["trace"]["persona"]
         assert replay_trace["prompt_hash"] == first_trace["prompt_hash"]
-        assert replay_trace["variable_snapshot"]["now"] == first_trace[
-            "variable_snapshot"
-        ]["now"]
+        assert replay_trace["variable_snapshot"]["now"] == first_trace["variable_snapshot"]["now"]
 
 
 def test_proposal_replay_uses_the_frozen_snapshot(tmp_path: Path) -> None:
@@ -213,7 +205,7 @@ def test_proposal_replay_uses_the_frozen_snapshot(tmp_path: Path) -> None:
         chat_session_id = client.post("/api/v1/chat/sessions", json={}).json()["id"]
         app = client.app
         assert isinstance(app, FastAPI)
-        with app.state.session_factory() as session:  # type: ignore[attr-defined]
+        with app.state.session_factory() as session:
             version = session.get(AiPersonaVersion, persona["current_version"]["id"])
             assert version is not None
             message = ChatMessage(
@@ -237,9 +229,7 @@ def test_proposal_replay_uses_the_frozen_snapshot(tmp_path: Path) -> None:
             replay = proposal_persona_replay(session, proposal)
         assert replay["persona_override"] == persona["id"]
         assert replay["persona_override_version"] == persona["current_version"]["id"]
-        assert replay["persona_override_snapshot"] == {
-            "now": "2026-01-01T09:00:00+00:00"
-        }
+        assert replay["persona_override_snapshot"] == {"now": "2026-01-01T09:00:00+00:00"}
 
 
 def test_pending_hitl_blocks_switch_until_resolved(tmp_path: Path) -> None:
@@ -252,7 +242,7 @@ def test_pending_hitl_blocks_switch_until_resolved(tmp_path: Path) -> None:
 
         app = client.app
         assert isinstance(app, FastAPI)
-        with app.state.session_factory() as session:  # type: ignore[attr-defined]
+        with app.state.session_factory() as session:
             message = ChatMessage(
                 session_id=session_id,
                 role="assistant",
@@ -274,7 +264,7 @@ def test_pending_hitl_blocks_switch_until_resolved(tmp_path: Path) -> None:
         assert blocked.status_code == 409, blocked.text
         assert blocked.json()["detail"]["code"] == "pending_hitl"
 
-        with app.state.session_factory() as session:  # type: ignore[attr-defined]
+        with app.state.session_factory() as session:
             row = session.get(ChatProposal, proposal_id)
             assert row is not None
             row.status = "dismissed"
@@ -317,5 +307,3 @@ def test_foreign_profile_cannot_be_pinned(tmp_path: Path) -> None:
         response = switch(client, session_id, peer_persona["id"])
         assert response.status_code == 404
         assert response.json()["detail"]["code"] == "persona_not_found"
-
-

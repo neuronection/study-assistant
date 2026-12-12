@@ -39,6 +39,7 @@ class SelfStoppingGateway(LLMGateway):
         messages: list[Any],
         model: Any = None,
         course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
     ) -> Any:
         yield StreamChunk("text", "prefix ")
         self.stop.set()
