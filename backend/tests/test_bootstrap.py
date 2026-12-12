@@ -13,9 +13,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Barrier
+from typing import Any
 
 from conftest import AnonymousTestClient
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from app.auth.stores import StudyUserStore
@@ -36,11 +38,11 @@ def settings(tmp_path: Path, **overrides: object) -> Settings:
 
 
 def register(
-    client,
+    client: TestClient,
     email: str,
     password: str = "a-long-enough-password",
     token: str | None = None,
-):
+) -> Any:
     return client.post(
         "/api/v1/auth/register",
         json={"email": email, "password": password},
@@ -220,7 +222,7 @@ def test_first_admin_audit_actor_is_not_a_secret(tmp_path: Path) -> None:
     assert isinstance(app, FastAPI)
     with AnonymousTestClient(app, client=("127.0.0.1", 50000)) as client:
         assert register(client, "audit-first@study.local").status_code == 201
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         rows = session.scalars(select(AuditEvent).where(AuditEvent.action == "auth.register")).all()
     assert rows
     assert all("password" not in (row.resource or "").lower() for row in rows)

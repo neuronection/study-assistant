@@ -25,7 +25,7 @@ def plain_client(app: FastAPI, email: str) -> tuple[TestClient, str]:
 
 
 def course_for(app: FastAPI, profile_id: str, title: str) -> str:
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         course = Course(profile_id=profile_id, title=title)
         session.add(course)
         session.commit()
@@ -156,7 +156,7 @@ def test_ai_config_mutations_are_audited_without_key_material(client: TestClient
     assert client.delete(f"/api/v1/models/{model_id}").status_code == 204
     assert client.delete(f"/api/v1/providers/{provider_id}").status_code == 204
 
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         rows = session.scalars(select(AuditEvent).where(AuditEvent.action.like("admin.ai.%"))).all()
     actions = {row.action for row in rows}
     assert {

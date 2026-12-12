@@ -7,7 +7,7 @@ raw client header. Foreign ids answer hidden-404.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from conftest import AnonymousTestClient, mint_session
 from fastapi import FastAPI
@@ -27,7 +27,7 @@ def plain_client(app: FastAPI, email: str, *, is_admin: bool = False) -> tuple[T
 
 
 def course_for(app: FastAPI, profile_id: str, title: str = "Owned course") -> str:
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         course = Course(profile_id=profile_id, title=title)
         session.add(course)
         session.commit()
@@ -42,7 +42,7 @@ def system_version(
         json={"scope_type": "system", "system_template": template},
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    return cast(dict[str, Any], response.json())
 
 
 def test_non_admin_cannot_write_or_read_instance_scopes(client: TestClient) -> None:
@@ -184,7 +184,7 @@ def test_multi_profile_owner_owns_course_on_second_profile(client: TestClient) -
     app = client.app
     assert isinstance(app, FastAPI)
     user_client, default_profile = plain_client(app, "scope-multi@study.local")
-    factory = app.state.session_factory  # type: ignore[attr-defined]
+    factory = app.state.session_factory
     with factory() as session:
         user = session.scalars(select(User).where(User.email == "scope-multi@study.local")).one()
         second = Profile(user_id=user.id, name="Second", is_default=False)
@@ -216,7 +216,7 @@ def test_activate_target_version_must_belong_to_the_skill(client: TestClient) ->
     # A version id from tutor.hint routed under another skill key is 404.
     response = client.post(f"/api/v1/skills/chat.answer/versions/{tutor_version['id']}/activate")
     assert response.status_code == 404, response.text
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         chat = session.scalars(select(Skill).where(Skill.key == "chat.answer")).one()
         version = session.get(SkillVersion, tutor_version["id"])
         assert version is not None and version.skill_id != chat.id

@@ -14,7 +14,7 @@ from app.domain.models import AuditEvent
 
 
 def actions(app: FastAPI) -> set[str]:
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         return {row.action for row in session.scalars(select(AuditEvent))}
 
 
@@ -89,14 +89,14 @@ def test_skill_changes_are_audited(client: TestClient) -> None:
 def test_audit_row_is_written_in_the_same_commit(client: TestClient) -> None:
     app = client.app
     assert isinstance(app, FastAPI)
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         before = len(session.scalars(select(AuditEvent)).all())
     saved = client.post(
         "/api/v1/skills/chat.answer/versions",
         json={"scope_type": "system", "system_template": "Commit audit {{user_question}}"},
     )
     assert saved.status_code == 201, saved.text
-    with app.state.session_factory() as session:  # type: ignore[attr-defined]
+    with app.state.session_factory() as session:
         after = len(session.scalars(select(AuditEvent)).all())
         rows = session.scalars(
             select(AuditEvent).where(AuditEvent.action == "skill.version_save")

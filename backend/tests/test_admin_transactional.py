@@ -81,7 +81,7 @@ def test_audit_failure_rolls_the_mutation_back(client: TestClient) -> None:
         store.apply_user_mutation(
             target.id,
             is_active=False,
-            audit=FailingAuditSink(),  # type: ignore[arg-type]
+            audit=FailingAuditSink(),
             audit_event=AuditEvent(
                 actor="actor-1",
                 action="admin.user_update",
