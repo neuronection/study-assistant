@@ -771,6 +771,7 @@
         {
           "id": "ai",
           "group": "ai",
+          "admin": true,
           "sections": [
             {
               "id": "providers",

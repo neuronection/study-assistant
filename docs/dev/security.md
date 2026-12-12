@@ -105,6 +105,48 @@ per-product plaintext-tolerance ledger.
   `SA_REGISTRATION_ENABLED`, `SA_TRUSTED_PROXY_COUNT`, `SA_RATELIMIT_*`)
   reach the kit exactly like OS-environment ones (OS env wins per key).
   Pinned by `tests/test_sec16_env.py` (§18.14).
+- **The anonymous first-admin window closes after setup (plan 88a).**
+  `RegistrationWindowMiddleware` refuses tokenless remote
+  `/auth/register` on a fresh server; the first claim needs an expiring
+  one-time `SA_SETUP_TOKEN` (with the mandatory
+  `SA_SETUP_TOKEN_EXPIRES_AT`) or a loopback caller. A token without an
+  expiry fails closed. Once any user exists the window closes
+  (`SA_REGISTRATION_CLOSED_AFTER_SETUP=true` by default). Success and
+  denial write `auth.setup_claim`; `GET /api/v1/instance/config` exposes
+  `registration_open` and a typed `registration_closed` reason so the SPA
+  hides the sign-up link. The bootstrap claim itself is an atomic
+  `instance_settings` row (`ON CONFLICT DO NOTHING`), so two concurrent
+  first creates cannot both become admin. Explicit
+  `SA_REGISTRATION_ENABLED=false` still refuses every call. Desktop keeps
+  the kit's own mode semantics. Pinned by `tests/test_bootstrap.py`.
+- **Skill templates are a restricted dialect, not Jinja (plan 88a).**
+  `app/services/platform/template_render.py` allows only allowlisted
+  `{{variable}}` substitution (8 KiB template / 16 KiB rendered, no
+  expressions/loops/includes/attribute traversal); save-time validation
+  rejects unknown variables and raw templates are never a fallback.
+  `system`/`course_type` authoring is admin-only, `course` is
+  owner-or-admin with hidden-404, and a boot scan quarantines invalid
+  active rows with a restore map; a replacement must stay in the same
+  `(skill_id, scope_type, scope_ref)`, never a system row promoted into a
+  course slot. Course-bundle import validates every skill entry and skips
+  invalid ones. Pinned by `tests/test_skill_template_security.py` +
+  `tests/test_skill_scope.py` + `tests/test_course_bundle.py`.
+- **Instance AI config changes are audited.** Every provider/model/task,
+  preset, default and budget mutation appends an `admin.ai.*` audit row in
+  the same transaction. Only IDs/task names are recorded — never an API
+  key, masked key or request body. Pinned by
+  `tests/test_ai_config_gate.py`.
+- **Admin user mutations are transactional (auth-kit plan 88b).**
+  `StudyUserStore.apply_user_mutation` applies the role/activation,
+  password-reset or force-logout change, the `ver` bump, the
+  last-active-admin guard and the required audit row on one session;
+  `StudyAuditSink.record_in_session` inserts into that same transaction.
+  An audit-write failure rolls the mutation back (500), and a foreign
+  store without the transactional method is refused rather than falling
+  back to a best-effort audit. `audit_events.details` carries bounded
+  non-secret display fields. `install(step_up_mode="delta")` records
+  study's dated family admin-surface exception (owner study, expiry 2027-02-01).
+  Pinned by `tests/test_admin_transactional.py`.
 - **App-level rate limiting + hardened response headers.** The
   kit's family limiter (`nx_auth.ratelimit`) mounts with study's policy:
   in-memory counter (single-process topology), Settings-routed
@@ -178,6 +220,35 @@ per-product plaintext-tolerance ledger.
   header-exempt so the SPA can always discover its profiles.
 - Uploads are capped at 200 MB (`MAX_UPLOAD_BYTES`); unknown types are refused
   at the door with a machine-readable reason.
+
+## Admin surface contract
+
+- The family admin-surface contract (`contracts/admin-surface.json`,
+  ADR-0082) is vendored byte-identically from `dev`; the canonical copy and the
+  gate live there, not here. `contracts/admin-routes.source.json` enumerates the
+  real admin routes and `contracts/admin-routes.json` is generated from it
+  (method + path + name + class + permission/scope + resource or
+  `manual_review`). Never hand-edit the generated manifest.
+- Admin classification comes from `require_admin` and the admin settings nav,
+  never from an `/admin` path prefix. Study's contract-mapped resources are
+  `app.users`, `ai.tasks` and `app.storage`. Backup, `admin/retrieval`, AI
+  provider/model administration, instance auth-mode and skill administration
+  are explicit `manual_review` debt owned by study (target phase 4, expiry
+  `2027-02-01`). Search-provider routes stay user/profile-scoped and are
+  intentionally not admin routes.
+- `frontend/src/features/settings/adminSurface.test.ts` proves route ↔ resource
+  coverage, rejects an undeclared admin resource, and records the query-grammar
+  homes (`/settings?tab=users`, `/settings?tab=ai`) exactly — a bare
+  `/settings` would lose the tab. The test also pins the Users and AI tabs as
+  admin-only in `SettingsPage.tsx`.
+- Regenerate and gate with the family dev tooling (canonical contract, this
+  checkout as `--repo-root`):
+
+```bash
+python3 "$DEV/scripts/generate-admin-routes.py" --repo-root . \
+  --product study-assistant --check --strict
+python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
+```
 
 ## The AI trust boundary
 

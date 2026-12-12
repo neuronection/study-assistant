@@ -38,7 +38,13 @@ const assignTaskDefault = vi.fn()
 const deleteProvider = vi.fn()
 const listMySessions = vi.fn().mockResolvedValue([])
 const listAdminUsers = vi.fn().mockResolvedValue([])
-const getCurrentUser = vi.fn().mockReturnValue(null)
+const getCurrentUser = vi.fn().mockReturnValue({
+  id: 'u-admin',
+  email: 'ada@example.com',
+  full_name: 'Ada Lovelace',
+  is_admin: true,
+  is_active: true,
+})
 
 vi.mock('@/lib/auth-session', () => ({
   getCurrentUser: () => getCurrentUser(),
@@ -125,6 +131,13 @@ const PROVIDER = {
 describe('SettingsPage', () => {
   beforeEach(() => {
     desktopEnv.desktop = false
+    getCurrentUser.mockReturnValue({
+      id: 'u-admin',
+      email: 'ada@example.com',
+      full_name: 'Ada Lovelace',
+      is_admin: true,
+      is_active: true,
+    })
   })
 
   test('providers tab lists providers with no raw key — keyless ones flag it', async () => {
@@ -934,6 +947,21 @@ describe('SettingsPage', () => {
     await renderSettings('/settings?tab=users')
     expect(screen.getAllByText('User management').length).toBeGreaterThan(0)
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument()
+  })
+
+  test('ai tab is hidden and unreachable for non-admins (plan 88a)', async () => {
+    getCurrentUser.mockReturnValue({
+      id: 'u-plain',
+      email: 'grace@example.com',
+      full_name: '',
+      is_admin: false,
+      is_active: true,
+    })
+    await renderSettings('/settings?tab=ai&section=providers')
+    expect(screen.queryByRole('button', { name: /^AI/ })).not.toBeInTheDocument()
+    // deep-linking `?tab=ai` falls back to the general tab
+    expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
+    expect(screen.queryByText('Google Gemini')).not.toBeInTheDocument()
   })
 
   test('users tab is hidden and unreachable for non-admins', async () => {

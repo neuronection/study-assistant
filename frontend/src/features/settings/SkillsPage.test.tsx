@@ -12,6 +12,19 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { SettingsPage } from './SettingsPage'
 
+const getCurrentUser = vi.fn().mockReturnValue({
+  id: 'u-admin',
+  email: 'ada@example.com',
+  full_name: 'Ada Lovelace',
+  is_admin: true,
+  is_active: true,
+})
+
+vi.mock('@/lib/auth-session', () => ({
+  getCurrentUser: () => getCurrentUser(),
+  setCurrentUser: vi.fn(),
+}))
+
 const listSkills = vi.fn()
 const listCourseTypes = vi.fn()
 const listCourses = vi.fn()
@@ -72,6 +85,13 @@ async function renderSettings(initial = '/settings?tab=ai&section=skills') {
 
 describe('Settings Skills tab', () => {
   beforeEach(() => {
+    getCurrentUser.mockReturnValue({
+      id: 'u-admin',
+      email: 'ada@example.com',
+      full_name: 'Ada Lovelace',
+      is_admin: true,
+      is_active: true,
+    })
     listSkills.mockReset()
     listCourseTypes.mockReset()
     listCourses.mockReset()
@@ -131,6 +151,28 @@ describe('Settings Skills tab', () => {
     expect(await screen.findByText(/System template/)).toBeInTheDocument()
     const systemArea = screen.getByLabelText(/System template/) as HTMLTextAreaElement
     await waitFor(() => expect(systemArea.placeholder).toContain('patient tutor'))
+  })
+
+  test('non-admin sees only the course scope and no local import/export', async () => {
+    getCurrentUser.mockReturnValue({
+      id: 'u-plain',
+      email: 'grace@example.com',
+      full_name: '',
+      is_admin: false,
+      is_active: true,
+    })
+    listCourses.mockResolvedValue([
+      { id: 'course-1', title: 'Owned course', course_type_id: '1' },
+    ])
+    await renderSettings()
+    fireEvent.click(await screen.findByRole('button', { name: /edit/i }))
+    await screen.findByText(/System template/)
+    expect(screen.queryByRole('button', { name: /^system/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /course type/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /export pack/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /import pack/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /test run/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /restore/i })).not.toBeInTheDocument()
   })
 
   test('saving creates a new version with the edited template', async () => {

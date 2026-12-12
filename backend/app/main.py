@@ -34,7 +34,12 @@ from .core.events import EventBus
 from .core.logging import setup_logging
 from .jobs.registry import build_job_runner
 from .jobs.runner import JobRunner
-from .middleware import ProfileBindingMiddleware, SpaStaticFiles, mount_rate_limiting
+from .middleware import (
+    ProfileBindingMiddleware,
+    RegistrationWindowMiddleware,
+    SpaStaticFiles,
+    mount_rate_limiting,
+)
 from .ocr.gateway_ocr import GatewayOcr
 from .seeds import run_startup_seeds
 from .services.artifacts.daily import run_daily_briefs
@@ -234,7 +239,11 @@ def create_app(
     app.state.retrieval_telemetry = QueryRollupRecorder(app.state.session_factory)
     configure_recorder(app.state.retrieval_telemetry)
 
-    run_startup_seeds(app.state.session_factory, jobs_done_ttl_days=settings.jobs_done_ttl_days)
+    run_startup_seeds(
+        app.state.session_factory,
+        jobs_done_ttl_days=settings.jobs_done_ttl_days,
+        data_dir=settings.data_dir,
+    )
 
     # Order matters: profile binding registers first so the kit's session
     # enforcement stays the outermost middleware (§15 runs inside it).
@@ -243,6 +252,11 @@ def create_app(
         session_factory=app.state.session_factory,
         identity_mode=settings.identity_mode,
         content_language_seed=settings.content_language_seed,
+    )
+    app.add_middleware(
+        RegistrationWindowMiddleware,
+        session_factory=app.state.session_factory,
+        settings=settings,
     )
     install_identity(app, settings, app.state.session_factory)
 

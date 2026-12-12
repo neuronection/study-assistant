@@ -853,8 +853,16 @@ class JobPayload(TypedDict, total=False):
     progress_carry: dict[str, Any] | None
 
 
+class AuditDetails(TypedDict, total=False):
+    """Bounded non-secret display metadata on an admin audit row."""
+
+    is_admin: str
+    is_active: str
+
+
 PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "activation_events.props": "ActivationProps",
+    "audit_events.details": "AuditDetails",
     "activities.config": "ActivityConfig",
     "ai_interactions.metadata": "AiInteractionMetadata",
     "notifications.payload": "NotificationPayload",

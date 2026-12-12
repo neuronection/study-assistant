@@ -28,6 +28,33 @@ def test_state_ignores_the_hidden_scratchpad_course(client: TestClient) -> None:
         assert body["has_course"] is True
 
 
+def test_state_and_sample_are_profile_scoped(client: TestClient) -> None:
+    with client:
+        created = client.post("/api/v1/profiles", json={"name": "Second"})
+        assert created.status_code in (200, 201), created.text
+        second_id = str(created.json()["id"])
+        second_headers = {"X-Profile-Id": second_id}
+
+        first_state = client.get("/api/v1/onboarding/state").json()
+        second_state = client.get("/api/v1/onboarding/state", headers=second_headers).json()
+        assert first_state["has_course"] is False
+        assert second_state["has_course"] is False
+
+        sample = client.post("/api/v1/onboarding/sample", headers=second_headers)
+        assert sample.status_code == 201, sample.text
+        assert sample.json()["created"] is True
+
+        assert client.get("/api/v1/onboarding/state").json()["has_course"] is False
+        second_after = client.get("/api/v1/onboarding/state", headers=second_headers).json()
+        assert second_after["has_course"] is True
+        assert second_after["has_material"] is True
+
+        # The sample is idempotent per profile, not global.
+        again = client.post("/api/v1/onboarding/sample", headers=second_headers)
+        assert again.status_code == 201
+        assert again.json()["created"] is False
+
+
 def test_state_reflects_provider_model_defaults_course_material(client: TestClient) -> None:
     with client:
         created = client.post(

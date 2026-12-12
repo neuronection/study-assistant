@@ -2442,6 +2442,8 @@
     "runWizard": "Iniciar asistente de configuración",
     "welcomeBody": "Un espacio de estudio local-first: todo permanece en este equipo. Este asistente le ayuda a elegir dónde guardar los datos, conectar un proveedor de IA, crear su primer curso y añadir sus primeros materiales. Todos los pasos son opcionales y puede volver a ejecutar el asistente en cualquier momento.",
     "welcomeBodyServer": "Este asistente le ayuda a conectar un proveedor de IA, crear su primer curso y añadir sus primeros materiales. Todos los pasos son opcionales y puede volver a ejecutarlo en cualquier momento.",
+    "adminRequiredTitle": "La configuración de IA necesita un administrador",
+    "adminRequired": "Pida a su administrador que configure la IA. Mientras tanto, ya puede crear cursos y material de estudio.",
     "welcomeDir": "Elija dónde guardar sus datos (opción avanzada; la ubicación predeterminada es adecuada para la mayoría)",
     "workingDirTitle": "¿Dónde desea guardar sus datos?",
     "workingDirHint": "La base de datos, los archivos y las copias de seguridad se guardan en una sola carpeta. La ubicación predeterminada es adecuada para la mayoría; cámbiela solo si prefiere guardar los datos en otro lugar (por ejemplo, en una carpeta sincronizada).",

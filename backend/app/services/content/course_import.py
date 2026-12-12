@@ -46,6 +46,7 @@ from ...domain.models import (
 )
 from ...services.retrieval.chunk_profile import chunk_texts_for_space
 from ...storage.fts import sync_material_fts
+from ..platform.skills import SkillsError, SkillService
 from .course_validate import (
     BundleData,
     BundleError,
@@ -643,9 +644,18 @@ def import_course_bundle(
         )
     session.flush()
 
+    skill_service = SkillService(session)
     for entry in bundle.skills:
         skill = session.scalars(select(Skill).where(Skill.name == entry["skill"])).first()
         if skill is None:
+            continue
+        system_template = str(entry.get("system_template") or "")
+        user_template = str(entry.get("user_template") or "")
+        # Course bundles are user-supplied: an entry that is outside the
+        # restricted dialect is skipped, never stored/activated (plan 88a).
+        try:
+            skill_service.validate_templates(system_template, user_template)
+        except SkillsError:
             continue
         existing_version = session.scalars(
             select(SkillVersion.version)
@@ -664,8 +674,8 @@ def import_course_bundle(
                 scope_type="course",
                 scope_ref=course.id,
                 version=next_version,
-                system_template=entry.get("system_template") or "",
-                user_template=entry.get("user_template") or "",
+                system_template=system_template,
+                user_template=user_template,
                 params=entry.get("params"),
                 contract=entry.get("contract"),
                 is_active=bool(entry.get("is_active")),

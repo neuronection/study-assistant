@@ -2402,6 +2402,8 @@
     "runWizard": "Einrichtungsassistent starten",
     "welcomeBody": "Deine lokale Lernumgebung — alles bleibt auf diesem Gerät. Dieser Assistent legt den Speicherort deiner Daten fest, verbindet einen KI-Anbieter, erstellt deinen ersten Kurs und fügt deine ersten Materialien hinzu. Jeder Schritt ist optional; du kannst ihn jederzeit erneut ausführen.",
     "welcomeBodyServer": "Dieser Assistent verbindet einen KI-Anbieter, erstellt deinen ersten Kurs und fügt deine ersten Materialien hinzu. Jeder Schritt ist optional; du kannst ihn jederzeit erneut ausführen.",
+    "adminRequiredTitle": "Die KI-Einrichtung benötigt einen Administrator",
+    "adminRequired": "Bitte deine Administration, die KI einzurichten. Kurse und Lernmaterial kannst du schon jetzt anlegen.",
     "welcomeDir": "Wähle, wo deine Daten gespeichert werden (erweitert — die Standardoption passt für die meisten)",
     "workingDirTitle": "Wo sollen deine Daten gespeichert werden?",
     "workingDirHint": "Deine Datenbank, Dateien und Backups werden in einem Ordner gespeichert. Der Standardspeicherort passt für die meisten — ändere ihn nur, wenn du deine Daten an einem anderen Ort speichern möchtest (z. B. in einem synchronisierten Ordner).",

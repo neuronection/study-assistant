@@ -23,6 +23,7 @@ answers.help_events :: keep-open help audit trail
 answers.response :: keep-open graded response document
 ai_interactions.metadata :: keep-open caller-supplied embedding tags (space_id/kind/view/chunk_index; schema version sibling; never text)
 attempts.meta :: keep-open attempt metadata
+audit_events.details :: keep-open bounded non-secret admin display metadata (role/is_active; never credentials)
 capture_staging.meta :: keep-open capture metadata (client/page_count/note; CaptureMeta)
 document_anchors.payload :: keep-open typed anchor payload (AnchorPayload; kind decides required keys)
 review_filters.kinds :: keep-open card-kind filter list

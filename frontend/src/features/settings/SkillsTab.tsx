@@ -6,12 +6,16 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { createCourseType, exportSkillPack, listCourseTypes, listCourses, listSkills } from '@/lib/api'
+import { getCurrentUser } from '@/lib/auth-session'
 
 import { SkillPackImportDialog } from './SkillPackImportDialog'
 import { SkillsEditor } from './SkillsPage'
 
 export function SkillsTab() {
   const { t } = useTranslation()
+  // Plan 88a §4.2a: course-type create and server pack import/export are
+  // admin-only; a non-admin edits only their own course scope.
+  const isAdmin = getCurrentUser()?.is_admin ?? false
   const skills = useQuery({ queryKey: ['skills'], queryFn: listSkills })
   const courseTypes = useQuery({ queryKey: ['course-types'], queryFn: listCourseTypes })
   const courses = useQuery({ queryKey: ['courses'], queryFn: listCourses })
@@ -45,11 +49,13 @@ export function SkillsTab() {
   })
 
   if (editing) {
+    const selectedCourse = (courses.data ?? []).find((course) => course.id === courseId)
     return (
       <SkillsEditor
         skillKey={editing.key}
         name={editing.name}
         courseId={courseId}
+        courseTypeId={selectedCourse?.course_type_id ?? null}
         onBack={() => setEditing(null)}
       />
     )
@@ -86,7 +92,7 @@ export function SkillsTab() {
               <span className="text-muted-foreground truncate text-[11px]">{entry.description}</span>
             </div>
           ))}
-          {newType ? (
+          {!isAdmin ? null : newType ? (
             <form
               className="flex gap-1 pt-1"
               onSubmit={(event) => {
@@ -124,10 +130,12 @@ export function SkillsTab() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-sm">{t('settings.skills')}</CardTitle>
-          <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-            <FileUp aria-hidden />
-            {t('settings.packImport')}
-          </Button>
+          {isAdmin ? (
+            <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+              <FileUp aria-hidden />
+              {t('settings.packImport')}
+            </Button>
+          ) : null}
         </CardHeader>
         <CardContent className="space-y-1">
           {(skills.data ?? []).map((skill) => (
@@ -144,14 +152,16 @@ export function SkillsTab() {
                 </p>
                 <p className="text-muted-foreground truncate text-xs">{skill.description}</p>
               </div>
-              <Button
-                size="icon"
-                variant="ghost"
-                title={t('settings.packExport')}
-                onClick={() => exportPack.mutate(skill.key)}
-              >
-                <Download className="size-4" aria-hidden />
-              </Button>
+              {isAdmin ? (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  title={t('settings.packExport')}
+                  onClick={() => exportPack.mutate(skill.key)}
+                >
+                  <Download className="size-4" aria-hidden />
+                </Button>
+              ) : null}
               <Button
                 size="sm"
                 variant="outline"

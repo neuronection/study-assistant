@@ -13,10 +13,16 @@ import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from nx_auth.audit import AuditEvent, AuditSink
+from nx_auth.audit import AuditEvent, AuditSink, bounded_details
 from nx_auth.lockout import ensure_aware
-from nx_auth.protocols import EmailAlreadyExists, SessionRecord, UserRecord
-from sqlalchemy import func, or_, select, update
+from nx_auth.protocols import (
+    EmailAlreadyExists,
+    LastAdminError,
+    SessionRecord,
+    TransactionalAuditSink,
+    UserRecord,
+)
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -33,6 +39,11 @@ from app.domain.models.user_profile import default_profile_details
 from app.services.platform.user_profiles import is_missing_table_error
 
 _EPOCH: datetime = datetime(1970, 1, 1, tzinfo=UTC)
+# One row claimed atomically by the first bootstrap create. The unique PK
+# on `instance_settings.key` is the cross-process mutex: the loser inserts
+# nothing and becomes a non-admin. The marker lives in the same transaction
+# as the user row, so a failed create rolls both back.
+BOOTSTRAP_CLAIM_KEY = "bootstrap.first_admin_claim"
 
 # Identity events write ids only: never the old/new name, avatar bytes or any
 # other profile value (plan 86 Phase 1/2 audit rule).
@@ -95,6 +106,9 @@ class StudyUserStore:
     def __init__(self, factory: sessionmaker[Session], *, language_seed: str | None = None) -> None:
         self._factory = factory
         self._create_lock = threading.Lock()
+        # Serializes the last-admin read-count-write for the SQLite
+        # reference shape; PostgreSQL additionally takes row locks.
+        self._admin_lock = threading.Lock()
         self._language_seed = language_seed
 
     def get(self, user_id: str) -> UserRecord | None:
@@ -124,15 +138,20 @@ class StudyUserStore:
         with self._create_lock, self._factory() as session:
             if session.scalar(select(UserRow.id).where(UserRow.email == normalized)):
                 raise EmailAlreadyExists(normalized)
-            first = session.scalar(select(func.count()).select_from(UserRow)) or 0
+            candidate_id = user_id if user_id is not None else str(uuid.uuid4())
+            first = int(session.scalar(select(func.count()).select_from(UserRow)) or 0) == 0
             # is_admin: None lets §12's first-user-admin bootstrap apply; an
             # explicit False (demo principal, §13) is honored even as user #1.
+            if is_admin is None:
+                admin = first and self._claim_first_admin(session, candidate_id)
+            else:
+                admin = is_admin
             row = UserRow(
-                id=user_id if user_id is not None else str(uuid.uuid4()),
+                id=candidate_id,
                 email=normalized,
                 password_hash=password_hash,
                 full_name=full_name,
-                is_admin=int(first) == 0 if is_admin is None else is_admin,
+                is_admin=admin,
             )
             session.add(row)
             session.flush()  # the profile FK needs the user row visible
@@ -166,6 +185,30 @@ class StudyUserStore:
             session.commit()
             session.refresh(row)
             return _record(row)
+
+    def _claim_first_admin(self, session: Session, candidate_id: str) -> bool:
+        """Atomically claim the one bootstrap admin slot (M3).
+
+        `instance_settings.key` is a primary key, so `ON CONFLICT DO NOTHING`
+        gives cross-process mutual exclusion on both SQLite and PostgreSQL.
+        The insert and the user row commit together; a failed create rolls
+        the claim back.
+        """
+        session.execute(
+            text(
+                "INSERT INTO instance_settings (key, value, updated_at) "
+                "VALUES (:key, :value, :updated_at) ON CONFLICT (key) DO NOTHING"
+            ),
+            {
+                "key": BOOTSTRAP_CLAIM_KEY,
+                "value": candidate_id,
+                "updated_at": datetime.now(UTC),
+            },
+        )
+        owner = session.scalar(
+            select(InstanceSettingRow.value).where(InstanceSettingRow.key == BOOTSTRAP_CLAIM_KEY)
+        )
+        return str(owner) == candidate_id
 
     def set_login_failures(self, user_id: str, failed: int, locked_until: datetime | None) -> None:
         with self._factory() as session:
@@ -229,6 +272,82 @@ class StudyUserStore:
                 )
                 or 0
             )
+
+    def apply_user_mutation(
+        self,
+        user_id: str,
+        *,
+        is_active: bool | None = None,
+        is_admin: bool | None = None,
+        password_hash: str | None = None,
+        clear_lockout: bool = False,
+        bump_token_version: bool = False,
+        guard_last_admin: bool = False,
+        audit: TransactionalAuditSink | None = None,
+        audit_event: AuditEvent | None = None,
+    ) -> UserRecord | None:
+        """Apply a user-state change and its required audit atomically.
+
+        Mirrors the auth-kit reference contract: one session/transaction
+        covers the mutation, the `ver` bump, the last-active-admin guard
+        and the audit row. SQLite takes the write lock before the
+        read-count-write (separate processes); PostgreSQL locks the admin
+        rows in id order.
+        """
+        with self._admin_lock, self._factory() as session:
+            try:
+                if guard_last_admin and session.get_bind().dialect.name == "sqlite":
+                    session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+                admin_rows: list[UserRow] = []
+                if guard_last_admin:
+                    admin_rows = list(
+                        session.scalars(
+                            select(UserRow)
+                            .where(UserRow.is_admin.is_(True))
+                            .order_by(UserRow.id)
+                            .with_for_update()
+                        ).all()
+                    )
+                row = session.scalar(select(UserRow).where(UserRow.id == user_id).with_for_update())
+                if row is None:
+                    return None
+                was_active_admin = bool(row.is_admin and row.is_active)
+
+                changed = False
+                if is_active is not None and is_active != row.is_active:
+                    row.is_active = is_active
+                    changed = True
+                if is_admin is not None and is_admin != row.is_admin:
+                    row.is_admin = is_admin
+                    changed = True
+                if password_hash is not None:
+                    row.password_hash = password_hash
+                    changed = True
+                if clear_lockout:
+                    row.failed_login_attempts = 0
+                    row.locked_until = None
+                if bump_token_version or changed:
+                    row.token_version = int(row.token_version) + 1
+                if changed:
+                    row.updated_at = datetime.now(UTC)
+
+                if guard_last_admin and was_active_admin:
+                    active_admins = sum(
+                        1 for admin in admin_rows if admin.is_admin and admin.is_active
+                    )
+                    if active_admins == 0:
+                        raise LastAdminError("Cannot remove the last active admin")
+
+                if audit is not None:
+                    if audit_event is None:
+                        raise ValueError("audit_event is required when audit is provided")
+                    audit.record_in_session(session, audit_event)
+                session.commit()
+                session.refresh(row)
+                return _record(row)
+            except Exception:
+                session.rollback()
+                raise
 
     def delete(self, user_id: str) -> None:
         # identity-auth §12 "cascade delete (DB-level ON DELETE)" — the
@@ -442,19 +561,32 @@ class StudyInstanceStore:
             session.commit()
 
 
+def _audit_row(event: AuditEvent) -> AuditEventRow:
+    return AuditEventRow(
+        actor=event.actor,
+        action=event.action,
+        resource=event.resource,
+        tenant_id=event.tenant_id,
+        outcome=event.outcome,
+        details=bounded_details(event.details),
+        created_at=event.timestamp(),
+    )
+
+
 class StudyAuditSink(AuditSink):
     def __init__(self, factory: sessionmaker[Session]) -> None:
         self._factory = factory
 
     def record(self, event: AuditEvent) -> None:
-        row = AuditEventRow(
-            actor=event.actor,
-            action=event.action,
-            resource=event.resource,
-            tenant_id=event.tenant_id,
-            outcome=event.outcome,
-            created_at=event.timestamp(),
-        )
+        # Best-effort auth/step-up events keep their own short commit.
         with self._factory() as session:
-            session.add(row)
+            session.add(_audit_row(event))
             session.commit()
+
+    def record_in_session(self, session: Session, event: AuditEvent) -> None:
+        """Insert the required admin audit on the caller's transaction.
+
+        No commit here: the mutation, the `ver` bump and this row commit or
+        roll back together (plan 88b / auth-kit protocol).
+        """
+        session.add(_audit_row(event))

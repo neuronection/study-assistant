@@ -344,6 +344,75 @@ def test_material_drawings_remap_helpers() -> None:
     )
 
 
+def _replace_zip_member(data: bytes, name: str, value: str) -> bytes:
+    out = BytesIO()
+    with (
+        zipfile.ZipFile(BytesIO(data)) as source,
+        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target,
+    ):
+        for item in source.infolist():
+            payload = value.encode("utf-8") if item.filename == name else source.read(item.filename)
+            target.writestr(item, payload)
+    return out.getvalue()
+
+
+def test_course_import_skips_malicious_skill_template(tmp_path: Any) -> None:
+    """A bundle is user input: invalid skill templates are skipped (m1)."""
+    client = make_client(tmp_path)
+    with client:
+        course_id = seed_course(client)
+        valid = client.post(
+            "/api/v1/skills/tutor.hint/versions",
+            json={
+                "scope_type": "course",
+                "scope_ref": course_id,
+                "system_template": "Valid course override {{hint_level}}",
+            },
+        )
+        assert valid.status_code == 201, valid.text
+        exported = client.get(f"/api/v1/courses/{course_id}/export")
+        assert exported.status_code == 200, exported.text
+        skills = json.loads(
+            zipfile.ZipFile(BytesIO(exported.content)).read("skills-overrides.json")
+        )
+        skills.append(
+            {
+                "skill": "Tutor hint",
+                "version": 99,
+                "system_template": "{{ cycler.__init__.__globals__.os.popen('id').read() }}",
+                "user_template": "",
+                "params": None,
+                "contract": None,
+                "is_active": True,
+            }
+        )
+        tampered = _replace_zip_member(
+            exported.content, "skills-overrides.json", json.dumps(skills)
+        )
+        imported = client.post("/api/v1/courses/import?dry_run=false", content=tampered)
+        assert imported.status_code == 200, imported.text
+        new_course_id = imported.json()["imported"]["course_id"]
+
+        app = client.app
+        assert isinstance(app, FastAPI)
+        with app.state.session_factory() as session:
+            from sqlalchemy import select
+
+            from app.domain.models import Skill, SkillVersion
+
+            skill = session.scalars(select(Skill).where(Skill.name == "Tutor hint")).one()
+            versions = session.scalars(
+                select(SkillVersion).where(
+                    SkillVersion.skill_id == skill.id,
+                    SkillVersion.scope_type == "course",
+                    SkillVersion.scope_ref == new_course_id,
+                )
+            ).all()
+        assert len(versions) == 1
+        assert "popen" not in versions[0].system_template
+        assert "Valid course override" in versions[0].system_template
+
+
 def test_course_bundle_export_import_round_trip(tmp_path: Any) -> None:
     client = make_client(tmp_path)
     with client:

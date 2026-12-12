@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from .. import __version__
 from ..services.platform import version_check
+from ..services.platform.registration import registration_window_open, user_count
 
 router = APIRouter(prefix="/instance", tags=["instance"])
 
@@ -32,6 +33,11 @@ class InstanceConfigOut(BaseModel):
     demo_mode: bool
     auth_mode: str
     registration_enabled: bool
+    registration_open: bool = False
+    # Typed reason the anonymous sign-up link is hidden:
+    # `disabled` | `setup_completed` | `setup_token_required` |
+    # `setup_token_expired` | `setup_token_expiry_missing`.
+    registration_closed: str | None = None
     identity_mode: str
     datastore_quarantine: QuarantineOut | None = None
 
@@ -54,10 +60,25 @@ def get_instance_config(request: Request) -> dict[str, object]:
         if marker and kit.config.identity_mode == "desktop"
         else None
     )
+    settings = request.app.state.settings
+    with request.app.state.session_factory() as session:
+        count = user_count(session)
+    client = request.client
+    registration_open, registration_closed = registration_window_open(
+        settings,
+        count=count,
+        client_host=client.host if client else None,
+        # A browser sign-up never carries the operator's setup token, so
+        # the public link is open only when no token is configured.
+        token_valid=False,
+        proxied=bool(request.headers.get("x-forwarded-for")) or settings.trusted_proxy_count > 0,
+    )
     return {
         "demo_mode": state.demo_mode,
         "auth_mode": effective_auth_mode(state).value,
         "registration_enabled": kit.config.registration_enabled,
+        "registration_open": registration_open,
+        "registration_closed": registration_closed,
         # The entrypoint mode (§4) is public fact, not secret: the SPA's
         # §4.5 control needs it to mark server instances as permanently
         # authenticated ("Remove login" is never offered there).

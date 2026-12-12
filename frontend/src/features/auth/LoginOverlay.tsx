@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { AuthShell } from '@neuronection/assistant-ui/auth-shell'
@@ -10,15 +10,27 @@ import { NEURONECTION_URL } from '@/config/funding'
 import { setLocale } from '@/lib/i18n'
 import { UI_LOCALE_CODES } from '@/lib/locales'
 import { apiFetch } from '@/lib/api/client'
+import { useIdentityMode } from '@/lib/use-identity-mode'
 import packageJson from '../../../package.json'
 
 type Mode = 'login' | 'register'
 
 export function LoginOverlay({ onSignedIn }: { onSignedIn: () => void }) {
   const { t, i18n } = useTranslation()
+  const { registrationOpen } = useIdentityMode()
   const [mode, setMode] = useState<Mode>('login')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const canRegister = registrationOpen === true
+
+  useEffect(() => {
+    if (!canRegister && mode === 'register') {
+      // The instance closed anonymous signup while the form was open (or
+      // the caller deep-linked); never leave a dead register form mounted.
+      setMode('login')
+      setError(null)
+    }
+  }, [canRegister, mode])
 
   async function submit(path: Mode, email: string, password: string) {
     setBusy(true)
@@ -85,10 +97,14 @@ export function LoginOverlay({ onSignedIn }: { onSignedIn: () => void }) {
               password: { label: t('auth.passwordLabel') },
             }}
             onSubmit={(email, password) => submit('login', email, password)}
-            onRegister={() => {
-              setMode('register')
-              setError(null)
-            }}
+            onRegister={
+              canRegister
+                ? () => {
+                    setMode('register')
+                    setError(null)
+                  }
+                : undefined
+            }
           />
         ) : (
           <RegisterForm

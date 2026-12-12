@@ -13,6 +13,17 @@ vi.mock('@/lib/auth-session', () => ({
   bootSession: vi.fn(),
 }))
 
+vi.mock('@/lib/use-identity-mode', () => ({
+  useIdentityMode: () => ({
+    identityMode: 'server',
+    isDesktop: false,
+    registrationOpen: true,
+    registrationClosed: null,
+    isPending: false,
+    isError: false,
+  }),
+}))
+
 const mockedBoot = vi.mocked(bootSession)
 
 describe('SessionGate (shared AuthGate wiring)', () => {

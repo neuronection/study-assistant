@@ -1,4 +1,5 @@
 import sys
+from datetime import datetime
 from functools import lru_cache
 from os import environ
 from pathlib import Path
@@ -194,6 +195,18 @@ class Settings(BaseSettings):
     auth_lockout_minutes: int = 15
     auth_password_min_length: int = 10
     registration_enabled: bool = True
+    # Plan 88a: the anonymous first-admin window closes as soon as any user
+    # exists. Self-signup stays open only for the initial setup claim (or
+    # through an explicit one-time setup token below), never for a second
+    # anonymous admin candidate. Operators who deliberately want open
+    # self-signup opt in with SA_REGISTRATION_CLOSED_AFTER_SETUP=false.
+    registration_closed_after_setup: bool = True
+    # Optional one-time setup token (SA_SETUP_TOKEN). When set, the first
+    # registration must present it in `X-Setup-Token`, and it must not be
+    # expired (SA_SETUP_TOKEN_EXPIRES_AT, ISO-8601). Bound to zero users:
+    # it can never claim admin after the first account exists.
+    setup_token: str | None = None
+    setup_token_expires_at: datetime | None = None
     # None = derive from the public scheme (`effective_cookie_secure`);
     # an explicit `SA_COOKIE_SECURE` wins over every derivation.
     cookie_secure: bool | None = None

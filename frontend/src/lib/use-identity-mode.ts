@@ -13,6 +13,8 @@ export function useIdentityMode() {
   return {
     identityMode: query.data?.identity_mode,
     isDesktop: query.data?.identity_mode === 'desktop',
+    registrationOpen: query.data?.registration_open === true,
+    registrationClosed: query.data?.registration_closed ?? null,
     isPending: query.isPending,
     isError: query.isError,
   }

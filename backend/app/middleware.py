@@ -9,6 +9,7 @@ index.html fallback. Rate limiting and security headers are the kit's
 
 from __future__ import annotations
 
+import contextlib
 import hmac
 import json
 from collections.abc import Callable
@@ -34,6 +35,11 @@ from .services.platform.profiles import (
     get_owned_profile,
     last_used_profile,
     touch_last_used,
+)
+from .services.platform.registration import (
+    registration_window_open,
+    setup_token_matches,
+    user_count,
 )
 
 # Login-shaped endpoints ride the AUTH bucket (career's rule, family law
@@ -155,6 +161,89 @@ async def _send_json_error(send: Any, status: int, detail: str) -> None:
         }
     )
     await send({"type": "http.response.body", "body": body})
+
+
+class RegistrationWindowMiddleware:
+    """Close the anonymous first-admin window (plan 88a §4.3).
+
+    `/auth/register` stays available only for the initial setup claim:
+
+    - zero users: allowed, or (when ``SA_SETUP_TOKEN`` is set) allowed only
+      with the matching, unexpired ``X-Setup-Token`` header;
+    - any user exists: refused unless the operator explicitly opted into
+      open self-signup (``SA_REGISTRATION_CLOSED_AFTER_SETUP=false``);
+    - an explicit ``SA_REGISTRATION_ENABLED=false`` keeps the kit's 403.
+
+    Every refusal is audited; the successful setup claim is audited too.
+    The token is bound to zero users, so it can never mint a second admin.
+    """
+
+    def __init__(
+        self,
+        app: Any,
+        *,
+        session_factory: Any,
+        settings: Settings,
+    ) -> None:
+        self.app = app
+        self.session_factory = session_factory
+        self.settings = settings
+
+    def _record(self, scope: dict[str, Any], action: str, outcome: str = "ok") -> None:
+        kit = getattr(scope["app"].state, "auth", None)
+        record = getattr(kit, "record", None)
+        if record is not None:
+            # Auditing a refusal must never turn into an authentication
+            # failure; the HTTP decision below stays fail-closed.
+            with contextlib.suppress(Exception):
+                record(actor="anonymous", action=action, resource="first-user", outcome=outcome)
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if (
+            scope["type"] != "http"
+            or scope.get("method") != "POST"
+            or scope.get("path") != "/api/v1/auth/register"
+        ):
+            await self.app(scope, receive, send)
+            return
+        with self.session_factory() as session:
+            count = user_count(session)
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        supplied = headers.get("x-setup-token")
+        token_valid = setup_token_matches(self.settings, supplied)
+        client = scope.get("client")
+        client_host = client[0] if client else None
+        proxied = bool(headers.get("x-forwarded-for")) or self.settings.trusted_proxy_count > 0
+        is_open, reason = registration_window_open(
+            self.settings,
+            count=count,
+            client_host=client_host,
+            token_valid=token_valid,
+            proxied=proxied,
+        )
+        if not is_open:
+            token_related = bool(reason and reason.startswith("setup_token"))
+            self._record(scope, "auth.setup_claim" if token_related else "auth.register", "denied")
+            detail = (
+                "A valid setup token is required" if token_related else "Registration is disabled"
+            )
+            await _send_json_error(send, 403, detail)
+            return
+        if (
+            count == 0
+            and self.settings.setup_token
+            and str(self.settings.identity_mode) != "desktop"
+        ):
+            if not token_valid:
+                # Defensive: the window only opens with a valid token here.
+                self._record(scope, "auth.setup_claim", "denied")
+                await _send_json_error(send, 403, "A valid setup token is required")
+                return
+            self._record(scope, "auth.setup_claim")
+        await self.app(scope, receive, send)
 
 
 class ProfileBindingMiddleware:

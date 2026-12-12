@@ -23,6 +23,8 @@ describe('DemoBanner', () => {
       auth_mode: 'authenticated',
       identity_mode: 'server',
       registration_enabled: false,
+      registration_open: false,
+      registration_closed: 'setup_completed',
     })
     render(<DemoBanner />)
     await waitFor(() =>
@@ -36,6 +38,8 @@ describe('DemoBanner', () => {
       auth_mode: 'authenticated',
       identity_mode: 'server',
       registration_enabled: true,
+      registration_open: true,
+      registration_closed: null,
     })
     const { container } = render(<DemoBanner />)
     await waitFor(() => expect(mockedConfig).toHaveBeenCalled())
@@ -55,6 +59,8 @@ describe('DemoBanner', () => {
       auth_mode: 'authenticated',
       identity_mode: 'server',
       registration_enabled: false,
+      registration_open: false,
+      registration_closed: 'setup_completed',
     })
     const first = render(<DemoBanner />)
     await waitFor(() =>

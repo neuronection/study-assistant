@@ -4,4 +4,4 @@ The chain is one squashed baseline, so every head assertion imports this
 constant instead of carrying a literal (the pre-squash drift this replaces).
 """
 
-HEAD_REVISION = "0039_auth_session_device_facts"
+HEAD_REVISION = "0040_audit_event_details"
