@@ -204,10 +204,29 @@ export {
   apiFetch,
   blobUrl,
   getActiveProfile,
+  isProfileSettled,
   markProfileSettled,
   setActiveProfile,
   unsupportedTypeDetail,
 } from './client'
+
+export type {
+  Persona,
+  PersonaBootstrap,
+  PersonaDefault,
+  PersonaDetail,
+  PersonaDuplicate,
+  PersonaToolCatalogEntry,
+  SessionPersona,
+} from './personas'
+
+export {
+  duplicatePersona,
+  getPersonaBootstrap,
+  getPersonaDefault,
+  setPersonaDefault,
+  switchSessionPersona,
+} from './personas'
 
 export type { InstanceConfig } from './instance'
 

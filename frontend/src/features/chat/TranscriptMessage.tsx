@@ -104,12 +104,14 @@ export function TranscriptMessage({
   onRegenerate,
   onSwitchVariant,
   autoSpeak,
+  personaChip,
 }: {
   message: ChatMessageRow
   view: ChatMessageView
   groupPos?: 'single' | 'start' | 'mid' | 'end'
   actionPending?: boolean
   autoSpeak?: boolean
+  personaChip?: string | null
   onOpenGenerate?: (request: GenerateRequest) => void
   onEditResend?: (messageId: string, content: string) => void
   onRegenerate?: (userMessageId: string) => void
@@ -148,9 +150,17 @@ export function TranscriptMessage({
     <ReadAloudButton markdown={message.markdown} autoPlay={autoSpeak} />
   ) : null
   const meta =
-    hasMessageMeta(message) || readAloud !== null ? (
-      <span className="flex items-center gap-2">
+    hasMessageMeta(message) || readAloud !== null || Boolean(personaChip) ? (
+      <span className="flex flex-wrap items-center gap-2">
         {readAloud}
+        {personaChip ? (
+          <span
+            data-testid="persona-turn-chip"
+            className="bg-subtle text-muted-foreground inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px]"
+          >
+            <bdi className="truncate">{personaChip}</bdi>
+          </span>
+        ) : null}
         {hasMessageMeta(message) ? <TranscriptMessageMeta message={message} /> : null}
       </span>
     ) : undefined
