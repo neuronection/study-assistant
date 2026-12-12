@@ -26791,6 +26791,49 @@
         ]
       }
     },
+    "/api/v1/admin/personas/{persona_id}/draft": {
+      "post": {
+        "description": "Move a published or archived instance persona back to draft.\n\nSemantics: a new immutable draft version is copied from the current\npublished pointer; the pointer is cleared and the status becomes\n``draft``. New conversations can no longer select it, while existing\nconversations keep using their last published version. No historical\nversion, locale, tool rule or skill row is mutated. The action is audited\nas ``persona.draft`` in the same transaction.",
+        "operationId": "admin_move_persona_to_draft_api_v1_admin_personas__persona_id__draft_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Move Persona To Draft",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
     "/api/v1/admin/personas/{persona_id}/publish": {
       "post": {
         "operationId": "admin_publish_persona_api_v1_admin_personas__persona_id__publish_post",

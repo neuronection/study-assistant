@@ -164,6 +164,142 @@
       "files": {
         "desktop": "study-session-desktop.png"
       }
+    },
+    {
+      "name": "personas",
+      "group": "Material",
+      "caption": "Persona picker — grouped instance rows with the Default and Current badges; choosing another row shows the Pending state.",
+      "narration": "Pick a persona for this conversation — it applies from your next message and only narrows the tools you already have.",
+      "viewports": [
+        "desktop",
+        "rail"
+      ],
+      "files": {
+        "desktop": "personas-desktop--picker.png",
+        "rail": "personas-rail--picker.png"
+      },
+      "frames": [
+        {
+          "viewport": "desktop",
+          "id": "picker",
+          "file": "personas-desktop--picker.png",
+          "caption": "Default and Current rows in the grouped picker.",
+          "holdMs": 2500,
+          "still": true
+        },
+        {
+          "viewport": "desktop",
+          "id": "pending",
+          "file": "personas-desktop--pending.png",
+          "caption": "Choosing another persona pins it as Pending until the next message; the active persona stays Current.",
+          "holdMs": 2400
+        },
+        {
+          "viewport": "rail",
+          "id": "picker",
+          "file": "personas-rail--picker.png",
+          "caption": "Default and Current rows in the grouped picker.",
+          "holdMs": 2500,
+          "still": true
+        },
+        {
+          "viewport": "rail",
+          "id": "pending",
+          "file": "personas-rail--pending.png",
+          "caption": "Choosing another persona pins it as Pending until the next message; the active persona stays Current.",
+          "holdMs": 2400
+        }
+      ]
+    },
+    {
+      "name": "personas-dark",
+      "group": "Material",
+      "caption": "Persona picker in dark theme — the same Default, Current and Pending states with the dark token set.",
+      "narration": "Dark or light, the persona picker keeps the same behavior identity and narrow-only tool set.",
+      "viewports": [
+        "desktop",
+        "rail"
+      ],
+      "files": {
+        "desktop": "personas-dark-desktop--picker.png",
+        "rail": "personas-dark-rail--picker.png"
+      },
+      "frames": [
+        {
+          "viewport": "desktop",
+          "id": "picker",
+          "file": "personas-dark-desktop--picker.png",
+          "caption": "The picker in dark theme at desktop and 320 px rail widths.",
+          "holdMs": 2500,
+          "still": true
+        },
+        {
+          "viewport": "desktop",
+          "id": "pending",
+          "file": "personas-dark-desktop--pending.png",
+          "caption": "The same Pending switch in dark theme; the chosen persona applies from the next message.",
+          "holdMs": 2400
+        },
+        {
+          "viewport": "rail",
+          "id": "picker",
+          "file": "personas-dark-rail--picker.png",
+          "caption": "The picker in dark theme at desktop and 320 px rail widths.",
+          "holdMs": 2500,
+          "still": true
+        },
+        {
+          "viewport": "rail",
+          "id": "pending",
+          "file": "personas-dark-rail--pending.png",
+          "caption": "The same Pending switch in dark theme; the chosen persona applies from the next message.",
+          "holdMs": 2400
+        }
+      ]
+    },
+    {
+      "name": "personas-sidebar",
+      "group": "Material",
+      "caption": "Persona picker in the docked chat sidebar — the same picker opens beside any page.",
+      "narration": "Open the docked assistant and change its persona without leaving the page you are studying.",
+      "viewports": [
+        "desktop"
+      ],
+      "files": {
+        "desktop": "personas-sidebar-desktop--sidebar.png"
+      },
+      "frames": [
+        {
+          "viewport": "desktop",
+          "id": "sidebar",
+          "file": "personas-sidebar-desktop--sidebar.png",
+          "caption": "The docked chat sidebar with the persona picker open.",
+          "holdMs": 2500,
+          "still": true
+        }
+      ]
+    },
+    {
+      "name": "personas-sidebar-dark",
+      "group": "Material",
+      "caption": "Persona picker in the docked chat sidebar, dark theme — readable at the sidebar width.",
+      "narration": "The docked assistant keeps the persona picker readable in dark theme beside any page.",
+      "viewports": [
+        "desktop"
+      ],
+      "files": {
+        "desktop": "personas-sidebar-dark-desktop--sidebar.png"
+      },
+      "frames": [
+        {
+          "viewport": "desktop",
+          "id": "sidebar",
+          "file": "personas-sidebar-dark-desktop--sidebar.png",
+          "caption": "The docked chat sidebar with the persona picker open in dark theme.",
+          "holdMs": 2500,
+          "still": true
+        }
+      ]
     }
   ]
 }

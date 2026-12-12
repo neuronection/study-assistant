@@ -214,6 +214,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/personas/{persona_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Move Persona To Draft
+         * @description Move a published or archived instance persona back to draft.
+         *
+         *     Semantics: a new immutable draft version is copied from the current
+         *     published pointer; the pointer is cleared and the status becomes
+         *     ``draft``. New conversations can no longer select it, while existing
+         *     conversations keep using their last published version. No historical
+         *     version, locale, tool rule or skill row is mutated. The action is audited
+         *     as ``persona.draft`` in the same transaction.
+         */
+        post: operations["admin_move_persona_to_draft_api_v1_admin_personas__persona_id__draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/personas/{persona_id}/publish": {
         parameters: {
             query?: never;
@@ -15965,6 +15992,37 @@ export interface operations {
         };
     };
     admin_archive_persona_api_v1_admin_personas__persona_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_move_persona_to_draft_api_v1_admin_personas__persona_id__draft_post: {
         parameters: {
             query?: never;
             header?: never;

@@ -324,10 +324,11 @@ describe('study admin surface (plan 88c)', () => {
         'persona.default.set',
         'persona.default.lock',
         'persona.version.restore',
+        'persona.draft',
       ]),
     )
     expect(manifest.routes.filter((route) => route.resource === 'tools.personas')).toHaveLength(
-      14,
+      15,
     )
     const personal = manifest.routes.find(
       (route) =>
@@ -356,7 +357,7 @@ describe('study admin surface (plan 88c)', () => {
       ['app.users', (route) => route.resource === 'app.users', 5],
       ['ai.tasks', (route) => route.resource === 'ai.tasks', 5],
       ['app.storage', (route) => route.resource === 'app.storage', 2],
-      ['tools.personas', (route) => route.resource === 'tools.personas', 14],
+      ['tools.personas', (route) => route.resource === 'tools.personas', 15],
       ['backup', (route) => hasReview(route) && route.path?.startsWith('/api/v1/backup/') === true, 7],
       [
         'retrieval',
@@ -379,7 +380,7 @@ describe('study admin surface (plan 88c)', () => {
     for (const [label, matches, expected] of groups) {
       expect(manifest.routes.filter(matches), `${label} admin routes`).toHaveLength(expected)
     }
-    expect(manifest.routes).toHaveLength(69)
+    expect(manifest.routes).toHaveLength(70)
   })
 
   test('the Users auth-mode control is declared as reviewed debt, not dropped', () => {

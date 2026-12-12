@@ -90,6 +90,7 @@ _CONFLICT_CODES = {
     "pending_hitl",
     "diff_changed",
     "no_draft",
+    "no_published_version",
 }
 _FORBIDDEN_CODES = {"not_copyable"}
 _NOT_FOUND_CODES = {"persona_not_found", "version_not_found", "default_not_found"}

@@ -82,6 +82,54 @@ _Tutor chat — a demo study answer with math, a recall chart and a flashcard-de
 
 ![chat — Tutor chat — a demo study answer with math, a recall chart and a flashcard-deck proposal card.](images/chat-desktop.png)
 
+### personas
+
+_Persona picker — grouped instance rows with the Default and Current badges; choosing another row shows the Pending state._
+
+![personas — Persona picker — grouped instance rows with the Default and Current badges; choosing another row shows the Pending state.](images/personas-desktop--picker.png)
+
+#### Storyboard
+
+_2 frames in order._
+
+**Default and Current rows in the grouped picker.**
+
+![personas — Default and Current rows in the grouped picker.](images/personas-desktop--picker.png)
+
+**Choosing another persona pins it as Pending until the next message; the active persona stays Current.**
+
+![personas — Choosing another persona pins it as Pending until the next message; the active persona stays Current.](images/personas-desktop--pending.png)
+
+### personas-dark
+
+_Persona picker in dark theme — the same Default, Current and Pending states with the dark token set._
+
+![personas-dark — Persona picker in dark theme — the same Default, Current and Pending states with the dark token set.](images/personas-dark-desktop--picker.png)
+
+#### Storyboard
+
+_2 frames in order._
+
+**The picker in dark theme at desktop and 320 px rail widths.**
+
+![personas-dark — The picker in dark theme at desktop and 320 px rail widths.](images/personas-dark-desktop--picker.png)
+
+**The same Pending switch in dark theme; the chosen persona applies from the next message.**
+
+![personas-dark — The same Pending switch in dark theme; the chosen persona applies from the next message.](images/personas-dark-desktop--pending.png)
+
+### personas-sidebar
+
+_Persona picker in the docked chat sidebar — the same picker opens beside any page._
+
+![personas-sidebar — Persona picker in the docked chat sidebar — the same picker opens beside any page.](images/personas-sidebar-desktop--sidebar.png)
+
+### personas-sidebar-dark
+
+_Persona picker in the docked chat sidebar, dark theme — readable at the sidebar width._
+
+![personas-sidebar-dark — Persona picker in the docked chat sidebar, dark theme — readable at the sidebar width.](images/personas-sidebar-dark-desktop--sidebar.png)
+
 ## Progress
 
 ### scores

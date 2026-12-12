@@ -766,6 +766,17 @@ def _latest_version(db: Session, persona_id: str) -> AiPersonaVersion | None:
     ).first()
 
 
+def _latest_published_version(db: Session, persona_id: str) -> AiPersonaVersion | None:
+    return db.scalars(
+        select(AiPersonaVersion)
+        .where(
+            AiPersonaVersion.persona_id == persona_id,
+            AiPersonaVersion.published_at.is_not(None),
+        )
+        .order_by(AiPersonaVersion.version.desc())
+    ).first()
+
+
 def _fallback_template(
     db: Session,
     persona_id: str,
@@ -996,7 +1007,19 @@ def resolve_turn_persona(
         if visible is None:
             raise PersonaUnavailable()
         if visible.status not in _PERSONA_ACTIVE_STATUSES:
-            fallback_from = "pinned_draft"
+            # A persona moved back to draft keeps existing conversations on
+            # its last published version; only new conversations (which never
+            # pin a draft) lose it.
+            last_published = (
+                _latest_published_version(db, visible.id)
+                if visible.status == PersonaStatus.DRAFT.value
+                else None
+            )
+            if last_published is not None:
+                persona = visible
+                forced_version = last_published
+            else:
+                fallback_from = "pinned_draft"
         else:
             persona = visible
     if persona is None:
@@ -2388,6 +2411,58 @@ def restore_persona_version(
         published=False,
         created_by=actor_id,
     )
+    persona.updated_by = actor_id
+    db.flush()
+    return version
+
+
+def move_persona_to_draft(
+    db: Session,
+    persona: AiPersona,
+    *,
+    actor_id: str | None,
+) -> AiPersonaVersion:
+    """Move a published/archived persona back to draft without mutating history.
+
+    A new immutable version is copied from the current published pointer, the
+    pointer is cleared and the persona status becomes ``draft``. New
+    conversations therefore fall back to the next scope (a draft is never
+    selectable), while existing pinned conversations keep resolving the last
+    published version (``resolve_turn_persona``). Historical versions,
+    locales, tool rules and skills are never touched.
+    """
+    source = pointer_version(db, persona)
+    if source is None or source.published_at is None:
+        raise PersonaError(
+            "no_published_version",
+            "persona has no published version to move to draft",
+        )
+    latest = latest_version(db, persona)
+    next_version = (latest.version + 1) if latest is not None else 1
+    engine, schema = validate_persona_save(
+        template=source.prompt_template,
+        variables_schema=dict(source.variables_schema or {}),
+        template_engine=source.template_engine,
+    )
+    generation = validate_generation_config(dict(source.generation_config or {}))
+    version = _add_version(
+        db,
+        persona,
+        version=next_version,
+        prompt_template=source.prompt_template,
+        template_engine=engine,
+        variables_schema=schema,
+        response_language=validate_response_language(source.response_language),
+        language_notes=source.language_notes,
+        generation_config=generation,
+        rules=_source_rules(db, source),
+        skills=_source_skills(db, source),
+        locales=_source_locales(db, source),
+        published=False,
+        created_by=actor_id,
+    )
+    persona.current_version_id = None
+    persona.status = PersonaStatus.DRAFT.value
     persona.updated_by = actor_id
     db.flush()
     return version

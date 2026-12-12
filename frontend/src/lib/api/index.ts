@@ -253,6 +253,7 @@ export {
   listPersonaToolCatalog,
   listPersonas,
   lockAdminPersonaDefault,
+  moveAdminPersonaToDraft,
   previewPersona,
   publishAdminPersona,
   putPersonaLocales,

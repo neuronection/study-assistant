@@ -101,6 +101,16 @@
     {
       "class": "session",
       "method": "POST",
+      "name": "admin_move_persona_to_draft",
+      "path": "/api/v1/admin/personas/{persona_id}/draft",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "scope": "system",
+      "source": "require_admin"
+    },
+    {
+      "class": "session",
+      "method": "POST",
       "name": "admin_publish_persona",
       "path": "/api/v1/admin/personas/{persona_id}/publish",
       "permission": "is_admin",
