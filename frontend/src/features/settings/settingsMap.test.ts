@@ -33,6 +33,7 @@ const map = JSON.parse(
         id: string
         group: string
         admin?: boolean
+        domains?: string[]
         sections?: { id: string; domains: string[]; status?: string }[]
       }[]
     }
@@ -59,6 +60,13 @@ describe('settings-map contract', () => {
   test('the ai tab is declared as an instance-admin surface (plan 88a)', () => {
     const ai = declared.find((tab) => tab.id === 'ai')
     expect(ai?.admin).toBe(true)
+  })
+
+  test('the personas-admin tab is declared as an instance-admin surface (plan 87b)', () => {
+    const personas = declared.find((tab) => tab.id === 'personas-admin')
+    expect(personas?.admin).toBe(true)
+    expect(personas?.group).toBe('tools')
+    expect(personas?.sections).toBeUndefined()
   })
 
   test("the declared tools tab sections match the app's tools sections", () => {
@@ -116,6 +124,21 @@ describe('settings-map contract', () => {
       .find((tab) => tab.id === 'tools')
       ?.sections?.find((section) => section.id === 'indexing')
     expect(indexing?.domains).toEqual(['tools.indexing', 'tools.retrieval'])
+  })
+
+  test('tools.personas is aligned for study and hosted by the personas section + admin tab', () => {
+    const personas = map.domains.find((domain) => domain.id === 'tools.personas')
+    expect(personas).toBeDefined()
+    expect(personas!.adopters?.['study-assistant']?.startsWith('aligned')).toBe(true)
+
+    const hosted = declared
+      .find((tab) => tab.id === 'tools')
+      ?.sections?.find((section) => section.id === 'personas')
+    expect(hosted?.domains).toEqual(['tools.personas'])
+
+    const admin = declared.find((tab) => tab.id === 'personas-admin')
+    expect(admin?.admin).toBe(true)
+    expect(admin?.domains).toEqual(['tools.personas'])
   })
 
   test('app.storage is aligned for study and hosted by the developer storage section', () => {

@@ -1,6 +1,6 @@
 import type { components } from '@/lib/api-schema'
 
-import { apiFetch, json } from './client'
+import { apiFetch, expectOk, json } from './client'
 
 type Schemas = components['schemas']
 
@@ -9,8 +9,35 @@ export type PersonaDetail = Schemas['PersonaDetailOut']
 export type PersonaBootstrap = Schemas['PersonaBootstrapOut']
 export type PersonaDefault = Schemas['PersonaDefaultOut']
 export type PersonaToolCatalogEntry = Schemas['PersonaToolCatalogEntryOut']
+export type PersonaToolRule = Schemas['PersonaToolRuleIn']
+export type PersonaToolRuleOut = Schemas['PersonaToolRuleOut']
+export type PersonaSkillDefault = Schemas['PersonaSkillDefaultIn']
+export type PersonaSkillDefaultOut = Schemas['PersonaSkillDefaultOut']
+export type PersonaLocale = Schemas['PersonaLocaleIn']
+export type PersonaLocaleOut = Schemas['PersonaLocaleOut']
 export type PersonaDuplicate = Schemas['PersonaDuplicateOut']
+export type PersonaVersion = Schemas['PersonaVersionOut']
+export type PersonaPreview = Schemas['PersonaPreviewOut']
+export type PersonaDiff = Schemas['PersonaDiffOut']
 export type SessionPersona = Schemas['SessionPersonaOut']
+export type PersonaCreate = Schemas['PersonaCreate']
+export type PersonaPatch = Schemas['PersonaPatch']
+export type PersonaPublish = Schemas['AdminPersonaPublishIn']
+export type PersonaPreviewRequest = Schemas['PersonaPreviewIn']
+
+type JsonBody = Record<string, unknown>
+
+function body(payload: JsonBody | JsonBody[]): RequestInit {
+  return {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }
+}
+
+function putBody(payload: JsonBody | JsonBody[]): RequestInit {
+  return { ...body(payload), method: 'PUT' }
+}
 
 /** One round trip for the chat persona switcher (plan 87b §9.1). */
 export async function getPersonaBootstrap(
@@ -22,6 +49,119 @@ export async function getPersonaBootstrap(
       : ''
   const response = await apiFetch(`/api/v1/personas/bootstrap${query}`)
   return json<PersonaBootstrap>(response)
+}
+
+// --- user/profile-scoped surface -------------------------------------------
+
+export async function listPersonas(): Promise<Persona[]> {
+  const response = await apiFetch('/api/v1/personas')
+  return json<Persona[]>(response)
+}
+
+export async function getPersonaDetail(personaId: string): Promise<PersonaDetail> {
+  const response = await apiFetch(`/api/v1/personas/${personaId}`)
+  return json<PersonaDetail>(response)
+}
+
+export async function createPersona(payload: PersonaCreate): Promise<PersonaDetail> {
+  const response = await apiFetch('/api/v1/personas', body(payload as unknown as JsonBody))
+  return json<PersonaDetail>(response)
+}
+
+export async function updatePersona(
+  personaId: string,
+  payload: PersonaPatch,
+): Promise<PersonaDetail> {
+  const response = await apiFetch(`/api/v1/personas/${personaId}`, {
+    ...body(payload as unknown as JsonBody),
+    method: 'PATCH',
+  })
+  return json<PersonaDetail>(response)
+}
+
+export async function deletePersona(personaId: string): Promise<void> {
+  const response = await apiFetch(`/api/v1/personas/${personaId}`, { method: 'DELETE' })
+  await expectOk(response)
+}
+
+export async function duplicatePersona(
+  personaId: string,
+  name?: string,
+): Promise<PersonaDuplicate> {
+  const response = await apiFetch(`/api/v1/personas/${personaId}/duplicate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(name !== undefined ? { name } : {}),
+  })
+  return json<PersonaDuplicate>(response)
+}
+
+export async function getPersonaLocales(personaId: string): Promise<PersonaLocaleOut[]> {
+  const response = await apiFetch(`/api/v1/personas/${personaId}/locales`)
+  return json<PersonaLocaleOut[]>(response)
+}
+
+export async function putPersonaLocales(
+  personaId: string,
+  locales: PersonaLocale[],
+): Promise<PersonaLocaleOut[]> {
+  const response = await apiFetch(
+    `/api/v1/personas/${personaId}/locales`,
+    putBody(locales as unknown as JsonBody[]),
+  )
+  return json<PersonaLocaleOut[]>(response)
+}
+
+export async function getPersonaToolRules(
+  personaId: string,
+): Promise<PersonaToolRuleOut[]> {
+  const response = await apiFetch(`/api/v1/personas/${personaId}/tools`)
+  return json<PersonaToolRuleOut[]>(response)
+}
+
+export async function putPersonaToolRules(
+  personaId: string,
+  rules: PersonaToolRule[],
+): Promise<PersonaDetail> {
+  const response = await apiFetch(
+    `/api/v1/personas/${personaId}/tools`,
+    putBody({ rules }),
+  )
+  return json<PersonaDetail>(response)
+}
+
+export async function getPersonaSkills(
+  personaId: string,
+): Promise<PersonaSkillDefaultOut[]> {
+  const response = await apiFetch(`/api/v1/personas/${personaId}/skills`)
+  return json<PersonaSkillDefaultOut[]>(response)
+}
+
+export async function putPersonaSkills(
+  personaId: string,
+  skills: PersonaSkillDefault[],
+): Promise<PersonaDetail> {
+  const response = await apiFetch(
+    `/api/v1/personas/${personaId}/skills`,
+    putBody({ skills }),
+  )
+  return json<PersonaDetail>(response)
+}
+
+export async function previewPersona(
+  personaId: string,
+  payload: PersonaPreviewRequest,
+): Promise<PersonaPreview> {
+  const response = await apiFetch(
+    `/api/v1/personas/${personaId}/preview`,
+    body(payload as unknown as JsonBody),
+  )
+  return json<PersonaPreview>(response)
+}
+
+export async function listPersonaToolCatalog(): Promise<PersonaToolCatalogEntry[]> {
+  const response = await apiFetch('/api/v1/personas/tools')
+  return json<PersonaToolCatalogEntry[]>(response)
 }
 
 export async function getPersonaDefault(): Promise<PersonaDefault> {
@@ -49,20 +189,115 @@ export async function switchSessionPersona(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       persona_id: personaId,
-      ...(locale !== undefined && locale !== null && locale !== '' ? { locale } : {}),
+      ...(locale !== undefined && locale !== null && locale !== ''
+        ? { locale }
+        : {}),
     }),
   })
   return json<SessionPersona>(response)
 }
 
-export async function duplicatePersona(
+// --- instance/admin surface -------------------------------------------------
+
+export async function listAdminPersonas(status?: string): Promise<PersonaDetail[]> {
+  const query = status !== undefined && status !== '' ? `?status=${encodeURIComponent(status)}` : ''
+  const response = await apiFetch(`/api/v1/admin/personas${query}`)
+  return json<PersonaDetail[]>(response)
+}
+
+export async function createAdminPersona(payload: PersonaCreate): Promise<PersonaDetail> {
+  const response = await apiFetch(
+    '/api/v1/admin/personas',
+    body(payload as unknown as JsonBody),
+  )
+  return json<PersonaDetail>(response)
+}
+
+export async function getAdminPersona(personaId: string): Promise<PersonaDetail> {
+  const response = await apiFetch(`/api/v1/admin/personas/${personaId}`)
+  return json<PersonaDetail>(response)
+}
+
+export async function updateAdminPersona(
   personaId: string,
-  name?: string,
-): Promise<PersonaDuplicate> {
-  const response = await apiFetch(`/api/v1/personas/${personaId}/duplicate`, {
+  payload: PersonaPatch,
+): Promise<PersonaDetail> {
+  const response = await apiFetch(`/api/v1/admin/personas/${personaId}`, {
+    ...body(payload as unknown as JsonBody),
+    method: 'PATCH',
+  })
+  return json<PersonaDetail>(response)
+}
+
+export async function publishAdminPersona(
+  personaId: string,
+  payload: PersonaPublish,
+): Promise<PersonaVersion> {
+  const response = await apiFetch(
+    `/api/v1/admin/personas/${personaId}/publish`,
+    body(payload as unknown as JsonBody),
+  )
+  return json<PersonaVersion>(response)
+}
+
+export async function archiveAdminPersona(personaId: string): Promise<PersonaDetail> {
+  const response = await apiFetch(`/api/v1/admin/personas/${personaId}/archive`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(name !== undefined ? { name } : {}),
+    body: JSON.stringify({}),
   })
-  return json<PersonaDuplicate>(response)
+  return json<PersonaDetail>(response)
+}
+
+export async function listAdminPersonaVersions(
+  personaId: string,
+): Promise<PersonaVersion[]> {
+  const response = await apiFetch(`/api/v1/admin/personas/${personaId}/versions`)
+  return json<PersonaVersion[]>(response)
+}
+
+export async function getAdminPersonaDiff(
+  personaId: string,
+  version: number,
+): Promise<PersonaDiff> {
+  const response = await apiFetch(
+    `/api/v1/admin/personas/${personaId}/versions/${version}/diff`,
+  )
+  return json<PersonaDiff>(response)
+}
+
+export async function restoreAdminPersonaVersion(
+  personaId: string,
+  version: number,
+): Promise<PersonaVersion> {
+  const response = await apiFetch(
+    `/api/v1/admin/personas/${personaId}/versions/${version}/restore`,
+    { method: 'POST' },
+  )
+  return json<PersonaVersion>(response)
+}
+
+export async function getAdminPersonaDefault(): Promise<PersonaDefault> {
+  const response = await apiFetch('/api/v1/admin/persona-defaults?scope=system')
+  return json<PersonaDefault>(response)
+}
+
+export async function setAdminPersonaDefault(
+  personaId: string,
+  locked?: boolean,
+): Promise<PersonaDefault> {
+  const query = locked === undefined ? '' : `&locked=${locked ? 'true' : 'false'}`
+  const response = await apiFetch(
+    `/api/v1/admin/persona-defaults?scope=system${query}`,
+    putBody({ persona_id: personaId }),
+  )
+  return json<PersonaDefault>(response)
+}
+
+export async function lockAdminPersonaDefault(locked: boolean): Promise<PersonaDefault> {
+  const response = await apiFetch(
+    '/api/v1/admin/persona-defaults/lock',
+    putBody({ locked }),
+  )
+  return json<PersonaDefault>(response)
 }

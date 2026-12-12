@@ -29,6 +29,11 @@ interface ProductConfig {
 
 interface Resource {
   id: string
+  baseline?: {
+    audit?: {
+      actions?: Record<string, string[]>
+    }
+  }
   product_configs?: Record<string, ProductConfig>
 }
 
@@ -253,8 +258,12 @@ describe('study admin surface (plan 88c)', () => {
       (route) => route.resource === 'app.users' && route.ui_route,
     )
     const ai = manifest.routes.find((route) => route.resource === 'ai.tasks' && route.ui_route)
+    const personas = manifest.routes.find(
+      (route) => route.resource === 'tools.personas' && route.ui_route,
+    )
     expect(users?.ui_route).toBe('/settings?tab=users')
     expect(ai?.ui_route).toBe('/settings?tab=ai')
+    expect(personas?.ui_route).toBe('/settings?tab=personas-admin')
     // A bare /settings would lose the tab and silently widen the surface.
     expect(
       manifest.routes.some(
@@ -264,6 +273,45 @@ describe('study admin surface (plan 88c)', () => {
     expect(
       manifest.routes.some((route) => route.resource === 'ai.tasks' && route.ui_route === '/settings'),
     ).toBe(false)
+    expect(
+      manifest.routes.some(
+        (route) => route.resource === 'tools.personas' && route.ui_route === '/settings',
+      ),
+    ).toBe(false)
+  })
+
+  test('tools.personas is declared, system-scoped and audited', () => {
+    const resource = contract.resources.find((entry) => entry.id === 'tools.personas')
+    expect(resource).toBeDefined()
+    const config = resource?.product_configs?.[STUDY]
+    expect(config?.scopes).toEqual(['system'])
+    expect(Object.values(config?.ui_routes ?? {})).toEqual([
+      '/settings?tab=personas-admin',
+    ])
+    const adopted = resource?.baseline?.audit?.actions?.[STUDY] ?? []
+    expect(adopted).toEqual(
+      expect.arrayContaining([
+        'persona.create',
+        'persona.update',
+        'persona.publish',
+        'persona.archive',
+        'persona.duplicate',
+        'persona.default.set',
+        'persona.default.lock',
+        'persona.version.restore',
+      ]),
+    )
+    expect(manifest.routes.filter((route) => route.resource === 'tools.personas')).toHaveLength(
+      13,
+    )
+    // The personal surface is not an admin route; it is declared only in the
+    // settings map (plan 87b §10.1).
+    expect(
+      manifest.routes.some(
+        (route) =>
+          route.resource === 'tools.personas' && route.ui_route === '/settings?tab=tools',
+      ),
+    ).toBe(false)
   })
 
   test('the real admin route groups are all present (no omitted surface)', () => {
@@ -272,6 +320,7 @@ describe('study admin surface (plan 88c)', () => {
       ['app.users', (route) => route.resource === 'app.users', 5],
       ['ai.tasks', (route) => route.resource === 'ai.tasks', 5],
       ['app.storage', (route) => route.resource === 'app.storage', 2],
+      ['tools.personas', (route) => route.resource === 'tools.personas', 13],
       ['backup', (route) => hasReview(route) && route.path?.startsWith('/api/v1/backup/') === true, 7],
       [
         'retrieval',
@@ -294,7 +343,7 @@ describe('study admin surface (plan 88c)', () => {
     for (const [label, matches, expected] of groups) {
       expect(manifest.routes.filter(matches), `${label} admin routes`).toHaveLength(expected)
     }
-    expect(manifest.routes).toHaveLength(55)
+    expect(manifest.routes).toHaveLength(68)
   })
 
   test('the Users auth-mode control is declared as reviewed debt, not dropped', () => {
@@ -308,11 +357,14 @@ describe('study admin surface (plan 88c)', () => {
   })
 
   test('settings nav ships Users and AI as admin tabs and hides both for non-admins', () => {
-    expect([...SETTINGS_TABS]).toEqual(expect.arrayContaining(['users', 'ai']))
+    expect([...SETTINGS_TABS]).toEqual(expect.arrayContaining(['users', 'ai', 'personas-admin']))
     const sourceText = readFileSync(join(__dirname, 'SettingsPage.tsx'), 'utf8')
-    expect(sourceText).toContain("key !== 'users' && key !== 'ai'")
+    expect(sourceText).toContain(
+      "key !== 'users' && key !== 'ai' && key !== 'personas-admin'",
+    )
     expect(sourceText).toContain("activeTab === 'users'")
     expect(sourceText).toContain("activeTab === 'ai'")
+    expect(sourceText).toContain("activeTab === 'personas-admin'")
     expect(sourceText).toContain('getCurrentUser()?.is_admin')
   })
 

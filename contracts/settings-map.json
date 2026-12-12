@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "contract": "settings-map",
-  "updated": "2026-12-08",
+  "updated": "2026-12-12",
   "purpose": "One family taxonomy for settings surfaces: what a setting IS decides where it LIVES. Canonical per ADR-0033 / ADR-0031 (sync-and-gate): this file is the master; product repos vendor it byte-identical under contracts/ and scripts/verify-wiring.sh flags drift. A setting may not ship (or move) in any product without a domain entry (or adopter line) here.",
   "groups": {
     "ai": {
@@ -248,6 +248,24 @@
       "scope": "user",
       "adopters": {
         "study-assistant": "aligned"
+      }
+    },
+    {
+      "id": "tools.personas",
+      "group": "tools",
+      "title": "Personas",
+      "definition": "Chat behavior presets: scoped persona rows/versions, the restricted prompt overlay, response-language default, generation bounds, tool rules and default skills. A persona can only narrow tools the caller already has; it never grants access. Provider/model setup stays ai.*, generated-content language policy stays tools.language, and there is no per-user admin assignment in v1.",
+      "home": {
+        "tab": "tools",
+        "section": "personas"
+      },
+      "secrets": "none",
+      "scope": "user + tenant + system (per product); profile-local desktop",
+      "adopters": {
+        "career-assistant": "pending",
+        "study-assistant": "aligned (plan 87b: Tools → Personas + the admin-gated Instance personas tab)",
+        "health-assistant/core": "pending",
+        "desktop-assistant": "pending"
       }
     },
     {
@@ -841,9 +859,25 @@
               "domains": [
                 "tools.skills"
               ]
+            },
+            {
+              "id": "personas",
+              "domains": [
+                "tools.personas"
+              ],
+              "note": "personal (profile-scoped) personas; plan 87b"
             }
           ],
           "note": "assembled across plan 27 Phases 1\u20132: cards that used to sit under AI providers + the former top-level 'search' tab + the former AI skills/mcp sections"
+        },
+        {
+          "id": "personas-admin",
+          "group": "tools",
+          "admin": true,
+          "domains": [
+            "tools.personas"
+          ],
+          "note": "instance personas (plan 87b)"
         },
         {
           "id": "data",
@@ -880,6 +914,7 @@
         "account",
         "ai",
         "tools",
+        "personas-admin",
         "data",
         "users",
         "developer"

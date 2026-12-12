@@ -2,6 +2,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
   Database,
   Settings,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Terminal,
@@ -24,6 +25,8 @@ import { GeneralTab } from './GeneralTab'
 import { IndexingSection } from './IndexingSection'
 import { LanguageSection } from './LanguageSection'
 import { ModelsTab } from './ModelsTab'
+import { PersonasAdminTab } from './PersonasAdminTab'
+import { PersonasTab } from './PersonasTab'
 import { ProvidersTab } from './ProvidersTab'
 import { WebSearchSection } from './WebSearchSection'
 import { SkillsTab } from './SkillsTab'
@@ -41,6 +44,7 @@ export const SETTINGS_TABS = [
   'account',
   'ai',
   'tools',
+  'personas-admin',
   'data',
   'users',
   'developer',
@@ -58,6 +62,7 @@ export const TOOLS_TAB_SECTIONS = [
   'indexing',
   'language',
   'skills',
+  'personas',
 ] as const
 type ToolsSection = (typeof TOOLS_TAB_SECTIONS)[number]
 
@@ -97,6 +102,7 @@ const TAB_ICONS = {
   account: UserRound,
   ai: Sparkles,
   tools: Wrench,
+  'personas-admin': ShieldCheck,
   data: Database,
   users: UsersIcon,
   developer: Terminal,
@@ -107,6 +113,7 @@ const SECTIONS_PER_TAB: Record<Tab, readonly string[]> = {
   account: [],
   ai: AI_TAB_SECTIONS,
   tools: TOOLS_TAB_SECTIONS,
+  'personas-admin': [],
   data: [],
   users: [],
   developer: DEVELOPER_TAB_SECTIONS,
@@ -128,7 +135,9 @@ export function SettingsPage() {
   const isDesktop = desktopBridge() !== undefined
   const allowedTabs: Tab[] = isAdmin
     ? [...SETTINGS_TABS]
-    : SETTINGS_TABS.filter((key) => key !== 'users' && key !== 'ai')
+    : SETTINGS_TABS.filter(
+        (key) => key !== 'users' && key !== 'ai' && key !== 'personas-admin',
+      )
 
   const redirect = LEGACY_TAB_REDIRECTS[search.tab ?? '']
   const sectionRedirect =
@@ -211,6 +220,8 @@ export function SettingsPage() {
           {activeTab === 'tools' && activeSection === 'indexing' ? <IndexingSection /> : null}
           {activeTab === 'tools' && activeSection === 'language' ? <LanguageSection /> : null}
           {activeTab === 'tools' && activeSection === 'skills' ? <SkillsTab /> : null}
+          {activeTab === 'tools' && activeSection === 'personas' ? <PersonasTab /> : null}
+          {activeTab === 'personas-admin' ? <PersonasAdminTab /> : null}
           {activeTab === 'data' ? <DataTab /> : null}
           {activeTab === 'users' ? <UsersTab /> : null}
           {activeTab === 'developer' && activeSection === 'diagnostics' ? (

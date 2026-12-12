@@ -526,6 +526,30 @@
         "web",
         "desktop"
       ]
+    },
+    {
+      "id": "personas",
+      "verb": "Pick how the tutor behaves, per conversation",
+      "summary": "Choose a built-in, instance or personal persona for one conversation; a persona can narrow the tools you already have but never unlock new ones. Admins publish instance personas and lock the instance default.",
+      "category": "ai",
+      "status": "beta",
+      "order": 45,
+      "proofs": [
+        "A switch applies from the next message; earlier turns keep their attribution",
+        "Personal personas are private to the active study profile",
+        "Tool rules are enforced in the native binder and the degraded executor",
+        "Instance personas are versioned; publish requires a diff and a change note"
+      ],
+      "links": [
+        {
+          "kind": "guide",
+          "href": "docs/study/user/settings"
+        }
+      ],
+      "platforms": [
+        "web",
+        "desktop"
+      ]
     }
   ],
   "useCases": [

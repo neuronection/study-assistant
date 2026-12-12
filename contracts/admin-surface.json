@@ -1540,6 +1540,7 @@
           "update",
           "archive",
           "delete",
+          "duplicate",
           "publish",
           "default",
           "lock",
@@ -1552,6 +1553,7 @@
             "update": "persona:write",
             "archive": "persona:write",
             "delete": "persona:write",
+            "duplicate": "persona:write",
             "publish": "persona:write",
             "default": "persona:write",
             "lock": "persona:write",
@@ -1563,6 +1565,7 @@
             "update": "authenticated",
             "archive": "authenticated",
             "delete": "authenticated",
+            "duplicate": "authenticated",
             "publish": "is_admin",
             "default": "is_admin",
             "lock": "is_admin",
@@ -1595,7 +1598,8 @@
               "persona.archive",
               "persona.duplicate",
               "persona.default.set",
-              "persona.default.lock"
+              "persona.default.lock",
+              "persona.version.restore"
             ]
           },
           "fields": [
@@ -1714,26 +1718,23 @@
           "placement": {
             "shell": "settings",
             "settings_home": {
-              "tab": "tools"
+              "tab": "personas-admin"
             }
           },
           "ui_routes": {
-            "system": "/settings?tab=personas-admin",
-            "user": "/settings?tab=tools"
+            "system": "/settings?tab=personas-admin"
           },
           "scopes": [
-            "system",
-            "user"
+            "system"
           ],
           "route_floor": {
-            "system": "system",
-            "user": "user"
+            "system": "system"
           },
           "visibility": {
-            "owner_field": "profile_id",
-            "scope_predicate": "profile_id = actor.profile OR actor.system",
-            "read_scope": "system/user",
-            "write_scope": "system/user",
+            "owner_field": null,
+            "scope_predicate": "actor.system",
+            "read_scope": "system",
+            "write_scope": "system",
             "list_test": "tests/test_persona_authz.py::test_persona_scope"
           },
           "defaulting": {
@@ -1741,7 +1742,7 @@
               "user",
               "system"
             ],
-            "scope_field": "profile_id",
+            "scope_field": "scope_ref",
             "lock_action": "lock"
           },
           "locking": {
@@ -1756,7 +1757,8 @@
             "destructive": [
               "delete"
             ],
-            "bulk_max": 50,
+            "confirmation": "server_typed_echo",
+            "bulk_max": 1,
             "bulk_erase_forbidden": true,
             "requires_step_up": [
               "publish",
@@ -1786,18 +1788,17 @@
           "adoption": {
             "status": "pending",
             "owner": "study",
-            "target_phase": "4",
+            "target_phase": "87b-5",
             "expiry": "2027-02-01",
             "allowlist": [
-              "/settings?tab=personas-admin",
-              "/settings?tab=tools"
+              "/settings?tab=personas-admin"
             ],
             "conformance": "frontend/src/features/settings/adminSurface.test.ts",
             "evidence": {
               "run": "ci/admin-surface",
-              "command": "pnpm test -- --run adminSurface",
+              "command": "pnpm test -- src/features/settings/adminSurface.test.ts",
               "exit": 0,
-              "date": "2026-12-11"
+              "date": "2026-12-12"
             }
           }
         },
