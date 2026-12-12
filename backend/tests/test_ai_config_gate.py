@@ -63,9 +63,11 @@ def test_non_admin_gets_403_on_every_instance_config_route(client: TestClient) -
         ("put", "/api/v1/tasks/chat", {"model_id": None}),
     ]
     for method, path, body in blocked:
-        response = getattr(plain, method)(path, json=body) if body is not None else getattr(
-            plain, method
-        )(path)
+        response = (
+            getattr(plain, method)(path, json=body)
+            if body is not None
+            else getattr(plain, method)(path)
+        )
         assert response.status_code == 403, (
             f"{method.upper()} {path}: {response.status_code} {response.text}"
         )
@@ -97,9 +99,7 @@ def test_course_task_overrides_are_course_owner_scoped(client: TestClient) -> No
 
     assert owner.get(f"/api/v1/courses/{own_course}/tasks").status_code == 200
     assert owner.get(f"/api/v1/courses/{own_course}/tasks/defaults").status_code == 200
-    saved = owner.put(
-        f"/api/v1/courses/{own_course}/tasks/chat", json={"model_id": None}
-    )
+    saved = owner.put(f"/api/v1/courses/{own_course}/tasks/chat", json={"model_id": None})
     assert saved.status_code == 200, saved.text
     default = owner.put(
         f"/api/v1/courses/{own_course}/tasks/defaults/text", json={"model_id": None}
@@ -122,9 +122,7 @@ def test_course_task_overrides_are_course_owner_scoped(client: TestClient) -> No
 
     # admin may manage any course's overrides
     assert client.get(f"/api/v1/courses/{other_course}/tasks").status_code == 200
-    admin_put = client.put(
-        f"/api/v1/courses/{other_course}/tasks/chat", json={"model_id": None}
-    )
+    admin_put = client.put(f"/api/v1/courses/{other_course}/tasks/chat", json={"model_id": None})
     assert admin_put.status_code == 200
     assert other
 
@@ -152,24 +150,14 @@ def test_ai_config_mutations_are_audited_without_key_material(client: TestClient
     assert model.status_code == 201, model.text
     model_id = model.json()["id"]
 
-    assert (
-        client.put("/api/v1/tasks/defaults/text", json={"model_id": model_id}).status_code
-        == 200
-    )
-    assert (
-        client.put("/api/v1/tasks/chat", json={"model_id": model_id}).status_code == 200
-    )
-    assert (
-        client.put("/api/v1/tasks/chat/budget", json={"monthly_cap_usd": 1}).status_code
-        == 200
-    )
+    assert client.put("/api/v1/tasks/defaults/text", json={"model_id": model_id}).status_code == 200
+    assert client.put("/api/v1/tasks/chat", json={"model_id": model_id}).status_code == 200
+    assert client.put("/api/v1/tasks/chat/budget", json={"monthly_cap_usd": 1}).status_code == 200
     assert client.delete(f"/api/v1/models/{model_id}").status_code == 204
     assert client.delete(f"/api/v1/providers/{provider_id}").status_code == 204
 
     with app.state.session_factory() as session:  # type: ignore[attr-defined]
-        rows = session.scalars(
-            select(AuditEvent).where(AuditEvent.action.like("admin.ai.%"))
-        ).all()
+        rows = session.scalars(select(AuditEvent).where(AuditEvent.action.like("admin.ai.%"))).all()
     actions = {row.action for row in rows}
     assert {
         "admin.ai.provider_create",
@@ -180,9 +168,7 @@ def test_ai_config_mutations_are_audited_without_key_material(client: TestClient
         "admin.ai.model_delete",
         "admin.ai.provider_delete",
     } <= actions
-    serialized = " ".join(
-        f"{row.actor} {row.action} {row.resource} {row.outcome}" for row in rows
-    )
+    serialized = " ".join(f"{row.actor} {row.action} {row.resource} {row.outcome}" for row in rows)
     assert secret not in serialized
     assert "api_key" not in serialized
 

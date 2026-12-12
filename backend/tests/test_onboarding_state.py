@@ -36,9 +36,7 @@ def test_state_and_sample_are_profile_scoped(client: TestClient) -> None:
         second_headers = {"X-Profile-Id": second_id}
 
         first_state = client.get("/api/v1/onboarding/state").json()
-        second_state = client.get(
-            "/api/v1/onboarding/state", headers=second_headers
-        ).json()
+        second_state = client.get("/api/v1/onboarding/state", headers=second_headers).json()
         assert first_state["has_course"] is False
         assert second_state["has_course"] is False
 
@@ -47,9 +45,7 @@ def test_state_and_sample_are_profile_scoped(client: TestClient) -> None:
         assert sample.json()["created"] is True
 
         assert client.get("/api/v1/onboarding/state").json()["has_course"] is False
-        second_after = client.get(
-            "/api/v1/onboarding/state", headers=second_headers
-        ).json()
+        second_after = client.get("/api/v1/onboarding/state", headers=second_headers).json()
         assert second_after["has_course"] is True
         assert second_after["has_material"] is True
 

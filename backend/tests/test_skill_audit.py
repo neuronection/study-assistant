@@ -70,9 +70,7 @@ def test_skill_changes_are_audited(client: TestClient) -> None:
             }
         ],
     }
-    imported = client.post(
-        "/api/v1/skills/packs/import", params={"dry_run": "false"}, json=pack
-    )
+    imported = client.post("/api/v1/skills/packs/import", params={"dry_run": "false"}, json=pack)
     assert imported.status_code == 200, imported.text
     assert imported.json()["created"] == ["audit.imported"]
 

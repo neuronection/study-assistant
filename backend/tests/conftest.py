@@ -390,9 +390,7 @@ def raw_client(tmp_path: Path) -> Iterator[TestClient]:
     """Anonymous client — for auth-flow tests that must observe
     first-user-admin and unauthenticated states."""
     app = create_app(_settings(tmp_path))
-    with AnonymousTestClient(
-        app, headers={"X-Setup-Token": TEST_SETUP_TOKEN}
-    ) as test_client:
+    with AnonymousTestClient(app, headers={"X-Setup-Token": TEST_SETUP_TOKEN}) as test_client:
         yield test_client
 
 

@@ -301,9 +301,7 @@ def skill_versions(
     except SkillsError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     return [
-        _version_out(version)
-        for version in versions
-        if _readable_version(session, actor, version)
+        _version_out(version) for version in versions if _readable_version(session, actor, version)
     ]
 
 

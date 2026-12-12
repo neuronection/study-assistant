@@ -149,9 +149,7 @@ def test_last_admin_race_keeps_one_active_admin(tmp_path: Any) -> None:
             )
         )
     assert sorted(results) == ["last-admin", "ok"]
-    active_admins = [
-        user for user in first_store.list() if user.is_admin and user.is_active
-    ]
+    active_admins = [user for user in first_store.list() if user.is_admin and user.is_active]
     assert len(active_admins) == 1
 
 
@@ -185,9 +183,7 @@ def test_admin_routes_use_the_transactional_seam(client: TestClient) -> None:
         headers=echo(client),
     )
     assert reset.status_code == 204, reset.text
-    logout = client.post(
-        f"/api/v1/admin/users/{target.id}/force-logout", headers=echo(client)
-    )
+    logout = client.post(f"/api/v1/admin/users/{target.id}/force-logout", headers=echo(client))
     assert logout.status_code == 204, logout.text
 
     with factory() as session:

@@ -51,14 +51,10 @@ def validate_template(template: str, allowed: Mapping[str, Any]) -> None:
     if not isinstance(template, str):
         raise TemplateError("template must be a string")
     if _encode_size(template) > MAX_TEMPLATE_BYTES:
-        raise TemplateError(
-            f"template exceeds the {MAX_TEMPLATE_BYTES}-byte size limit"
-        )
+        raise TemplateError(f"template exceeds the {MAX_TEMPLATE_BYTES}-byte size limit")
     matches = list(TOKEN_RE.finditer(template))
     if len(matches) > MAX_SUBSTITUTIONS:
-        raise TemplateError(
-            f"template exceeds the {MAX_SUBSTITUTIONS}-substitution limit"
-        )
+        raise TemplateError(f"template exceeds the {MAX_SUBSTITUTIONS}-substitution limit")
     for match in matches:
         name = match.group(1)
         if name not in allowed:
@@ -75,9 +71,7 @@ def render_template(
     validate_template(template, allowed)
     values = context or {}
     rendered = TOKEN_RE.sub(
-        lambda match: ""
-        if values.get(match.group(1)) is None
-        else str(values.get(match.group(1))),
+        lambda match: "" if values.get(match.group(1)) is None else str(values.get(match.group(1))),
         template,
     )
     encoded = rendered.encode("utf-8")

@@ -308,9 +308,7 @@ class StudyUserStore:
                             .with_for_update()
                         ).all()
                     )
-                row = session.scalar(
-                    select(UserRow).where(UserRow.id == user_id).with_for_update()
-                )
+                row = session.scalar(select(UserRow).where(UserRow.id == user_id).with_for_update())
                 if row is None:
                     return None
                 was_active_admin = bool(row.is_admin and row.is_active)

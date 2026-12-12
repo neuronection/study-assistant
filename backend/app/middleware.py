@@ -226,13 +226,9 @@ class RegistrationWindowMiddleware:
         )
         if not is_open:
             token_related = bool(reason and reason.startswith("setup_token"))
-            self._record(
-                scope, "auth.setup_claim" if token_related else "auth.register", "denied"
-            )
+            self._record(scope, "auth.setup_claim" if token_related else "auth.register", "denied")
             detail = (
-                "A valid setup token is required"
-                if token_related
-                else "Registration is disabled"
+                "A valid setup token is required" if token_related else "Registration is disabled"
             )
             await _send_json_error(send, 403, detail)
             return

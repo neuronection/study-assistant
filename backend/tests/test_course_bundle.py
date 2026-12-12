@@ -346,9 +346,10 @@ def test_material_drawings_remap_helpers() -> None:
 
 def _replace_zip_member(data: bytes, name: str, value: str) -> bytes:
     out = BytesIO()
-    with zipfile.ZipFile(BytesIO(data)) as source, zipfile.ZipFile(
-        out, "w", zipfile.ZIP_DEFLATED
-    ) as target:
+    with (
+        zipfile.ZipFile(BytesIO(data)) as source,
+        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target,
+    ):
         for item in source.infolist():
             payload = value.encode("utf-8") if item.filename == name else source.read(item.filename)
             target.writestr(item, payload)

@@ -169,9 +169,7 @@ def test_scan_never_promotes_a_system_version_into_a_course_slot(
         report = SkillService(session).scan_active_templates()
         session.commit()
         session.refresh(invalid)
-        for row in session.scalars(
-            select(SkillVersion).where(SkillVersion.id.in_(system_ids))
-        ):
+        for row in session.scalars(select(SkillVersion).where(SkillVersion.id.in_(system_ids))):
             assert row.is_active is True, "a system row must never be changed by a course scan"
         # No same-scope replacement: keep the invalid row active (render
         # quarantines it) rather than zero-activating the course scope.

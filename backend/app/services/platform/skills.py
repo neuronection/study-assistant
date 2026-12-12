@@ -212,13 +212,10 @@ class SkillService:
                 render_template(seed.user_template, clean, CONTEXT_VARS),
             )
         raise SkillsError(
-            f"template for skill version {version.id} is unsupported and no "
-            "valid fallback exists"
+            f"template for skill version {version.id} is unsupported and no valid fallback exists"
         )
 
-    def _render_version(
-        self, version: SkillVersion, context: dict[str, Any]
-    ) -> tuple[str, str]:
+    def _render_version(self, version: SkillVersion, context: dict[str, Any]) -> tuple[str, str]:
         return (
             render_template(version.system_template, context, CONTEXT_VARS),
             render_template(version.user_template, context, CONTEXT_VARS),

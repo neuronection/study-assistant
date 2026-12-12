@@ -71,8 +71,7 @@ def get_instance_config(request: Request) -> dict[str, object]:
         # A browser sign-up never carries the operator's setup token, so
         # the public link is open only when no token is configured.
         token_valid=False,
-        proxied=bool(request.headers.get("x-forwarded-for"))
-        or settings.trusted_proxy_count > 0,
+        proxied=bool(request.headers.get("x-forwarded-for")) or settings.trusted_proxy_count > 0,
     )
     return {
         "demo_mode": state.demo_mode,

@@ -70,9 +70,7 @@ def test_non_admin_cannot_write_or_read_instance_scopes(client: TestClient) -> N
     assert all(row["id"] != admin_version["id"] for row in versions.json())
 
     # activation of an instance-scope version
-    denied = plain.post(
-        f"/api/v1/skills/tutor.hint/versions/{admin_version['id']}/activate"
-    )
+    denied = plain.post(f"/api/v1/skills/tutor.hint/versions/{admin_version['id']}/activate")
     assert denied.status_code == 403, denied.text
 
     # resolution without an owned course exposes no instance-scope metadata
@@ -82,13 +80,13 @@ def test_non_admin_cannot_write_or_read_instance_scopes(client: TestClient) -> N
 
     # admin-only authoring utilities
     assert (
-        plain.post("/api/v1/skills/test-run", json={"skill_key": "tutor.hint"}).status_code
-        == 403
+        plain.post("/api/v1/skills/test-run", json={"skill_key": "tutor.hint"}).status_code == 403
     )
     assert plain.post("/api/v1/skills/export", json={"keys": ["tutor.hint"]}).status_code == 403
     assert (
-        plain.post("/api/v1/skills/packs/import", json={"format": "sa-skills/v1", "skills": []})
-        .status_code
+        plain.post(
+            "/api/v1/skills/packs/import", json={"format": "sa-skills/v1", "skills": []}
+        ).status_code
         == 403
     )
     assert (
@@ -98,9 +96,7 @@ def test_non_admin_cannot_write_or_read_instance_scopes(client: TestClient) -> N
         ).status_code
         == 403
     )
-    assert (
-        plain.post("/api/v1/skills/tutor.hint/restore").status_code == 403
-    )
+    assert plain.post("/api/v1/skills/tutor.hint/restore").status_code == 403
     assert plain_profile
 
 
@@ -145,9 +141,7 @@ def test_course_owner_can_write_own_course_and_foreign_is_hidden(client: TestCli
             "system_template": "Other {{hint_level}}",
         },
     ).json()
-    hidden = owner.post(
-        f"/api/v1/skills/tutor.hint/versions/{other_version['id']}/activate"
-    )
+    hidden = owner.post(f"/api/v1/skills/tutor.hint/versions/{other_version['id']}/activate")
     assert hidden.status_code == 404, hidden.text
 
     # read paths hide the foreign course template
@@ -220,9 +214,7 @@ def test_activate_target_version_must_belong_to_the_skill(client: TestClient) ->
     assert isinstance(app, FastAPI)
     tutor_version = system_version(client)
     # A version id from tutor.hint routed under another skill key is 404.
-    response = client.post(
-        f"/api/v1/skills/chat.answer/versions/{tutor_version['id']}/activate"
-    )
+    response = client.post(f"/api/v1/skills/chat.answer/versions/{tutor_version['id']}/activate")
     assert response.status_code == 404, response.text
     with app.state.session_factory() as session:  # type: ignore[attr-defined]
         chat = session.scalars(select(Skill).where(Skill.key == "chat.answer")).one()

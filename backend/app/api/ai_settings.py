@@ -1159,9 +1159,7 @@ def _course_default_out(
     )
 
 
-def _get_course_or_404(
-    course_id: str, session: Session, actor: Principal | None = None
-) -> Course:
+def _get_course_or_404(course_id: str, session: Session, actor: Principal | None = None) -> Course:
     """Course-owner scope: `Course.profile_id → Profile.user_id == actor`.
 
     A foreign course is hidden-404 and the server never trusts a raw

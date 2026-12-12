@@ -35,10 +35,6 @@ def test_non_admin_ai_config_wire_shape_is_the_existing_403(client: TestClient) 
         ("get", "/api/v1/providers"),
         ("put", "/api/v1/tasks/defaults/text"),
     ):
-        response = (
-            plain.put(path, json={"model_id": None})
-            if method == "put"
-            else plain.get(path)
-        )
+        response = plain.put(path, json={"model_id": None}) if method == "put" else plain.get(path)
         assert response.status_code == 403
         assert response.json()["detail"] == "admin access required"

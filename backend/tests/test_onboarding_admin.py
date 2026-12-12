@@ -36,8 +36,7 @@ def test_non_admin_cannot_run_provider_or_default_steps(client: TestClient) -> N
     assert isinstance(app, FastAPI)
     plain = plain_client(app)
     assert (
-        plain.post("/api/v1/providers/openai/setup", json={"api_key": "sk-test"}).status_code
-        == 403
+        plain.post("/api/v1/providers/openai/setup", json={"api_key": "sk-test"}).status_code == 403
     )
     assert plain.get("/api/v1/providers/detect-local").status_code == 403
     # model discovery reads stored keys and outbound requests

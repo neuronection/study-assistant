@@ -185,9 +185,7 @@ def test_concurrent_first_registration_claims_one_admin(tmp_path: Path) -> None:
     assert results.count(False) == 1
     with app.state.session_factory() as session:
         admins = int(
-            session.scalar(
-                select(func.count()).select_from(User).where(User.is_admin.is_(True))
-            )
+            session.scalar(select(func.count()).select_from(User).where(User.is_admin.is_(True)))
             or 0
         )
     assert admins == 1
@@ -201,9 +199,7 @@ def test_instance_config_exposes_typed_registration_state(tmp_path: Path) -> Non
     assert body["registration_open"] is False
     assert body["registration_closed"] == "setup_token_required"
 
-    disabled = create_app(
-        settings(tmp_path / "disabled", registration_enabled=False)
-    )
+    disabled = create_app(settings(tmp_path / "disabled", registration_enabled=False))
     with AnonymousTestClient(disabled) as client:
         body = client.get("/api/v1/instance/config").json()
     assert body["registration_open"] is False
