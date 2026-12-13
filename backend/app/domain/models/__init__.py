@@ -133,6 +133,9 @@ from .identity import (
     InstanceSetting as InstanceSetting,
 )
 from .identity import (
+    StepUpProof as StepUpProof,
+)
+from .identity import (
     User as User,
 )
 from .notifications import (

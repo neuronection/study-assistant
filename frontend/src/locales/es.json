@@ -1,4 +1,21 @@
 {
+  "step_up": {
+    "title": "Confirma tu identidad",
+    "heading": "Se requiere verificación adicional",
+    "description": "Vuelve a autenticarte para continuar.",
+    "passwordLabel": "Contraseña",
+    "submit": "Verificar",
+    "invalid": "La contraseña es incorrecta. Inténtalo de nuevo.",
+    "locked": "Demasiados intentos — inténtalo más tarde.",
+    "failed": "La verificación falló. Inténtalo de nuevo.",
+    "unavailable": "Esta sesión no puede reautenticarse. Inicia sesión de nuevo.",
+    "actionRoleChange": "cambiar un rol",
+    "actionGrantAdmin": "conceder acceso de administrador",
+    "actionResetCredential": "restablecer una contraseña",
+    "actionForceLogout": "cerrar la sesión de un usuario",
+    "actionDelete": "eliminar un usuario",
+    "actionBulk": "una acción masiva"
+  },
   "nav": {
     "scores": "Resultados",
     "settings": "Configuración",

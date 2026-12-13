@@ -243,6 +243,36 @@ def test_profiles_shape(migrated_pg: Engine) -> None:
     assert columns["user_id"]["is_nullable"] == "NO"
 
 
+def test_step_up_proofs_shape(migrated_pg: Engine) -> None:
+    """Plan 89's proof store exists with its family FK and unique pair."""
+    columns = _columns(migrated_pg, "step_up_proofs")
+    assert columns["family_id"]["is_nullable"] == "NO"
+    assert columns["action"]["is_nullable"] == "NO"
+    assert columns["methods"]["data_type"] == "jsonb"
+    assert columns["issued_at"]["data_type"] == "timestamp with time zone"
+    assert columns["expires_at"]["data_type"] == "timestamp with time zone"
+    with migrated_pg.connect() as conn:
+        fk = conn.execute(
+            text(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conname = 'fk_step_up_proofs_family_id'"
+            )
+        ).scalar_one()
+        unique = conn.execute(
+            text(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conname = 'uq_step_up_proofs_family_action'"
+            )
+        ).scalar_one()
+        index = conn.execute(
+            text("SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_step_up_proofs_expires_at'")
+        ).scalar_one()
+    assert "auth_sessions(id)" in fk
+    assert "ON DELETE CASCADE" in fk
+    assert "UNIQUE (family_id, action)" in unique
+    assert "expires_at" in index
+
+
 def test_persona_partial_uniques_are_enforced(migrated_pg: Engine) -> None:
     """Plan 87b partial uniques work on PostgreSQL, not only SQLite."""
     user_a, user_b = uuid.uuid4().hex, uuid.uuid4().hex

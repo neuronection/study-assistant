@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from typing import Any
 
-from conftest import _settings, mint_session
+from conftest import AnonymousTestClient, _settings, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from nx_auth.audit import AuditEvent
@@ -28,6 +28,29 @@ def echo(client: TestClient) -> dict[str, str]:
     if jar_token:
         return {"X-CSRF-Token": jar_token}
     return {"X-CSRF-Token": str(client.headers.get("X-CSRF-Token"))}
+
+
+ADMIN_EMAIL = "session@study.local"
+FIXTURE_PASSWORD = "fixture-password-study"
+
+
+def login_admin(app: Any) -> TestClient:
+    admin = AnonymousTestClient(app)
+    response = admin.post(
+        "/api/v1/auth/login",
+        json={"email": ADMIN_EMAIL, "password": FIXTURE_PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    return admin
+
+
+def prove(client: TestClient, action: str) -> None:
+    response = client.post(
+        "/api/v1/auth/step-up",
+        json={"action": action, "password": FIXTURE_PASSWORD},
+        headers=echo(client),
+    )
+    assert response.status_code == 200, response.text
 
 
 class FailingAuditSink:
@@ -160,30 +183,35 @@ def test_admin_routes_use_the_transactional_seam(client: TestClient) -> None:
     store = StudyUserStore(factory)
     target = store.create(email="tx-route@study.local", password_hash=None)
     _cookie, _csrf, _profile = mint_session(app, email="tx-admin@study.local")
+    admin = login_admin(app)
 
-    promoted = client.patch(
+    prove(admin, "grant_admin")
+    promoted = admin.patch(
         f"/api/v1/admin/users/{target.id}",
         json={"is_admin": True},
-        headers=echo(client),
+        headers=echo(admin),
     )
     assert promoted.status_code == 200, promoted.text
     assert promoted.json()["is_admin"] is True
 
-    demoted = client.patch(
+    prove(admin, "role_change")
+    demoted = admin.patch(
         f"/api/v1/admin/users/{target.id}",
         json={"is_admin": False},
-        headers=echo(client),
+        headers=echo(admin),
     )
     assert demoted.status_code == 200, demoted.text
     assert demoted.json()["is_admin"] is False
 
-    reset = client.post(
+    prove(admin, "reset_credential")
+    reset = admin.post(
         f"/api/v1/admin/users/{target.id}/reset-password",
         json={"new_password": "new-password-456"},
-        headers=echo(client),
+        headers=echo(admin),
     )
     assert reset.status_code == 204, reset.text
-    logout = client.post(f"/api/v1/admin/users/{target.id}/force-logout", headers=echo(client))
+    prove(admin, "force_logout")
+    logout = admin.post(f"/api/v1/admin/users/{target.id}/force-logout", headers=echo(admin))
     assert logout.status_code == 204, logout.text
 
     with factory() as session:

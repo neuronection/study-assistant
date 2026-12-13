@@ -1,4 +1,21 @@
 {
+  "step_up": {
+    "title": "Identität bestätigen",
+    "heading": "Zusätzliche Bestätigung erforderlich",
+    "description": "Melde dich erneut an, um fortzufahren.",
+    "passwordLabel": "Passwort",
+    "submit": "Bestätigen",
+    "invalid": "Das Passwort ist falsch. Versuche es erneut.",
+    "locked": "Zu viele Versuche — versuche es später erneut.",
+    "failed": "Bestätigung fehlgeschlagen. Versuche es erneut.",
+    "unavailable": "Diese Sitzung kann nicht erneut bestätigt werden. Melde dich erneut an.",
+    "actionRoleChange": "Rollenänderung",
+    "actionGrantAdmin": "Admin-Rechte vergeben",
+    "actionResetCredential": "Passwort zurücksetzen",
+    "actionForceLogout": "Benutzer abmelden",
+    "actionDelete": "Benutzer löschen",
+    "actionBulk": "Massenaktion"
+  },
   "developer": {
     "title": "Entwickler",
     "subtitle": "Diagnose für diesen Build.",

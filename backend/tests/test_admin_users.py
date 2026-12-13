@@ -82,6 +82,26 @@ def register_plain(app: FastAPI) -> TestClient:
     return plain
 
 
+def login_admin(app: FastAPI) -> TestClient:
+    """A family-bound admin session (step-up needs a real sign-in family)."""
+    admin = AnonymousTestClient(app)
+    response = admin.post(
+        "/api/v1/auth/login",
+        json={"email": ADMIN_EMAIL, "password": FIXTURE_PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    return admin
+
+
+def prove(client: TestClient, action: str) -> None:
+    response = client.post(
+        "/api/v1/auth/step-up",
+        json={"action": action, "password": FIXTURE_PASSWORD},
+        headers=echo(client),
+    )
+    assert response.status_code == 200, response.text
+
+
 @pytest.mark.contract  # §18.7 — non-admin on /admin/users ⇒ 403
 def test_admin_users_list_merges_activity_counts(client: TestClient) -> None:
     app = client.app
@@ -117,42 +137,45 @@ def test_admin_promote_demote_and_guard_rails(client: TestClient) -> None:
     app = client.app
     assert isinstance(app, FastAPI)
     plain = register_plain(app)
+    admin = login_admin(app)
     mint_session(app, email=SECOND_EMAIL)
     admin_id = user_id_by_email(client, ADMIN_EMAIL)
     second_id = user_id_by_email(client, SECOND_EMAIL)
     plain_id = user_id_by_email(client, PLAIN_EMAIL)
     # unknown targets hide existence (§7)
-    unknown = client.patch(
+    unknown = admin.patch(
         f"/api/v1/admin/users/{uuid4()}",
         json={"is_active": False},
-        headers=echo(client),
+        headers=echo(admin),
     )
     assert unknown.status_code == 404
     # no self-demotion, no self-deactivation (§12)
     for payload in ({"is_admin": False}, {"is_active": False}):
-        denied = client.patch(f"/api/v1/admin/users/{admin_id}", json=payload, headers=echo(client))
+        denied = admin.patch(f"/api/v1/admin/users/{admin_id}", json=payload, headers=echo(admin))
         assert denied.status_code == 403
     # promote a plain user — effective change kills their tokens (`ver`)
-    promoted = client.patch(
+    prove(admin, "grant_admin")
+    promoted = admin.patch(
         f"/api/v1/admin/users/{plain_id}",
         json={"is_admin": True},
-        headers=echo(client),
+        headers=echo(admin),
     )
     assert promoted.status_code == 200
     assert promoted.json()["is_admin"] is True
     assert set(promoted.json()) == ADMIN_KEYS
     assert plain.get("/api/v1/auth/me").status_code == 401
     # demote the other admin (two admins — not the last one)
-    demoted = client.patch(
+    prove(admin, "role_change")
+    demoted = admin.patch(
         f"/api/v1/admin/users/{second_id}",
         json={"is_admin": False},
-        headers=echo(client),
+        headers=echo(admin),
     )
     assert demoted.status_code == 200
     assert demoted.json()["is_admin"] is False
     # the caller is now the last admin: never removable (§12 guard rails)
     for payload in ({"is_admin": False}, {"is_active": False}):
-        denied = client.patch(f"/api/v1/admin/users/{admin_id}", json=payload, headers=echo(client))
+        denied = admin.patch(f"/api/v1/admin/users/{admin_id}", json=payload, headers=echo(admin))
         assert denied.status_code == 403
     row = {r["id"]: r for r in client.get("/api/v1/admin/users").json()}[admin_id]
     assert row["is_admin"] is True and row["is_active"] is True
@@ -167,10 +190,12 @@ def test_admin_disable_user_next_request_401(client: TestClient) -> None:
     second = AnonymousTestClient(app, headers={"Cookie": cookie, "X-CSRF-Token": csrf})
     assert second.get("/api/v1/auth/me").status_code == 200
     second_id = user_id_by_email(client, SECOND_EMAIL)
-    disabled = client.patch(
+    admin = login_admin(app)
+    prove(admin, "force_logout")
+    disabled = admin.patch(
         f"/api/v1/admin/users/{second_id}",
         json={"is_active": False},
-        headers=echo(client),
+        headers=echo(admin),
     )
     assert disabled.status_code == 200
     assert disabled.json()["is_active"] is False
@@ -184,22 +209,24 @@ def test_admin_reset_password(client: TestClient) -> None:
     cookie, csrf, _profile = mint_session(app, email=SECOND_EMAIL)
     second = AnonymousTestClient(app, headers={"Cookie": cookie, "X-CSRF-Token": csrf})
     second_id = user_id_by_email(client, SECOND_EMAIL)
-    unknown = client.post(
+    admin = login_admin(app)
+    unknown = admin.post(
         f"/api/v1/admin/users/{uuid4()}/reset-password",
         json={"new_password": NEW_PASSWORD},
-        headers=echo(client),
+        headers=echo(admin),
     )
     assert unknown.status_code == 404
-    short = client.post(
+    prove(admin, "reset_credential")
+    short = admin.post(
         f"/api/v1/admin/users/{second_id}/reset-password",
         json={"new_password": "short"},
-        headers=echo(client),
+        headers=echo(admin),
     )
     assert short.status_code == 422
-    done = client.post(
+    done = admin.post(
         f"/api/v1/admin/users/{second_id}/reset-password",
         json={"new_password": NEW_PASSWORD},
-        headers=echo(client),
+        headers=echo(admin),
     )
     assert done.status_code == 204
     # the reset bumped `ver`: the minted session is dead
@@ -225,9 +252,11 @@ def test_admin_force_logout_kills_target_session(client: TestClient) -> None:
     second = AnonymousTestClient(app, headers={"Cookie": cookie, "X-CSRF-Token": csrf})
     assert second.get("/api/v1/auth/me").status_code == 200
     second_id = user_id_by_email(client, SECOND_EMAIL)
-    unknown = client.post(f"/api/v1/admin/users/{uuid4()}/force-logout", headers=echo(client))
+    admin = login_admin(app)
+    unknown = admin.post(f"/api/v1/admin/users/{uuid4()}/force-logout", headers=echo(admin))
     assert unknown.status_code == 404
-    done = client.post(f"/api/v1/admin/users/{second_id}/force-logout", headers=echo(client))
+    prove(admin, "force_logout")
+    done = admin.post(f"/api/v1/admin/users/{second_id}/force-logout", headers=echo(admin))
     assert done.status_code == 204
     assert second.get("/api/v1/auth/me").status_code == 401
     assert "admin.force_logout" in audit_actions(app)

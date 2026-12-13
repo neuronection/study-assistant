@@ -545,6 +545,11 @@
     },
     {
       "method": "POST",
+      "name": "issue_step_up_proof_api_v1_auth_step_up_post",
+      "path": "/api/v1/auth/step-up"
+    },
+    {
+      "method": "POST",
       "name": "create_backup_now_api_v1_backup_create_post",
       "path": "/api/v1/backup/create"
     },

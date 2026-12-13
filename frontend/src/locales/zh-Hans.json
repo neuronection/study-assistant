@@ -1,4 +1,21 @@
 {
+  "step_up": {
+    "title": "确认您的身份",
+    "heading": "需要额外验证",
+    "description": "请重新验证以继续。",
+    "passwordLabel": "密码",
+    "submit": "验证",
+    "invalid": "密码不正确，请重试。",
+    "locked": "尝试次数过多——请稍后重试。",
+    "failed": "验证失败，请重试。",
+    "unavailable": "此会话无法重新验证，请重新登录。",
+    "actionRoleChange": "更改角色",
+    "actionGrantAdmin": "授予管理员权限",
+    "actionResetCredential": "重置密码",
+    "actionForceLogout": "强制用户退出",
+    "actionDelete": "删除用户",
+    "actionBulk": "批量操作"
+  },
   "library": {
     "nodeFolderCount_other": "{{count}} 个文件夹",
     "placements_other": "已放入课程树中的 {{count}} 处",
