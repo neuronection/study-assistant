@@ -85,5 +85,5 @@
     "vitest": "^4.1.11",
     "vitest-axe": "^0.1.0"
   },
-  "version": "0.18.0-rc.2"
+  "version": "0.18.0-rc.3"
 }
