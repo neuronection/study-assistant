@@ -456,9 +456,11 @@ jobs:
           staged="$(sha256sum "dist/${versioned}" | cut -d' ' -f1)"
           test "$(sha256sum "dist/${alias}" | cut -d' ' -f1)" = "$staged" \
             || { echo "::error::the staged alias is not a copy of ${versioned}"; exit 1; }
+          # Draft releases are not returned by /releases/tags/{tag} (404):
+          # list the releases and select the tag, drafts included.
           for attempt in 1 2 3 4 5; do
-            assets="$(gh api "repos/${GH_REPO}/releases/tags/${TAG}" \
-              --jq '.assets[] | "\(.name) \(.digest)"')"
+            assets="$(TAG="$TAG" gh api --paginate "repos/${GH_REPO}/releases?per_page=100" \
+              --jq '.[] | select(.tag_name == env.TAG) | .assets[] | "\(.name) \(.digest)"')"
             split=""
             for name in "$versioned" "$alias"; do
               digest="$(awk -v n="$name" '$1 == n {print $2}' <<<"$assets")"
