@@ -251,8 +251,8 @@ per-product plaintext-tolerance ledger.
 
 ## Admin surface contract
 
-- The family admin-surface contract (`contracts/admin-surface.json`,
-  ADR-0082) is vendored byte-identically from `dev`; the canonical copy and the
+- The family admin-surface contract (`contracts/admin-surface.json`) is
+  vendored byte-identically from `dev`; the canonical copy and the
   gate live there, not here. `contracts/admin-routes.source.json` enumerates the
   real admin routes and `contracts/admin-routes.json` is generated from it
   (method + path + name + class + permission/scope + resource or
