@@ -1562,6 +1562,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/step-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue Step Up Proof
+         * @description Re-authenticate the current family's password and register a proof.
+         *
+         *     The proof is bound to the **session family** and the requested
+         *     `StepUpAction`; it is also bound by the verifier's TTL. The password is
+         *     verified with the kit's user store/password helper, under the same
+         *     dual per-IP/per-account rate limit and lockout counter as the other
+         *     password-confirming actions, and is never persisted, logged or audited.
+         */
+        post: operations["issue_step_up_proof_api_v1_auth_step_up_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/backup/create": {
         parameters: {
             query?: never;
@@ -15091,6 +15117,18 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /**
+         * StepUpAction
+         * @description Closed action set: a proof for one action never authorizes another.
+         * @enum {string}
+         */
+        StepUpAction: "role_change" | "grant_admin" | "export" | "break_glass" | "mfa_change" | "tenant_switch" | "bulk" | "reset_credential" | "force_logout" | "delete";
+        /** StepUpProofIn */
+        StepUpProofIn: {
+            action: components["schemas"]["StepUpAction"];
+            /** Password */
+            password: string;
+        };
         /** StopOut */
         StopOut: {
             /** Stopped */
@@ -19485,6 +19523,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RegisterIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_step_up_proof_api_v1_auth_step_up_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepUpProofIn"];
             };
         };
         responses: {

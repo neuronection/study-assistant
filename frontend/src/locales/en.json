@@ -1,4 +1,21 @@
 {
+  "step_up": {
+    "title": "Confirm your identity",
+    "heading": "Extra verification required",
+    "description": "Re-authenticate to continue.",
+    "passwordLabel": "Password",
+    "submit": "Verify",
+    "invalid": "That password is incorrect. Try again.",
+    "locked": "Too many attempts — try again later.",
+    "failed": "Verification failed. Try again.",
+    "unavailable": "This session cannot be re-authenticated. Sign in again and retry.",
+    "actionRoleChange": "changing a role",
+    "actionGrantAdmin": "granting admin access",
+    "actionResetCredential": "resetting a password",
+    "actionForceLogout": "signing a user out",
+    "actionDelete": "deleting a user",
+    "actionBulk": "a bulk user action"
+  },
   "developer": {
     "title": "Developer",
     "subtitle": "Diagnostics for this build.",

@@ -8,6 +8,7 @@ import 'katex/dist/katex.min.css'
 import 'mathlive/static.css'
 
 import { router } from '@/app/router'
+import { StepUpProvider } from '@/components/auth/StepUpProvider'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { RenderBeacon } from '@/components/RenderBeacon'
 import { SessionGate } from '@/features/auth/SessionGate'
@@ -31,9 +32,11 @@ createRoot(document.getElementById('root')!).render(
       <QueryClientProvider client={queryClient}>
         <MotionConfig reducedMotion="user">
           <RenderBeacon />
-          <SessionGate>
-            <RouterProvider router={router} />
-          </SessionGate>
+          <StepUpProvider>
+            <SessionGate>
+              <RouterProvider router={router} />
+            </SessionGate>
+          </StepUpProvider>
         </MotionConfig>
       </QueryClientProvider>
     </ErrorBoundary>

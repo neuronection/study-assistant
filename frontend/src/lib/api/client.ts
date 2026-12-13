@@ -1,4 +1,6 @@
 import type { UnsupportedTypeDetail } from './hand-types'
+import { resolveStepUp } from '@/components/auth/stepUpController'
+import { stepUpChallengeOf } from '@/lib/stepUpChallenge'
 
 export class ApiError extends Error {
   status: number
@@ -202,8 +204,25 @@ export function tryRefreshSession(): Promise<boolean> {
   return refreshInFlight
 }
 
-export async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+export async function apiFetch(
+  url: string,
+  init: RequestInit & { stepUpRetried?: boolean } = {},
+): Promise<Response> {
   const response = await rawFetch(url, init)
+  if (response.status === 403 && !url.startsWith('/api/v1/auth/')) {
+    // A gated admin mutation answered `403 step_up_required`: ask the
+    // mounted provider for the password proof, then replay exactly once.
+    // A cancel (or `step_up_unavailable`) leaves the action untouched.
+    const challenge = await stepUpChallengeOf(response)
+    if (
+      challenge?.code === 'step_up_required' &&
+      !init.stepUpRetried &&
+      (await resolveStepUp(challenge))
+    ) {
+      return apiFetch(url, { ...init, stepUpRetried: true })
+    }
+    return response
+  }
   if (response.status !== 401 || url.startsWith('/api/v1/auth/')) {
     return response
   }

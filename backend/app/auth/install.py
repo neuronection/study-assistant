@@ -62,6 +62,7 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         StudyInstanceStore,
         StudyProfileStore,
         StudySessionStore,
+        StudyStepUpStore,
         StudyUserStore,
     )
 
@@ -152,11 +153,16 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         instance=instance_store,
         profiles=StudyProfileStore(session_factory, language_seed=settings.content_language_seed),
         audit=StudyAuditSink(session_factory),
-        # ADR-0082/plan 88b: study's dated step-up delta (owner: study,
-        # expiry 2027-02-01). There is no product step-up verifier yet;
-        # sensitive admin routes still require admin + the kit's password/
-        # lockout re-verification, and the delta is recorded in the ADR.
-        step_up_mode="delta",
+        # Plan 89: study adopts the kit's reusable password proof. The
+        # store is product-owned SQL (`step_up_proofs`), so a proof minted
+        # by one worker is seen by every worker; the kit builds the
+        # PasswordStepUpVerifier and mounts POST /api/v1/auth/step-up.
+        # Sensitive user-admin mutations (role/activation, reset-password,
+        # force-logout) now refuse a missing/expired/wrong-action proof.
+        # A familyless local-boot session cannot carry a family-bound proof
+        # and fails closed with 403 step_up_unavailable.
+        step_up_mode="mechanism",
+        step_up_store=StudyStepUpStore(session_factory),
         shell_secret=shell_secret,
         # Navigation-served content (PDF iframes, <img>) cannot carry
         # X-Shell-Token — the blobs route skips the shell gate but stays

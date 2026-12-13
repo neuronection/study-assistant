@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...storage.db import Base as Base
-from ..payloads import AuditDetails
+from ..payloads import AuditDetails, StringList
 from .core import utcnow as utcnow
 
 _UUID = Uuid(as_uuid=False)
@@ -71,6 +71,37 @@ class AuthSession(Base):
     created_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=utcnow)
 
 
+class StepUpProof(Base):
+    """Fresh re-authentication proofs (auth-kit 0.8 `StepUpProofStore`).
+
+    One row per ``(session family, action)``: a password proof minted by
+    ``POST /api/v1/auth/step-up`` authorizes exactly that action in exactly
+    that family until ``expires_at``. The family FK cascades, so a revoked
+    family cannot leave a reusable proof behind. Proofs are product-owned
+    (the kit owns only the protocol): never store the password itself —
+    just the fact that this family re-authenticated for this action.
+    """
+
+    __tablename__ = "step_up_proofs"
+    __table_args__ = (
+        UniqueConstraint("family_id", "action", name="uq_step_up_proofs_family_action"),
+    )
+
+    id: Mapped[str] = mapped_column(_UUID, primary_key=True, default=lambda: str(uuid4()))
+    family_id: Mapped[str] = mapped_column(
+        _UUID,
+        ForeignKey("auth_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    action: Mapped[str] = mapped_column(String(40), nullable=False)
+    methods: Mapped[StringList] = mapped_column(_JSON, nullable=False, default=list)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+
+
 class InstanceSetting(Base):
     """Family-normative `instance_settings` — auth_mode / demo_mode."""
 
@@ -98,4 +129,4 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
-__all__ = ["Any", "AuditEvent", "AuthSession", "InstanceSetting", "User"]
+__all__ = ["Any", "AuditEvent", "AuthSession", "InstanceSetting", "StepUpProof", "User"]

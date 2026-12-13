@@ -144,9 +144,37 @@ per-product plaintext-tolerance ledger.
   An audit-write failure rolls the mutation back (500), and a foreign
   store without the transactional method is refused rather than falling
   back to a best-effort audit. `audit_events.details` carries bounded
-  non-secret display fields. `install(step_up_mode="delta")` records
-  study's dated family admin-surface exception (owner study, expiry 2027-02-01).
-  Pinned by `tests/test_admin_transactional.py`.
+  non-secret display fields. Pinned by
+  `tests/test_admin_transactional.py`.
+- **User-admin step-up is a real password mechanism.** Study installs the
+  auth-kit 0.8 `PasswordStepUpVerifier` with a product-owned SQL proof store
+  (`step_up_proofs`, migration `0043_auth_step_up_proofs`):
+  `POST /api/v1/auth/step-up` verifies the caller's current password and
+  registers a proof bound to the **session family** and exactly one
+  `StepUpAction`. The kit's mounted `/api/v1/admin/users` mutations refuse a
+  missing, expired, wrong-action or other-family proof with
+  `403 {"code": "step_up_required", "action": …}`: role changes
+  (`role_change`), admin grants (`grant_admin`), password resets
+  (`reset_credential`), force-logout and deactivation (`force_logout`). A
+  successful proof is audited (`auth.step_up`, outcome `ok`); refusals and
+  wrong passwords (`401 step_up_failed`) are audited `denied`. Proofs expire
+  after the kit's 600-second TTL and are never reused across actions or
+  families; the password itself is never stored or logged. Do not describe a
+  UI confirmation as step-up.
+  - **Familyless/local-boot waiver:** a session token without an `fid`
+    (the familyless local-boot shape) cannot carry a family-bound proof. The
+    verifier fails closed with `403 step_up_unavailable`; user administration
+    is therefore unavailable to that session, never silently allowed. The
+    password-less desktop owner is expected to use the DIM session family,
+    and a password not being set is an explicit product limitation, not a
+    step-up bypass.
+  - **Admin-surface scope — study:** `app.users` declares
+    `safety.step_up: {mode: "mechanism", test:
+    "backend/tests/test_step_up.py::test_role_change_requires_a_fresh_password_proof"}`.
+    Other study resources whose actions do not map to the kit's closed
+    `StepUpAction` set keep the dated, owned delta
+    (`{mode: "delta", owner: "study", expiry: "2027-02-01"}`); the gate
+    refuses an expired delta or a mechanism without a proof test.
 - **App-level rate limiting + hardened response headers.** The
   kit's family limiter (`nx_auth.ratelimit`) mounts with study's policy:
   in-memory counter (single-process topology), Settings-routed

@@ -22032,6 +22032,42 @@
         "title": "StepOut",
         "type": "object"
       },
+      "StepUpAction": {
+        "description": "Closed action set: a proof for one action never authorizes another.",
+        "enum": [
+          "role_change",
+          "grant_admin",
+          "export",
+          "break_glass",
+          "mfa_change",
+          "tenant_switch",
+          "bulk",
+          "reset_credential",
+          "force_logout",
+          "delete"
+        ],
+        "title": "StepUpAction",
+        "type": "string"
+      },
+      "StepUpProofIn": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/StepUpAction"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "password"
+        ],
+        "title": "StepUpProofIn",
+        "type": "object"
+      },
       "StopOut": {
         "properties": {
           "stopped": {
@@ -30501,6 +30537,46 @@
           }
         },
         "summary": "Register",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/step-up": {
+      "post": {
+        "description": "Re-authenticate the current family's password and register a proof.\n\nThe proof is bound to the **session family** and the requested\n`StepUpAction`; it is also bound by the verifier's TTL. The password is\nverified with the kit's user store/password helper, under the same\ndual per-IP/per-account rate limit and lockout counter as the other\npassword-confirming actions, and is never persisted, logged or audited.",
+        "operationId": "issue_step_up_proof_api_v1_auth_step_up_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepUpProofIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Step Up Proof",
         "tags": [
           "auth"
         ]

@@ -29,6 +29,7 @@ ai_persona_versions.generation_config :: keep-open bounded server persona genera
 ai_persona_versions.variables_schema :: keep-open server projection of the persona variable allowlist (additionalProperties false)
 attempts.meta :: keep-open attempt metadata
 audit_events.details :: keep-open bounded non-secret admin display metadata (role/is_active; never credentials)
+step_up_proofs.methods :: keep-open proof method labels (password; never secret material)
 capture_staging.meta :: keep-open capture metadata (client/page_count/note; CaptureMeta)
 document_anchors.payload :: keep-open typed anchor payload (AnchorPayload; kind decides required keys)
 review_filters.kinds :: keep-open card-kind filter list
