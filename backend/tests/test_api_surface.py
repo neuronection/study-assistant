@@ -115,8 +115,7 @@ def test_contract_declares_study_resources_and_aliases() -> None:
     for resource_id, path in CANONICAL.items():
         assert resources[resource_id]["user"]["canonical"] == path.removeprefix("/api/v1")
         row = adoption[resource_id]
-        assert row["status"] == "pending"
-        assert row["phase"] == "89-2"
+        assert row["status"] == "aligned"
         assert row["conformance"] == "tests/test_api_surface.py"
     assert resources["tools.personas"]["admin"]["/admin/personas"]["target_scope"] == "tenant"
     declared_aliases = {

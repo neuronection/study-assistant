@@ -131,6 +131,14 @@
             "conformance": "backend/tests/test_api_surface.py",
             "deprecation_id": "route-study-providers",
             "product": "study-assistant"
+          },
+          {
+            "path": "/ai-config/providers",
+            "alias_kind": "prefix",
+            "alias_of": "/ai/providers",
+            "conformance": "backend/tests/test_ai_config_aliases.py",
+            "deprecation_id": "route-health-ai-providers",
+            "product": "health-assistant/core"
           }
         ]
       },
@@ -149,6 +157,14 @@
             "conformance": "backend/tests/test_api_surface.py",
             "deprecation_id": "route-study-models",
             "product": "study-assistant"
+          },
+          {
+            "path": "/ai-config/models",
+            "alias_kind": "prefix",
+            "alias_of": "/ai/models",
+            "conformance": "backend/tests/test_ai_config_aliases.py",
+            "deprecation_id": "route-health-ai-models",
+            "product": "health-assistant/core"
           }
         ]
       },
@@ -168,6 +184,14 @@
             "conformance": "backend/tests/test_api_surface.py",
             "deprecation_id": "route-study-tasks",
             "product": "study-assistant"
+          },
+          {
+            "path": "/ai-config/task-assignments",
+            "alias_kind": "prefix",
+            "alias_of": "/ai/tasks",
+            "conformance": "backend/tests/test_ai_config_aliases.py",
+            "deprecation_id": "route-health-ai-tasks",
+            "product": "health-assistant/core"
           }
         ]
       },
@@ -186,6 +210,22 @@
             "conformance": "backend/tests/test_api_surface.py",
             "deprecation_id": "route-study-ai-tools",
             "product": "study-assistant"
+          },
+          {
+            "path": "/ai/tools",
+            "alias_kind": "prefix",
+            "alias_of": "/tools/catalog",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-career-ai-tools",
+            "product": "career-assistant"
+          },
+          {
+            "path": "/ai-assistance/tools",
+            "alias_kind": "route",
+            "alias_of": "/tools/catalog",
+            "conformance": "backend/tests/test_ai_assistance_aliases.py",
+            "deprecation_id": "route-health-tools-catalog",
+            "product": "health-assistant/core"
           }
         ]
       },
@@ -214,7 +254,17 @@
       },
       "admin": {
         "/admin/tools/connectors": {
-          "target_scope": "tenant"
+          "target_scope": "tenant",
+          "aliases": [
+            {
+              "path": "/ai/mcp",
+              "alias_kind": "prefix",
+              "alias_of": "/admin/tools/connectors",
+              "conformance": "backend/tests/test_api_surface.py",
+              "deprecation_id": "route-career-mcp",
+              "product": "career-assistant"
+            }
+          ]
         }
       }
     },
@@ -236,7 +286,17 @@
       },
       "admin": {
         "/admin/tools/web-search": {
-          "target_scope": "tenant"
+          "target_scope": "tenant",
+          "aliases": [
+            {
+              "path": "/ai/web",
+              "alias_kind": "prefix",
+              "alias_of": "/admin/tools/web-search",
+              "conformance": "backend/tests/test_api_surface.py",
+              "deprecation_id": "route-career-web",
+              "product": "career-assistant"
+            }
+          ]
         }
       }
     },
@@ -259,6 +319,14 @@
             "conformance": "backend/tests/test_api_surface.py",
             "deprecation_id": "route-study-skills",
             "product": "study-assistant"
+          },
+          {
+            "path": "/ai/skill-packs",
+            "alias_kind": "route",
+            "alias_of": "/tools/skills",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-career-skill-packs",
+            "product": "career-assistant"
           }
         ]
       },
@@ -274,7 +342,17 @@
       "admin_surface": "app.users",
       "admin": {
         "/admin/users": {
-          "target_scope": "tenant"
+          "target_scope": "tenant",
+          "aliases": [
+            {
+              "path": "/users",
+              "alias_kind": "prefix",
+              "alias_of": "/admin/users",
+              "conformance": "backend/tests/test_users_canonical.py",
+              "deprecation_id": "route-health-users-admin-tenant",
+              "product": "health-assistant/core"
+            }
+          ]
         },
         "/admin/system/users": {
           "target_scope": "system"
@@ -328,13 +406,33 @@
         "canonical": "/chat/sessions",
         "subresources": [
           "messages"
+        ],
+        "aliases": [
+          {
+            "path": "/ai-assistance",
+            "alias_kind": "prefix",
+            "alias_of": "/chat/sessions",
+            "conformance": "backend/tests/test_ai_assistance_aliases.py",
+            "deprecation_id": "route-health-chat",
+            "product": "health-assistant/core"
+          }
         ]
       }
     },
     {
       "key": "identity",
       "user": {
-        "canonical": "/me"
+        "canonical": "/me",
+        "aliases": [
+          {
+            "path": "/users/me",
+            "alias_kind": "route",
+            "alias_of": "/me",
+            "conformance": "backend/tests/test_users_canonical.py",
+            "deprecation_id": "route-health-users-me",
+            "product": "health-assistant/core"
+          }
+        ]
       }
     },
     {
@@ -387,44 +485,32 @@
           ]
         },
         "tools.catalog": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-3",
-          "expiry": "2027-06-30",
-          "reason": "Career /ai/tools becomes the shared tools catalog.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "user"
           ]
         },
         "tools.connectors": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-3",
-          "expiry": "2027-06-30",
-          "reason": "Career /ai/mcp is an admin connector surface and moves under /admin/tools/connectors.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "admin"
           ]
         },
         "tools.web-search": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-3",
-          "expiry": "2027-06-30",
-          "reason": "Career /ai/web is an admin web-search surface and moves under /admin/tools/web-search.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "admin"
           ]
         },
         "tools.skills": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-3",
-          "expiry": "2027-06-30",
-          "reason": "Career /ai/skill-packs becomes the shared skills resource.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "user"
@@ -436,11 +522,8 @@
       "http": "required",
       "resources": {
         "tools.personas": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-2",
-          "expiry": "2027-06-30",
-          "reason": "Study persona defaults move from /persona-defaults and /admin/persona-defaults to the canonical persona actions.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "user",
@@ -448,77 +531,56 @@
           ]
         },
         "ai.providers": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-2",
-          "expiry": "2027-06-30",
-          "reason": "Study root /providers moves to /ai/providers.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "user"
           ]
         },
         "ai.models": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-2",
-          "expiry": "2027-06-30",
-          "reason": "Study root /models moves to /ai/models.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "user"
           ]
         },
         "ai.tasks": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-2",
-          "expiry": "2027-06-30",
-          "reason": "Study root /tasks moves to /ai/tasks; /tasks/defaults stays a subresource.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "user"
           ]
         },
         "tools.catalog": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-2",
-          "expiry": "2027-06-30",
-          "reason": "Study /ai/tools becomes /tools/catalog.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "user"
           ]
         },
         "tools.connectors": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-2",
-          "expiry": "2027-06-30",
-          "reason": "Study /mcp servers and charter become /tools/connectors.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "user"
           ]
         },
         "tools.web-search": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-2",
-          "expiry": "2027-06-30",
-          "reason": "Study /search-providers is a web-search provider surface and moves to /tools/web-search.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "user"
           ]
         },
         "tools.skills": {
-          "status": "pending",
+          "status": "aligned",
           "owner": "dev",
-          "phase": "89-2",
-          "expiry": "2027-06-30",
-          "reason": "Study /skills base plus versioning actions become /tools/skills and its subresources.",
           "conformance": "tests/test_api_surface.py",
           "variants": [
             "user"
@@ -530,12 +592,9 @@
       "http": "required",
       "resources": {
         "tools.personas": {
-          "status": "pending",
-          "owner": "dev",
-          "phase": "89-4",
-          "expiry": "2027-06-30",
-          "reason": "Health keeps both tenant and system persona admin scopes; the canonical paths become /personas, /admin/personas and /admin/system/personas.",
-          "conformance": "tests/test_api_surface.py",
+          "status": "aligned",
+          "owner": "health",
+          "conformance": "backend/tests/test_api_surface.py",
           "variants": [
             "user",
             "admin-tenant",
@@ -543,90 +602,69 @@
           ]
         },
         "tools.catalog": {
-          "status": "pending",
-          "owner": "dev",
-          "phase": "89-4",
-          "expiry": "2027-06-30",
-          "reason": "Health /ai-assistance/tools maps to the shared tools catalog where the payload matches.",
-          "conformance": "tests/test_api_surface.py",
+          "status": "aligned",
+          "owner": "health",
+          "conformance": "backend/tests/test_api_surface.py",
           "variants": [
             "user"
           ]
         },
         "app.users": {
-          "status": "pending",
-          "owner": "dev",
-          "phase": "89-4",
-          "expiry": "2027-06-30",
-          "reason": "Health splits /users/me to /me and moves tenant and system admin collections to /admin/users and /admin/system/users.",
-          "conformance": "tests/test_api_surface.py",
+          "status": "aligned",
+          "owner": "health",
+          "conformance": "backend/tests/test_api_surface.py",
           "variants": [
             "admin-tenant",
             "admin-system"
           ]
         },
         "app.audit": {
-          "status": "pending",
-          "owner": "dev",
-          "phase": "89-4",
-          "expiry": "2027-06-30",
-          "reason": "Health /admin/audit is the canonical system audit path; the conformance test lands with the 89-4 slice.",
-          "conformance": "tests/test_api_surface.py",
+          "status": "aligned",
+          "owner": "health",
+          "conformance": "backend/tests/test_api_surface.py",
           "variants": [
             "admin-system"
           ]
         },
         "app.storage": {
-          "status": "pending",
-          "owner": "dev",
-          "phase": "89-4",
-          "expiry": "2027-06-30",
-          "reason": "Health keeps /admin/system/storage as the system variant and declares it explicitly (no scope collapse).",
-          "conformance": "tests/test_api_surface.py",
+          "status": "aligned",
+          "owner": "health",
+          "conformance": "backend/tests/test_api_surface.py",
           "variants": [
             "admin-system"
           ]
         },
         "app.data": {
           "status": "pending",
-          "owner": "dev",
-          "phase": "89-4",
+          "owner": "health",
+          "phase": "89-4d",
           "expiry": "2027-06-30",
-          "reason": "Health keeps /admin/system/data as the system variant and declares it explicitly (no scope collapse).",
-          "conformance": "tests/test_api_surface.py",
+          "reason": "Health has no live /api/v1/admin/system/data route; the shipped surface is /api/v1/data-lifecycle/* plus the /admin/system/data-cost UI page, so the declared canonical system data path cannot be proven until that endpoint exists.",
+          "conformance": "backend/tests/test_api_surface.py",
           "variants": [
             "admin-system"
           ]
         },
         "ai.providers": {
-          "status": "pending",
-          "owner": "dev",
-          "phase": "89-4",
-          "expiry": "2027-06-30",
-          "reason": "Health /ai-config provider paths move to /ai/providers only after the guarded-scope decision (89-4c).",
-          "conformance": "tests/test_api_surface.py",
+          "status": "aligned",
+          "owner": "health",
+          "conformance": "backend/tests/test_api_surface.py",
           "variants": [
             "user"
           ]
         },
         "ai.models": {
-          "status": "pending",
-          "owner": "dev",
-          "phase": "89-4",
-          "expiry": "2027-06-30",
-          "reason": "Health /ai-config model paths move to /ai/models only after the guarded-scope decision (89-4c).",
-          "conformance": "tests/test_api_surface.py",
+          "status": "aligned",
+          "owner": "health",
+          "conformance": "backend/tests/test_api_surface.py",
           "variants": [
             "user"
           ]
         },
         "ai.tasks": {
-          "status": "pending",
-          "owner": "dev",
-          "phase": "89-4",
-          "expiry": "2027-06-30",
-          "reason": "Health /ai-config task assignments move to /ai/tasks only after the guarded-scope decision (89-4c).",
-          "conformance": "tests/test_api_surface.py",
+          "status": "aligned",
+          "owner": "health",
+          "conformance": "backend/tests/test_api_surface.py",
           "variants": [
             "user"
           ]
