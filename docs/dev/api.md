@@ -39,7 +39,7 @@ background work.
 | Planner | `plan` | Plan items and the upcoming view |
 | AI | `ai`, `ai_settings`, `skills` | Tools catalog, providers/models/tasks, skills |
 
-Plan 89-2 serves the shared resources at their family canonical paths:
+The shared resources are served at their family canonical paths:
 `/ai/{providers,models,tasks}` (model access and assignment), `/tools/catalog`,
 `/tools/connectors` (MCP servers + charter), `/tools/web-search` and
 `/tools/skills`, plus the persona collection actions `/personas/default` and
