@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...storage.db import Base as Base
-from ..payloads import AuditDetails
+from ..payloads import AuditDetails, StringList
 from .core import utcnow as utcnow
 
 _UUID = Uuid(as_uuid=False)
@@ -95,7 +95,7 @@ class StepUpProof(Base):
         index=True,
     )
     action: Mapped[str] = mapped_column(String(40), nullable=False)
-    methods: Mapped[list[str]] = mapped_column(_JSON, nullable=False, default=list)
+    methods: Mapped[StringList] = mapped_column(_JSON, nullable=False, default=list)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True

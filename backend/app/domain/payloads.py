@@ -901,6 +901,7 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "ai_interactions.skill_version_ids": "StringList",
     "notifications.payload": "NotificationPayload",
     "notifications.recipients": "StringList",
+    "step_up_proofs.methods": "StringList",
     "notifications.source_ref": "NotificationSourceRef",
     "activities.generated_from": "ActivityGeneratedFrom",
     "exam_papers.document": "PaperDocument",
