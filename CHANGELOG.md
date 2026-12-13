@@ -11,6 +11,12 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+## [v0.18.0-rc.4] - 2026-12-13
+
+### Fixed
+
+- **Release packaging verifies the bootstrap pair on the draft release.** The deploy-bundle check now lists the releases and selects the tag (drafts included) instead of the tag endpoint, which returns 404 for drafts, so the compose/bootstrap assets publish with the release.
+
 ## [v0.18.0-rc.3] - 2026-12-13
 
 ### Security
