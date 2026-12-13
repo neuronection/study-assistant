@@ -35,6 +35,7 @@ answers :: record
 attempts :: record
 audit_events :: operational
 auth_sessions :: transient  # ip/user_agent/last_seen_at: session lifetime; cleared on revoke/expiry
+step_up_proofs :: transient  # 10-minute proof window; cascades with the session family
 blobs :: operational
 calendar_event_links :: record
 capture_staging :: transient
