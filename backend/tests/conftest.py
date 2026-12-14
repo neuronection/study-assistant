@@ -256,15 +256,25 @@ def _fixture_password_hash() -> str:
 
 
 def mint_session(
-    app: FastAPI, email: str = "session@study.local", *, is_admin: bool = True
+    app: FastAPI,
+    email: str = "session@study.local",
+    *,
+    is_admin: bool = True,
+    family: bool = True,
 ) -> tuple[str, str, str]:
     """(cookie_header, csrf, profile_id) for an app — creates the fixture
     user directly (no HTTP register, one cached bcrypt hash); user creation
-    auto-provisions the Default profile (§6)."""
+    auto-provisions the Default profile (§6).
+
+    A real session family is created by default so a step-up proof can bind
+    to it (the password mechanism fails closed without `fid`). Pass
+    ``family=False`` to reproduce the familyless local-boot shape.
+    """
     import secrets
 
     from nx_auth.cookies import cookie_names
 
+    from app.domain.models import AuthSession
     from app.services.platform.profiles import get_or_create_default
 
     factory = app.state.session_factory
@@ -274,6 +284,18 @@ def mint_session(
     )
     with factory() as session:
         profile_id = str(get_or_create_default(session, user.id).id)
+        family_id: str | None = None
+        if family:
+            now = datetime.now(UTC)
+            row = AuthSession(
+                user_id=user.id,
+                refresh_jti_hash=secrets.token_hex(32),
+                expires_at=now + timedelta(days=1),
+                absolute_expires_at=now + timedelta(days=7),
+            )
+            session.add(row)
+            session.commit()
+            family_id = str(row.id)
     kit = app.state.auth
     token = mint_token(
         kit.ring,
@@ -282,10 +304,41 @@ def mint_session(
         sub=user.id,
         ver=user.token_version,
         auth_mode=AuthMode.PASSWORD,
+        family_id=family_id,
     )
     csrf = secrets.token_urlsafe(32)
     access_name = cookie_names(kit.config).access
     return f"{access_name}={token}; {cookie_names(kit.config).csrf}={csrf}", csrf, profile_id
+
+
+def grant_step_up(app: FastAPI, cookie_header: str, actions: Sequence[str]) -> None:
+    """Register proofs directly in the SQL store (no bcrypt round per test).
+
+    `cookie_header` must be a family-bound session minted by `mint_session`
+    (the default). Tests that exercise the challenge itself use a client
+    without this helper.
+    """
+    import jwt
+    from nx_auth.cookies import cookie_names
+    from nx_auth.stepup import StepUpAction
+
+    kit = app.state.auth
+    access_name = cookie_names(kit.config).access
+    token = next(
+        part.split("=", 1)[1]
+        for part in cookie_header.split("; ")
+        if part.startswith(f"{access_name}=")
+    )
+    family_id = str(jwt.decode(token, options={"verify_signature": False})["fid"])
+    now = datetime.now(UTC)
+    for action in actions:
+        kit.step_up_store.register(
+            family_id=family_id,
+            action=StepUpAction(action),
+            methods=("password",),
+            issued_at=now,
+            expires_at=now + timedelta(minutes=10),
+        )
 
 
 class _ReentrantTestClient(TestClient):
@@ -346,6 +399,11 @@ class AuthedTestClient(_ReentrantTestClient):
             headers.setdefault("X-Profile-Id", profile_id)
             self.session_cookie = cookie
         super().__init__(app, headers=headers, **kwargs)
+        if self.session_cookie:
+            # The default client is an admin already past re-authentication
+            # for the two configuration surfaces study gates. Tests proving
+            # the challenge use a proof-less client (raw_client/login).
+            grant_step_up(app, self.session_cookie, ("ai_config", "persona_admin"))
 
     def websocket_connect(
         self, url: str, subprotocols: Sequence[str] | None = None, **kwargs: Any

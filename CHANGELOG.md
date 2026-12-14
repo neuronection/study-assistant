@@ -11,6 +11,10 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Security
+
+- **AI configuration and instance personas now require a password step-up.** The auth-kit pin moves to v0.9.0 (`aa2922c`), whose closed action set adds `ai_config` and `persona_admin`. Every admin mutation mapped to `ai.tasks` (provider/model create/update/delete, preset setup, set-default, task assignments/defaults/budgets) and every `/api/v1/admin/personas` mutation (create, update, publish, archive, move-to-draft, restore, default, lock) refuses a missing, expired, wrong-action or other-family proof with `403 step_up_required` and leaves no state change. Authorization and hidden-404 scope resolution run before the challenge, so non-admins still see the ordinary refusal; personal `/personas` routes and the web-search provider routes stay un-gated. `ai.tasks` and `tools.personas` flip to the mechanism in the vendored admin-surface contract, proven by `backend/tests/test_step_up_admin_surfaces.py`.
+
 ### Fixed
 
 - **Gemini TTS audio treats the response container as authoritative (plan 85 T1).** A complete WAV from Google TTS — RIFF header and trailing metadata chunks included — now passes through untouched; re-wrapping it was the few-millisecond noise burst heard right before spoken audio ended. Headerless `audio/L16`/`audio/pcm` is wrapped at the declared rate clamped to 8–96 kHz (24 kHz default), an `audio/wav` label without the RIFF magic is treated as PCM, and any other audio format fails closed with `google TTS returned unsupported audio format` instead of playing noise. The key now travels in the `x-goog-api-key` header rather than the `?key=` query parameter, matching the family header-only posture.
