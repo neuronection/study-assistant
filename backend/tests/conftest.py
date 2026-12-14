@@ -260,15 +260,17 @@ def mint_session(
     email: str = "session@study.local",
     *,
     is_admin: bool = True,
-    family: bool = True,
+    family: bool = False,
 ) -> tuple[str, str, str]:
     """(cookie_header, csrf, profile_id) for an app — creates the fixture
     user directly (no HTTP register, one cached bcrypt hash); user creation
     auto-provisions the Default profile (§6).
 
-    A real session family is created by default so a step-up proof can bind
-    to it (the password mechanism fails closed without `fid`). Pass
-    ``family=False`` to reproduce the familyless local-boot shape.
+    ``family=True`` creates a real session family so a step-up proof can
+    bind to it (the password mechanism fails closed without `fid`); the
+    authed test client opts in. The default keeps the pre-step-up session
+    shape, so suites that swap the database file (backup restore) are not
+    racing an extra session write.
     """
     import secrets
 
@@ -393,7 +395,7 @@ class AuthedTestClient(_ReentrantTestClient):
             and getattr(app.state, "auth", None) is not None
             and "Cookie" not in headers
         ):
-            cookie, csrf, profile_id = mint_session(app)
+            cookie, csrf, profile_id = mint_session(app, family=True)
             headers.setdefault("Cookie", cookie)
             headers.setdefault("X-CSRF-Token", csrf)
             headers.setdefault("X-Profile-Id", profile_id)
