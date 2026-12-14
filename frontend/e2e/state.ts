@@ -19,6 +19,8 @@ interface RunState {
   csrfToken: string
   /** Default profile of the service account (S5: X-Profile-Id required). */
   profileId: string
+  /** Password of the e2e service account (step-up re-authentication). */
+  servicePassword: string
 }
 
 function runState(): RunState {
@@ -60,8 +62,23 @@ export async function api<T>(verb: string, route: string, body?: unknown): Promi
   return (response.status === 204 ? null : response.json()) as Promise<T>
 }
 
+/**
+ * Register fresh admin step-up proofs for the e2e session.
+ *
+ * The specs' subject is not the re-auth modal (the unit suite proves the
+ * prompt and retry); seeded admin mutations call this first, exactly as a
+ * user would after the modal. Proofs are action-scoped and short-lived.
+ */
+export async function stepUp(...actions: string[]): Promise<void> {
+  const password = runState().servicePassword
+  for (const action of actions) {
+    await api('POST', '/auth/step-up', { action, password })
+  }
+}
+
 export async function seedProvider(): Promise<void> {
   if (seed.provider) return
+  await stepUp('ai_config')
   const existing = await api<Array<{ id: number }>>('GET', '/providers')
   if (existing.length === 0) {
     await api('POST', '/providers', {
