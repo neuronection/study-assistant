@@ -11,6 +11,10 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Changed
+
+- **Retired route aliases now record traffic for the 89-5 zero-traffic soak.** Every old-path request emits one `alias_route_hit product=study alias=… canonical=… method=…` record (path and method only — no query, headers, body or ids), so the compatibility aliases can be removed on evidence after the sunset rather than by guess.
+
 ### Security
 
 - **AI configuration and instance personas now require a password step-up.** The auth-kit pin moves to v0.9.0 (`aa2922c`), whose closed action set adds `ai_config` and `persona_admin`. Every admin mutation mapped to `ai.tasks` (provider/model create/update/delete, preset setup, set-default, task assignments/defaults/budgets) and every `/api/v1/admin/personas` mutation (create, update, publish, archive, move-to-draft, restore, default, lock) refuses a missing, expired, wrong-action or other-family proof with `403 step_up_required` and leaves no state change. Authorization and hidden-404 scope resolution run before the challenge, so non-admins still see the ordinary refusal; personal `/personas` routes and the web-search provider routes stay un-gated. `ai.tasks` and `tools.personas` flip to the mechanism in the vendored admin-surface contract, proven by `backend/tests/test_step_up_admin_surfaces.py`.

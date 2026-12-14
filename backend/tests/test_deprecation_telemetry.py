@@ -1,6 +1,6 @@
 """Plan 89-5: alias-hit telemetry for study's deprecated route aliases.
 
-The telemetry must record exactly one ``deprecated_route_hit`` line per alias
+The telemetry must record exactly one ``alias_route_hit`` line per alias
 request, keyed by the canonical target, without logging query strings,
 headers, bodies or user ids.
 """
@@ -17,7 +17,7 @@ from starlette.requests import Request
 from app.api.deprecations import canonical_alias, deprecation_headers
 
 LOGGER = "app.api.deprecations"
-EVENT = "deprecated_route_hit"
+EVENT = "alias_route_hit"
 
 
 def _hits(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
