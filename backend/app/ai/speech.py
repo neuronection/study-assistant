@@ -10,6 +10,20 @@ DEFAULT_VOICE = "Kore"
 
 MAX_TTS_CHARS = 10_000
 
+DEFAULT_SAMPLE_RATE = 24_000
+MIN_SAMPLE_RATE = 8_000
+MAX_SAMPLE_RATE = 96_000
+
+# audio/wav* without RIFF magic is a mislabelled PCM payload, not a container.
+_PCM_MIMES = (
+    "audio/l16",
+    "audio/pcm",
+    "audio/wav",
+    "audio/wave",
+    "audio/x-wav",
+    "audio/vnd.wave",
+)
+
 
 class SpeechUnsupported(RuntimeError):
     def __init__(self, provider_type: str) -> None:
@@ -68,7 +82,7 @@ def _speak_google(
 ) -> tuple[bytes, str, Usage | None]:
     response = client.post(
         f"{resolved.base_url}/v1beta/models/{resolved.external_id}:generateContent",
-        params={"key": resolved.api_key},
+        headers={"x-goog-api-key": resolved.api_key} if resolved.api_key else {},
         json={
             "contents": [{"parts": [{"text": text}]}],
             "generationConfig": {
@@ -88,16 +102,26 @@ def _speak_google(
     audio = base64.b64decode(str(inline.get("data", "")))
     mime = str(inline.get("mimeType", "")).lower()
     usage = _usage_from_tokens(body.get("usageMetadata"))
-    if mime.startswith("audio/l16") or mime.startswith("audio/pcm"):
-        rate = 24000
-        for token in mime.replace(";", "|").split("|"):
-            if token.startswith("rate="):
-                try:
-                    rate = int(token.split("=", 1)[1])
-                except ValueError:
-                    rate = 24000
-        return wrap_pcm_as_wav(audio, rate), "audio/wav", usage
-    return audio, mime or "audio/wav", usage
+    if _is_riff_wave(audio):
+        return audio, "audio/wav", usage
+    if mime and not mime.startswith(_PCM_MIMES):
+        raise RuntimeError(f"google TTS returned unsupported audio format '{mime[:60]}'")
+    return wrap_pcm_as_wav(audio, _pcm_sample_rate(mime)), "audio/wav", usage
+
+
+def _is_riff_wave(audio: bytes) -> bool:
+    return len(audio) >= 12 and audio[:4] == b"RIFF" and audio[8:12] == b"WAVE"
+
+
+def _pcm_sample_rate(mime: str) -> int:
+    rate = DEFAULT_SAMPLE_RATE
+    for token in mime.replace(";", "|").split("|"):
+        if token.startswith("rate="):
+            try:
+                rate = int(token.split("=", 1)[1])
+            except ValueError:
+                rate = DEFAULT_SAMPLE_RATE
+    return min(MAX_SAMPLE_RATE, max(MIN_SAMPLE_RATE, rate))
 
 
 def wrap_pcm_as_wav(pcm: bytes, sample_rate: int, channels: int = 1) -> bytes:

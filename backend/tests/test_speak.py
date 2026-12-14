@@ -1,3 +1,4 @@
+import base64
 import struct
 from collections.abc import Iterator
 from typing import Any
@@ -19,6 +20,26 @@ from app.core.config import Settings
 from app.main import create_app
 
 AUDIO_BYTES = b"\x00\x01\x02\x03fake-mp3"
+
+
+def google_resolved() -> ResolvedModel:
+    return ResolvedModel(
+        provider_id="2",
+        provider_type="google",
+        base_url="http://localhost",
+        external_id="gemini-3.8-flash-tts",
+        label="gemini-tts",
+        caps=["tts"],
+        api_key="k",
+    )
+
+
+def google_handler(audio: bytes, mime: str | None = None) -> Any:
+    inline: dict[str, Any] = {"data": base64.b64encode(audio).decode("ascii")}
+    if mime is not None:
+        inline["mimeType"] = mime
+    payload = {"candidates": [{"content": {"parts": [{"inlineData": inline}]}}]}
+    return lambda request: httpx.Response(200, json=payload)
 
 
 class SpeechGateway(LLMGateway):
@@ -142,8 +163,6 @@ def test_speak_with_openai_compatible() -> None:
 
 
 def test_speak_with_google_pcm_wrapped_as_wav() -> None:
-    import base64
-
     resolved = ResolvedModel(
         provider_id="2",
         provider_type="google",
@@ -188,6 +207,76 @@ def test_speak_with_google_pcm_wrapped_as_wav() -> None:
     assert audio[8:12] == b"WAVE"
     assert struct.unpack("<I", audio[40:44])[0] == len(pcm)
     assert usage is not None and usage.tokens_in == 5 and usage.tokens_out == 7
+
+
+def test_speak_with_google_complete_wav_passes_through() -> None:
+    pcm = struct.pack("<4h", 1, -1, 32767, -32768)
+    wav = wrap_pcm_as_wav(pcm, 24000) + b"LIST\x08\x00\x00\x00INFOISFT"
+    transport = httpx.MockTransport(google_handler(wav, "audio/wav"))
+    with httpx.Client(transport=transport) as client:
+        audio, mime, usage = speak_with(client, google_resolved(), "hello", None)
+    assert audio == wav
+    assert mime == "audio/wav"
+    assert usage is None
+
+
+def test_speak_with_google_mislabelled_wav_is_wrapped() -> None:
+    pcm = struct.pack("<4h", 1, -1, 32767, -32768)
+    transport = httpx.MockTransport(google_handler(pcm, "audio/wav"))
+    with httpx.Client(transport=transport) as client:
+        audio, mime, _usage = speak_with(client, google_resolved(), "hello", None)
+    assert mime == "audio/wav"
+    assert audio == wrap_pcm_as_wav(pcm, 24000)
+
+
+def test_speak_with_google_rejects_unsupported_audio_format() -> None:
+    transport = httpx.MockTransport(google_handler(b"ID3encrypted", "audio/mpeg"))
+    with (
+        httpx.Client(transport=transport) as client,
+        pytest.raises(RuntimeError, match="unsupported audio format"),
+    ):
+        speak_with(client, google_resolved(), "hello", None)
+
+
+def test_speak_with_google_clamps_declared_sample_rate() -> None:
+    pcm = struct.pack("<2h", 1, -1)
+    transport = httpx.MockTransport(google_handler(pcm, "audio/L16;rate=999999999"))
+    with httpx.Client(transport=transport) as client:
+        audio, _mime, _usage = speak_with(client, google_resolved(), "hello", None)
+    assert struct.unpack("<I", audio[24:28])[0] == 96000
+
+
+def test_speak_with_google_sends_the_key_as_a_header() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["key"] = request.headers.get("x-goog-api-key")
+        payload = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "inlineData": {
+                                    "data": base64.b64encode(struct.pack("<2h", 1, -1)).decode(
+                                        "ascii"
+                                    ),
+                                    "mimeType": "audio/L16;rate=24000",
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        return httpx.Response(200, json=payload)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        speak_with(client, google_resolved(), "hello", None)
+
+    assert seen["key"] == "k"
+    assert "key=" not in seen["url"]
 
 
 def test_speak_with_anthropic_unsupported() -> None:
