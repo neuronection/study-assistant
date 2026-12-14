@@ -3056,6 +3056,21 @@ Plans (internal planning record, outside this repository): 01–55; 47–55 plan
 
 ## Changelog
 
+- 2026-12-14 — **speech: Gemini TTS passes a complete WAV through and the key moves to a header (plan 85 T1).**
+  `_speak_google` read every response as headerless PCM, so a unary `generateContent`
+  answer that carries a full WAV (RIFF header plus a trailing `LIST`/`INFO` chunk) was
+  wrapped a second time and played its header and trailer as samples — the
+  few-millisecond burst users heard at the end of a spoken reply. `_is_riff_wave` now
+  decides first and returns the payload untouched with `audio/wav`; headerless
+  `audio/L16`/`audio/pcm` goes through `wrap_pcm_as_wav` at `_pcm_sample_rate`, which
+  clamps the declared rate to 8–96 kHz with a 24 kHz default; the `audio/wav`-typed,
+  magic-less payload is treated as PCM; any other audio mime raises instead of being
+  played. The same function stopped putting the API key in the URL: `params={"key": …}`
+  became an `x-goog-api-key` header (`if resolved.api_key`), with a test asserting the
+  header carries the key and the URL carries no `key` parameter. Four tests pin the
+  matrix (pass-through, mislabelled WAV, unsupported mime, hostile rate); `pytest
+  tests/test_speak.py` 14 passed, `ruff check`/`mypy` clean.
+
 - 2026-12-06 — **test: job-runner concurrency pins stop racing the clock.** main's
   CI went red on the 0.18.0-rc.1 push with a lone
   `test_runner_grouped_jobs_run_in_enqueue_order` failure (`start:<other-group>` landed

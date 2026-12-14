@@ -11,6 +11,10 @@ Release history from before the public launch lives in the
 
 ## [Unreleased]
 
+### Fixed
+
+- **Gemini TTS audio treats the response container as authoritative (plan 85 T1).** A complete WAV from Google TTS — RIFF header and trailing metadata chunks included — now passes through untouched; re-wrapping it was the few-millisecond noise burst heard right before spoken audio ended. Headerless `audio/L16`/`audio/pcm` is wrapped at the declared rate clamped to 8–96 kHz (24 kHz default), an `audio/wav` label without the RIFF magic is treated as PCM, and any other audio format fails closed with `google TTS returned unsupported audio format` instead of playing noise. The key now travels in the `x-goog-api-key` header rather than the `?key=` query parameter, matching the family header-only posture.
+
 ## [v0.18.0-rc.4] - 2026-12-13
 
 ### Fixed
