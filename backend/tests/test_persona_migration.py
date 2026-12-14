@@ -260,6 +260,30 @@ def test_backfill_keeps_existing_skills_and_chats_unchanged(tmp_path: Path) -> N
         assert persona_columns == (None, None)
 
 
+def test_media_tags_migration_up_down_round_trip(tmp_path: Path) -> None:
+    db_path = tmp_path / "media-tags.db"
+    cfg = _cfg(db_path)
+    command.upgrade(cfg, "0043_auth_step_up_proofs")
+    assert "tags" not in _columns(db_path, "ai_personas")
+
+    command.upgrade(cfg, "head")
+    assert {"avatar", "tags"} <= _columns(db_path, "ai_personas")
+    with sqlite3.connect(db_path) as raw:
+        rows = raw.execute("SELECT avatar, tags FROM ai_personas ORDER BY seed_key").fetchall()
+        assert len(rows) == 3
+        assert all(row == (None, "[]") for row in rows)
+
+    command.downgrade(cfg, "0043_auth_step_up_proofs")
+    assert "tags" not in _columns(db_path, "ai_personas")
+    assert "avatar" not in _columns(db_path, "ai_personas")
+
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db_path) as raw:
+        assert raw.execute("SELECT COUNT(*) FROM ai_personas").fetchone()[0] == 3
+        rows = raw.execute("SELECT avatar, tags FROM ai_personas").fetchall()
+        assert all(row == (None, "[]") for row in rows)
+
+
 def test_down_up_round_trip_drops_and_restores_the_persona_schema(tmp_path: Path) -> None:
     db_path = tmp_path / "round-trip.db"
     cfg = _cfg(db_path)

@@ -9,9 +9,9 @@ gate. Version content is immutable; every save returns the new version.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 
 class _Closed(BaseModel):
@@ -49,6 +49,27 @@ class PersonaSkillDefaultOut(BaseModel):
     priority: int = 0
     available: bool = True
     reason: str | None = None
+
+
+class PersonaAvatar(_Closed):
+    data_url: str
+
+
+class PersonaTagPayload(TypedDict):
+    label: str
+    icon: NotRequired[str]
+    image_url: NotRequired[str]
+
+
+class PersonaTag(_Closed):
+    label: str
+    icon: str | None = None
+    image_url: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_fields(self, handler: Any) -> PersonaTagPayload:
+        data = handler(self)
+        return {key: value for key, value in data.items() if value is not None}  # type: ignore[return-value]
 
 
 class PersonaLocaleIn(_Closed):
@@ -95,6 +116,8 @@ class PersonaOut(BaseModel):
     description: str
     icon: str
     accent: str
+    avatar: PersonaAvatar | None = None
+    tags: list[PersonaTag] = Field(default_factory=list)
     status: str
     copyable: bool
     forked_from_id: str | None = None
@@ -120,6 +143,8 @@ class PersonaCreate(_Closed):
     description: str = Field(default="", max_length=160)
     icon: str = "sparkles"
     accent: str = "neutral"
+    avatar: PersonaAvatar | None = None
+    tags: list[PersonaTag] = Field(default_factory=list)
     copyable: bool = True
     prompt_template: str = ""
     variables_schema: dict[str, Any] = Field(default_factory=dict)
@@ -138,6 +163,8 @@ class PersonaPatch(_Closed):
     description: str | None = Field(default=None, max_length=160)
     icon: str | None = None
     accent: str | None = None
+    avatar: PersonaAvatar | None = None
+    tags: list[PersonaTag] | None = None
     copyable: bool | None = None
     prompt_template: str | None = None
     variables_schema: dict[str, Any] | None = None

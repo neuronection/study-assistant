@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from typing import Any
 
 from conftest import mint_session
@@ -32,6 +33,18 @@ def other_user_client(client: TestClient, email: str = "other@study.local") -> T
             "X-Profile-Id": profile,
         },
     )
+
+
+def _data_url(kind: str, payload: bytes) -> str:
+    return f"data:image/{kind};base64,{base64.b64encode(payload).decode()}"
+
+
+def _png(extra: int = 0) -> bytes:
+    return b"\x89PNG\r\n\x1a\n" + b"\x00" * extra
+
+
+def _jpeg(extra: int = 0) -> bytes:
+    return b"\xff\xd8\xff" + b"\x00" * extra
 
 
 def persona_body(**overrides: Any) -> dict[str, Any]:
@@ -81,6 +94,150 @@ def test_user_create_list_get_patch_delete(client: TestClient) -> None:
     assert deleted.status_code == 204
     assert client.get(f"/api/v1/personas/{row['id']}").status_code == 404
     assert client.post("/api/v1/personas", json=persona_body(name="Another")).status_code == 201
+
+
+def test_persona_avatar_and_tags_roundtrip_bootstrap_and_duplicate(client: TestClient) -> None:
+    enable(client)
+    avatar_url = _data_url("png", _png())
+    logo_url = _data_url("webp", b"RIFF\x00\x00\x00\x00WEBP")
+    created = client.post(
+        "/api/v1/personas",
+        json=persona_body(
+            name="Media persona",
+            avatar={"data_url": avatar_url},
+            tags=[
+                {"label": "  Study  ", "icon": " 📚 ", "image_url": logo_url},
+                {"label": "Calm", "icon": "   ", "image_url": ""},
+            ],
+        ),
+    )
+    assert created.status_code == 201, created.text
+    row = created.json()
+    assert row["avatar"] == {"data_url": avatar_url}
+    assert row["tags"] == [
+        {"label": "Study", "icon": "📚", "image_url": logo_url},
+        {"label": "Calm"},
+    ]
+
+    listed = client.get("/api/v1/personas").json()
+    listed_row = next(entry for entry in listed if entry["id"] == row["id"])
+    assert listed_row["avatar"] == {"data_url": avatar_url}
+    assert listed_row["tags"] == row["tags"]
+    builtin = next(entry for entry in listed if entry["key"] == "study-tutor")
+    assert builtin["avatar"] is None
+    assert builtin["tags"] == []
+
+    detail = client.get(f"/api/v1/personas/{row['id']}").json()
+    assert detail["avatar"] == {"data_url": avatar_url}
+    assert detail["tags"] == row["tags"]
+    bootstrap = client.get("/api/v1/personas/bootstrap").json()
+    boot_row = next(entry for entry in bootstrap["personas"] if entry["id"] == row["id"])
+    assert boot_row["avatar"] == {"data_url": avatar_url}
+    assert boot_row["tags"] == row["tags"]
+
+    # Omitted fields leave existing avatar/tags untouched.
+    untouched = client.patch(f"/api/v1/personas/{row['id']}", json={"name": "Media persona 2"})
+    assert untouched.status_code == 200, untouched.text
+    assert untouched.json()["avatar"] == {"data_url": avatar_url}
+    assert untouched.json()["tags"] == row["tags"]
+
+    # Explicit avatar null clears; tags replaces.
+    cleared = client.patch(
+        f"/api/v1/personas/{row['id']}",
+        json={"avatar": None, "tags": [{"label": "Focus"}]},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["avatar"] is None
+    assert cleared.json()["tags"] == [{"label": "Focus"}]
+
+    reset = client.patch(
+        f"/api/v1/personas/{row['id']}",
+        json={
+            "avatar": {"data_url": avatar_url},
+            "tags": [{"label": "Copy tag", "image_url": logo_url}],
+        },
+    )
+    assert reset.status_code == 200, reset.text
+    copied = client.post(f"/api/v1/personas/{row['id']}/duplicate", json={})
+    assert copied.status_code == 201, copied.text
+    assert copied.json()["avatar"] == {"data_url": avatar_url}
+    assert copied.json()["tags"] == [{"label": "Copy tag", "image_url": logo_url}]
+
+
+def test_persona_avatar_and_tag_validation_is_typed_422(client: TestClient) -> None:
+    enable(client)
+    oversized_avatar = _data_url("png", _png(96 * 1024))
+    oversized_logo = _data_url("png", _png(32 * 1024))
+    avatar_cases = [
+        # bad MIME
+        "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+        # bad base64 (matches the regex but fails decoding)
+        "data:image/png;base64,A",
+        # oversize avatar (decoded > 96 KiB)
+        oversized_avatar,
+        # magic bytes do not match the declared type
+        _data_url("jpeg", _png()),
+    ]
+    for index, avatar in enumerate(avatar_cases):
+        response = client.post(
+            "/api/v1/personas",
+            json=persona_body(name=f"Bad avatar {index}", avatar={"data_url": avatar}),
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"]["code"] == "invalid_avatar"
+
+    tag_cases = [
+        [{"label": "   "}],
+        [{"label": "Study"}, {"label": " study "}],
+        [{"label": f"Tag {index}"} for index in range(9)],
+        [{"label": "Ok", "icon": "x" * 17}],
+        [{"label": "Ok", "image_url": oversized_logo}],
+        [{"label": "Ok", "image_url": _data_url("png", _jpeg())}],
+    ]
+    for index, tags in enumerate(tag_cases):
+        response = client.post(
+            "/api/v1/personas",
+            json=persona_body(name=f"Bad tags {index}", tags=tags),
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"]["code"] == "invalid_tags"
+
+
+def test_admin_persona_avatar_and_tags(client: TestClient) -> None:
+    api = "/api/v1/admin/personas"
+    avatar_url = _data_url("jpeg", _jpeg())
+    created = client.post(
+        api,
+        json={
+            "name": "Admin media persona",
+            "prompt_template": "Admin media overlay",
+            "avatar": {"data_url": avatar_url},
+            "tags": [{"label": "Admin"}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    persona = created.json()
+    assert persona["avatar"] == {"data_url": avatar_url}
+    assert persona["tags"] == [{"label": "Admin"}]
+
+    patched = client.patch(
+        f"{api}/{persona['id']}",
+        json={"avatar": None, "tags": [{"label": "Updated", "icon": "★"}]},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["avatar"] is None
+    assert patched.json()["tags"] == [{"label": "Updated", "icon": "★"}]
+
+    bad = client.post(
+        api,
+        json={
+            "name": "Admin bad avatar",
+            "prompt_template": "x",
+            "avatar": {"data_url": _data_url("png", _jpeg())},
+        },
+    )
+    assert bad.status_code == 422
+    assert bad.json()["detail"]["code"] == "invalid_avatar"
 
 
 def test_duplicate_name_is_409(client: TestClient) -> None:

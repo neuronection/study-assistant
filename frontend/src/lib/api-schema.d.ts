@@ -12011,6 +12011,11 @@ export interface components {
             /** Course Id */
             course_id: string;
         };
+        /** PersonaAvatar */
+        PersonaAvatar: {
+            /** Data Url */
+            data_url: string;
+        };
         /** PersonaBootstrapOut */
         PersonaBootstrapOut: {
             default?: components["schemas"]["PersonaOut"] | null;
@@ -12031,6 +12036,7 @@ export interface components {
              * @default neutral
              */
             accent: string;
+            avatar?: components["schemas"]["PersonaAvatar"] | null;
             /**
              * Copyable
              * @default true
@@ -12073,6 +12079,8 @@ export interface components {
             skills?: components["schemas"]["PersonaSkillDefaultIn"][];
             /** Status */
             status?: string | null;
+            /** Tags */
+            tags?: components["schemas"]["PersonaTag-Input"][];
             /** Template Engine */
             template_engine?: string | null;
             /** Tools */
@@ -12108,6 +12116,7 @@ export interface components {
         PersonaDetailOut: {
             /** Accent */
             accent: string;
+            avatar?: components["schemas"]["PersonaAvatar"] | null;
             /** Copyable */
             copyable: boolean;
             /**
@@ -12137,6 +12146,8 @@ export interface components {
             skills?: components["schemas"]["PersonaSkillDefaultOut"][];
             /** Status */
             status: string;
+            /** Tags */
+            tags?: components["schemas"]["PersonaTag-Output"][];
             /** Tools */
             tools?: components["schemas"]["PersonaToolRuleOut"][];
             /**
@@ -12177,6 +12188,7 @@ export interface components {
         PersonaDuplicateOut: {
             /** Accent */
             accent: string;
+            avatar?: components["schemas"]["PersonaAvatar"] | null;
             /** Copyable */
             copyable: boolean;
             /**
@@ -12208,6 +12220,8 @@ export interface components {
             skills?: components["schemas"]["PersonaSkillDefaultOut"][];
             /** Status */
             status: string;
+            /** Tags */
+            tags?: components["schemas"]["PersonaTag-Output"][];
             /** Tools */
             tools?: components["schemas"]["PersonaToolRuleOut"][];
             /**
@@ -12268,6 +12282,7 @@ export interface components {
         PersonaOut: {
             /** Accent */
             accent: string;
+            avatar?: components["schemas"]["PersonaAvatar"] | null;
             /** Copyable */
             copyable: boolean;
             /**
@@ -12293,6 +12308,8 @@ export interface components {
             scope: string;
             /** Status */
             status: string;
+            /** Tags */
+            tags?: components["schemas"]["PersonaTag-Output"][];
             /**
              * Updated At
              * Format: date-time
@@ -12303,6 +12320,7 @@ export interface components {
         PersonaPatch: {
             /** Accent */
             accent?: string | null;
+            avatar?: components["schemas"]["PersonaAvatar"] | null;
             /** Copyable */
             copyable?: boolean | null;
             /** Description */
@@ -12325,6 +12343,8 @@ export interface components {
             response_language?: string | null;
             /** Skills */
             skills?: components["schemas"]["PersonaSkillDefaultIn"][] | null;
+            /** Tags */
+            tags?: components["schemas"]["PersonaTag-Input"][] | null;
             /** Template Engine */
             template_engine?: string | null;
             /** Tools */
@@ -12417,6 +12437,25 @@ export interface components {
         PersonaSkillsPut: {
             /** Skills */
             skills?: components["schemas"]["PersonaSkillDefaultIn"][];
+        };
+        /** PersonaTag */
+        "PersonaTag-Input": {
+            /** Icon */
+            icon?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Label */
+            label: string;
+        };
+        "PersonaTag-Output": components["schemas"]["PersonaTagPayload"];
+        /** PersonaTagPayload */
+        PersonaTagPayload: {
+            /** Icon */
+            icon?: string;
+            /** Image Url */
+            image_url?: string;
+            /** Label */
+            label: string;
         };
         /** PersonaToolCatalogEntryOut */
         PersonaToolCatalogEntryOut: {

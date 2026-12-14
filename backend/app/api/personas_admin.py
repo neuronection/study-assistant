@@ -47,7 +47,7 @@ from .persona_schemas import (
     PersonaPatch,
     PersonaVersionOut,
 )
-from .personas import persona_detail, persona_http_error
+from .personas import persona_detail, persona_http_error, persona_patch_args
 
 router = APIRouter(prefix="/admin/personas", tags=["personas-admin"])
 defaults_router = APIRouter(tags=["personas-admin"])
@@ -115,6 +115,8 @@ def admin_create_persona(
             description=body.description,
             icon=body.icon,
             accent=body.accent,
+            avatar=body.avatar.model_dump() if body.avatar is not None else None,
+            tags=[tag.model_dump() for tag in body.tags],
             copyable=body.copyable,
             prompt_template=body.prompt_template,
             variables_schema=body.variables_schema,
@@ -171,28 +173,7 @@ def admin_patch_persona(
             session,
             persona,
             actor_id=actor.user_id,
-            name=body.name,
-            description=body.description,
-            icon=body.icon,
-            accent=body.accent,
-            copyable=body.copyable,
-            prompt_template=body.prompt_template,
-            variables_schema=body.variables_schema,
-            template_engine=body.template_engine,
-            response_language=body.response_language,
-            language_notes=body.language_notes,
-            generation_config=body.generation_config,
-            tool_rules=(
-                [rule.model_dump() for rule in body.tools] if body.tools is not None else None
-            ),
-            skill_defaults=(
-                [entry.model_dump() for entry in body.skills] if body.skills is not None else None
-            ),
-            locales=(
-                [locale.model_dump() for locale in body.locales]
-                if body.locales is not None
-                else None
-            ),
+            **persona_patch_args(body),
         )
         record_persona_audit(
             session,

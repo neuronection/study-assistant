@@ -758,6 +758,19 @@ type PersonaSkillVariables = dict[str, Any]
 type SkillVariablesSchema = dict[str, Any]
 
 
+class PersonaAvatarDict(TypedDict, total=False):
+    data_url: str
+
+
+class PersonaTagDict(TypedDict, total=False):
+    label: str
+    icon: str
+    image_url: str
+
+
+type PersonaTagList = list[PersonaTagDict]
+
+
 class PersonaVariableSnapshot(TypedDict, total=False):
     now: str
     user_display_name: str
@@ -995,6 +1008,8 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "ai_persona_versions.variables_schema": "PersonaVariablesSchema",
     "ai_persona_versions.generation_config": "PersonaGenerationConfig",
     "ai_persona_skill_defaults.variables": "PersonaSkillVariables",
+    "ai_personas.avatar": "PersonaAvatarDict",
+    "ai_personas.tags": "PersonaTagList",
     "step_attempts.feedback": "FeedbackList",
     "step_attempts.response": "StepResponse",
     "step_attempts.state": "StepState",
@@ -1049,6 +1064,8 @@ PAYLOAD_TYPES: dict[str, object] = {
     "PersonaVariablesSchema": PersonaVariablesSchema,
     "PersonaGenerationConfig": PersonaGenerationConfig,
     "PersonaSkillVariables": PersonaSkillVariables,
+    "PersonaAvatarDict": PersonaAvatarDict,
+    "PersonaTagList": PersonaTagList,
     "PersonaVariableSnapshot": PersonaVariableSnapshot,
     "StepFeedbackList": StepFeedbackList,
     "StepResponse": StepResponse,

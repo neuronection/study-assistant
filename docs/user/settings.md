@@ -104,7 +104,11 @@ The Tools tab gathers every web-facing and indexing surface:
 - **Personas** — personal behavior presets for chat. Create one, duplicate a
   published instance persona, or leave the default. A persona can narrow the
   tools you already have but cannot unlock new ones; it only applies from the
-  next message. See [Chat with your tutor](chat.md).
+  next message. Personas may also show an optional avatar (a png, jpeg or webp
+  image data URL decoded to at most 96 KiB) and up to 8 authored tags with
+  unique labels (1–32 characters), an optional short icon (16 characters), or a
+  logo image data URL (decoded to at most 32 KiB). See
+  [Chat with your tutor](chat.md).
 
 ## Instance personas (admin)
 

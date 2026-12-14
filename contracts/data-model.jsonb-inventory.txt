@@ -27,6 +27,8 @@ ai_interactions.skill_version_ids :: keep-open resolved task/persona skill versi
 ai_persona_skill_defaults.variables :: keep-open scalar persona skill variable map
 ai_persona_versions.generation_config :: keep-open bounded server persona generation config (stored only, never model/provider/secret)
 ai_persona_versions.variables_schema :: keep-open server projection of the persona variable allowlist (additionalProperties false)
+ai_personas.avatar :: keep-open optional typed avatar image data URL (PersonaAvatarDict)
+ai_personas.tags :: keep-open authored persona tag list with optional tag icons/logos (PersonaTagList)
 attempts.meta :: keep-open attempt metadata
 audit_events.details :: keep-open bounded non-secret admin display metadata (role/is_active; never credentials)
 step_up_proofs.methods :: keep-open proof method labels (password; never secret material)

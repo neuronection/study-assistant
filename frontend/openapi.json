@@ -12919,6 +12919,20 @@
         "title": "PatternProposeIn",
         "type": "object"
       },
+      "PersonaAvatar": {
+        "additionalProperties": false,
+        "properties": {
+          "data_url": {
+            "title": "Data Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data_url"
+        ],
+        "title": "PersonaAvatar",
+        "type": "object"
+      },
       "PersonaBootstrapOut": {
         "properties": {
           "default": {
@@ -12980,6 +12994,16 @@
             "default": "neutral",
             "title": "Accent",
             "type": "string"
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "copyable": {
             "default": true,
@@ -13048,6 +13072,13 @@
               }
             ],
             "title": "Status"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaTag-Input"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "template_engine": {
             "anyOf": [
@@ -13143,6 +13174,16 @@
             "title": "Accent",
             "type": "string"
           },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "copyable": {
             "title": "Copyable",
             "type": "boolean"
@@ -13224,6 +13265,13 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaTag-Output"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "tools": {
             "items": {
@@ -13338,6 +13386,16 @@
             "title": "Accent",
             "type": "string"
           },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "copyable": {
             "title": "Copyable",
             "type": "boolean"
@@ -13426,6 +13484,13 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaTag-Output"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "tools": {
             "items": {
@@ -13568,6 +13633,16 @@
             "title": "Accent",
             "type": "string"
           },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "copyable": {
             "title": "Copyable",
             "type": "boolean"
@@ -13636,6 +13711,13 @@
             "title": "Status",
             "type": "string"
           },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaTag-Output"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -13671,6 +13753,16 @@
               }
             ],
             "title": "Accent"
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "copyable": {
             "anyOf": [
@@ -13792,6 +13884,20 @@
               }
             ],
             "title": "Skills"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PersonaTag-Input"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
           },
           "template_engine": {
             "anyOf": [
@@ -14041,6 +14147,67 @@
           }
         },
         "title": "PersonaSkillsPut",
+        "type": "object"
+      },
+      "PersonaTag-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "PersonaTag",
+        "type": "object"
+      },
+      "PersonaTag-Output": {
+        "$ref": "#/components/schemas/PersonaTagPayload"
+      },
+      "PersonaTagPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "icon": {
+            "title": "Icon",
+            "type": "string"
+          },
+          "image_url": {
+            "title": "Image Url",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "PersonaTagPayload",
         "type": "object"
       },
       "PersonaToolCatalogEntryOut": {

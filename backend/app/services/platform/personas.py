@@ -13,11 +13,13 @@ persona rule can never add a tool the runtime did not entitle.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final, cast
@@ -65,6 +67,7 @@ from ...domain.models import (
     User,
     utcnow,
 )
+from ...domain.payloads import PersonaAvatarDict, PersonaTagList
 from .skills import SkillsError, SkillService
 
 PERSONAS_FLAG_KEY: Final = "ai.personas_enabled"
@@ -1330,9 +1333,24 @@ CONTENT_LOCALE_RE: Final = re.compile(r"^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$")
 PERSONA_NAME_MAX: Final = 40
 PERSONA_DESCRIPTION_MAX: Final = 120
 PERSONA_NOTES_MAX: Final = 500
+PERSONA_TAGS_MAX: Final = 8
+PERSONA_TAG_LABEL_MAX: Final = 32
+PERSONA_TAG_ICON_MAX: Final = 16
+PERSONA_AVATAR_MAX_BYTES: Final = 96 * 1024
+PERSONA_TAG_IMAGE_MAX_BYTES: Final = 32 * 1024
+IMAGE_DATA_URL_RE: Final = re.compile(
+    r"^data:image/(?P<kind>png|jpeg|webp);base64,(?P<data>[A-Za-z0-9+/]+={0,2})$"
+)
 GENERATION_CONFIG_KEYS: Final[frozenset[str]] = frozenset(
     {"temperature", "top_p", "max_tokens", "stop"}
 )
+
+
+class _AvatarOmitted:
+    pass
+
+
+_AVATAR_OMITTED: Final = _AvatarOmitted()
 
 
 def normalize_persona_name(value: str) -> str:
@@ -1420,6 +1438,103 @@ def validate_persona_metadata(
             f"language_notes must be at most {PERSONA_NOTES_MAX} characters",
         )
     return cleaned_name, description
+
+
+def _matches_image_magic(kind: str, decoded: bytes) -> bool:
+    if kind == "png":
+        return decoded.startswith(b"\x89PNG\r\n\x1a\n")
+    if kind == "jpeg":
+        return decoded.startswith(b"\xff\xd8\xff")
+    return len(decoded) >= 12 and decoded[:4] == b"RIFF" and decoded[8:12] == b"WEBP"
+
+
+def _validate_image_data_url(raw: Any, *, max_bytes: int, field_label: str, code: str) -> str:
+    if not isinstance(raw, str):
+        raise PersonaError(code, f"{field_label} must be a png, jpeg or webp data URL")
+    match = IMAGE_DATA_URL_RE.match(raw)
+    if match is None:
+        raise PersonaError(code, f"{field_label} must be a png, jpeg or webp data URL")
+    try:
+        decoded = base64.b64decode(match.group("data"), validate=True)
+    except (binascii.Error, ValueError) as error:
+        raise PersonaError(code, f"{field_label} is not valid base64") from error
+    if len(decoded) > max_bytes:
+        raise PersonaError(code, f"{field_label} exceeds {max_bytes // 1024} KiB")
+    if not _matches_image_magic(match.group("kind"), decoded):
+        raise PersonaError(code, f"{field_label} does not match its declared image type")
+    return raw
+
+
+def validate_persona_avatar(value: Any) -> dict[str, str] | None:
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise PersonaError("invalid_avatar", "avatar must be an object or null")
+    unknown = set(value) - {"data_url"}
+    if unknown:
+        raise PersonaError("invalid_avatar", "avatar may only contain data_url")
+    data_url = _validate_image_data_url(
+        value.get("data_url"),
+        max_bytes=PERSONA_AVATAR_MAX_BYTES,
+        field_label="avatar",
+        code="invalid_avatar",
+    )
+    return {"data_url": data_url}
+
+
+def validate_persona_tags(value: Any) -> list[dict[str, str]]:
+    if value is None:
+        return []
+    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+        raise PersonaError("invalid_tags", "tags must be a list")
+    if len(value) > PERSONA_TAGS_MAX:
+        raise PersonaError("invalid_tags", f"at most {PERSONA_TAGS_MAX} tags are allowed")
+    cleaned: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for entry in value:
+        if not isinstance(entry, Mapping):
+            raise PersonaError("invalid_tags", "each tag must be an object")
+        unknown = set(entry) - {"label", "icon", "image_url"}
+        if unknown:
+            raise PersonaError("invalid_tags", "tag may only contain label, icon and image_url")
+        raw_label = entry.get("label")
+        if not isinstance(raw_label, str):
+            raise PersonaError("invalid_tags", "tag label is required")
+        label = raw_label.strip()
+        if not 1 <= len(label) <= PERSONA_TAG_LABEL_MAX:
+            raise PersonaError(
+                "invalid_tags", f"tag label must be 1-{PERSONA_TAG_LABEL_MAX} characters"
+            )
+        key = unicodedata.normalize("NFKC", label).casefold()
+        if key in seen:
+            raise PersonaError("invalid_tags", f"duplicate tag label '{label}'")
+        seen.add(key)
+        clean_tag: dict[str, str] = {"label": label}
+        raw_icon = entry.get("icon")
+        if raw_icon is not None:
+            if not isinstance(raw_icon, str):
+                raise PersonaError("invalid_tags", "tag icon must be a string")
+            icon = raw_icon.strip()
+            if icon:
+                if len(icon) > PERSONA_TAG_ICON_MAX:
+                    raise PersonaError(
+                        "invalid_tags",
+                        f"tag icon must be at most {PERSONA_TAG_ICON_MAX} characters",
+                    )
+                clean_tag["icon"] = icon
+        raw_image = entry.get("image_url")
+        if raw_image is not None:
+            if not isinstance(raw_image, str):
+                raise PersonaError("invalid_tags", "tag image_url must be a string")
+            if raw_image.strip():
+                clean_tag["image_url"] = _validate_image_data_url(
+                    raw_image,
+                    max_bytes=PERSONA_TAG_IMAGE_MAX_BYTES,
+                    field_label="tag image_url",
+                    code="invalid_tags",
+                )
+        cleaned.append(clean_tag)
+    return cleaned
 
 
 def validate_response_language(value: str | None) -> str:
@@ -1921,6 +2036,8 @@ def create_persona(
     description: str = "",
     icon: str = "sparkles",
     accent: str = "neutral",
+    avatar: dict[str, Any] | None = None,
+    tags: Sequence[dict[str, Any]] | None = None,
     copyable: bool = True,
     prompt_template: str = "",
     variables_schema: dict[str, Any] | None = None,
@@ -1948,6 +2065,8 @@ def create_persona(
         accent=accent,
         language_notes=language_notes,
     )
+    clean_avatar = validate_persona_avatar(avatar)
+    clean_tags = validate_persona_tags(tags)
     normalized = normalize_persona_name(name)
     _ensure_unique_name(
         db,
@@ -1993,6 +2112,8 @@ def create_persona(
         description=description,
         icon=icon,
         accent=accent,
+        avatar=clean_avatar,
+        tags=clean_tags,
         status=resolved_status,
         forked_from_id=forked_from_id,
         copyable=copyable,
@@ -2033,6 +2154,8 @@ def update_persona(
     description: str | None = None,
     icon: str | None = None,
     accent: str | None = None,
+    avatar: dict[str, Any] | _AvatarOmitted | None = _AVATAR_OMITTED,
+    tags: Sequence[dict[str, Any]] | None = None,
     copyable: bool | None = None,
     prompt_template: str | None = None,
     variables_schema: dict[str, Any] | None = None,
@@ -2050,6 +2173,16 @@ def update_persona(
     resolved_description = description if description is not None else persona.description
     resolved_icon = icon if icon is not None else persona.icon
     resolved_accent = accent if accent is not None else persona.accent
+    resolved_avatar = (
+        validate_persona_avatar(avatar)
+        if not isinstance(avatar, _AvatarOmitted)
+        else (dict(persona.avatar) if persona.avatar is not None else None)
+    )
+    resolved_tags = (
+        validate_persona_tags(tags)
+        if tags is not None
+        else [dict(tag) for tag in (persona.tags or [])]
+    )
     resolved_name, resolved_description = validate_persona_metadata(
         name=resolved_name,
         description=resolved_description,
@@ -2136,6 +2269,8 @@ def update_persona(
     persona.description = resolved_description
     persona.icon = resolved_icon
     persona.accent = resolved_accent
+    persona.avatar = cast(PersonaAvatarDict | None, resolved_avatar)
+    persona.tags = cast(PersonaTagList, resolved_tags)
     if copyable is not None:
         persona.copyable = copyable
     persona.updated_by = actor_id
@@ -2216,6 +2351,8 @@ def duplicate_persona(
         description=source.description,
         icon=source.icon,
         accent=source.accent,
+        avatar=dict(source.avatar) if source.avatar is not None else None,
+        tags=[dict(tag) for tag in (source.tags or [])],
         copyable=True,
         prompt_template=version.prompt_template,
         variables_schema=dict(version.variables_schema or {}),
@@ -2669,8 +2806,10 @@ __all__ = [
     "update_persona",
     "validate_generation_config",
     "validate_locales",
+    "validate_persona_avatar",
     "validate_persona_metadata",
     "validate_persona_save",
+    "validate_persona_tags",
     "validate_persona_template",
     "validate_persona_variables_schema",
     "validate_response_language",
