@@ -41,15 +41,17 @@ _ALIAS_PREFIXES = tuple(sorted(ALIAS_CANONICAL, key=len, reverse=True))
 
 
 def canonical_alias(path: str) -> tuple[str, str]:
-    """Resolve a request path to ``(alias_prefix, canonical_path)``.
+    """Resolve a request path to ``(alias_prefix, canonical_prefix)``.
 
     Longest-prefix match on a path boundary (``path == prefix`` or
-    ``path.startswith(prefix + "/")``); the canonical keeps the alias's
-    suffix. An unmatched path is its own alias with no canonical.
+    ``path.startswith(prefix + "/")``). The canonical is the fixed mapped
+    prefix only — never the suffixed path — so an id-bearing suffix can
+    never enter the telemetry record. An unmatched path is its own alias
+    with no canonical.
     """
     for prefix in _ALIAS_PREFIXES:
         if path == prefix or path.startswith(prefix + "/"):
-            return prefix, ALIAS_CANONICAL[prefix] + path[len(prefix) :]
+            return prefix, ALIAS_CANONICAL[prefix]
     return path, ""
 
 

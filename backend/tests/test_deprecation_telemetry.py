@@ -70,15 +70,15 @@ def test_alias_subpath_keeps_its_suffix(
     _assert_single_hit(
         caplog,
         alias="/api/v1/providers",
-        canonical="/api/v1/ai/providers/presets",
+        canonical="/api/v1/ai/providers",
         method="GET",
     )
 
 
-def test_alias_mapping_keeps_the_documented_subpath_suffix() -> None:
+def test_alias_mapping_ignores_the_subpath_suffix() -> None:
     assert canonical_alias("/api/v1/skills/versions") == (
         "/api/v1/skills",
-        "/api/v1/tools/skills/versions",
+        "/api/v1/tools/skills",
     )
 
 
