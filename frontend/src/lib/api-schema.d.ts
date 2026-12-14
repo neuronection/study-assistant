@@ -15122,7 +15122,7 @@ export interface components {
          * @description Closed action set: a proof for one action never authorizes another.
          * @enum {string}
          */
-        StepUpAction: "role_change" | "grant_admin" | "export" | "break_glass" | "mfa_change" | "tenant_switch" | "bulk" | "reset_credential" | "force_logout" | "delete";
+        StepUpAction: "role_change" | "grant_admin" | "export" | "break_glass" | "mfa_change" | "tenant_switch" | "bulk" | "reset_credential" | "force_logout" | "delete" | "ai_config" | "persona_admin" | "tool_connector";
         /** StepUpProofIn */
         StepUpProofIn: {
             action: components["schemas"]["StepUpAction"];

@@ -22044,7 +22044,10 @@
           "bulk",
           "reset_credential",
           "force_logout",
-          "delete"
+          "delete",
+          "ai_config",
+          "persona_admin",
+          "tool_connector"
         ],
         "title": "StepUpAction",
         "type": "string"

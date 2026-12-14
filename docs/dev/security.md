@@ -146,21 +146,39 @@ per-product plaintext-tolerance ledger.
   back to a best-effort audit. `audit_events.details` carries bounded
   non-secret display fields. Pinned by
   `tests/test_admin_transactional.py`.
-- **User-admin step-up is a real password mechanism.** Study installs the
-  auth-kit 0.8 `PasswordStepUpVerifier` with a product-owned SQL proof store
-  (`step_up_proofs`, migration `0043_auth_step_up_proofs`):
+- **Sensitive admin surfaces use a real password step-up.** Study installs
+  the auth-kit 0.9 `PasswordStepUpVerifier` with a product-owned SQL proof
+  store (`step_up_proofs`, migration `0043_auth_step_up_proofs`):
   `POST /api/v1/auth/step-up` verifies the caller's current password and
   registers a proof bound to the **session family** and exactly one
-  `StepUpAction`. The kit's mounted `/api/v1/admin/users` mutations refuse a
-  missing, expired, wrong-action or other-family proof with
-  `403 {"code": "step_up_required", "action": …}`: role changes
-  (`role_change`), admin grants (`grant_admin`), password resets
-  (`reset_credential`), force-logout and deactivation (`force_logout`). A
+  `StepUpAction`. The kit's mounted `/api/v1/admin/users` mutations and the
+  product routes below refuse a missing, expired, wrong-action or
+  other-family proof with `403 {"code": "step_up_required", "action": …}`:
+  role changes (`role_change`), admin grants (`grant_admin`), password resets
+  (`reset_credential`), force-logout and deactivation (`force_logout`), AI
+  configuration (`ai_config`) and instance personas (`persona_admin`). A
   successful proof is audited (`auth.step_up`, outcome `ok`); refusals and
   wrong passwords (`401 step_up_failed`) are audited `denied`. Proofs expire
   after the kit's 600-second TTL and are never reused across actions or
   families; the password itself is never stored or logged. Do not describe a
   UI confirmation as step-up.
+  - **AI configuration (`ai_config`):** every system-scoped admin mutation
+    under the `ai.tasks` resource — provider create/update/delete/test,
+    model discovery, preset setup, set-default, model create/update/delete,
+    task assignments, capability defaults and budgets — asks for a fresh
+    proof. Study's
+    `ai.tasks` scopes are `system` only, so there is no user-scope exception.
+    The web-search provider routes (`/tools/web-search`) and the user-safe
+    effective reads/summaries/usage/preset reads stay un-gated; the admin
+    route manifest is the authority for the mapping.
+  - **Instance personas (`persona_admin`):** every `/api/v1/admin/personas`
+    mutation (create, update, publish, archive, move-to-draft, restore,
+    default, lock) asks for a fresh proof. Personal `/api/v1/personas*`
+    routes are the caller's own data and stay un-gated.
+  - **Ordering:** route authorization (`require_admin`) and the hidden-404
+    scope resolution run first, then the proof, then the mutation. A
+    non-admin always sees the ordinary `403 admin access required`, never a
+    step-up challenge, and a foreign/private id stays a hidden 404.
   - **Familyless/local-boot waiver:** a session token without an `fid`
     (the familyless local-boot shape) cannot carry a family-bound proof. The
     verifier fails closed with `403 step_up_unavailable`; user administration
@@ -168,13 +186,14 @@ per-product plaintext-tolerance ledger.
     password-less desktop owner is expected to use the DIM session family,
     and a password not being set is an explicit product limitation, not a
     step-up bypass.
-  - **Admin-surface scope — study:** `app.users` declares
-    `safety.step_up: {mode: "mechanism", test:
-    "backend/tests/test_step_up.py::test_role_change_requires_a_fresh_password_proof"}`.
-    Other study resources whose actions do not map to the kit's closed
-    `StepUpAction` set keep the dated, owned delta
-    (`{mode: "delta", owner: "study", expiry: "2027-02-01"}`); the gate
-    refuses an expired delta or a mechanism without a proof test.
+  - **Admin-surface scope — study:** `app.users`, `ai.tasks` and
+    `tools.personas` declare `safety.step_up: {mode: "mechanism", test: …}`
+    with the proof tests in `backend/tests/test_step_up.py` and
+    `backend/tests/test_step_up_admin_surfaces.py`. Other study resources
+    whose actions do not map to the kit's closed `StepUpAction` set keep the
+    dated, owned delta (`{mode: "delta", owner: "study", expiry:
+    "2027-02-01"}`); the gate refuses an expired delta or a mechanism
+    without a proof test.
 - **App-level rate limiting + hardened response headers.** The
   kit's family limiter (`nx_auth.ratelimit`) mounts with study's policy:
   in-memory counter (single-process topology), Settings-routed

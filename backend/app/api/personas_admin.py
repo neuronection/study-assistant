@@ -9,8 +9,9 @@ back with the session.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from nx_auth.principal import Principal
+from nx_auth.stepup import StepUpAction, require_step_up
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -52,6 +53,19 @@ router = APIRouter(prefix="/admin/personas", tags=["personas-admin"])
 defaults_router = APIRouter(tags=["personas-admin"])
 
 
+_persona_admin_step_up = require_step_up(StepUpAction.PERSONA_ADMIN)
+
+
+def _require_persona_admin_proof(request: Request, actor: Principal) -> None:
+    """Demand a fresh PERSONA_ADMIN proof after authz/scope resolution.
+
+    `require_admin` runs first (all routes below), and the caller resolves
+    the system-scoped row first, so a non-admin or a user-scope/foreign id
+    answers with the ordinary refusal/404 before any challenge.
+    """
+    _persona_admin_step_up(request=request, principal=actor)
+
+
 def _version_out(version: object, current_id: str | None) -> PersonaVersionOut:
     from .personas import _version_out as _serialize_version
 
@@ -85,9 +99,11 @@ def admin_list_personas(
 @router.post("", response_model=PersonaDetailOut, status_code=201)
 def admin_create_persona(
     body: PersonaCreate,
+    request: Request,
     actor: Principal = Depends(require_admin),
     session: Session = Depends(get_session),
 ) -> PersonaDetailOut:
+    _require_persona_admin_proof(request, actor)
     try:
         persona = create_persona(
             session,
@@ -144,11 +160,13 @@ def admin_get_persona(
 def admin_patch_persona(
     persona_id: str,
     body: PersonaPatch,
+    request: Request,
     actor: Principal = Depends(require_admin),
     session: Session = Depends(get_session),
 ) -> PersonaDetailOut:
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
+        _require_persona_admin_proof(request, actor)
         update_persona(
             session,
             persona,
@@ -193,11 +211,13 @@ def admin_patch_persona(
 def admin_publish_persona(
     persona_id: str,
     body: AdminPersonaPublishIn,
+    request: Request,
     actor: Principal = Depends(require_admin),
     session: Session = Depends(get_session),
 ) -> PersonaVersionOut:
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
+        _require_persona_admin_proof(request, actor)
         version = publish_persona(
             session,
             persona,
@@ -220,11 +240,13 @@ def admin_publish_persona(
 @router.post("/{persona_id}/archive", response_model=PersonaDetailOut)
 def admin_archive_persona(
     persona_id: str,
+    request: Request,
     actor: Principal = Depends(require_admin),
     session: Session = Depends(get_session),
 ) -> PersonaDetailOut:
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
+        _require_persona_admin_proof(request, actor)
         archive_persona(session, persona, actor_id=actor.user_id)
         record_persona_audit(
             session,
@@ -242,6 +264,7 @@ def admin_archive_persona(
 @router.post("/{persona_id}/draft", response_model=PersonaDetailOut)
 def admin_move_persona_to_draft(
     persona_id: str,
+    request: Request,
     actor: Principal = Depends(require_admin),
     session: Session = Depends(get_session),
 ) -> PersonaDetailOut:
@@ -256,6 +279,7 @@ def admin_move_persona_to_draft(
     """
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
+        _require_persona_admin_proof(request, actor)
         version = move_persona_to_draft(session, persona, actor_id=actor.user_id)
         record_persona_audit(
             session,
@@ -320,6 +344,7 @@ def admin_version_diff(
 def admin_restore_version(
     persona_id: str,
     version: int,
+    request: Request,
     actor: Principal = Depends(require_admin),
     session: Session = Depends(get_session),
 ) -> PersonaVersionOut:
@@ -335,6 +360,7 @@ def admin_restore_version(
         )
         if source is None:
             raise PersonaError("version_not_found", "version not found")
+        _require_persona_admin_proof(request, actor)
         restored = restore_persona_version(
             session, persona, source_version=source, actor_id=actor.user_id
         )
@@ -376,6 +402,7 @@ def admin_get_default(
 @defaults_router.put("", response_model=PersonaDefaultOut)
 def admin_set_default(
     body: PersonaDefaultPut,
+    request: Request,
     scope: str = Query(default="system"),
     locked: bool | None = Query(default=None),
     actor: Principal = Depends(require_admin),
@@ -386,6 +413,7 @@ def admin_set_default(
             status_code=422,
             detail={"code": "invalid_scope", "message": "admin defaults are system-only"},
         )
+    _require_persona_admin_proof(request, actor)
     try:
         row = set_system_default(
             session,
@@ -409,9 +437,11 @@ def admin_set_default(
 @defaults_router.put("/lock", response_model=PersonaDefaultOut)
 def admin_lock_default(
     body: PersonaDefaultLockPut,
+    request: Request,
     actor: Principal = Depends(require_admin),
     session: Session = Depends(get_session),
 ) -> PersonaDefaultOut:
+    _require_persona_admin_proof(request, actor)
     try:
         row = set_system_default_locked(session, locked=body.locked)
         record_persona_audit(

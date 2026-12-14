@@ -102,12 +102,13 @@ export default async function setup() {
   // admin — the instance is re-created per run so this is always new).
   // The onboarding wizard's "fresh" state is provider/course-based, not
   // user-count-based, so test 01's fresh-boot expectation is unaffected.
+  const SERVICE_PASSWORD = 'E2E-service-not-a-real-secret'
   const register = await fetch(`${baseUrl}/api/v1/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       email: 'e2e-runner@example.test',
-      password: 'E2E-service-not-a-real-secret',
+      password: SERVICE_PASSWORD,
     }),
   })
   if (!register.ok) {
@@ -184,6 +185,7 @@ export default async function setup() {
       serviceCookie,
       csrfToken,
       profileId,
+      servicePassword: SERVICE_PASSWORD,
     })
   )
 }

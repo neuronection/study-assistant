@@ -195,9 +195,9 @@ def test_wrong_password_is_401_and_audited_as_denied(
 def test_a_missing_session_family_fails_closed(raw_client: TestClient) -> None:
     app = raw_client.app
     assert isinstance(app, FastAPI)
-    # `mint_session` mints a real session token without a family (`fid`), the
-    # familyless local-boot shape: a family-bound proof is impossible.
-    cookie, csrf, _profile = mint_session(app)
+    # A real session token without a family (`fid`) is the familyless
+    # local-boot shape: a family-bound proof is impossible.
+    cookie, csrf, _profile = mint_session(app, family=False)
     familyless = AnonymousTestClient(app, headers={"Cookie": cookie, "X-CSRF-Token": csrf})
     response = familyless.post(
         "/api/v1/auth/step-up",

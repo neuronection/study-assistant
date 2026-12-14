@@ -7,6 +7,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from nx_auth.deps import get_current_user
 from nx_auth.principal import Principal
+from nx_auth.stepup import StepUpAction, require_step_up
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -87,6 +88,20 @@ models_router = APIRouter(tags=["ai"])
 tasks_router = APIRouter(tags=["ai"])
 search_router = APIRouter(tags=["ai"])
 courses_router = APIRouter(tags=["ai"])
+
+
+_ai_config_step_up = require_step_up(StepUpAction.AI_CONFIG)
+
+
+def _require_ai_config_proof(request: Request, actor: Principal) -> None:
+    """Demand a fresh AI_CONFIG proof after authz/scope resolution.
+
+    Study's `ai.tasks` admin surface is system-scoped, so every mutating
+    AI-config route is an admin mutation: a live admin session is not proof
+    of presence. Callers resolve the target row (or its 404) first so a
+    missing/foreign row and a non-admin both answer before the challenge.
+    """
+    _ai_config_step_up(request=request, principal=actor)
 
 
 def _audit_ai(session: Session, actor: Principal, action: str, resource: str) -> None:
@@ -348,9 +363,11 @@ class SetupOut(BaseModel):
 def setup_preset_provider(
     preset_key: str,
     body: ProviderSetupIn,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> SetupOut:
+    _require_ai_config_proof(request, actor)
     service = ProvidersService(session)
     options = None
     if body.options is not None:
@@ -415,9 +432,13 @@ class SetDefaultIn(BaseModel):
 def set_provider_default(
     provider_id: str,
     body: SetDefaultIn,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> TaskOut:
+    if session.get(Provider, provider_id) is None:
+        raise HTTPException(status_code=404, detail="provider not found")
+    _require_ai_config_proof(request, actor)
     try:
         set_default_model(session, provider_id, body.model_name, body.task)
     except ProviderError as error:
@@ -480,9 +501,11 @@ def list_providers(session: Session = Depends(get_session)) -> list[ProviderOut]
 )
 def create_provider(
     body: ProviderCreate,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> ProviderOut:
+    _require_ai_config_proof(request, actor)
     service = ProvidersService(session)
     provider: Provider | None = None
     try:
@@ -517,9 +540,13 @@ def create_provider(
 def update_provider(
     provider_id: str,
     body: ProviderUpdate,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> ProviderOut:
+    if session.get(Provider, provider_id) is None:
+        raise HTTPException(status_code=404, detail="provider not found")
+    _require_ai_config_proof(request, actor)
     service = ProvidersService(session)
     try:
         provider = service.update(
@@ -550,9 +577,13 @@ def update_provider(
 )
 def delete_provider(
     provider_id: str,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> None:
+    if session.get(Provider, provider_id) is None:
+        raise HTTPException(status_code=404, detail="provider not found")
+    _require_ai_config_proof(request, actor)
     if not ProvidersService(session).delete(provider_id):
         raise HTTPException(status_code=404, detail="provider not found")
     _audit_ai(session, actor, "admin.ai.provider_delete", provider_id)
@@ -566,6 +597,7 @@ def delete_provider(
 )
 def test_provider(
     provider_id: str,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> ProviderOut:
@@ -573,6 +605,7 @@ def test_provider(
     provider = session.get(Provider, provider_id)
     if provider is None:
         raise HTTPException(status_code=404, detail="provider not found")
+    _require_ai_config_proof(request, actor)
     if provider.type == "decision":
         probe = _probe_provider(session, provider)
         service.record_status(
@@ -645,6 +678,7 @@ def _remote_error_detail(service: ProvidersService, provider: Provider, error: E
 )
 def discover_models(
     provider_id: str,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> list[ModelOut]:
@@ -652,6 +686,7 @@ def discover_models(
     provider = session.get(Provider, provider_id)
     if provider is None:
         raise HTTPException(status_code=404, detail="provider not found")
+    _require_ai_config_proof(request, actor)
     try:
         models = service.discover(provider)
         service.record_status(provider, ok=True, error=None, model_count=len(models))
@@ -719,6 +754,7 @@ def list_models(
 def create_model(
     body: ModelCreateIn,
     response: Response,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> ModelOut:
@@ -727,6 +763,7 @@ def create_model(
     provider = session.get(Provider, body.provider_id)
     if provider is None:
         raise HTTPException(status_code=404, detail="provider not found")
+    _require_ai_config_proof(request, actor)
     external_id = body.external_id.strip()
     if not external_id:
         raise HTTPException(status_code=422, detail="external_id is required")
@@ -789,12 +826,14 @@ def create_model(
 )
 def delete_model(
     model_id: str,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> None:
     model = session.get(AiModel, model_id)
     if model is None:
         raise HTTPException(status_code=404, detail="model not found")
+    _require_ai_config_proof(request, actor)
     for assignment in session.scalars(select(TaskAssignment)):
         if assignment.model_id == model_id:
             assignment.model_id = None
@@ -828,12 +867,14 @@ def delete_model(
 def update_model(
     model_id: str,
     body: ModelUpdate,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> ModelOut:
     model = session.get(AiModel, model_id)
     if model is None:
         raise HTTPException(status_code=404, detail="model not found")
+    _require_ai_config_proof(request, actor)
     if body.label is not None:
         model.label = body.label
     if body.enabled is not None:
@@ -965,9 +1006,11 @@ def _decision_inherit_label(session: Session, requires: str) -> str | None:
 def put_task_default(
     requires: str,
     body: TaskAssignmentIn,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> DefaultTaskOut:
+    _require_ai_config_proof(request, actor)
     try:
         assignment = assign_default_task(session, requires, body.model_id, body.fallback_model_id)
     except ProviderError as error:
@@ -998,6 +1041,7 @@ class BudgetIn(BaseModel):
 def put_task_budget(
     task: str,
     body: BudgetIn,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> TaskOut:
@@ -1006,6 +1050,7 @@ def put_task_budget(
     assignment = session.get(TaskAssignment, task)
     if assignment is None:
         raise HTTPException(status_code=404, detail="unknown task")
+    _require_ai_config_proof(request, actor)
     params = dict(assignment.params or {})
     if body.monthly_cap_usd is None:
         params.pop("monthly_cap_micros", None)
@@ -1042,9 +1087,11 @@ def put_task_budget(
 def put_task(
     task: str,
     body: TaskAssignmentIn,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> TaskOut:
+    _require_ai_config_proof(request, actor)
     try:
         assignment = assign_task(session, task, body.model_id, body.fallback_model_id)
     except ProviderError as error:
