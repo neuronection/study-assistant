@@ -9,9 +9,11 @@ gate. Version content is immutable; every save returns the new version.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, NotRequired, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
+
+_LOCALE_PATTERN = r"^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
 
 
 class _Closed(BaseModel):
@@ -19,7 +21,7 @@ class _Closed(BaseModel):
 
 
 class PersonaToolRuleIn(_Closed):
-    tool_key: str = Field(min_length=1, max_length=200)
+    tool_key: str = Field(min_length=1, max_length=128)
     mode: str = "inherit"
 
 
@@ -38,7 +40,7 @@ class PersonaSkillDefaultIn(_Closed):
     skill_version_id: str | None = None
     activation: str = "off"
     variables: dict[str, Any] = Field(default_factory=dict)
-    priority: int = 0
+    priority: int = Field(default=0, ge=0, le=1000)
 
 
 class PersonaSkillDefaultOut(BaseModel):
@@ -73,11 +75,12 @@ class PersonaTag(_Closed):
 
 
 class PersonaLocaleIn(_Closed):
-    locale: str = Field(min_length=2, max_length=35)
-    name: str = Field(min_length=1, max_length=80)
-    description: str = Field(default="", max_length=160)
+    locale: str = Field(min_length=2, max_length=35, pattern=_LOCALE_PATTERN)
+    name: str = Field(min_length=1, max_length=40)
+    description: str = Field(default="", max_length=120)
     language_notes: str = Field(default="", max_length=500)
     prompt_template: str | None = None
+    source: Literal["authored", "machine"] | None = None
 
 
 class PersonaLocaleOut(BaseModel):
@@ -89,6 +92,10 @@ class PersonaLocaleOut(BaseModel):
     language_notes: str = ""
     status: str
     source: str
+    source_hash: str | None = None
+    reviewed_by: str | None = None
+    reviewed_at: datetime | None = None
+    stale: bool | None = None
     content_hash: str
 
 
@@ -108,6 +115,19 @@ class PersonaVersionOut(BaseModel):
     is_current: bool = False
 
 
+class PersonaDraftOut(BaseModel):
+    revision: int
+    name: str
+    description: str
+    icon: str
+    accent: str
+    avatar: PersonaAvatar | None = None
+    tags: list[PersonaTag] = Field(default_factory=list)
+    copyable: bool
+    version_id: str | None = None
+    updated_at: datetime | None = None
+
+
 class PersonaOut(BaseModel):
     id: str
     key: str
@@ -125,6 +145,11 @@ class PersonaOut(BaseModel):
     updated_at: datetime
     current_version: PersonaVersionOut | None = None
     latest_version: PersonaVersionOut | None = None
+    draft: PersonaDraftOut | None = None
+    is_default: bool | None = None
+    inherited_default: bool | None = None
+    default_source: str | None = None
+    default_locked: bool | None = None
 
 
 class PersonaDetailOut(PersonaOut):
@@ -140,16 +165,19 @@ class PersonaDuplicateOut(PersonaDetailOut):
 
 class PersonaCreate(_Closed):
     name: str = Field(min_length=1, max_length=40)
-    description: str = Field(default="", max_length=160)
+    description: str = Field(default="", max_length=120)
     icon: str = "sparkles"
     accent: str = "neutral"
     avatar: PersonaAvatar | None = None
     tags: list[PersonaTag] = Field(default_factory=list)
     copyable: bool = True
-    prompt_template: str = ""
+    prompt_template: str = Field(default="", max_length=8192)
     variables_schema: dict[str, Any] = Field(default_factory=dict)
     template_engine: str | None = None
     response_language: str = "auto"
+    default_locale: str | None = Field(
+        default=None, min_length=2, max_length=35, pattern=_LOCALE_PATTERN
+    )
     language_notes: str = Field(default="", max_length=500)
     generation_config: dict[str, Any] = Field(default_factory=dict)
     tools: list[PersonaToolRuleIn] = Field(default_factory=list)
@@ -160,21 +188,25 @@ class PersonaCreate(_Closed):
 
 class PersonaPatch(_Closed):
     name: str | None = Field(default=None, min_length=1, max_length=40)
-    description: str | None = Field(default=None, max_length=160)
+    description: str | None = Field(default=None, max_length=120)
     icon: str | None = None
     accent: str | None = None
     avatar: PersonaAvatar | None = None
     tags: list[PersonaTag] | None = None
     copyable: bool | None = None
-    prompt_template: str | None = None
+    prompt_template: str | None = Field(default=None, max_length=8192)
     variables_schema: dict[str, Any] | None = None
     template_engine: str | None = None
     response_language: str | None = None
+    default_locale: str | None = Field(
+        default=None, min_length=2, max_length=35, pattern=_LOCALE_PATTERN
+    )
     language_notes: str | None = Field(default=None, max_length=500)
     generation_config: dict[str, Any] | None = None
     tools: list[PersonaToolRuleIn] | None = None
     skills: list[PersonaSkillDefaultIn] | None = None
     locales: list[PersonaLocaleIn] | None = None
+    expected_revision: int | None = None
 
 
 class PersonaDuplicateIn(_Closed):
@@ -191,7 +223,7 @@ class PersonaSkillsPut(_Closed):
 
 class PersonaPreviewIn(_Closed):
     sample: dict[str, Any] = Field(default_factory=dict)
-    prompt_template: str | None = None
+    prompt_template: str | None = Field(default=None, max_length=8192)
     variables_schema: dict[str, Any] | None = None
     language_notes: str | None = None
     response_language: str | None = None
@@ -209,6 +241,7 @@ class PersonaDefaultOut(BaseModel):
     scope: str
     persona_id: str | None = None
     locked: bool = False
+    inherited: bool | None = None
 
 
 class PersonaDefaultPut(_Closed):
@@ -243,6 +276,7 @@ class PersonaBootstrapOut(BaseModel):
 class AdminPersonaPublishIn(_Closed):
     change_note: str = Field(min_length=1, max_length=500)
     confirm_diff_hash: str = Field(min_length=1, max_length=128)
+    expected_revision: int | None = None
 
 
 class PersonaDiffOut(BaseModel):
@@ -251,5 +285,9 @@ class PersonaDiffOut(BaseModel):
     prompt: str
     tools: dict[str, Any]
     skills: dict[str, Any]
+    identity: dict[str, Any] | None = None
+    media: dict[str, Any] | None = None
+    locales: dict[str, Any] | None = None
+    default_locale: dict[str, Any] | None = None
     content_hash: str
     diff_hash: str

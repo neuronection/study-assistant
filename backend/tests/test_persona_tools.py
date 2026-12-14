@@ -177,13 +177,15 @@ def test_catalog_has_no_always_on_or_agentic_infrastructure_rows() -> None:
     assert len(keys) == len(CHAT_TOOL_CATALOG) + 11 + 1
 
 
-def test_skill_activation_is_always_or_off_only() -> None:
+def test_skill_activation_supports_always_manual_and_off() -> None:
     check_skill_activation("always")
+    check_skill_activation("manual")
     check_skill_activation("off")
-    for value in ("available", "manual"):
+    for value in ("available",):
         with pytest.raises(PersonaError) as error:
             check_skill_activation(value)
         assert error.value.code == "activation_unsupported"
-    with pytest.raises(PersonaError) as protected:
-        check_skill_activation("off", task_skill=True)
-    assert protected.value.code == "task_skill_protected"
+    for value in ("manual", "off"):
+        with pytest.raises(PersonaError) as protected:
+            check_skill_activation(value, task_skill=True)
+        assert protected.value.code == "task_skill_protected"

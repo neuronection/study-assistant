@@ -35,6 +35,7 @@ from .core.logging import setup_logging
 from .jobs.registry import build_job_runner
 from .jobs.runner import JobRunner
 from .middleware import (
+    PersonaBodyCapMiddleware,
     ProfileBindingMiddleware,
     RegistrationWindowMiddleware,
     SpaStaticFiles,
@@ -232,6 +233,7 @@ def create_app(
     # middleware — headers wrap the limiter, so a 429 still carries the
     # hardened header set.
     mount_rate_limiting(app, settings)
+    app.add_middleware(PersonaBodyCapMiddleware)
     app.state.settings = settings
     app.state.bus = EventBus()
     app.state.engine = make_engine(settings.db_url)

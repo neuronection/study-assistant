@@ -12,23 +12,28 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from nx_auth.principal import Principal
 from nx_auth.stepup import StepUpAction, require_step_up
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..domain.models import AiPersonaDefault
 from ..services.platform.personas import (
     PersonaError,
     archive_persona,
     create_persona,
+    delete_persona,
+    discard_persona_draft,
+    duplicate_persona,
+    effective_system_default,
     list_system_personas,
     move_persona_to_draft,
+    persona_draft,
     persona_for_read,
     persona_for_write,
     persona_version_diff,
     persona_versions,
     publish_persona,
     record_persona_audit,
+    replace_locales,
     restore_persona_version,
+    review_persona_locale,
     set_system_default,
     set_system_default_locked,
     system_default_locked,
@@ -44,10 +49,20 @@ from .persona_schemas import (
     PersonaDefaultPut,
     PersonaDetailOut,
     PersonaDiffOut,
+    PersonaDuplicateIn,
+    PersonaDuplicateOut,
+    PersonaLocaleIn,
+    PersonaLocaleOut,
     PersonaPatch,
     PersonaVersionOut,
 )
-from .personas import persona_detail, persona_http_error, persona_patch_args
+from .personas import (
+    _locale_out,
+    check_expected_revision,
+    persona_detail,
+    persona_http_error,
+    persona_patch_args,
+)
 
 router = APIRouter(prefix="/admin/personas", tags=["personas-admin"])
 defaults_router = APIRouter(tags=["personas-admin"])
@@ -79,6 +94,20 @@ def _profile_id(session: Session) -> str:
     return ensure_default_profile(session).id
 
 
+def _admin_detail(session: Session, persona: object) -> PersonaDetailOut:
+    default_persona, source, _row = effective_system_default(session)
+    return persona_detail(
+        session,
+        persona,  # type: ignore[arg-type]
+        _profile_id(session),
+        include_drafts=True,
+        default_persona_id=default_persona.id if default_persona is not None else None,
+        default_source=source,
+        default_locked=system_default_locked(session),
+        inherited_default=source in {"config", "builtin"},
+    )
+
+
 @router.get("", response_model=list[PersonaDetailOut])
 def admin_list_personas(
     status: str | None = Query(default=None),
@@ -90,9 +119,22 @@ def admin_list_personas(
         personas = list_system_personas(session, status=status)
     except PersonaError as error:
         raise persona_http_error(error) from error
+    default_persona, source, _row = effective_system_default(session)
+    default_id = default_persona.id if default_persona is not None else None
+    locked = system_default_locked(session)
     profile_id = _profile_id(session)
     return [
-        persona_detail(session, persona, profile_id, include_drafts=True) for persona in personas
+        persona_detail(
+            session,
+            persona,
+            profile_id,
+            include_drafts=True,
+            default_persona_id=default_id,
+            default_source=source,
+            default_locked=locked,
+            inherited_default=source in {"config", "builtin"},
+        )
+        for persona in personas
     ]
 
 
@@ -122,6 +164,7 @@ def admin_create_persona(
             variables_schema=body.variables_schema,
             template_engine=body.template_engine,
             response_language=body.response_language,
+            default_locale=body.default_locale,
             language_notes=body.language_notes,
             generation_config=body.generation_config,
             tool_rules=[rule.model_dump() for rule in body.tools],
@@ -141,7 +184,7 @@ def admin_create_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return persona_detail(session, persona, _profile_id(session), include_drafts=True)
+    return _admin_detail(session, persona)
 
 
 @router.get("/{persona_id}", response_model=PersonaDetailOut)
@@ -155,7 +198,7 @@ def admin_get_persona(
         persona = persona_for_read(session, persona_id, user_id="", profile_id="", admin=True)
     except PersonaError as error:
         raise persona_http_error(error) from error
-    return persona_detail(session, persona, _profile_id(session), include_drafts=True)
+    return _admin_detail(session, persona)
 
 
 @router.patch("/{persona_id}", response_model=PersonaDetailOut)
@@ -169,6 +212,7 @@ def admin_patch_persona(
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         _require_persona_admin_proof(request, actor)
+        check_expected_revision(session, persona, body.expected_revision)
         update_persona(
             session,
             persona,
@@ -185,7 +229,7 @@ def admin_patch_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return persona_detail(session, persona, _profile_id(session), include_drafts=True)
+    return _admin_detail(session, persona)
 
 
 @router.post("/{persona_id}/publish", response_model=PersonaVersionOut)
@@ -199,6 +243,10 @@ def admin_publish_persona(
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         _require_persona_admin_proof(request, actor)
+        if body.expected_revision is not None:
+            draft = persona_draft(session, persona)
+            if draft is None or draft.revision != body.expected_revision:
+                raise PersonaError("diff_changed", "the draft revision changed; reload")
         version = publish_persona(
             session,
             persona,
@@ -239,7 +287,7 @@ def admin_archive_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return persona_detail(session, persona, _profile_id(session), include_drafts=True)
+    return _admin_detail(session, persona)
 
 
 @router.post("/{persona_id}/draft", response_model=PersonaDetailOut)
@@ -272,7 +320,174 @@ def admin_move_persona_to_draft(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return persona_detail(session, persona, _profile_id(session), include_drafts=True)
+    return _admin_detail(session, persona)
+
+
+@router.post("/{persona_id}/draft/discard", response_model=PersonaDetailOut)
+def admin_discard_draft(
+    persona_id: str,
+    request: Request,
+    actor: Principal = Depends(require_admin),
+    session: Session = Depends(get_session),
+) -> PersonaDetailOut:
+    try:
+        persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
+        _require_persona_admin_proof(request, actor)
+        discarded = discard_persona_draft(session, persona, actor_id=actor.user_id)
+        if discarded:
+            record_persona_audit(
+                session,
+                action="persona.draft.discard",
+                resource=f"{persona.id}:draft",
+                actor=actor.user_id,
+            )
+        session.commit()
+    except PersonaError as error:
+        session.rollback()
+        raise persona_http_error(error) from error
+    return _admin_detail(session, persona)
+
+
+@router.delete("/{persona_id}/draft", response_model=PersonaDetailOut)
+def admin_delete_draft(
+    persona_id: str,
+    request: Request,
+    actor: Principal = Depends(require_admin),
+    session: Session = Depends(get_session),
+) -> PersonaDetailOut:
+    return admin_discard_draft(persona_id, request, actor, session)
+
+
+@router.delete("/{persona_id}", status_code=204)
+def admin_delete_persona(
+    persona_id: str,
+    request: Request,
+    actor: Principal = Depends(require_admin),
+    session: Session = Depends(get_session),
+) -> None:
+    try:
+        persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
+        _require_persona_admin_proof(request, actor)
+        delete_persona(session, persona, actor_id=actor.user_id)
+        record_persona_audit(
+            session,
+            action="persona.delete",
+            resource=f"{persona.id}:{persona.scope}",
+            actor=actor.user_id,
+        )
+        session.commit()
+    except PersonaError as error:
+        session.rollback()
+        raise persona_http_error(error) from error
+
+
+@router.post(
+    "/{persona_id}/duplicate",
+    response_model=PersonaDuplicateOut,
+    status_code=201,
+)
+def admin_duplicate_persona(
+    persona_id: str,
+    body: PersonaDuplicateIn,
+    request: Request,
+    actor: Principal = Depends(require_admin),
+    session: Session = Depends(get_session),
+) -> PersonaDuplicateOut:
+    try:
+        persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
+        _require_persona_admin_proof(request, actor)
+        created, dropped = duplicate_persona(
+            session,
+            persona,
+            actor_id=actor.user_id,
+            name=body.name,
+            scope="system",
+            status="draft",
+        )
+        record_persona_audit(
+            session,
+            action="persona.duplicate",
+            resource=f"{created.id}:{persona.id}",
+            actor=actor.user_id,
+        )
+        session.commit()
+    except PersonaError as error:
+        session.rollback()
+        raise persona_http_error(error) from error
+    detail = _admin_detail(session, created)
+    return PersonaDuplicateOut(**detail.model_dump(), dropped_tools=dropped)
+
+
+@router.get("/{persona_id}/locales", response_model=list[PersonaLocaleOut])
+def admin_get_locales(
+    persona_id: str,
+    actor: Principal = Depends(require_admin),
+    session: Session = Depends(get_session),
+) -> list[PersonaLocaleOut]:
+    del actor
+    try:
+        persona = persona_for_read(session, persona_id, user_id="", profile_id="", admin=True)
+    except PersonaError as error:
+        raise persona_http_error(error) from error
+    detail = _admin_detail(session, persona)
+    return detail.locales
+
+
+@router.put("/{persona_id}/locales", response_model=list[PersonaLocaleOut])
+def admin_put_locales(
+    persona_id: str,
+    body: list[PersonaLocaleIn],
+    request: Request,
+    actor: Principal = Depends(require_admin),
+    session: Session = Depends(get_session),
+) -> list[PersonaLocaleOut]:
+    try:
+        persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
+        _require_persona_admin_proof(request, actor)
+        replace_locales(
+            session,
+            persona,
+            actor_id=actor.user_id,
+            locales=[locale.model_dump() for locale in body],
+        )
+        record_persona_audit(
+            session,
+            action="persona.update",
+            resource=f"{persona.id}:locales",
+            actor=actor.user_id,
+        )
+        session.commit()
+    except PersonaError as error:
+        session.rollback()
+        raise persona_http_error(error) from error
+    return _admin_detail(session, persona).locales
+
+
+@router.post("/{persona_id}/locales/{locale}/review", response_model=PersonaLocaleOut)
+def admin_review_locale(
+    persona_id: str,
+    locale: str,
+    request: Request,
+    actor: Principal = Depends(require_admin),
+    session: Session = Depends(get_session),
+) -> PersonaLocaleOut:
+    try:
+        persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
+        _require_persona_admin_proof(request, actor)
+        row = review_persona_locale(
+            session, persona, locale=locale, actor_id=actor.user_id, admin=True
+        )
+        record_persona_audit(
+            session,
+            action="persona.locale.review",
+            resource=f"{persona.id}:{locale}:{row.id}",
+            actor=actor.user_id,
+        )
+        session.commit()
+    except PersonaError as error:
+        session.rollback()
+        raise persona_http_error(error) from error
+    return _locale_out(row)
 
 
 @router.get("/{persona_id}/versions", response_model=list[PersonaVersionOut])
@@ -370,13 +585,12 @@ def admin_get_default(
             status_code=422,
             detail={"code": "invalid_scope", "message": "admin defaults are system-only"},
         )
-    row = session.scalars(
-        select(AiPersonaDefault).where(AiPersonaDefault.scope == "system")
-    ).first()
+    persona, source, _row = effective_system_default(session)
     return PersonaDefaultOut(
         scope="system",
-        persona_id=row.persona_id if row is not None else None,
+        persona_id=persona.id if persona is not None else None,
         locked=system_default_locked(session),
+        inherited=source in {"config", "builtin"},
     )
 
 
@@ -412,7 +626,9 @@ def admin_set_default(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return PersonaDefaultOut(scope="system", persona_id=row.persona_id, locked=row.locked)
+    return PersonaDefaultOut(
+        scope="system", persona_id=row.persona_id, locked=row.locked, inherited=False
+    )
 
 
 @defaults_router.put("/lock", response_model=PersonaDefaultOut)
@@ -435,7 +651,9 @@ def admin_lock_default(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
-    return PersonaDefaultOut(scope="system", persona_id=row.persona_id, locked=row.locked)
+    return PersonaDefaultOut(
+        scope="system", persona_id=row.persona_id, locked=row.locked, inherited=False
+    )
 
 
 __all__ = ["defaults_router", "router"]

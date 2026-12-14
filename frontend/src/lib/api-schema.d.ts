@@ -234,7 +234,8 @@ export interface paths {
         get: operations["admin_get_persona_api_v1_admin_personas__persona_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Admin Delete Persona */
+        delete: operations["admin_delete_persona_api_v1_admin_personas__persona_id__delete"];
         options?: never;
         head?: never;
         /** Admin Patch Persona */
@@ -279,6 +280,76 @@ export interface paths {
          *     as ``persona.draft`` in the same transaction.
          */
         post: operations["admin_move_persona_to_draft_api_v1_admin_personas__persona_id__draft_post"];
+        /** Admin Delete Draft */
+        delete: operations["admin_delete_draft_api_v1_admin_personas__persona_id__draft_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/personas/{persona_id}/draft/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Discard Draft */
+        post: operations["admin_discard_draft_api_v1_admin_personas__persona_id__draft_discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/personas/{persona_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Duplicate Persona */
+        post: operations["admin_duplicate_persona_api_v1_admin_personas__persona_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/personas/{persona_id}/locales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Get Locales */
+        get: operations["admin_get_locales_api_v1_admin_personas__persona_id__locales_get"];
+        /** Admin Put Locales */
+        put: operations["admin_put_locales_api_v1_admin_personas__persona_id__locales_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/personas/{persona_id}/locales/{locale}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Review Locale */
+        post: operations["admin_review_locale_api_v1_admin_personas__persona_id__locales__locale__review_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5721,6 +5792,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/personas/{persona_id}/locales/{locale}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Locale */
+        post: operations["review_locale_api_v1_personas__persona_id__locales__locale__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/personas/{persona_id}/preview": {
         parameters: {
             query?: never;
@@ -5767,6 +5855,23 @@ export interface paths {
         get: operations["get_tools_api_v1_personas__persona_id__tools_get"];
         /** Put Tools */
         put: operations["put_tools_api_v1_personas__persona_id__tools_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personas/{persona_id}/versions/{version}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** User Version Diff */
+        get: operations["user_version_diff_api_v1_personas__persona_id__versions__version__diff_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -8054,6 +8159,8 @@ export interface components {
             change_note: string;
             /** Confirm Diff Hash */
             confirm_diff_hash: string;
+            /** Expected Revision */
+            expected_revision?: number | null;
         };
         /** AdminUserUpdateIn */
         AdminUserUpdateIn: {
@@ -12042,6 +12149,8 @@ export interface components {
              * @default true
              */
             copyable: boolean;
+            /** Default Locale */
+            default_locale?: string | null;
             /**
              * Description
              * @default
@@ -12097,6 +12206,8 @@ export interface components {
         };
         /** PersonaDefaultOut */
         PersonaDefaultOut: {
+            /** Inherited */
+            inherited?: boolean | null;
             /**
              * Locked
              * @default false
@@ -12125,14 +12236,23 @@ export interface components {
              */
             created_at: string;
             current_version?: components["schemas"]["PersonaVersionOut"] | null;
+            /** Default Locked */
+            default_locked?: boolean | null;
+            /** Default Source */
+            default_source?: string | null;
             /** Description */
             description: string;
+            draft?: components["schemas"]["PersonaDraftOut"] | null;
             /** Forked From Id */
             forked_from_id?: string | null;
             /** Icon */
             icon: string;
             /** Id */
             id: string;
+            /** Inherited Default */
+            inherited_default?: boolean | null;
+            /** Is Default */
+            is_default?: boolean | null;
             /** Key */
             key: string;
             latest_version?: components["schemas"]["PersonaVersionOut"] | null;
@@ -12162,10 +12282,26 @@ export interface components {
         PersonaDiffOut: {
             /** Content Hash */
             content_hash: string;
+            /** Default Locale */
+            default_locale?: {
+                [key: string]: unknown;
+            } | null;
             /** Diff Hash */
             diff_hash: string;
             /** From Version */
             from_version?: number | null;
+            /** Identity */
+            identity?: {
+                [key: string]: unknown;
+            } | null;
+            /** Locales */
+            locales?: {
+                [key: string]: unknown;
+            } | null;
+            /** Media */
+            media?: {
+                [key: string]: unknown;
+            } | null;
             /** Prompt */
             prompt: string;
             /** Skills */
@@ -12178,6 +12314,28 @@ export interface components {
             tools: {
                 [key: string]: unknown;
             };
+        };
+        /** PersonaDraftOut */
+        PersonaDraftOut: {
+            /** Accent */
+            accent: string;
+            avatar?: components["schemas"]["PersonaAvatar"] | null;
+            /** Copyable */
+            copyable: boolean;
+            /** Description */
+            description: string;
+            /** Icon */
+            icon: string;
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+            /** Tags */
+            tags?: components["schemas"]["PersonaTag-Output"][];
+            /** Updated At */
+            updated_at?: string | null;
+            /** Version Id */
+            version_id?: string | null;
         };
         /** PersonaDuplicateIn */
         PersonaDuplicateIn: {
@@ -12197,8 +12355,13 @@ export interface components {
              */
             created_at: string;
             current_version?: components["schemas"]["PersonaVersionOut"] | null;
+            /** Default Locked */
+            default_locked?: boolean | null;
+            /** Default Source */
+            default_source?: string | null;
             /** Description */
             description: string;
+            draft?: components["schemas"]["PersonaDraftOut"] | null;
             /** Dropped Tools */
             dropped_tools?: string[];
             /** Forked From Id */
@@ -12207,6 +12370,10 @@ export interface components {
             icon: string;
             /** Id */
             id: string;
+            /** Inherited Default */
+            inherited_default?: boolean | null;
+            /** Is Default */
+            is_default?: boolean | null;
             /** Key */
             key: string;
             latest_version?: components["schemas"]["PersonaVersionOut"] | null;
@@ -12250,6 +12417,8 @@ export interface components {
             name: string;
             /** Prompt Template */
             prompt_template?: string | null;
+            /** Source */
+            source?: ("authored" | "machine") | null;
         };
         /** PersonaLocaleOut */
         PersonaLocaleOut: {
@@ -12271,10 +12440,18 @@ export interface components {
             locale: string;
             /** Name */
             name: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /** Reviewed By */
+            reviewed_by?: string | null;
             /** Revision */
             revision: number;
             /** Source */
             source: string;
+            /** Source Hash */
+            source_hash?: string | null;
+            /** Stale */
+            stale?: boolean | null;
             /** Status */
             status: string;
         };
@@ -12291,14 +12468,23 @@ export interface components {
              */
             created_at: string;
             current_version?: components["schemas"]["PersonaVersionOut"] | null;
+            /** Default Locked */
+            default_locked?: boolean | null;
+            /** Default Source */
+            default_source?: string | null;
             /** Description */
             description: string;
+            draft?: components["schemas"]["PersonaDraftOut"] | null;
             /** Forked From Id */
             forked_from_id?: string | null;
             /** Icon */
             icon: string;
             /** Id */
             id: string;
+            /** Inherited Default */
+            inherited_default?: boolean | null;
+            /** Is Default */
+            is_default?: boolean | null;
             /** Key */
             key: string;
             latest_version?: components["schemas"]["PersonaVersionOut"] | null;
@@ -12323,8 +12509,12 @@ export interface components {
             avatar?: components["schemas"]["PersonaAvatar"] | null;
             /** Copyable */
             copyable?: boolean | null;
+            /** Default Locale */
+            default_locale?: string | null;
             /** Description */
             description?: string | null;
+            /** Expected Revision */
+            expected_revision?: number | null;
             /** Generation Config */
             generation_config?: {
                 [key: string]: unknown;
@@ -17004,6 +17194,35 @@ export interface operations {
             };
         };
     };
+    admin_delete_persona_api_v1_admin_personas__persona_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_patch_persona_api_v1_admin_personas__persona_id__patch: {
         parameters: {
             query?: never;
@@ -17088,6 +17307,201 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonaDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_delete_draft_api_v1_admin_personas__persona_id__draft_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_discard_draft_api_v1_admin_personas__persona_id__draft_discard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_duplicate_persona_api_v1_admin_personas__persona_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaDuplicateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaDuplicateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_get_locales_api_v1_admin_personas__persona_id__locales_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaLocaleOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_put_locales_api_v1_admin_personas__persona_id__locales_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaLocaleIn"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaLocaleOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_review_locale_api_v1_admin_personas__persona_id__locales__locale__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+                locale: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaLocaleOut"];
                 };
             };
             /** @description Validation Error */
@@ -28691,6 +29105,38 @@ export interface operations {
             };
         };
     };
+    review_locale_api_v1_personas__persona_id__locales__locale__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+                locale: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaLocaleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     preview_persona_api_v1_personas__persona_id__preview_post: {
         parameters: {
             query?: never;
@@ -28845,6 +29291,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonaDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    user_version_diff_api_v1_personas__persona_id__versions__version__diff_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaDiffOut"];
                 };
             };
             /** @description Validation Error */

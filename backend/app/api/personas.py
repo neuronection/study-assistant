@@ -27,18 +27,21 @@ from ..services.platform.personas import (
     duplicate_persona,
     latest_version,
     list_visible_personas,
+    persona_draft,
     persona_for_read,
     persona_for_write,
     persona_locales,
     persona_skill_defaults,
     persona_tool_catalog,
     persona_tool_rules,
+    persona_version_diff,
     persona_versions,
     personas_enabled,
     pointer_version,
     record_persona_audit,
     render_persona_overlay,
     replace_locales,
+    review_persona_locale,
     set_user_default,
     system_default_locked,
     tool_registry,
@@ -55,6 +58,8 @@ from .persona_schemas import (
     PersonaDefaultOut,
     PersonaDefaultPut,
     PersonaDetailOut,
+    PersonaDiffOut,
+    PersonaDraftOut,
     PersonaDuplicateIn,
     PersonaDuplicateOut,
     PersonaLocaleIn,
@@ -92,9 +97,15 @@ _CONFLICT_CODES = {
     "diff_changed",
     "no_draft",
     "no_published_version",
+    "locale_stale",
 }
 _FORBIDDEN_CODES = {"not_copyable"}
-_NOT_FOUND_CODES = {"persona_not_found", "version_not_found", "default_not_found"}
+_NOT_FOUND_CODES = {
+    "persona_not_found",
+    "version_not_found",
+    "default_not_found",
+    "locale_not_found",
+}
 
 
 def persona_http_error(error: PersonaError) -> HTTPException:
@@ -129,6 +140,7 @@ def persona_patch_args(body: PersonaPatch) -> dict[str, Any]:
         "variables_schema": body.variables_schema,
         "template_engine": body.template_engine,
         "response_language": body.response_language,
+        "default_locale": body.default_locale,
         "language_notes": body.language_notes,
         "generation_config": body.generation_config,
         "tool_rules": (
@@ -144,10 +156,27 @@ def persona_patch_args(body: PersonaPatch) -> dict[str, Any]:
     if "avatar" in body.model_fields_set:
         args["avatar"] = body.avatar.model_dump() if body.avatar is not None else None
     if "tags" in body.model_fields_set:
-        if body.tags is None:
-            raise PersonaError("invalid_tags", "tags must be a list")
-        args["tags"] = [tag.model_dump() for tag in body.tags]
+        arrays = body.tags or []
+        args["tags"] = [tag.model_dump() for tag in arrays]
     return args
+
+
+def check_expected_revision(
+    session: Session, persona: AiPersona, expected_revision: int | None
+) -> None:
+    if expected_revision is None:
+        return
+    if persona.scope == "system":
+        draft = persona_draft(session, persona)
+        current = draft.revision if draft is not None else 0
+    else:
+        latest = latest_version(session, persona)
+        current = latest.version if latest is not None else 0
+    if expected_revision != current:
+        raise PersonaError(
+            "diff_changed",
+            "the persona changed since it was loaded; reload before saving",
+        )
 
 
 def _version_out(
@@ -179,32 +208,99 @@ def _viewer_version(session: Session, persona: AiPersona) -> AiPersonaVersion | 
     return latest_version(session, persona)
 
 
+def _working_version(
+    session: Session, persona: AiPersona, *, include_drafts: bool
+) -> AiPersonaVersion | None:
+    pointer = pointer_version(session, persona)
+    if not include_drafts:
+        return pointer if persona.scope == "system" else latest_version(session, persona)
+    draft = persona_draft(session, persona)
+    if draft is not None and draft.version_id:
+        version = session.get(AiPersonaVersion, draft.version_id)
+        if version is not None and version.persona_id == persona.id:
+            return version
+    if pointer is not None:
+        return pointer
+    if persona.scope == "system" and persona.status == "draft":
+        return latest_version(session, persona)
+    return latest_version(session, persona)
+
+
+def _locale_out(row: Any, *, stale: bool = False) -> PersonaLocaleOut:
+    return PersonaLocaleOut(
+        id=row.id,
+        locale=row.locale,
+        revision=row.revision,
+        name=row.name,
+        description=row.description,
+        language_notes=row.language_notes,
+        status=row.status,
+        source=row.source,
+        source_hash=row.source_hash,
+        reviewed_by=row.reviewed_by,
+        reviewed_at=row.reviewed_at,
+        stale=stale,
+        content_hash=row.content_hash,
+    )
+
+
 def persona_out(
-    session: Session, persona: AiPersona, *, include_drafts: bool = False
+    session: Session,
+    persona: AiPersona,
+    *,
+    include_drafts: bool = False,
+    default_persona_id: str | None = None,
+    default_source: str | None = None,
+    default_locked: bool = False,
+    inherited_default: bool | None = None,
 ) -> PersonaOut:
     pointer = pointer_version(session, persona)
-    latest = latest_version(session, persona)
-    if persona.scope == "system" and not include_drafts:
-        # A published system row's draft versions are admin-only: never leak
-        # an unpublished prompt through the user-facing list/bootstrap.
-        latest = pointer
+    latest = _working_version(session, persona, include_drafts=include_drafts)
+    draft = persona_draft(session, persona) if include_drafts else None
+    identity_source: Any = draft if draft is not None else persona
+    current_view = latest if (include_drafts and draft is not None) else pointer
+    working_id = persona.current_version_id
+    is_default = default_persona_id is not None and persona.id == default_persona_id
+    draft_out = None
+    if draft is not None:
+        draft_out = PersonaDraftOut(
+            revision=draft.revision,
+            name=draft.name,
+            description=draft.description,
+            icon=draft.icon,
+            accent=draft.accent,
+            avatar=PersonaAvatar(**draft.avatar) if draft.avatar else None,
+            tags=[PersonaTag(**tag) for tag in (draft.tags or [])],
+            copyable=draft.copyable,
+            version_id=draft.version_id,
+            updated_at=draft.updated_at,
+        )
     return PersonaOut(
         id=persona.id,
         key=persona.key,
         scope=persona.scope,
-        name=persona.name,
-        description=persona.description,
-        icon=persona.icon,
-        accent=persona.accent,
-        avatar=PersonaAvatar(**persona.avatar) if persona.avatar else None,
-        tags=[PersonaTag(**tag) for tag in (persona.tags or [])],
+        name=identity_source.name,
+        description=identity_source.description,
+        icon=identity_source.icon,
+        accent=identity_source.accent,
+        avatar=PersonaAvatar(**identity_source.avatar) if identity_source.avatar else None,
+        tags=[PersonaTag(**tag) for tag in (identity_source.tags or [])],
         status=persona.status,
-        copyable=persona.copyable,
+        copyable=identity_source.copyable,
         forked_from_id=persona.forked_from_id,
         created_at=persona.created_at,
         updated_at=persona.updated_at,
-        current_version=_version_out(pointer, current_id=persona.current_version_id),
-        latest_version=_version_out(latest, current_id=persona.current_version_id),
+        current_version=_version_out(current_view, current_id=working_id),
+        latest_version=_version_out(latest, current_id=working_id),
+        draft=draft_out,
+        is_default=is_default,
+        inherited_default=(
+            inherited_default
+            if inherited_default is not None
+            else is_default and default_source not in {None, "user"}
+        ),
+        default_source=default_source if is_default else None,
+        default_locked=default_locked,
     )
 
 
@@ -252,39 +348,65 @@ def persona_detail(
     profile_id: str,
     *,
     include_drafts: bool = False,
+    default_persona_id: str | None = None,
+    default_source: str | None = None,
+    default_locked: bool = False,
+    inherited_default: bool | None = None,
 ) -> PersonaDetailOut:
     versions = persona_versions(session, persona)
-    current = latest_version(session, persona)
+    current = _working_version(session, persona, include_drafts=include_drafts)
     if persona.scope == "system" and not include_drafts:
         pointer = pointer_version(session, persona)
         current = pointer
         versions = [pointer] if pointer is not None else []
-    version_ids = {version.id for version in versions}
     current_locales = persona_locales(session, current) if current is not None else []
     current_rules = persona_tool_rules(session, current) if current is not None else []
     current_skills = persona_skill_defaults(session, current) if current is not None else []
-    base = persona_out(session, persona, include_drafts=include_drafts)
+    base = persona_out(
+        session,
+        persona,
+        include_drafts=include_drafts,
+        default_persona_id=default_persona_id,
+        default_source=default_source,
+        default_locked=default_locked,
+        inherited_default=inherited_default,
+    )
+    draft = persona_draft(session, persona) if include_drafts else None
+    current_id = persona.current_version_id
     version_rows: list[PersonaVersionOut] = []
     for version in versions:
-        if version.id not in version_ids:
-            continue
-        serialized = _version_out(version, current_id=persona.current_version_id)
+        serialized = _version_out(version, current_id=current_id)
         if serialized is not None:
             version_rows.append(serialized)
+    expected_source_hash = None
+    if current is not None:
+        import hashlib
+        import json
+
+        identity = draft if draft is not None else persona
+        expected_source_hash = hashlib.sha256(
+            json.dumps(
+                {
+                    "default_locale": current.default_locale,
+                    "name": identity.name,
+                    "description": identity.description,
+                    "language_notes": current.language_notes,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
     return PersonaDetailOut(
         **base.model_dump(),
         versions=version_rows,
         locales=[
-            PersonaLocaleOut(
-                id=row.id,
-                locale=row.locale,
-                revision=row.revision,
-                name=row.name,
-                description=row.description,
-                language_notes=row.language_notes,
-                status=row.status,
-                source=row.source,
-                content_hash=row.content_hash,
+            _locale_out(
+                row,
+                stale=(
+                    row.reviewed_at is not None
+                    and expected_source_hash is not None
+                    and row.source_hash != expected_source_hash
+                ),
             )
             for row in current_locales
         ],
@@ -322,7 +444,7 @@ def bootstrap(
     if not personas_enabled(session):
         return PersonaBootstrapOut(enabled=False)
     personas = list_visible_personas(session, user_id=user_id, profile_id=profile_id)
-    default_persona, _row, _source = default_for_user(
+    default_persona, _row, default_source = default_for_user(
         session, user_id=user_id, profile_id=profile_id
     )
     pinned: AiPersona | None = None
@@ -340,14 +462,45 @@ def bootstrap(
                 else None
             )
     catalog = _catalog(session, profile_id)
+    default_id = default_persona.id if default_persona is not None else None
+    locked = system_default_locked(session)
     # A per-session entitlement preview; without a session the catalog is
     # still selectable and only "configure one" rows are marked unavailable.
     unavailable = [entry for entry in catalog if not entry.available]
     return PersonaBootstrapOut(
         enabled=True,
-        personas=[persona_out(session, persona) for persona in personas],
-        default=persona_out(session, default_persona) if default_persona is not None else None,
-        pinned=persona_out(session, pinned) if pinned is not None else None,
+        personas=[
+            persona_out(
+                session,
+                persona,
+                default_persona_id=default_id,
+                default_source=default_source,
+                default_locked=locked,
+            )
+            for persona in personas
+        ],
+        default=(
+            persona_out(
+                session,
+                default_persona,
+                default_persona_id=default_id,
+                default_source=default_source,
+                default_locked=locked,
+            )
+            if default_persona is not None
+            else None
+        ),
+        pinned=(
+            persona_out(
+                session,
+                pinned,
+                default_persona_id=default_id,
+                default_source=default_source,
+                default_locked=locked,
+            )
+            if pinned is not None
+            else None
+        ),
         tool_catalog=catalog,
         unavailable_tools=unavailable,
     )
@@ -360,6 +513,7 @@ def list_personas(session: Session = Depends(get_session)) -> list[PersonaOut]:
         session, user_id=user_id, profile_id=profile_id
     )
     default_id = default_persona.id if default_persona is not None else None
+    locked = system_default_locked(session)
     personas = list_visible_personas(session, user_id=user_id, profile_id=profile_id)
     personas.sort(
         key=lambda row: (
@@ -368,7 +522,16 @@ def list_personas(session: Session = Depends(get_session)) -> list[PersonaOut]:
             row.created_at,
         )
     )
-    return [persona_out(session, persona) for persona in personas]
+    return [
+        persona_out(
+            session,
+            persona,
+            default_persona_id=default_id,
+            default_source=_source,
+            default_locked=locked,
+        )
+        for persona in personas
+    ]
 
 
 @router.post("", response_model=PersonaDetailOut, status_code=201)
@@ -396,6 +559,7 @@ def create_persona_route(
             variables_schema=body.variables_schema,
             template_engine=body.template_engine,
             response_language=body.response_language,
+            default_locale=body.default_locale,
             language_notes=body.language_notes,
             generation_config=body.generation_config,
             tool_rules=[rule.model_dump() for rule in body.tools],
@@ -432,7 +596,17 @@ def get_persona(
         persona = persona_for_read(session, persona_id, user_id=user_id, profile_id=profile_id)
     except PersonaError as error:
         raise persona_http_error(error) from error
-    return persona_detail(session, persona, profile_id)
+    default_persona, _row, source = default_for_user(
+        session, user_id=user_id, profile_id=profile_id
+    )
+    return persona_detail(
+        session,
+        persona,
+        profile_id,
+        default_persona_id=default_persona.id if default_persona is not None else None,
+        default_source=source,
+        default_locked=system_default_locked(session),
+    )
 
 
 @router.patch("/{persona_id}", response_model=PersonaDetailOut)
@@ -445,6 +619,7 @@ def patch_persona(
     user_id, profile_id = _bind(session)
     try:
         persona = persona_for_write(session, persona_id, user_id=user_id, profile_id=profile_id)
+        check_expected_revision(session, persona, body.expected_revision)
         update_persona(
             session,
             persona,
@@ -535,20 +710,7 @@ def get_locales(
     version = _viewer_version(session, persona)
     if version is None:
         return []
-    return [
-        PersonaLocaleOut(
-            id=row.id,
-            locale=row.locale,
-            revision=row.revision,
-            name=row.name,
-            description=row.description,
-            language_notes=row.language_notes,
-            status=row.status,
-            source=row.source,
-            content_hash=row.content_hash,
-        )
-        for row in persona_locales(session, version)
-    ]
+    return [_locale_out(row) for row in persona_locales(session, version)]
 
 
 @router.put("/{persona_id}/locales", response_model=list[PersonaLocaleOut])
@@ -580,20 +742,54 @@ def put_locales(
     version = _viewer_version(session, persona)
     if version is None:
         return []
-    return [
-        PersonaLocaleOut(
-            id=row.id,
-            locale=row.locale,
-            revision=row.revision,
-            name=row.name,
-            description=row.description,
-            language_notes=row.language_notes,
-            status=row.status,
-            source=row.source,
-            content_hash=row.content_hash,
+    return [_locale_out(row) for row in persona_locales(session, version)]
+
+
+@router.post("/{persona_id}/locales/{locale}/review", response_model=PersonaLocaleOut)
+def review_locale(
+    persona_id: str,
+    locale: str,
+    actor: Principal = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> PersonaLocaleOut:
+    user_id, profile_id = _bind(session)
+    try:
+        persona = persona_for_write(session, persona_id, user_id=user_id, profile_id=profile_id)
+        row = review_persona_locale(
+            session, persona, locale=locale, actor_id=actor.user_id, admin=False
         )
-        for row in persona_locales(session, version)
-    ]
+        record_persona_audit(
+            session,
+            action="persona.locale.review",
+            resource=f"{persona.id}:{locale}:{row.id}",
+            actor=actor.user_id,
+        )
+        session.commit()
+    except PersonaError as error:
+        session.rollback()
+        raise persona_http_error(error) from error
+    return _locale_out(row)
+
+
+@router.get("/{persona_id}/versions/{version}/diff", response_model=PersonaDiffOut)
+def user_version_diff(
+    persona_id: str,
+    version: int,
+    session: Session = Depends(get_session),
+) -> PersonaDiffOut:
+    user_id, profile_id = _bind(session)
+    try:
+        persona = persona_for_read(session, persona_id, user_id=user_id, profile_id=profile_id)
+        rows = persona_versions(session, persona)
+        if persona.scope == "system":
+            pointer = pointer_version(session, persona)
+            rows = [pointer] if pointer is not None else []
+        row = next((candidate for candidate in rows if candidate.version == version), None)
+        if row is None:
+            raise PersonaError("version_not_found", "version not found")
+    except PersonaError as error:
+        raise persona_http_error(error) from error
+    return PersonaDiffOut(**persona_version_diff(session, persona, row))
 
 
 @router.get("/{persona_id}/tools", response_model=list[PersonaToolRuleOut])
@@ -775,6 +971,7 @@ def get_persona_default(session: Session = Depends(get_session)) -> PersonaDefau
         scope=source if persona is not None else "none",
         persona_id=persona.id if persona is not None else None,
         locked=system_default_locked(session),
+        inherited=persona is not None and source != "user",
     )
 
 
@@ -804,7 +1001,10 @@ def put_persona_default(
         session.rollback()
         raise persona_http_error(error) from error
     return PersonaDefaultOut(
-        scope="user", persona_id=row.persona_id, locked=system_default_locked(session)
+        scope="user",
+        persona_id=row.persona_id,
+        locked=system_default_locked(session),
+        inherited=False,
     )
 
 

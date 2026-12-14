@@ -135,6 +135,8 @@ JSON_SPECIES: dict[str, str] = {
     "ai_interactions.metadata": STATE,
     "ai_interactions.bound_tool_keys": LIST,
     "ai_interactions.skill_version_ids": LIST,
+    "ai_persona_drafts.avatar": STATE,
+    "ai_persona_drafts.tags": LIST,
     "ai_persona_skill_defaults.variables": STATE,
     "ai_persona_versions.generation_config": STATE,
     "ai_persona_versions.variables_schema": STATE,
@@ -248,6 +250,7 @@ PROFILE_SCOPE: dict[str, str] = {
     "ai_persona_defaults": (
         "scope='system' (instance) or scope='user' via scope_ref → profiles.id"
     ),
+    "ai_persona_drafts": "persona_id → ai_personas (system or profile-scoped)",
     "ai_persona_locales": (
         "version_id → ai_persona_versions → ai_personas (system or profile-scoped)"
     ),

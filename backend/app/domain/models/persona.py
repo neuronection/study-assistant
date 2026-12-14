@@ -133,10 +133,10 @@ class AiPersona(Base):
     scope_ref: Mapped[str | None] = mapped_column(
         _UUID, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=True
     )
-    name: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(40))
     name_normalized: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(
-        String(160), default="", server_default="", nullable=False
+        String(120), default="", server_default="", nullable=False
     )
     icon: Mapped[str] = mapped_column(
         String(40), default="sparkles", server_default="sparkles", nullable=False
@@ -180,7 +180,7 @@ class AiPersonaVersion(Base):
         CheckConstraint("version >= 1", name="version_positive"),
         vocab_check("template_engine", PersonaTemplateEngine),
         CheckConstraint(
-            "response_language = 'auto' OR length(response_language) BETWEEN 2 AND 20",
+            "response_language = 'auto' OR length(response_language) BETWEEN 2 AND 35",
             name="response_language_valid",
         ),
     )
@@ -189,7 +189,7 @@ class AiPersonaVersion(Base):
     persona_id: Mapped[str] = mapped_column(_UUID, ForeignKey("ai_personas.id", ondelete="CASCADE"))
     version: Mapped[int] = mapped_column(Integer)
     default_locale: Mapped[str] = mapped_column(
-        String(20), default="en", server_default="en", nullable=False
+        String(35), default="en", server_default="en", nullable=False
     )
     prompt_template: Mapped[str] = mapped_column(
         Text, default="", server_default="", nullable=False
@@ -204,7 +204,7 @@ class AiPersonaVersion(Base):
         JSON, default=dict, server_default=text("'{}'"), nullable=False
     )
     response_language: Mapped[str] = mapped_column(
-        String(20), default="auto", server_default="auto", nullable=False
+        String(35), default="auto", server_default="auto", nullable=False
     )
     language_notes: Mapped[str] = mapped_column(
         String(500), default="", server_default="", nullable=False
@@ -243,11 +243,11 @@ class AiPersonaLocale(Base):
     version_id: Mapped[str] = mapped_column(
         _UUID, ForeignKey("ai_persona_versions.id", ondelete="CASCADE")
     )
-    locale: Mapped[str] = mapped_column(String(20))
+    locale: Mapped[str] = mapped_column(String(35))
     revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
-    name: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(40))
     description: Mapped[str] = mapped_column(
-        String(160), default="", server_default="", nullable=False
+        String(120), default="", server_default="", nullable=False
     )
     language_notes: Mapped[str] = mapped_column(
         String(500), default="", server_default="", nullable=False
@@ -370,9 +370,57 @@ class AiPersonaDefault(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class AiPersonaDraft(Base):
+    """Per-persona draft staging identity/media and a working version pointer.
+
+    Published persona identity columns and the current published version stay
+    untouched until the atomic publish promotes this row and clears it. Scope
+    is inherited from ``persona_id -> ai_personas`` (no independent owner).
+    """
+
+    __tablename__ = "ai_persona_drafts"
+    __table_args__ = (
+        UniqueConstraint("persona_id", name="uq_ai_persona_drafts_persona_id"),
+        CheckConstraint("revision >= 1", name="revision_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(_UUID, primary_key=True, default=new_uuid)
+    persona_id: Mapped[str] = mapped_column(
+        _UUID, ForeignKey("ai_personas.id", ondelete="CASCADE"), nullable=False
+    )
+    revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    name: Mapped[str] = mapped_column(String(40))
+    name_normalized: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(
+        String(120), default="", server_default="", nullable=False
+    )
+    icon: Mapped[str] = mapped_column(
+        String(40), default="sparkles", server_default="sparkles", nullable=False
+    )
+    accent: Mapped[str] = mapped_column(
+        String(20), default="neutral", server_default="neutral", nullable=False
+    )
+    avatar: Mapped[PersonaAvatarDict | None] = mapped_column(_JSON, nullable=True)
+    tags: Mapped[PersonaTagList] = mapped_column(
+        _JSON, default=list, server_default=text("'[]'"), nullable=False
+    )
+    copyable: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    version_id: Mapped[str | None] = mapped_column(
+        _UUID, ForeignKey("ai_persona_versions.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_by: Mapped[str | None] = mapped_column(
+        _UUID, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
 __all__ = [
     "AiPersona",
     "AiPersonaDefault",
+    "AiPersonaDraft",
     "AiPersonaLocale",
     "AiPersonaSkillDefault",
     "AiPersonaToolRule",

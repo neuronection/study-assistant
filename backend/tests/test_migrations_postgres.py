@@ -728,3 +728,16 @@ def test_job_progress_detail_round_trip(migrated_pg: Engine) -> None:
     with _MIGRATION_LOCK:
         command.upgrade(alembic_cfg, "head")
     assert "progress_detail" in _columns(migrated_pg, "jobs")
+
+
+def test_persona_draft_and_limits_migration_round_trip() -> None:
+    """0045 adds the per-persona draft table and contract-width columns."""
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        assert _relation_exists(engine, "ai_persona_drafts")
+        assert _columns(engine, "ai_persona_drafts")["revision"]["is_nullable"] == "NO"
+        assert _columns(engine, "ai_personas")["name"]["data_type"] == "character varying"
+        command.downgrade(alembic_cfg, "0044_persona_media_tags")
+        assert not _relation_exists(engine, "ai_persona_drafts")
+        command.upgrade(alembic_cfg, "head")
+        assert _relation_exists(engine, "ai_persona_drafts")
