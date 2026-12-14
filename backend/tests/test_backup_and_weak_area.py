@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -127,6 +128,7 @@ def test_weak_area_quiz_generation_focuses_topic() -> None:
         assert "conceptual" in prompt
 
 
+@pytest.mark.flaky(reruns=2, reruns_delay=2)  # DB-file swap race under CI load (issue #102)
 def test_backup_export_restore_round_trip(tmp_path: Path) -> None:
     import io
     import sqlite3

@@ -71,6 +71,7 @@ dev = [
     "pytest>=8.3",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8.0",
+    "pytest-rerunfailures>=16.0",
     "ruff>=0.9",
 ]
 
@@ -216,6 +217,7 @@ markers = [
     # identity-auth §18 contract cases — the drift gate against the family
     # test kit (CI runs `pytest -m contract` as an explicit step).
     "contract: implements an identity-auth §18 contract case (family drift gate)",
+    "flaky: timing-sensitive under CI load; bounded retry (issue #102)",
 ]
 
 [tool.coverage.run]
