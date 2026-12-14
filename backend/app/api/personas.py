@@ -49,6 +49,7 @@ from ..services.platform.personas import (
 from ..services.platform.profiles import ensure_default_profile
 from .deps import get_session
 from .persona_schemas import (
+    PersonaAvatar,
     PersonaBootstrapOut,
     PersonaCreate,
     PersonaDefaultOut,
@@ -64,6 +65,7 @@ from .persona_schemas import (
     PersonaPreviewOut,
     PersonaSkillDefaultOut,
     PersonaSkillsPut,
+    PersonaTag,
     PersonaToolCatalogEntryOut,
     PersonaToolRuleOut,
     PersonaToolsPut,
@@ -115,6 +117,39 @@ def _bind(session: Session) -> tuple[str, str]:
     return profile.user_id, profile.id
 
 
+def persona_patch_args(body: PersonaPatch) -> dict[str, Any]:
+    """Map a PATCH body to `update_persona` kwargs, preserving avatar/tags semantics."""
+    args: dict[str, Any] = {
+        "name": body.name,
+        "description": body.description,
+        "icon": body.icon,
+        "accent": body.accent,
+        "copyable": body.copyable,
+        "prompt_template": body.prompt_template,
+        "variables_schema": body.variables_schema,
+        "template_engine": body.template_engine,
+        "response_language": body.response_language,
+        "language_notes": body.language_notes,
+        "generation_config": body.generation_config,
+        "tool_rules": (
+            [rule.model_dump() for rule in body.tools] if body.tools is not None else None
+        ),
+        "skill_defaults": (
+            [entry.model_dump() for entry in body.skills] if body.skills is not None else None
+        ),
+        "locales": (
+            [locale.model_dump() for locale in body.locales] if body.locales is not None else None
+        ),
+    }
+    if "avatar" in body.model_fields_set:
+        args["avatar"] = body.avatar.model_dump() if body.avatar is not None else None
+    if "tags" in body.model_fields_set:
+        if body.tags is None:
+            raise PersonaError("invalid_tags", "tags must be a list")
+        args["tags"] = [tag.model_dump() for tag in body.tags]
+    return args
+
+
 def _version_out(
     version: AiPersonaVersion | None, *, current_id: str | None
 ) -> PersonaVersionOut | None:
@@ -161,6 +196,8 @@ def persona_out(
         description=persona.description,
         icon=persona.icon,
         accent=persona.accent,
+        avatar=PersonaAvatar(**persona.avatar) if persona.avatar else None,
+        tags=[PersonaTag(**tag) for tag in (persona.tags or [])],
         status=persona.status,
         copyable=persona.copyable,
         forked_from_id=persona.forked_from_id,
@@ -352,6 +389,8 @@ def create_persona_route(
             description=body.description,
             icon=body.icon,
             accent=body.accent,
+            avatar=body.avatar.model_dump() if body.avatar is not None else None,
+            tags=[tag.model_dump() for tag in body.tags],
             copyable=body.copyable,
             prompt_template=body.prompt_template,
             variables_schema=body.variables_schema,
@@ -410,28 +449,7 @@ def patch_persona(
             session,
             persona,
             actor_id=actor.user_id,
-            name=body.name,
-            description=body.description,
-            icon=body.icon,
-            accent=body.accent,
-            copyable=body.copyable,
-            prompt_template=body.prompt_template,
-            variables_schema=body.variables_schema,
-            template_engine=body.template_engine,
-            response_language=body.response_language,
-            language_notes=body.language_notes,
-            generation_config=body.generation_config,
-            tool_rules=(
-                [rule.model_dump() for rule in body.tools] if body.tools is not None else None
-            ),
-            skill_defaults=(
-                [entry.model_dump() for entry in body.skills] if body.skills is not None else None
-            ),
-            locales=(
-                [locale.model_dump() for locale in body.locales]
-                if body.locales is not None
-                else None
-            ),
+            **persona_patch_args(body),
         )
         record_persona_audit(
             session,

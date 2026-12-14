@@ -138,6 +138,8 @@ JSON_SPECIES: dict[str, str] = {
     "ai_persona_skill_defaults.variables": STATE,
     "ai_persona_versions.generation_config": STATE,
     "ai_persona_versions.variables_schema": STATE,
+    "ai_personas.avatar": STATE,
+    "ai_personas.tags": LIST,
     "notifications.payload": STATE,
     "notifications.recipients": LIST,
     "notifications.source_ref": STATE,

@@ -13,6 +13,8 @@ owning profile/user (CASCADE) or tombstoned by ``deleted_at`` until the
 subject is erased. No prompt text is written to audit rows.
 """
 
+from sqlalchemy.dialects.postgresql import JSONB
+
 from ...core.vocab import (
     ContentLocaleSource,
     ContentLocaleStatus,
@@ -23,8 +25,10 @@ from ...core.vocab import (
     SkillActivation,
 )
 from ..payloads import (
+    PersonaAvatarDict,
     PersonaGenerationConfig,
     PersonaSkillVariables,
+    PersonaTagList,
     PersonaVariablesSchema,
 )
 from ..schema_contract import vocab_check
@@ -54,6 +58,8 @@ from .core import (
 from .core import (
     true as true,
 )
+
+_JSON = JSON().with_variant(JSONB(), "postgresql")
 
 _SYSTEM_ROW = "scope = 'system' AND deleted_at IS NULL"
 _USER_ROW = "scope = 'user' AND deleted_at IS NULL"
@@ -137,6 +143,10 @@ class AiPersona(Base):
     )
     accent: Mapped[str] = mapped_column(
         String(20), default="neutral", server_default="neutral", nullable=False
+    )
+    avatar: Mapped[PersonaAvatarDict | None] = mapped_column(_JSON, nullable=True)
+    tags: Mapped[PersonaTagList] = mapped_column(
+        _JSON, default=list, server_default=text("'[]'"), nullable=False
     )
     status: Mapped[str] = mapped_column(
         String(12), default=PersonaStatus.PUBLISHED, server_default="published", nullable=False

@@ -275,6 +275,11 @@ def test_step_up_proofs_shape(migrated_pg: Engine) -> None:
 
 def test_persona_partial_uniques_are_enforced(migrated_pg: Engine) -> None:
     """Plan 87b partial uniques work on PostgreSQL, not only SQLite."""
+    persona_columns = _columns(migrated_pg, "ai_personas")
+    assert persona_columns["avatar"]["is_nullable"] == "YES"
+    assert persona_columns["avatar"]["data_type"] == "jsonb"
+    assert persona_columns["tags"]["is_nullable"] == "NO"
+    assert persona_columns["tags"]["data_type"] == "jsonb"
     user_a, user_b = uuid.uuid4().hex, uuid.uuid4().hex
     profile_a, profile_b = uuid.uuid4().hex, uuid.uuid4().hex
     system_persona = uuid.uuid4().hex
@@ -311,9 +316,9 @@ def test_persona_partial_uniques_are_enforced(migrated_pg: Engine) -> None:
             text(
                 "INSERT INTO ai_personas "
                 "(id, key, scope, name, name_normalized, description, icon, accent, "
-                " status, copyable, created_at, updated_at) "
+                " avatar, tags, status, copyable, created_at, updated_at) "
                 "VALUES (:id, 'system-key', 'system', 'System', 'system', '', "
-                " 'sparkles', 'neutral', 'published', true, now(), now())"
+                " 'sparkles', 'neutral', NULL, '[]'::jsonb, 'published', true, now(), now())"
             ),
             {"id": system_persona},
         )
@@ -322,9 +327,9 @@ def test_persona_partial_uniques_are_enforced(migrated_pg: Engine) -> None:
                 text(
                     "INSERT INTO ai_personas "
                     "(id, key, scope, name, name_normalized, description, icon, "
-                    " accent, status, copyable, created_at, updated_at) "
+                    " accent, avatar, tags, status, copyable, created_at, updated_at) "
                     "VALUES (:id, 'system-key', 'system', 'Other', 'other', '', "
-                    " 'sparkles', 'neutral', 'published', true, now(), now())"
+                    " 'sparkles', 'neutral', NULL, '[]'::jsonb, 'published', true, now(), now())"
                 ),
                 {"id": uuid.uuid4().hex},
             )
@@ -337,9 +342,11 @@ def test_persona_partial_uniques_are_enforced(migrated_pg: Engine) -> None:
                 text(
                     "INSERT INTO ai_personas "
                     "(id, key, scope, user_id, scope_ref, name, name_normalized, "
-                    " description, icon, accent, status, copyable, created_at, updated_at) "
+                    " description, icon, accent, avatar, tags, status, copyable, "
+                    " created_at, updated_at) "
                     "VALUES (:id, 'mine', 'user', :user_id, :scope_ref, 'Mine', 'mine', "
-                    " '', 'sparkles', 'neutral', 'published', true, now(), now())"
+                    " '', 'sparkles', 'neutral', NULL, '[]'::jsonb, 'published', true, "
+                    " now(), now())"
                 ),
                 {"id": persona_id, "user_id": user_id, "scope_ref": profile_id},
             )
@@ -348,9 +355,11 @@ def test_persona_partial_uniques_are_enforced(migrated_pg: Engine) -> None:
                 text(
                     "INSERT INTO ai_personas "
                     "(id, key, scope, user_id, scope_ref, name, name_normalized, "
-                    " description, icon, accent, status, copyable, created_at, updated_at) "
+                    " description, icon, accent, avatar, tags, status, copyable, "
+                    " created_at, updated_at) "
                     "VALUES (:id, 'mine', 'user', :user_id, :scope_ref, 'Mine', 'mine', "
-                    " '', 'sparkles', 'neutral', 'published', true, now(), now())"
+                    " '', 'sparkles', 'neutral', NULL, '[]'::jsonb, 'published', true, "
+                    " now(), now())"
                 ),
                 {
                     "id": uuid.uuid4().hex,
