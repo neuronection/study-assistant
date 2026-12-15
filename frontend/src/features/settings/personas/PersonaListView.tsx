@@ -18,7 +18,7 @@ import { SettingsPageHeader } from '@/components/ui/settings-page-header'
 import type { Persona, PersonaDetail } from '@/lib/api'
 import {
   asPersonaAccent,
-  personaAvatarUrl,
+  personaAvatarFields,
   personaIcon,
   personaTagsFromApi,
 } from '@/lib/personaCatalog'
@@ -127,7 +127,7 @@ export function PersonaListView({
           scope: persona.scope === 'user' ? 'user' : 'system',
           icon: personaIcon(persona.icon),
           accent: asPersonaAccent(persona.accent),
-          avatarUrl: personaAvatarUrl(persona.avatar),
+          ...personaAvatarFields(persona.avatar),
           tags: personaTagsFromApi(persona.tags),
           isDefault,
           defaultLocked: isDefault && defaultLocked,

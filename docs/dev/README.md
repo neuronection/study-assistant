@@ -48,6 +48,7 @@ is the authoritative rule list. If you only want to *use* the app, read the
 | [import-export.md](import-export.md) | The `saq/v1`, `sa-course/v2` and `sa-skills/v1` interchange formats |
 | [jobs.md](jobs.md) | The durable job runner, job types, retries, cancellation and the schedulers |
 | [frontend.md](frontend.md) | React 19 + Vite SPA: routing, state, the typed API client, assistant-ui, i18n |
+| [personas.md](personas.md) | Persona frontend: media upload/fallback, contract mapping, editor layout and flags |
 | [ui-conventions.md](ui-conventions.md) | Component placement, design tokens, the workspace pattern, motion, a11y, testability |
 | [security.md](security.md) | Keyring secrets, the AI trust boundary, upload and blob guards, test isolation |
 | [storage.md](storage.md) | Object storage: the vendored family contract, `BlobStore` keys, `SA_*` configuration, processors, and the backup boundary |

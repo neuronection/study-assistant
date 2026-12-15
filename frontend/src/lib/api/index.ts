@@ -202,6 +202,7 @@ export {
   ApiError,
   apiDetailMessage,
   apiFetch,
+  apiUploadJson,
   blobUrl,
   getActiveProfile,
   isProfileSettled,
@@ -221,6 +222,8 @@ export type {
   PersonaDraft,
   PersonaDuplicate,
   PersonaLocale,
+  PersonaMediaAsset,
+  PersonaMediaKind,
   PersonaLocaleOut,
   PersonaPatch,
   PersonaPreview,
@@ -235,6 +238,7 @@ export type {
   PersonaVersion,
   SessionPersona,
 } from './personas'
+export { PERSONA_MEDIA_UPLOAD_MAX_BYTES, uploadPersonaMedia } from './personas'
 
 export {
   archiveAdminPersona,

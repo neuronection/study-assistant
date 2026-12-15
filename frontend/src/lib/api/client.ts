@@ -168,13 +168,14 @@ export function getActiveProfile(): string | null {
   return activeProfileId
 }
 
-async function rawFetch(url: string, init: RequestInit): Promise<Response> {
-  if (needsProfileGate(url)) {
-    await new Promise<void>((resolve) => {
-      profileWaiters.push(resolve)
-    })
-  }
-  const headers = new Headers(init.headers)
+function waitForProfileGate(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    profileWaiters.push(resolve)
+  })
+}
+
+function requestHeaders(init?: HeadersInit): Headers {
+  const headers = new Headers(init)
   if (activeProfileId !== null) {
     headers.set('X-Profile-Id', activeProfileId)
   }
@@ -185,7 +186,14 @@ async function rawFetch(url: string, init: RequestInit): Promise<Response> {
   if (csrf !== null && !headers.has('X-CSRF-Token')) {
     headers.set('X-CSRF-Token', csrf)
   }
-  return fetch(url, { ...init, headers })
+  return headers
+}
+
+async function rawFetch(url: string, init: RequestInit): Promise<Response> {
+  if (needsProfileGate(url)) {
+    await waitForProfileGate()
+  }
+  return fetch(url, { ...init, headers: requestHeaders(init.headers) })
 }
 
 let refreshInFlight: Promise<boolean> | null = null
@@ -238,6 +246,94 @@ export async function apiFetch(
   }
   window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT))
   return response
+}
+
+export interface ApiUploadOptions {
+  onProgress?: (percent: number | null) => void
+  signal?: AbortSignal
+}
+
+/** Multipart upload with upload progress; same auth/error semantics as apiFetch. */
+export async function apiUploadJson<T>(
+  url: string,
+  form: FormData,
+  options: ApiUploadOptions = {},
+): Promise<T> {
+  if (needsProfileGate(url)) {
+    await waitForProfileGate()
+  }
+  if (typeof XMLHttpRequest === 'undefined') {
+    const response = await apiFetch(url, {
+      method: 'POST',
+      body: form,
+      signal: options.signal,
+    })
+    return json<T>(response)
+  }
+  return new Promise<T>((resolve, reject) => {
+    if (options.signal?.aborted) {
+      reject(new DOMException('Upload aborted', 'AbortError'))
+      return
+    }
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url)
+    const headers = requestHeaders()
+    headers.forEach((value, key) => xhr.setRequestHeader(key, value))
+    const onProgress = (event: ProgressEvent) => {
+      if (!options.onProgress) return
+      if (event.lengthComputable && event.total > 0) {
+        options.onProgress(Math.round((event.loaded / event.total) * 100))
+      } else {
+        options.onProgress(null)
+      }
+    }
+    if (xhr.upload) {
+      xhr.upload.onprogress = onProgress
+    } else {
+      xhr.onprogress = onProgress
+    }
+    const onAbort = () => {
+      xhr.abort()
+    }
+    options.signal?.addEventListener('abort', onAbort, { once: true })
+    const cleanup = () => options.signal?.removeEventListener('abort', onAbort)
+    xhr.onload = () => {
+      cleanup()
+      let body: unknown
+      try {
+        body = xhr.responseText ? JSON.parse(xhr.responseText) : null
+      } catch {
+        body = null
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as T)
+        return
+      }
+      if (xhr.status === 401) {
+        window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT))
+      }
+      const detail =
+        body !== null && typeof body === 'object' && 'detail' in body
+          ? (body as { detail: unknown }).detail
+          : undefined
+      reject(
+        new ApiError(
+          apiDetailMessage(detail) ?? `request failed: ${xhr.status}`,
+          xhr.status,
+          detail,
+        ),
+      )
+    }
+    xhr.onerror = () => {
+      cleanup()
+      reject(new ApiError('upload failed', 0))
+    }
+    xhr.onabort = () => {
+      cleanup()
+      reject(new DOMException('Upload aborted', 'AbortError'))
+    }
+    xhr.send(form)
+  })
 }
 
 export function blobUrl(sha: string): string {

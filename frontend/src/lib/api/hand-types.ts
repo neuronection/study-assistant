@@ -373,6 +373,9 @@ export const HAND_TYPE_REGISTER = [
   { name: 'SearchProviderCatalogEntry', source: 'extension-owned catalog document (open map)' },
   { name: 'SearchProviderCatalogField', source: 'extension-owned catalog document (open map)' },
   { name: 'UnsupportedTypeDetail', source: 'structured 4xx detail (upload suffix guard)' },
+  { name: 'ApiUploadOptions', source: 'client-only multipart upload progress/abort options' },
+  { name: 'PersonaMediaKind', source: 'client upload kind vocabulary validated by the media endpoint' },
+  { name: 'PersonaMediaUploadOptions', source: 'client-only persona media upload progress/abort options' },
   { name: 'MessageTurnFailureView', source: 'narrowed view of MessageOut.state.turn_failed (open widget state)' },
 ] as const
 

@@ -1,20 +1,21 @@
 import {
   ArrowLeft,
   Archive,
+  ChevronRight,
   Copy,
   Eye,
   FilePen,
   Lock,
+  RotateCcw,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { localeOptions } from '@neuronection/assistant-ui/languages'
-import { AdminResourceEditor } from '@/components/ui/admin-resource-editor'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmationModal } from '@/components/ui/confirmation-modal'
@@ -33,7 +34,9 @@ import {
   PERSONA_NAME_MAX,
   PERSONA_PROMPT_HARD_MAX,
   PERSONA_PROMPT_SOFT_MAX,
+  type PersonaMediaValue,
   type PersonaTag,
+  type PersonaUploadContext,
 } from '@/components/ui/persona-fields'
 import {
   PersonaLocalesEditor,
@@ -77,6 +80,8 @@ import {
   setPersonaDefault,
   updateAdminPersona,
   updatePersona,
+  uploadPersonaMedia,
+  PERSONA_MEDIA_UPLOAD_MAX_BYTES,
   type PersonaDetail,
   type PersonaDiff,
   type PersonaPreview,
@@ -85,7 +90,8 @@ import {
 } from '@/lib/api'
 import {
   asPersonaAccent,
-  personaAvatarUrl,
+  personaAvatarPayload,
+  personaAvatarValue,
   personaIcon,
   personaTagsFromApi,
   personaTagsToApi,
@@ -111,10 +117,12 @@ import {
   toolRulesForSave,
 } from './personaTypes'
 import {
+  buildPersonaContractPreview,
   buildPersonaPatchPayload,
   buildPersonaPublishPayload,
   buildPersonaSavePayload,
 } from './personaPayload'
+import { personaMediaUploadErrorKey } from './personaMediaUpload'
 
 interface PersonaLocaleDraft {
   locale: string
@@ -141,7 +149,7 @@ interface FormState {
   description: string
   icon: string
   accent: string
-  avatar: string | null
+  avatar: PersonaMediaValue
   tags: PersonaTag[]
   copyable: boolean
   prompt: string
@@ -152,7 +160,18 @@ interface FormState {
   skills: PersonaSkillDraft[]
 }
 
-type ConfirmKind = 'delete' | 'archive' | 'draft' | 'discard' | 'leave' | 'restore'
+type ConfirmKind = 'delete' | 'archive' | 'draft' | 'discard' | 'leave' | 'restore' | 'reset'
+type SummarySection = 'languages' | 'tools' | 'tool-rules' | 'skills' | 'generation'
+type SummaryKey = SummarySection | 'preview-json'
+
+const SUMMARY_IDS: Record<SummaryKey, string> = {
+  languages: 'persona-section-languages',
+  tools: 'persona-section-tools',
+  'tool-rules': 'persona-section-tool-rules',
+  skills: 'persona-section-skills',
+  generation: 'persona-section-generation',
+  'preview-json': 'persona-section-preview-json',
+}
 
 interface ConfirmState {
   kind: ConfirmKind
@@ -187,7 +206,7 @@ function initialForm(detail: PersonaDetail | null): FormState {
     description: identity?.description ?? '',
     icon: identity?.icon ?? 'sparkles',
     accent: asPersonaAccent(identity?.accent),
-    avatar: personaAvatarUrl(identity?.avatar) ?? null,
+    avatar: personaAvatarValue(identity?.avatar),
     tags: personaTagsFromApi(identity?.tags),
     copyable: identity?.copyable ?? true,
     prompt: version?.prompt_template ?? '',
@@ -225,7 +244,7 @@ function snapshot(form: FormState): string {
     description: form.description.trim(),
     icon: form.icon,
     accent: form.accent,
-    avatar: form.avatar ?? null,
+    avatar: personaAvatarPayload(form.avatar),
     tags: personaTagsToApi(form.tags),
     copyable: form.copyable,
     prompt: form.prompt,
@@ -250,6 +269,61 @@ function toolLabel(
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
   return t(`settings.personas.tool.${key}`, { defaultValue: key })
+}
+
+function formatOverflow(items: string[], max: number): string {
+  if (items.length === 0) return ''
+  const head = items.slice(0, max).join(', ')
+  return items.length > max ? `${head} +${items.length - max}` : head
+}
+
+function DisclosureRow({
+  id,
+  title,
+  summary,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string
+  title: string
+  summary: string
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  const contentId = `${id}-content`
+  return (
+    <section
+      id={id}
+      className="border-border bg-surface rounded-lg border"
+      data-testid={`persona-summary-${id}`}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={contentId}
+        onClick={onToggle}
+        className="hover:bg-secondary/50 focus-visible:outline-ring flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-start text-sm focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
+      >
+        <span className="text-foreground font-medium">{title}</span>
+        <span className="text-muted-foreground ms-auto flex min-w-0 items-center gap-1 text-xs">
+          <bdi className="truncate">{summary}</bdi>
+        </span>
+        <ChevronRight
+          aria-hidden
+          className={`size-4 shrink-0 motion-safe:transition-transform ${
+            open ? 'rotate-90' : ''
+          }`}
+        />
+      </button>
+      {open ? (
+        <div id={contentId} className="border-border space-y-3 border-t px-3 py-3">
+          {children}
+        </div>
+      ) : null}
+    </section>
+  )
 }
 
 function parseUnifiedDiff(prompt: string): { original: string; suggested: string } {
@@ -431,6 +505,58 @@ function PersonaEditorForm({
   const [versionDiffError, setVersionDiffError] = useState<string | null>(null)
   const [versionsLoading, setVersionsLoading] = useState(false)
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null)
+  const [conflict, setConflict] = useState(false)
+  const [mediaNotice, setMediaNotice] = useState<string | null>(null)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [openSections, setOpenSections] = useState<Record<SummaryKey, boolean>>({
+    languages: true,
+    tools: true,
+    'tool-rules': false,
+    skills: false,
+    generation: false,
+    'preview-json': false,
+  })
+
+  useEffect(() => {
+    try {
+      const hash = window.location.hash.replace(/^#/, '')
+      if (!hash) return
+      const match = (Object.keys(SUMMARY_IDS) as SummaryKey[]).find(
+        (key) => SUMMARY_IDS[key] === hash || key === hash,
+      )
+      if (match) {
+        setOpenSections((previous) => ({ ...previous, [match]: true }))
+      }
+    } catch {
+      void 0
+    }
+  }, [])
+
+  useEffect(() => {
+    if (copyState === 'idle') return
+    const timer = window.setTimeout(() => setCopyState('idle'), 2500)
+    return () => window.clearTimeout(timer)
+  }, [copyState])
+
+  const toggleSection = (key: SummaryKey) => {
+    setOpenSections((previous) => {
+      const nextOpen = !previous[key]
+      try {
+        if (typeof window !== 'undefined' && window.history?.replaceState) {
+          const base = `${window.location.pathname}${window.location.search}`
+          window.history.replaceState(
+            null,
+            '',
+            nextOpen ? `${base}#${SUMMARY_IDS[key]}` : base,
+          )
+        }
+      } catch {
+        void 0
+      }
+      return { ...previous, [key]: nextOpen }
+    })
+  }
 
   const readOnly =
     readOnlyProp === true ||
@@ -497,7 +623,7 @@ function PersonaEditorForm({
     tagsError === null &&
     promptIsValid(analysis) &&
     !toolsBlocked
-  const canSave = !readOnly && dirty && formValid && !busy
+  const canSave = !readOnly && dirty && formValid && !busy && !conflict
   const isDefault = activeDetail !== null && defaultInfo?.persona_id === activeDetail.id
   const defaultLocked = defaultInfo?.locked === true && !admin
   const draftPending =
@@ -517,6 +643,7 @@ function PersonaEditorForm({
     setSaveError(null)
     setDuplicateName(null)
     setSavedState(false)
+    setConflict(false)
   }, [])
 
   const invalidate = useCallback(() => {
@@ -537,6 +664,7 @@ function PersonaEditorForm({
       setToolsSelected(nextTools)
       setInitialToolsSelected(nextTools)
       setSavedState(true)
+      setConflict(false)
       setActiveLocaleState((current) =>
         nextForm.locales.some((row) => row.locale === current)
           ? current
@@ -601,6 +729,7 @@ function PersonaEditorForm({
         error.status === 409 &&
         errorCode(error.detail) === 'diff_changed'
       ) {
+        setConflict(true)
         setSaveError(t('settings.personas.staleError'))
       } else if (
         error instanceof ApiError &&
@@ -632,6 +761,62 @@ function PersonaEditorForm({
     toolsSelected,
     initialToolsSelected,
   ])
+
+  const uploadHandler = useCallback(
+    async (file: File, context: PersonaUploadContext) => {
+      setMediaNotice(null)
+      try {
+        if (file.size > PERSONA_MEDIA_UPLOAD_MAX_BYTES) {
+          throw new ApiError('persona media exceeds the 5 MiB limit', 413, {
+            code: 'payload_too_large',
+            message: 'persona media exceeds the 5 MiB limit',
+          })
+        }
+        return await uploadPersonaMedia(file, context.kind, {
+          onProgress: context.onProgress,
+        })
+      } catch (error) {
+        setMediaNotice(
+          t(`settings.personas.mediaUploadError.${personaMediaUploadErrorKey(error)}`),
+        )
+        throw error
+      }
+    },
+    [t],
+  )
+
+  const resetForm = useCallback(() => {
+    const next = initialForm(activeDetail)
+    setForm(next)
+    setBaseline(snapshot(next))
+    const nextTools = selectedToolKeys(catalog, activeDetail?.tools)
+    setToolsSelected(nextTools)
+    setInitialToolsSelected(nextTools)
+    setSaveError(null)
+    setDuplicateName(null)
+    setSavedState(false)
+    setConflict(false)
+    setCompareOpen(false)
+    setNotice(null)
+    setMediaNotice(null)
+  }, [activeDetail, catalog])
+
+  const reloadConflict = useCallback(async () => {
+    if (activeDetail === null) return
+    setBusy(true)
+    setSaveError(null)
+    try {
+      const fresh = admin
+        ? await getAdminPersona(activeDetail.id)
+        : await getPersonaDetail(activeDetail.id)
+      syncFromSaved(fresh)
+      invalidate()
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : t('settings.personas.saveError'))
+    } finally {
+      setBusy(false)
+    }
+  }, [activeDetail, admin, invalidate, syncFromSaved, t])
 
   // Ctrl/Cmd+S saves; the ref keeps the listener stable across renders.
   const saveRef = useRef<() => void>(() => undefined)
@@ -794,6 +979,11 @@ function PersonaEditorForm({
     if (confirm.kind === 'leave') {
       setConfirm(null)
       onBack()
+      return
+    }
+    if (confirm.kind === 'reset') {
+      setConfirm(null)
+      resetForm()
       return
     }
     if (activeDetail === null) {
@@ -1136,7 +1326,9 @@ function PersonaEditorForm({
             ? t('settings.personas.discardDraftTitle')
             : confirm?.kind === 'restore'
               ? t('settings.personas.restoreTitle')
-              : t('settings.personas.leaveTitle')
+              : confirm?.kind === 'reset'
+                ? t('settings.personas.resetTitle')
+                : t('settings.personas.leaveTitle')
   const confirmDescription =
     confirm?.kind === 'delete'
       ? t('settings.personas.deleteHint')
@@ -1148,7 +1340,9 @@ function PersonaEditorForm({
             ? t('settings.personas.discardDraftHint')
             : confirm?.kind === 'restore'
               ? t('settings.personas.restoreHint')
-              : t('settings.personas.leaveHint')
+              : confirm?.kind === 'reset'
+                ? t('settings.personas.resetHint')
+                : t('settings.personas.leaveHint')
   const confirmLabel =
     confirm?.kind === 'delete'
       ? t('settings.personas.delete')
@@ -1160,7 +1354,9 @@ function PersonaEditorForm({
             ? t('settings.personas.discardDraft')
             : confirm?.kind === 'restore'
               ? t('settings.personas.restoreVersion')
-              : t('settings.personas.leaveConfirm')
+              : confirm?.kind === 'reset'
+                ? t('settings.personas.reset')
+                : t('settings.personas.leaveConfirm')
 
   const activeLocaleReviewed = activeLocaleDraft?.reviewed_at
   const canReviewLocale =
@@ -1168,6 +1364,118 @@ function PersonaEditorForm({
     activeLocaleDraft !== null &&
     !readOnly &&
     (activeLocaleDraft.source === 'machine' || activeLocaleDraft.stale === true)
+
+  const baselineVersion = activeDetail?.current_version ?? activeDetail?.latest_version ?? null
+  const baselinePrompt = baselineVersion?.prompt_template ?? ''
+  const promptChanged = form.prompt !== baselinePrompt
+  const generationConfig = baselineVersion?.generation_config ?? {}
+  const effectiveRules = (
+    toolsChanged
+      ? toolRulesForSave(catalog, activeDetail?.tools, toolsSelected, initialToolsSelected)
+      : (activeDetail?.tools ?? []).map((rule) => ({
+          tool_key: rule.tool_key,
+          mode: rule.mode,
+        }))
+  ) as { tool_key: string; mode: string }[]
+  const explicitRules = effectiveRules.filter((rule) => rule.mode !== 'inherit')
+  const localizedRows = form.locales.filter(
+    (row) =>
+      row.name.trim() !== '' ||
+      row.description.trim() !== '' ||
+      row.language_notes.trim() !== '',
+  )
+  const languagesSummary =
+    localizedRows.length === 0
+      ? t('settings.personas.summary.languagesNone')
+      : localizedRows.length === 1
+        ? t('settings.personas.summary.oneLocalized', {
+            locale: localizedRows[0].locale,
+          })
+        : formatOverflow(
+            localizedRows.map((row) => row.locale),
+            2,
+          )
+  const toolsSummary =
+    toolsSelected.length === 0
+      ? t('settings.personas.summary.toolsNone')
+      : formatOverflow(
+          toolsSelected.map((key) => toolLabel(key, t)),
+          2,
+        )
+  const rulesSummary =
+    explicitRules.length === 0
+      ? t('settings.personas.summary.rulesNone')
+      : formatOverflow(
+          explicitRules.map(
+            (rule) => `${toolLabel(rule.tool_key, t)}: ${t(`settings.personas.toolMode.${rule.mode}`)}`,
+          ),
+          1,
+        )
+  const skillsSummary =
+    form.skills.length === 0
+      ? t('settings.personas.summary.skillsNone')
+      : formatOverflow(
+          form.skills.map((skill) => skill.skill_key),
+          1,
+        )
+  const generationEntries = Object.entries(generationConfig)
+  const generationSummary =
+    generationEntries.length === 0
+      ? t('settings.personas.summary.generationDefault')
+      : formatOverflow(
+          generationEntries.map(([key, value]) =>
+            Array.isArray(value)
+              ? `${key}: ${value.join(', ')}`
+              : `${key}: ${String(value)}`,
+          ),
+          1,
+        )
+  const contractJson = JSON.stringify(buildPersonaContractPreview(form, effectiveRules), null, 2)
+  const copyPreviewJson = async () => {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+        throw new Error('clipboard unavailable')
+      }
+      await navigator.clipboard.writeText(contractJson)
+      setCopyState('copied')
+    } catch {
+      setCopyState('failed')
+    }
+  }
+  const sourceLocaleDescription =
+    form.locales.find((row) => row.locale === form.defaultLocale)?.description.trim() ?? ''
+  const descriptionMatchesSource =
+    sourceLocaleDescription !== '' && form.description.trim() === sourceLocaleDescription
+  const footerStatus = readOnly
+    ? null
+    : busy
+      ? t('settings.personas.saving')
+      : conflict
+        ? t('settings.personas.staleError')
+        : !formValid
+          ? t('settings.personas.saveBlockedInvalid')
+          : !dirty
+            ? savedState
+              ? t('settings.personas.saved')
+              : t('settings.personas.noChanges')
+            : t('settings.personas.unsavedChanges')
+  const imageLabels = {
+    cropTitle: t('settings.personas.imageCrop.title'),
+    cropDescription: t('settings.personas.imageCrop.description'),
+    cropArea: t('settings.personas.imageCrop.area'),
+    cropZoom: t('settings.personas.imageCrop.zoom'),
+    cropZoomIn: t('settings.personas.imageCrop.zoomIn'),
+    cropZoomOut: t('settings.personas.imageCrop.zoomOut'),
+    cropReset: t('settings.personas.imageCrop.reset'),
+    cropApply: t('settings.personas.imageCrop.apply'),
+    cropCancel: t('settings.personas.imageCrop.cancel'),
+    cropClose: t('settings.personas.imageCrop.close'),
+    uploading: t('settings.personas.imageUpload.uploading'),
+    uploadProgress: (percent: number) =>
+      t('settings.personas.imageUpload.progress', { percent }),
+    errorUploadFailed: t('settings.personas.imageUpload.failed'),
+    dropActive: t('settings.personas.imageUpload.dropActive'),
+  }
 
   return (
     <div className="space-y-4" data-testid="persona-editor">
@@ -1186,11 +1494,141 @@ function PersonaEditorForm({
         scopeLabel={
           admin ? t('settings.personas.scope.system') : t('settings.personas.scope.user')
         }
+        status={
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            data-testid="persona-context-badges"
+          >
+            <span className="border-border bg-subtle text-muted-foreground rounded-full border px-2 py-0.5 text-[11px]">
+              {admin ? t('settings.personas.scope.system') : t('settings.personas.scope.user')}
+            </span>
+            {activeDetail !== null ? (
+              <span className="border-border bg-subtle text-muted-foreground rounded-full border px-2 py-0.5 text-[11px]">
+                {t(`settings.personas.status.${activeDetail.status}`, {
+                  defaultValue: activeDetail.status,
+                })}
+              </span>
+            ) : null}
+            {draftPending ? (
+              <span className="border-warning/40 bg-warning/10 text-foreground rounded-full border px-2 py-0.5 text-[11px]">
+                {t('settings.personas.draftPending')}
+              </span>
+            ) : null}
+            {isDefault ? (
+              <span className="border-border bg-subtle text-muted-foreground rounded-full border px-2 py-0.5 text-[11px]">
+                {t('settings.personas.badgeDefault')}
+              </span>
+            ) : null}
+            {defaultInfo?.locked === true ? (
+              <span className="border-border bg-subtle text-muted-foreground rounded-full border px-2 py-0.5 text-[11px]">
+                {t('settings.personas.badgeLocked')}
+              </span>
+            ) : null}
+            <span className="border-border bg-subtle text-muted-foreground rounded-full border px-2 py-0.5 text-[11px]">
+              {activeDetail?.copyable === false
+                ? t('settings.personas.badgeNotCopyable')
+                : t('settings.personas.badgeCopyable')}
+            </span>
+            {readOnly ? (
+              <span className="border-border bg-subtle text-muted-foreground rounded-full border px-2 py-0.5 text-[11px]">
+                {t('settings.personas.readOnly')}
+              </span>
+            ) : null}
+          </div>
+        }
         actions={
-          <Button variant="ghost" size="sm" onClick={handleBack}>
-            <ArrowLeft aria-hidden />
-            {t('settings.personas.back')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {activeDetail !== null ? (
+              admin ? (
+                <>
+                  {activeDetail.draft !== null && activeDetail.draft !== undefined ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="max-sm:min-h-11"
+                      onClick={() => setConfirm({ kind: 'discard' })}
+                      disabled={busy}
+                    >
+                      <FilePen aria-hidden />
+                      {t('settings.personas.discardDraft')}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="max-sm:min-h-11"
+                      onClick={() => setConfirm({ kind: 'draft' })}
+                      disabled={activeDetail.status === 'draft' || busy}
+                    >
+                      <FilePen aria-hidden />
+                      {t('settings.personas.moveToDraft')}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="max-sm:min-h-11"
+                    onClick={() => setConfirm({ kind: 'archive' })}
+                    disabled={activeDetail.status === 'archived' || busy}
+                  >
+                    <Archive aria-hidden />
+                    {t('settings.personas.archive')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="max-sm:min-h-11"
+                    onClick={() => void duplicate()}
+                    disabled={!activeDetail.copyable || busy}
+                  >
+                    <Copy aria-hidden />
+                    {t('settings.personas.duplicate')}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="max-sm:min-h-11"
+                    onClick={() => void duplicate()}
+                    disabled={!activeDetail.copyable || busy}
+                  >
+                    <Copy aria-hidden />
+                    {t('settings.personas.duplicate')}
+                  </Button>
+                  {!readOnly ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      className="max-sm:min-h-11"
+                      onClick={() => setConfirm({ kind: 'delete' })}
+                      disabled={busy}
+                    >
+                      <Trash2 aria-hidden />
+                      {t('settings.personas.delete')}
+                    </Button>
+                  ) : null}
+                </>
+              )
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="max-sm:min-h-11"
+              onClick={handleBack}
+            >
+              <ArrowLeft aria-hidden />
+              {t('settings.personas.back')}
+            </Button>
+          </div>
         }
       />
 
@@ -1209,129 +1647,184 @@ function PersonaEditorForm({
           {notice}
         </p>
       ) : null}
+      {mediaNotice ? (
+        <p role="status" className="border-warning/40 bg-warning/10 rounded-md border px-3 py-2 text-xs">
+          <bdi>{mediaNotice}</bdi>
+        </p>
+      ) : null}
+
+      <div
+        className="border-border bg-surface text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-xs"
+        data-testid="persona-context-row"
+      >
+        <p className="min-w-0">
+          <bdi>{t('settings.personas.modelInfo')}</bdi>{' '}
+          <a
+            href="/settings?tab=ai&section=tasks"
+            className="text-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            {t('settings.personas.openAiSettings')}
+          </a>
+        </p>
+      </div>
 
       <h2 className="sr-only">
         {activeDetail === null ? t('settings.personas.new') : t('settings.personas.editTitle')}
       </h2>
 
       <div className="max-w-3xl">
-        <AdminResourceEditor
-          mode="save-bar"
-          title={
-            activeDetail === null
-              ? t('settings.personas.new')
-              : activeDetail.name || t('settings.personas.editTitle')
-          }
-          description={
-            admin ? t('settings.personas.adminDescription') : t('settings.personas.description')
-          }
-          dirty={!readOnly && dirty && formValid}
-          saving={busy}
-          saved={savedState && !dirty}
-          error={saveError}
-          onSave={readOnly ? undefined : () => void handleSave()}
-          onRetry={saveError !== null ? () => void handleSave() : undefined}
-          labels={{
-            save: t('settings.personas.save'),
-            saving: t('settings.personas.saving'),
-            saved: t('settings.personas.saved'),
-            cancel: t('settings.personas.cancel'),
-            retry: t('settings.personas.retry'),
-            unsavedChanges: t('settings.personas.unsavedChanges'),
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!canSave) return
+            void handleSave()
           }}
         >
           <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">{t('settings.personas.basics')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1 text-sm">
-                  <label htmlFor="persona-name" className="block font-medium">
-                    {t('settings.personas.name')}
-                  </label>
-                  <input
-                    id="persona-name"
-                    className="bg-surface border-border focus-visible:outline-ring w-full rounded-md border px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-1 max-sm:min-h-11"
-                    value={form.name}
-                    maxLength={PERSONA_NAME_MAX}
-                    aria-invalid={nameError !== null}
-                    aria-describedby="persona-name-hint"
-                    disabled={readOnly}
-                    onChange={(event) => setField('name', event.target.value)}
-                  />
-                  <span className="text-muted-foreground block text-[11px]">
-                    {form.name.length}/{PERSONA_NAME_MAX}
-                  </span>
+            <CardContent className="space-y-4 p-4">
+              <h2 className="text-sm font-semibold tracking-tight">
+                {t('settings.personas.basics')}
+              </h2>
+              <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] md:items-start">
+                <div className="min-w-0 space-y-3">
+                  <div className="space-y-1 text-sm">
+                    <label htmlFor="persona-name" className="block font-medium">
+                      {t('settings.personas.name')}
+                    </label>
+                    <input
+                      id="persona-name"
+                      className="bg-surface border-border focus-visible:outline-ring w-full rounded-md border px-3 py-2 text-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-1 max-sm:min-h-11"
+                      value={form.name}
+                      maxLength={PERSONA_NAME_MAX}
+                      aria-invalid={nameError !== null}
+                      aria-describedby="persona-name-hint"
+                      disabled={readOnly}
+                      onChange={(event) => setField('name', event.target.value)}
+                    />
+                    {activeDetail !== null ? (
+                      <p
+                        className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs"
+                        data-testid="persona-immutable-id"
+                      >
+                        <span>
+                          {t('settings.personas.immutableKey')}:{' '}
+                          <code className="break-all">{activeDetail.key}</code>
+                        </span>
+                        <span>
+                          {t('settings.personas.immutableId')}:{' '}
+                          <code className="break-all">{activeDetail.id}</code>
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="text-muted-foreground text-xs">
+                        {t('settings.personas.keyGenerated')}
+                      </p>
+                    )}
+                    <span className="text-muted-foreground block text-[11px]">
+                      {form.name.length}/{PERSONA_NAME_MAX}
+                    </span>
+                    <p id="persona-name-hint" className="text-muted-foreground text-xs">
+                      {t('settings.personas.nameHint')}
+                    </p>
+                    {nameError ? (
+                      <p role="alert" className="text-danger text-xs">
+                        {nameError}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-1 text-sm">
+                    <label htmlFor="persona-description" className="block font-medium">
+                      {t('settings.personas.descriptionLabel')}
+                    </label>
+                    <input
+                      id="persona-description"
+                      className="bg-surface border-border focus-visible:outline-ring w-full rounded-md border px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-1 max-sm:min-h-11"
+                      value={form.description}
+                      maxLength={PERSONA_DESCRIPTION_MAX}
+                      aria-invalid={descriptionError !== null}
+                      disabled={readOnly}
+                      onChange={(event) => setField('description', event.target.value)}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-muted-foreground">
+                        {form.description.length}/{PERSONA_DESCRIPTION_MAX}
+                      </span>
+                      {sourceLocaleDescription !== '' ? (
+                        <span
+                          className="flex items-center gap-1.5"
+                          data-testid="persona-description-source"
+                        >
+                          <span className="border-border bg-subtle text-muted-foreground rounded-full border px-2 py-0.5">
+                            {descriptionMatchesSource
+                              ? t('settings.personas.descriptionSource')
+                              : t('settings.personas.descriptionCustom')}
+                          </span>
+                          {!descriptionMatchesSource && !readOnly ? (
+                            <button
+                              type="button"
+                              className="text-muted-foreground underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:min-h-11"
+                              onClick={() => setField('description', sourceLocaleDescription)}
+                            >
+                              {t('settings.personas.descriptionReset')}
+                            </button>
+                          ) : null}
+                        </span>
+                      ) : null}
+                    </div>
+                    {descriptionError ? (
+                      <p role="alert" className="text-danger text-xs">
+                        {descriptionError}
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="space-y-1 text-sm">
-                  <label htmlFor="persona-description" className="block font-medium">
-                    {t('settings.personas.descriptionLabel')}
-                  </label>
-                  <input
-                    id="persona-description"
-                    className="bg-surface border-border focus-visible:outline-ring w-full rounded-md border px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-1 max-sm:min-h-11"
-                    value={form.description}
-                    maxLength={PERSONA_DESCRIPTION_MAX}
-                    aria-invalid={descriptionError !== null}
+
+                <div className="min-w-0">
+                  <PersonaAvatarPicker
+                    value={form.avatar}
+                    icon={personaIcon(form.icon)}
+                    name={form.name}
+                    accent={asPersonaAccent(form.accent)}
+                    onChange={(value) => setField('avatar', value)}
+                    onChangeAsset={(asset) => setField('avatar', asset)}
+                    onUpload={uploadHandler}
+                    fallbackToEncode
                     disabled={readOnly}
-                    onChange={(event) => setField('description', event.target.value)}
+                    labels={{
+                      ...imageLabels,
+                      label: t('settings.personas.avatar'),
+                      upload: t('settings.personas.avatarUpload'),
+                      remove: t('settings.personas.avatarRemove'),
+                      hint: t('settings.personas.avatarHint'),
+                      errorUnsupportedType: t(
+                        'settings.personas.avatarErrorUnsupported',
+                      ),
+                      errorTooLarge: t('settings.personas.avatarErrorTooLarge'),
+                      errorReadFailed: t('settings.personas.avatarErrorRead'),
+                    }}
                   />
-                  <span className="text-muted-foreground block text-[11px]">
-                    {form.description.length}/{PERSONA_DESCRIPTION_MAX}
-                  </span>
                 </div>
               </div>
-              <p id="persona-name-hint" className="text-muted-foreground text-xs">
-                {t('settings.personas.nameHint')}
-              </p>
-              {nameError ? (
-                <p role="alert" className="text-danger text-xs">
-                  {nameError}
-                </p>
-              ) : null}
-              {descriptionError ? (
-                <p role="alert" className="text-danger text-xs">
-                  {descriptionError}
-                </p>
-              ) : null}
 
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                <PersonaAvatarPicker
-                  value={form.avatar}
-                  icon={personaIcon(form.icon)}
-                  name={form.name}
-                  accent={asPersonaAccent(form.accent)}
-                  onChange={(dataUrl) => setField('avatar', dataUrl)}
-                  disabled={readOnly}
-                  labels={{
-                    label: t('settings.personas.avatar'),
-                    upload: t('settings.personas.avatarUpload'),
-                    remove: t('settings.personas.avatarRemove'),
-                    hint: t('settings.personas.avatarHint'),
-                    errorUnsupportedType: t('settings.personas.avatarErrorUnsupported'),
-                    errorTooLarge: t('settings.personas.avatarErrorTooLarge'),
-                    errorReadFailed: t('settings.personas.avatarErrorRead'),
+              <div className="grid gap-4 sm:grid-cols-2">
+                <PersonaIconPicker
+                  options={iconOptions}
+                  value={form.icon}
+                  onChange={(key) => {
+                    if (key !== null) setField('icon', key)
                   }}
+                  clearable={false}
+                  disabled={readOnly}
+                  labels={{ label: t('settings.personas.icon') }}
                 />
-                <div className="space-y-4">
-                  <PersonaIconPicker
-                    options={iconOptions}
-                    value={form.icon}
-                    onChange={(key) => {
-                      if (key !== null) setField('icon', key)
-                    }}
-                    clearable={false}
-                    disabled={readOnly}
-                    labels={{ label: t('settings.personas.icon') }}
-                  />
-                  <PersonaAccentPicker
-                    value={asPersonaAccent(form.accent)}
-                    onChange={(accent) => setField('accent', accent)}
-                    disabled={readOnly}
-                    labels={accentLabels}
-                  />
-                </div>
+                <PersonaAccentPicker
+                  value={asPersonaAccent(form.accent)}
+                  onChange={(accent) => setField('accent', accent)}
+                  disabled={readOnly}
+                  labels={accentLabels}
+                />
               </div>
 
               <PersonaTagEditor
@@ -1339,7 +1832,10 @@ function PersonaEditorForm({
                 onChange={(tags) => setField('tags', tags)}
                 maxTags={PERSONA_MAX_TAGS}
                 disabled={readOnly}
+                onUpload={uploadHandler}
+                fallbackToEncode
                 labels={{
+                  ...imageLabels,
                   label: t('settings.personas.tagsLabel'),
                   hint: (maxTags) => t('settings.personas.tagsHint', { max: maxTags }),
                   addTag: t('settings.personas.addTag'),
@@ -1389,239 +1885,445 @@ function PersonaEditorForm({
             </CardContent>
           </Card>
 
-          <TemplatePromptField
-            value={form.prompt}
-            onChange={(value) => setField('prompt', value)}
-            variables={PERSONA_VARIABLES}
-            maxLength={PERSONA_PROMPT_HARD_MAX}
-            softMax={PERSONA_PROMPT_SOFT_MAX}
-            disabled={readOnly}
-            label={t('settings.personas.instructions')}
-            hint={t('settings.personas.instructionsHint')}
-            rows={10}
-          />
-
           <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">{t('settings.personas.responseTitle')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <PersonaResponseLanguageField
-                value={form.responseLanguage}
-                onChange={(value) => setField('responseLanguage', value)}
-                codes={responseLanguageCodes}
-                disabled={readOnly}
-                labels={{
-                  label: t('settings.personas.replyLanguage'),
-                  autoLabel: t('settings.personas.auto'),
-                  placeholder: t('settings.personas.replyLanguagePlaceholder'),
-                  searchLabel: t('settings.personas.replyLanguageSearch'),
-                  searchPlaceholder: t('settings.personas.replyLanguageSearch'),
-                  clearLabel: t('settings.personas.replyLanguageClear'),
-                  emptyLabel: t('settings.personas.replyLanguageEmpty'),
-                }}
-              />
-              <div className="space-y-1 text-sm">
-                <label htmlFor="persona-language-notes" className="block font-medium">
-                  {t('settings.personas.languageNotes')}
-                </label>
-                <textarea
-                  id="persona-language-notes"
-                  className="bg-surface border-border focus-visible:outline-ring w-full rounded-md border px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-1 max-sm:min-h-11"
-                  rows={3}
-                  maxLength={PERSONA_LANGUAGE_NOTES_MAX}
-                  value={form.languageNotes}
-                  disabled={readOnly}
-                  aria-invalid={notesError !== null}
-                  onChange={(event) => setField('languageNotes', event.target.value)}
-                />
-                <span className="text-muted-foreground block text-[11px]">
-                  {form.languageNotes.length}/{PERSONA_LANGUAGE_NOTES_MAX}
-                </span>
+            <CardContent className="space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  {promptChanged ? (
+                    <p role="status" className="text-warning text-xs font-medium">
+                      {t('settings.personas.promptChanged')}
+                    </p>
+                  ) : null}
+                </div>
+                {activeDetail !== null ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="max-sm:min-h-11"
+                    aria-expanded={compareOpen}
+                    onClick={() => setCompareOpen((value) => !value)}
+                  >
+                    <Eye aria-hidden />
+                    {compareOpen
+                      ? t('settings.personas.hideChanges')
+                      : t('settings.personas.compareRevision')}
+                  </Button>
+                ) : null}
               </div>
-              {notesError ? (
-                <p role="alert" className="text-danger text-xs">
-                  {notesError}
-                </p>
-              ) : null}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="space-y-3">
-              <p className="text-muted-foreground text-xs">
-                {t('settings.personas.localesHint')}
-              </p>
-              <PersonaLocalesEditor
-                locales={localeRows}
-                activeLocale={activeLocale}
-                onActiveLocaleChange={setActiveLocaleState}
-                sourceLocale={form.defaultLocale}
-                onSourceLocaleChange={(locale) => setField('defaultLocale', locale)}
-                sourceLocaleOptions={sourceLocaleOptions}
-                availableLocales={availableLocales}
-                onAddLocale={addLocale}
-                onRemoveLocale={removeLocale}
-                onChange={updateLocale}
+              <TemplatePromptField
+                value={form.prompt}
+                onChange={(value) => setField('prompt', value)}
+                variables={PERSONA_VARIABLES}
+                maxLength={PERSONA_PROMPT_HARD_MAX}
+                softMax={PERSONA_PROMPT_SOFT_MAX}
                 disabled={readOnly}
-                error={localeError ?? defaultLocaleError}
-                labels={{
-                  title: t('settings.personas.localesTitle'),
-                  localeSwitcherLabel: t('settings.personas.localeSwitcherLabel'),
-                  localeOptionLabel: (endonym, code, badge) =>
-                    badge
-                      ? `${endonym} (${code}) — ${badge}`
-                      : `${endonym} (${code})`,
-                  sourceBadge: t('settings.personas.localeSourceBadge'),
-                  authoredBadge: t('settings.personas.localeAuthoredBadge'),
-                  machineBadge: t('settings.personas.localeMachineBadge'),
-                  needsReviewBadge: t('settings.personas.localeNeedsReviewBadge'),
-                  notLocalizedBadge: t('settings.personas.localeNotLocalizedBadge'),
-                  publishedBadge: t('settings.personas.localePublishedBadge'),
-                  sourceLanguageLabel: t('settings.personas.sourceLanguage'),
-                  sourceLanguagePlaceholder: t('settings.personas.sourceLanguagePlaceholder'),
-                  sourceLanguageDisabledHint: t('settings.personas.sourceLanguageDisabledHint'),
-                  nameLabel: t('settings.personas.localeName'),
-                  descriptionLabel: t('settings.personas.localeDescription'),
-                  languageNotesLabel: t('settings.personas.localeNotes'),
-                  sourceFallback: (value) =>
-                    t('settings.personas.sourceFallback', { value }),
-                  nameTooLong: (max) =>
-                    t('settings.personas.localeNameTooLong', { max }),
-                  descriptionTooLong: (max) =>
-                    t('settings.personas.localeDescriptionTooLong', { max }),
-                  languageNotesTooLong: (max) =>
-                    t('settings.personas.localeNotesTooLong', { max }),
-                  addLocaleLabel: t('settings.personas.addLocale'),
-                  addLocalePlaceholder: t('settings.personas.chooseLocale'),
-                  addLocale: t('settings.personas.localeAdd'),
-                  removeLocale: t('settings.personas.removeLocale'),
-                  removeNamed: (locale) =>
-                    t('settings.personas.localeRemoveNamed', { locale }),
-                  empty: t('settings.personas.localesEmpty'),
-                }}
+                label={t('settings.personas.instructions')}
+                hint={t('settings.personas.instructionsHint')}
+                rows={10}
               />
-              {activeLocaleDraft !== null && activeDetail !== null ? (
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {canReviewLocale ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      loading={reviewBusy}
-                      disabled={reviewBusy || readOnly}
-                      onClick={() => void handleReviewLocale()}
-                    >
-                      {t('settings.personas.localeReview')}
-                    </Button>
-                  ) : null}
-                  {activeLocaleReviewed ? (
-                    <span className="text-muted-foreground">
-                      {t('settings.personas.localeReviewedMeta', {
-                        date: String(activeLocaleReviewed).slice(0, 10),
-                      })}
-                    </span>
-                  ) : null}
-                  {reviewError ? (
-                    <span role="alert" className="text-danger">
-                      {reviewError}
-                    </span>
-                  ) : null}
+              {compareOpen ? (
+                <div
+                  role="region"
+                  aria-label={t('settings.personas.compareRevision')}
+                  className="space-y-2"
+                >
+                  {promptChanged ? (
+                    <TextDiffView
+                      original={baselinePrompt}
+                      suggested={form.prompt}
+                      bodyClassName="max-h-72"
+                      labels={{
+                        original: t('settings.personas.diffOriginal'),
+                        suggested: t('settings.personas.diffSuggested'),
+                        unchangedLines: (count) =>
+                          t('settings.personas.diffUnchanged', { count }),
+                        showLess: t('settings.personas.diffShowLess'),
+                        prevChange: t('settings.personas.diffPrev'),
+                        nextChange: t('settings.personas.diffNext'),
+                      }}
+                    />
+                  ) : (
+                    <p className="text-muted-foreground text-xs">
+                      {t('settings.personas.noPromptChanges')}
+                    </p>
+                  )}
                 </div>
               ) : null}
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">{t('settings.personas.toolsTitle')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-muted-foreground text-xs">
-                {t('settings.personas.toolsHint')}
+          <DisclosureRow
+            id={SUMMARY_IDS.languages}
+            title={t('settings.personas.summary.languages')}
+            summary={languagesSummary}
+            open={openSections.languages}
+            onToggle={() => toggleSection('languages')}
+          >
+            <PersonaResponseLanguageField
+              value={form.responseLanguage}
+              onChange={(value) => setField('responseLanguage', value)}
+              codes={responseLanguageCodes}
+              disabled={readOnly}
+              labels={{
+                label: t('settings.personas.replyLanguage'),
+                autoLabel: t('settings.personas.auto'),
+                placeholder: t('settings.personas.replyLanguagePlaceholder'),
+                searchLabel: t('settings.personas.replyLanguageSearch'),
+                searchPlaceholder: t('settings.personas.replyLanguageSearch'),
+                clearLabel: t('settings.personas.replyLanguageClear'),
+                emptyLabel: t('settings.personas.replyLanguageEmpty'),
+              }}
+            />
+            <div className="space-y-1 text-sm">
+              <label htmlFor="persona-language-notes" className="block font-medium">
+                {t('settings.personas.languageNotes')}
+              </label>
+              <textarea
+                id="persona-language-notes"
+                className="bg-surface border-border focus-visible:outline-ring w-full rounded-md border px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-1 max-sm:min-h-11"
+                rows={3}
+                maxLength={PERSONA_LANGUAGE_NOTES_MAX}
+                value={form.languageNotes}
+                disabled={readOnly}
+                aria-invalid={notesError !== null}
+                onChange={(event) => setField('languageNotes', event.target.value)}
+              />
+              <span className="text-muted-foreground block text-[11px]">
+                {form.languageNotes.length}/{PERSONA_LANGUAGE_NOTES_MAX}
+              </span>
+            </div>
+            {notesError ? (
+              <p role="alert" className="text-danger text-xs">
+                {notesError}
               </p>
+            ) : null}
+            <p className="text-muted-foreground text-xs">
+              {t('settings.personas.localesHint')}
+            </p>
+            <PersonaLocalesEditor
+              locales={localeRows}
+              activeLocale={activeLocale}
+              onActiveLocaleChange={setActiveLocaleState}
+              sourceLocale={form.defaultLocale}
+              onSourceLocaleChange={(locale) => setField('defaultLocale', locale)}
+              sourceLocaleOptions={sourceLocaleOptions}
+              availableLocales={availableLocales}
+              onAddLocale={addLocale}
+              onRemoveLocale={removeLocale}
+              onChange={updateLocale}
+              disabled={readOnly}
+              error={localeError ?? defaultLocaleError}
+              labels={{
+                title: t('settings.personas.localesTitle'),
+                localeSwitcherLabel: t('settings.personas.localeSwitcherLabel'),
+                localeOptionLabel: (endonym, code, badge) =>
+                  badge
+                    ? `${endonym} (${code}) — ${badge}`
+                    : `${endonym} (${code})`,
+                sourceBadge: t('settings.personas.localeSourceBadge'),
+                authoredBadge: t('settings.personas.localeAuthoredBadge'),
+                machineBadge: t('settings.personas.localeMachineBadge'),
+                needsReviewBadge: t('settings.personas.localeNeedsReviewBadge'),
+                notLocalizedBadge: t('settings.personas.localeNotLocalizedBadge'),
+                publishedBadge: t('settings.personas.localePublishedBadge'),
+                sourceLanguageLabel: t('settings.personas.sourceLanguage'),
+                sourceLanguagePlaceholder: t('settings.personas.sourceLanguagePlaceholder'),
+                sourceLanguageDisabledHint: t('settings.personas.sourceLanguageDisabledHint'),
+                nameLabel: t('settings.personas.localeName'),
+                descriptionLabel: t('settings.personas.localeDescription'),
+                languageNotesLabel: t('settings.personas.localeNotes'),
+                sourceFallback: (value) =>
+                  t('settings.personas.sourceFallback', { value }),
+                nameTooLong: (max) =>
+                  t('settings.personas.localeNameTooLong', { max }),
+                descriptionTooLong: (max) =>
+                  t('settings.personas.localeDescriptionTooLong', { max }),
+                languageNotesTooLong: (max) =>
+                  t('settings.personas.localeNotesTooLong', { max }),
+                addLocaleLabel: t('settings.personas.addLocale'),
+                addLocalePlaceholder: t('settings.personas.chooseLocale'),
+                addLocale: t('settings.personas.localeAdd'),
+                removeLocale: t('settings.personas.removeLocale'),
+                removeNamed: (locale) =>
+                  t('settings.personas.localeRemoveNamed', { locale }),
+                empty: t('settings.personas.localesEmpty'),
+              }}
+            />
+            {activeLocaleDraft !== null && activeDetail !== null ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {canReviewLocale ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    loading={reviewBusy}
+                    disabled={reviewBusy || readOnly}
+                    onClick={() => void handleReviewLocale()}
+                  >
+                    {t('settings.personas.localeReview')}
+                  </Button>
+                ) : null}
+                {activeLocaleReviewed ? (
+                  <span className="text-muted-foreground">
+                    {t('settings.personas.localeReviewedMeta', {
+                      date: String(activeLocaleReviewed).slice(0, 10),
+                    })}
+                  </span>
+                ) : null}
+                {reviewError ? (
+                  <span role="alert" className="text-danger">
+                    {reviewError}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </DisclosureRow>
+
+          <DisclosureRow
+            id={SUMMARY_IDS.tools}
+            title={t('settings.personas.summary.tools')}
+            summary={toolsSummary}
+            open={openSections.tools}
+            onToggle={() => toggleSection('tools')}
+          >
+            <p className="text-muted-foreground text-xs">
+              {t('settings.personas.toolsHint')}
+            </p>
+            <p className="text-muted-foreground text-xs">
+              {t('settings.personas.toolsInheritHint')}
+            </p>
+            {toolsBlocked ? (
+              <div role="alert" className="border-warning/40 bg-warning/10 rounded-md border p-3 text-xs">
+                <p className="font-medium">{t('settings.personas.toolLost')}</p>
+                <ul className="mt-1 space-y-1">
+                  {unavailableSelected.map((entry) => (
+                    <li key={entry.tool_key} className="flex items-center gap-2">
+                      <span>{toolLabel(entry.tool_key, t)}</span>
+                      {!readOnly ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setToolsSelected((previous) =>
+                              previous.filter((key) => key !== entry.tool_key),
+                            )
+                            setSavedState(false)
+                            setConflict(false)
+                          }}
+                        >
+                          {t('settings.personas.removeTool')}
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {toolItems.length === 0 ? (
               <p className="text-muted-foreground text-xs">
-                {t('settings.personas.toolsInheritHint')}
+                {t('settings.personas.toolsEmpty')}
               </p>
-              {toolsBlocked ? (
-                <div role="alert" className="border-warning/40 bg-warning/10 rounded-md border p-3 text-xs">
-                  <p className="font-medium">{t('settings.personas.toolLost')}</p>
-                  <ul className="mt-1 space-y-1">
-                    {unavailableSelected.map((entry) => (
-                      <li key={entry.tool_key} className="flex items-center gap-2">
-                        <span>{toolLabel(entry.tool_key, t)}</span>
-                        {!readOnly ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setToolsSelected((previous) =>
-                                previous.filter((key) => key !== entry.tool_key),
-                              )
-                              setSavedState(false)
-                            }}
-                          >
-                            {t('settings.personas.removeTool')}
-                          </Button>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {toolItems.length === 0 ? (
+            ) : (
+              <fieldset disabled={readOnly} className="min-w-0 border-0 p-0">
+                <ToolAccessMatrix
+                  items={toolItems}
+                  selected={toolsSelected}
+                  onChange={(next) => {
+                    setToolsSelected(next)
+                    setSavedState(false)
+                    setConflict(false)
+                  }}
+                  onSetGroup={(group, checked) => {
+                    const keys = toolItems
+                      .filter((item) => item.group === group && item.available !== false)
+                      .map((item) => item.key)
+                    setToolsSelected((previous) =>
+                      checked
+                        ? [...new Set([...previous, ...keys])]
+                        : previous.filter((key) => !keys.includes(key)),
+                    )
+                    setSavedState(false)
+                    setConflict(false)
+                  }}
+                  labels={{
+                    alwaysAvailable: t('settings.personas.alwaysAvailable'),
+                    alwaysAvailableReason: t('settings.personas.alwaysAvailableReason'),
+                    unavailable: t('settings.personas.toolUnavailable'),
+                    requiresApproval: t('settings.personas.requiresApproval'),
+                    riskRead: t('settings.personas.riskRead'),
+                    riskExternal: t('settings.personas.riskExternal'),
+                    riskNeedsApproval: t('settings.personas.riskNeedsApproval'),
+                    riskAlwaysApproval: t('settings.personas.riskAlwaysApproval'),
+                    riskPhi: t('settings.personas.riskPhi'),
+                    empty: t('settings.personas.toolsEmpty'),
+                    staleGroup: t('settings.personas.staleGroup'),
+                    staleReason: t('settings.personas.staleReason'),
+                    remove: t('settings.personas.removeTool'),
+                    removeTool: (label) =>
+                      t('settings.personas.removeToolNamed', { name: label }),
+                  }}
+                />
+              </fieldset>
+            )}
+          </DisclosureRow>
+
+          <DisclosureRow
+            id={SUMMARY_IDS['tool-rules']}
+            title={t('settings.personas.summary.toolRules')}
+            summary={rulesSummary}
+            open={openSections['tool-rules']}
+            onToggle={() => toggleSection('tool-rules')}
+          >
+            <p className="text-muted-foreground text-xs">
+              {t('settings.personas.summary.rulesHint')}
+            </p>
+            {explicitRules.length > 0 ? (
+              <ul className="space-y-1 text-xs">
+                {explicitRules.map((rule) => (
+                  <li key={`${rule.tool_key}:${rule.mode}`}>
+                    <bdi>
+                      {toolLabel(rule.tool_key, t)}:{' '}
+                      {t(`settings.personas.toolMode.${rule.mode}`)}
+                    </bdi>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground text-xs">
+                {t('settings.personas.summary.rulesNone')}
+              </p>
+            )}
+          </DisclosureRow>
+
+          <DisclosureRow
+            id={SUMMARY_IDS.skills}
+            title={t('settings.personas.summary.skills')}
+            summary={skillsSummary}
+            open={openSections.skills}
+            onToggle={() => toggleSection('skills')}
+          >
+            <p className="text-muted-foreground text-xs">
+              {t('settings.personas.summary.skillsHidden')}
+            </p>
+            {form.skills.length > 0 ? (
+              <ul className="space-y-1 text-xs">
+                {form.skills.map((skill) => (
+                  <li key={skill.skill_key}>
+                    <bdi>{skill.skill_key}</bdi>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </DisclosureRow>
+
+          <DisclosureRow
+            id={SUMMARY_IDS.generation}
+            title={t('settings.personas.summary.generation')}
+            summary={generationSummary}
+            open={openSections.generation}
+            onToggle={() => toggleSection('generation')}
+          >
+            <p className="text-muted-foreground text-xs">
+              {t('settings.personas.summary.generationHint')}
+            </p>
+            {generationEntries.length > 0 ? (
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+                {generationEntries.map(([key, value]) => (
+                  <div key={key} className="contents">
+                    <dt className="text-muted-foreground">{key}</dt>
+                    <dd className="break-words">
+                      {Array.isArray(value) ? value.join(', ') : String(value)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-muted-foreground text-xs">
+                {t('settings.personas.summary.generationDefault')}
+              </p>
+            )}
+          </DisclosureRow>
+
+          <section
+            id={SUMMARY_IDS['preview-json']}
+            className="border-border bg-surface rounded-lg border"
+            data-testid="persona-summary-preview-json"
+          >
+            <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <button
+                type="button"
+                aria-expanded={openSections['preview-json']}
+                aria-controls="persona-preview-json-content"
+                onClick={() => toggleSection('preview-json')}
+                className="hover:bg-secondary/50 focus-visible:outline-ring flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-start text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                <span className="text-foreground font-medium">
+                  {t('settings.personas.summary.previewJson')}
+                </span>
+                <span className="text-muted-foreground ms-auto text-xs">
+                  {openSections['preview-json']
+                    ? t('settings.personas.summary.hide')
+                    : t('settings.personas.summary.show')}
+                </span>
+                <ChevronRight
+                  aria-hidden
+                  className={`size-4 shrink-0 motion-safe:transition-transform ${
+                    openSections['preview-json'] ? 'rotate-90' : ''
+                  }`}
+                />
+              </button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="max-sm:min-h-11"
+                onClick={() => void copyPreviewJson()}
+              >
+                <Copy aria-hidden />
+                {t('settings.personas.previewJson.copy')}
+              </Button>
+            </div>
+            <p
+              role="status"
+              aria-live="polite"
+              className={
+                copyState === 'idle'
+                  ? 'sr-only'
+                  : 'text-muted-foreground px-3 pb-2 text-xs'
+              }
+            >
+              {copyState === 'copied'
+                ? t('settings.personas.previewJson.copied')
+                : copyState === 'failed'
+                  ? t('settings.personas.previewJson.copyFailed')
+                  : ''}
+            </p>
+            {openSections['preview-json'] ? (
+              <div
+                id="persona-preview-json-content"
+                className="border-border space-y-2 border-t px-3 py-3"
+              >
                 <p className="text-muted-foreground text-xs">
-                  {t('settings.personas.toolsEmpty')}
+                  {t('settings.personas.previewJson.hint')}
                 </p>
-              ) : (
-                <fieldset disabled={readOnly} className="min-w-0 border-0 p-0">
-                  <ToolAccessMatrix
-                    items={toolItems}
-                    selected={toolsSelected}
-                    onChange={(next) => {
-                      setToolsSelected(next)
-                      setSavedState(false)
-                    }}
-                    onSetGroup={(group, checked) => {
-                      const keys = toolItems
-                        .filter((item) => item.group === group && item.available !== false)
-                        .map((item) => item.key)
-                      setToolsSelected((previous) =>
-                        checked
-                          ? [...new Set([...previous, ...keys])]
-                          : previous.filter((key) => !keys.includes(key)),
-                      )
-                      setSavedState(false)
-                    }}
-                    labels={{
-                      alwaysAvailable: t('settings.personas.alwaysAvailable'),
-                      alwaysAvailableReason: t('settings.personas.alwaysAvailableReason'),
-                      unavailable: t('settings.personas.toolUnavailable'),
-                      requiresApproval: t('settings.personas.requiresApproval'),
-                      riskRead: t('settings.personas.riskRead'),
-                      riskExternal: t('settings.personas.riskExternal'),
-                      riskNeedsApproval: t('settings.personas.riskNeedsApproval'),
-                      riskAlwaysApproval: t('settings.personas.riskAlwaysApproval'),
-                      riskPhi: t('settings.personas.riskPhi'),
-                      empty: t('settings.personas.toolsEmpty'),
-                      staleGroup: t('settings.personas.staleGroup'),
-                      staleReason: t('settings.personas.staleReason'),
-                      remove: t('settings.personas.removeTool'),
-                      removeTool: (label) =>
-                        t('settings.personas.removeToolNamed', { name: label }),
-                    }}
-                  />
-                </fieldset>
-              )}
-            </CardContent>
-          </Card>
+                <pre
+                  role="region"
+                  aria-label={t('settings.personas.previewJson.regionLabel')}
+                  className="bg-subtle overflow-x-auto rounded-md p-3 text-xs break-words whitespace-pre-wrap"
+                >
+                  {contractJson}
+                </pre>
+              </div>
+            ) : null}
+          </section>
 
           <Card>
             <CardHeader>
               <CardTitle className="text-sm">{t('settings.personas.preview')}</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-3 p-4">
               <Button
                 type="button"
                 variant="outline"
@@ -1651,7 +2353,7 @@ function PersonaEditorForm({
                       })}
                     </p>
                   ) : null}
-                  <pre className="mt-2 whitespace-pre-wrap break-words">
+                  <pre className="mt-2 break-words whitespace-pre-wrap">
                     {preview.rendered_persona_layer || t('settings.personas.previewEmpty')}
                   </pre>
                 </div>
@@ -1663,7 +2365,7 @@ function PersonaEditorForm({
             <CardHeader>
               <CardTitle className="text-sm">{t('settings.personas.defaultTitle')}</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-3 p-4">
               <SwitchRow
                 label={
                   admin
@@ -1695,100 +2397,9 @@ function PersonaEditorForm({
             </CardContent>
           </Card>
 
-          {activeDetail !== null ? (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">{t('settings.personas.lifecycleTitle')}</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
-                {admin ? (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => void openPublish()}
-                      disabled={activeDetail.status === 'archived' || busy}
-                    >
-                      <Upload aria-hidden />
-                      {t('settings.personas.publish')}
-                    </Button>
-                    {activeDetail.draft !== null && activeDetail.draft !== undefined ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setConfirm({ kind: 'discard' })}
-                        disabled={busy}
-                      >
-                        <FilePen aria-hidden />
-                        {t('settings.personas.discardDraft')}
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setConfirm({ kind: 'draft' })}
-                        disabled={activeDetail.status === 'draft' || busy}
-                      >
-                        <FilePen aria-hidden />
-                        {t('settings.personas.moveToDraft')}
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setConfirm({ kind: 'archive' })}
-                      disabled={activeDetail.status === 'archived' || busy}
-                    >
-                      <Archive aria-hidden />
-                      {t('settings.personas.archive')}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void duplicate()}
-                      disabled={!activeDetail.copyable || busy}
-                    >
-                      <Copy aria-hidden />
-                      {t('settings.personas.duplicate')}
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void duplicate()}
-                      disabled={!activeDetail.copyable || busy}
-                    >
-                      <Copy aria-hidden />
-                      {t('settings.personas.duplicate')}
-                    </Button>
-                    {!readOnly ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => setConfirm({ kind: 'delete' })}
-                        disabled={busy}
-                      >
-                        <Trash2 aria-hidden />
-                        {t('settings.personas.delete')}
-                      </Button>
-                    ) : null}
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          ) : null}
-
           {admin && activeDetail !== null ? (
             <Card>
-              <CardContent className="space-y-3">
+              <CardContent className="space-y-3 p-4">
                 <PersonaVersionHistory
                   versions={sharedVersions}
                   selectedVersionId={selectedVersionId}
@@ -1853,7 +2464,91 @@ function PersonaEditorForm({
               </CardContent>
             </Card>
           ) : null}
-        </AdminResourceEditor>
+
+          {!readOnly ? (
+            <div
+              className="border-border bg-surface/95 sticky bottom-0 z-20 space-y-2 rounded-lg border-t px-3 py-3 backdrop-blur"
+              data-testid="persona-save-footer"
+            >
+              {saveError ? (
+                <p role="alert" className="text-danger text-xs">
+                  {saveError}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                <p
+                  id="persona-save-reason"
+                  role="status"
+                  aria-live="polite"
+                  className="text-muted-foreground min-w-0 flex-1 text-xs"
+                >
+                  {footerStatus}
+                </p>
+                <div className="ms-auto flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="max-sm:min-h-11"
+                    disabled={!dirty || busy}
+                    onClick={() => setConfirm({ kind: 'reset' })}
+                  >
+                    <RotateCcw aria-hidden />
+                    {t('settings.personas.reset')}
+                  </Button>
+                  {activeDetail !== null && admin ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="max-sm:min-h-11"
+                      onClick={() => void openPublish()}
+                      disabled={activeDetail.status === 'archived' || busy}
+                    >
+                      <Upload aria-hidden />
+                      {t('settings.personas.publish')}
+                    </Button>
+                  ) : null}
+                  {saveError && !conflict ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="max-sm:min-h-11"
+                      onClick={() => void handleSave()}
+                      disabled={!canSave}
+                    >
+                      {t('settings.personas.retry')}
+                    </Button>
+                  ) : null}
+                  {conflict ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="max-sm:min-h-11"
+                      onClick={() => void reloadConflict()}
+                      disabled={busy}
+                    >
+                      {t('settings.personas.reload')}
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="max-sm:min-h-11"
+                    loading={busy}
+                    disabled={!canSave}
+                    aria-describedby="persona-save-reason"
+                  >
+                    {activeDetail === null
+                      ? t('settings.personas.saveCreate')
+                      : t('settings.personas.save')}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </form>
       </div>
 
       <ConfirmationModal
@@ -1865,7 +2560,11 @@ function PersonaEditorForm({
         description={confirmDescription}
         confirmLabel={confirmLabel}
         cancelLabel={t('settings.personas.cancel')}
-        destructive={confirm?.kind === 'delete' || confirm?.kind === 'archive' || confirm?.kind === 'leave'}
+        destructive={
+          confirm?.kind === 'delete' ||
+          confirm?.kind === 'archive' ||
+          confirm?.kind === 'leave'
+        }
         busy={busy}
         typedEcho={typedEchoForConfirm}
         onConfirm={() => void runConfirm()}
