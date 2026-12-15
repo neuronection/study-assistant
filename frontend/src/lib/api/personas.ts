@@ -15,6 +15,9 @@ export type PersonaSkillDefault = Schemas['PersonaSkillDefaultIn']
 export type PersonaSkillDefaultOut = Schemas['PersonaSkillDefaultOut']
 export type PersonaLocale = Schemas['PersonaLocaleIn']
 export type PersonaLocaleOut = Schemas['PersonaLocaleOut']
+export type PersonaAvatar = Schemas['PersonaAvatar']
+export type PersonaTag = Schemas['PersonaTag-Input']
+export type PersonaDraft = Schemas['PersonaDraftOut']
 export type PersonaDuplicate = Schemas['PersonaDuplicateOut']
 export type PersonaVersion = Schemas['PersonaVersionOut']
 export type PersonaPreview = Schemas['PersonaPreviewOut']
@@ -249,6 +252,24 @@ export async function archiveAdminPersona(personaId: string): Promise<PersonaDet
   return json<PersonaDetail>(response)
 }
 
+export async function deleteAdminPersona(personaId: string): Promise<void> {
+  const response = await apiFetch(`/api/v1/admin/personas/${personaId}`, {
+    method: 'DELETE',
+  })
+  await expectOk(response)
+}
+
+export async function duplicateAdminPersona(
+  personaId: string,
+  name?: string,
+): Promise<PersonaDuplicate> {
+  const response = await apiFetch(`/api/v1/admin/personas/${personaId}/duplicate`, {
+    ...body(name !== undefined ? { name } : {}),
+    method: 'POST',
+  })
+  return json<PersonaDuplicate>(response)
+}
+
 /** Copy the live version into a new draft, clear the pointer and go to draft. */
 export async function moveAdminPersonaToDraft(
   personaId: string,
@@ -259,6 +280,43 @@ export async function moveAdminPersonaToDraft(
     body: JSON.stringify({}),
   })
   return json<PersonaDetail>(response)
+}
+
+/** Discard the admin draft without touching the published version. */
+export async function discardAdminPersonaDraft(
+  personaId: string,
+): Promise<PersonaDetail> {
+  const response = await apiFetch(
+    `/api/v1/admin/personas/${personaId}/draft/discard`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    },
+  )
+  return json<PersonaDetail>(response)
+}
+
+export async function reviewPersonaLocale(
+  personaId: string,
+  locale: string,
+): Promise<PersonaLocaleOut> {
+  const response = await apiFetch(
+    `/api/v1/personas/${personaId}/locales/${encodeURIComponent(locale)}/review`,
+    { method: 'POST' },
+  )
+  return json<PersonaLocaleOut>(response)
+}
+
+export async function reviewAdminPersonaLocale(
+  personaId: string,
+  locale: string,
+): Promise<PersonaLocaleOut> {
+  const response = await apiFetch(
+    `/api/v1/admin/personas/${personaId}/locales/${encodeURIComponent(locale)}/review`,
+    { method: 'POST' },
+  )
+  return json<PersonaLocaleOut>(response)
 }
 
 export async function listAdminPersonaVersions(

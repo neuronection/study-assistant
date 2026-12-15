@@ -10,12 +10,15 @@ import {
   Users as UsersIcon,
   Wrench,
 } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SegmentedTabs } from '@/components/ui/segmented-tabs'
 import { SettingsShell } from '@/components/ui/settings-shell'
 import { getCurrentUser } from '@/lib/auth-session'
 import { desktopBridge } from '@/lib/desktop-bridge'
+import { splitHref } from './settingsLinks'
+import { useSettingsReturn } from './settingsReturn'
 import { AccountCard } from './AccountCard'
 import { ConnectorsSection } from './ConnectorsSection'
 import { DataTab } from './DataTab'
@@ -122,9 +125,13 @@ const SECTIONS_PER_TAB: Record<Tab, readonly string[]> = {
 export function SettingsPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const returnInfo = useSettingsReturn()
+  const shellRef = useRef<HTMLDivElement>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
   const search = useSearch({ strict: false }) as {
     tab?: string
     section?: string
+    persona?: string
   }
 
   // Users (identity-auth §12) and AI configuration (plan 88a / ADR-0069
@@ -160,11 +167,59 @@ export function SettingsPage() {
     ? requestedSection
     : sections[0]
 
-  const open = (next: Tab, nextSection?: Section) =>
+  useEffect(() => {
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const target =
+      shellRef.current?.querySelector<HTMLElement>(
+        '[data-as="settings-shell-back"]',
+      ) ??
+      shellRef.current?.querySelector<HTMLElement>(
+        '[data-as="settings-shell-navitem"][aria-current="page"]',
+      )
+    target?.focus()
+    return () => {
+      const previous = previousFocusRef.current
+      if (previous !== null && previous.isConnected) {
+        previous.focus()
+      }
+    }
+  }, [])
+
+  const open = (next: Tab, nextSection?: Section, persona?: string) =>
     void navigate({
       to: '/settings',
-      search: nextSection ? { tab: next, section: nextSection } : { tab: next },
+      search: {
+        tab: next,
+        ...(nextSection ? { section: nextSection } : {}),
+        ...(persona !== undefined ? { persona } : {}),
+      },
     })
+
+  const setPersonaView = (tab: Tab, section: Section | undefined, view: string | null | undefined) => {
+    const nextPersona = view ?? undefined
+    void navigate({
+      to: '/settings',
+      search: {
+        tab,
+        ...(section ? { section } : {}),
+        ...(nextPersona !== undefined ? { persona: nextPersona } : {}),
+      },
+    })
+  }
+
+  const backToApp = () => {
+    const previous = returnInfo.previousHref
+    if (previous !== null && previous !== '') {
+      const target = splitHref(previous)
+      void navigate({
+        to: target.pathname,
+        search: target.search,
+      } as never)
+      return
+    }
+    void navigate({ to: '/' } as never)
+  }
 
   const nav = allowedTabs.map((key) => ({
     id: key,
@@ -178,14 +233,35 @@ export function SettingsPage() {
     label: t(`settings.tabs.${key}`),
   }))
 
+  const personaParam = search.persona
+  const personaView =
+    personaParam === undefined
+      ? undefined
+      : personaParam === 'new'
+        ? null
+        : personaParam
+
+  const personaHref = (tab: Tab, section?: Section) => (persona: { id: string }) => {
+    const params = new URLSearchParams({ tab })
+    if (section !== undefined) params.set('section', section)
+    params.set('persona', persona.id)
+    return `/settings?${params.toString()}`
+  }
+
   return (
-    <div className="mx-auto max-w-6xl p-8">
+    <div
+      ref={shellRef}
+      className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8"
+      data-testid="settings-focused-shell"
+    >
       <SettingsShell
         nav={nav}
         active={activeTab}
         onNavigate={(id) => open(id as Tab)}
         header={{ icon: Settings, title: t('settings.title') }}
-        navClassName="lg:top-0 lg:max-h-[calc(100vh-3.5rem)] lg:overflow-y-auto"
+        back={{ label: t('settings.backToApp'), onBack: backToApp }}
+        navAriaLabel={t('settings.navAria')}
+        navClassName="lg:top-0 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto"
       >
         <div className="space-y-4">
           <div>
@@ -194,6 +270,11 @@ export function SettingsPage() {
               {t(`settings.nav.${activeTab}Desc`)}
             </p>
           </div>
+          <p role="status" aria-live="polite" className="sr-only">
+            {t('settings.routeAnnouncement', {
+              section: t(`settings.tabs.${activeTab}`),
+            })}
+          </p>
           {sections.length > 1 ? (
             <SegmentedTabs
               ariaLabel={t(`settings.${activeTab}SectionsAria`)}
@@ -220,8 +301,40 @@ export function SettingsPage() {
           {activeTab === 'tools' && activeSection === 'indexing' ? <IndexingSection /> : null}
           {activeTab === 'tools' && activeSection === 'language' ? <LanguageSection /> : null}
           {activeTab === 'tools' && activeSection === 'skills' ? <SkillsTab /> : null}
-          {activeTab === 'tools' && activeSection === 'personas' ? <PersonasTab /> : null}
-          {activeTab === 'personas-admin' ? <PersonasAdminTab /> : null}
+          {activeTab === 'tools' && activeSection === 'personas' ? (
+            <PersonasTab
+              personaView={personaView}
+              onPersonaViewChange={(view) =>
+                setPersonaView(
+                  'tools',
+                  'personas',
+                  view === undefined
+                    ? undefined
+                    : view === null
+                      ? 'new'
+                      : view,
+                )
+              }
+              editorHref={personaHref('tools', 'personas')}
+            />
+          ) : null}
+          {activeTab === 'personas-admin' ? (
+            <PersonasAdminTab
+              personaView={personaView}
+              onPersonaViewChange={(view) =>
+                setPersonaView(
+                  'personas-admin',
+                  undefined,
+                  view === undefined
+                    ? undefined
+                    : view === null
+                      ? 'new'
+                      : view,
+                )
+              }
+              editorHref={personaHref('personas-admin')}
+            />
+          ) : null}
           {activeTab === 'data' ? <DataTab /> : null}
           {activeTab === 'users' ? <UsersTab /> : null}
           {activeTab === 'developer' && activeSection === 'diagnostics' ? (

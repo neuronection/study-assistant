@@ -8,22 +8,26 @@ import type {
   PersonaToolRule,
   PersonaToolRuleOut,
 } from '@/lib/api'
+import {
+  PERSONA_ACCENT_KEYS,
+  PERSONA_ICON_KEYS,
+} from '@/lib/personaCatalog'
 
 /** Locale registry shipped by the family (plan 87b §11.3). */
 export const SUPPORTED_LOCALES = ['en', 'el', 'de', 'es', 'fr', 'zh-Hans'] as const
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number]
 
-export const PERSONA_ICONS = [
-  'sparkles',
-  'graduation-cap',
-  'target',
-  'pen-line',
-  'book',
-  'brain',
-  'flame',
-] as const
+export const PERSONA_ICONS = PERSONA_ICON_KEYS
+export const PERSONA_ACCENTS = PERSONA_ACCENT_KEYS
 
-export const PERSONA_ACCENTS = ['primary', 'ai', 'success', 'warning', 'neutral'] as const
+/** Contract locale code ceiling and pattern (persona.schema.json `$defs.locale`). */
+export const PERSONA_LOCALE_CODE_MAX = 35
+const LOCALE_CODE_PATTERN = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/
+
+export function isValidLocaleCode(value: string): boolean {
+  const code = value.trim()
+  return code.length >= 2 && code.length <= PERSONA_LOCALE_CODE_MAX && LOCALE_CODE_PATTERN.test(code)
+}
 
 /** Study's server projection of the persona allowlist (plan 87b §8.2). */
 export const PERSONA_VARIABLES: TemplateVariable[] = [
@@ -243,12 +247,14 @@ export function toLocaleInput(row: {
   name: string
   description: string
   language_notes: string
+  source?: 'authored' | 'machine'
 }): PersonaLocale {
   return {
     locale: row.locale,
     name: row.name,
     description: row.description,
     language_notes: row.language_notes,
+    ...(row.source === 'machine' ? { source: 'machine' as const } : {}),
   }
 }
 

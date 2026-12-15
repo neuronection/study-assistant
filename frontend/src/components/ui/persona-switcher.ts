@@ -13,5 +13,7 @@ export type {
   PersonaSwitcherIcons,
   PersonaSwitcherLabels,
   PersonaSwitcherProps,
+  PersonaTag,
+  PersonaTagFilterMode,
   PersonaTriggerProps,
 } from '@neuronection/assistant-ui/persona-switcher'

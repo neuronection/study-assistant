@@ -15,7 +15,9 @@ const setPersonaDefault = vi.fn()
 const setAdminPersonaDefault = vi.fn()
 const lockAdminPersonaDefault = vi.fn()
 const duplicatePersona = vi.fn()
+const duplicateAdminPersona = vi.fn()
 const deletePersona = vi.fn()
+const deleteAdminPersona = vi.fn()
 const archiveAdminPersona = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -32,7 +34,10 @@ vi.mock('@/lib/api', async (importOriginal) => {
     lockAdminPersonaDefault: (...args: unknown[]) =>
       lockAdminPersonaDefault(...(args as [boolean])),
     duplicatePersona: (...args: unknown[]) => duplicatePersona(...(args as [string])),
+    duplicateAdminPersona: (...args: unknown[]) =>
+      duplicateAdminPersona(...(args as [string])),
     deletePersona: (...args: unknown[]) => deletePersona(...(args as [string])),
+    deleteAdminPersona: (...args: unknown[]) => deleteAdminPersona(...(args as [string])),
     archiveAdminPersona: (...args: unknown[]) =>
       archiveAdminPersona(...(args as [string])),
   }
@@ -124,7 +129,10 @@ describe('personas settings pages', () => {
     expect(screen.getAllByText('Yours').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Instance').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Published').length).toBeGreaterThan(0)
-    expect(screen.getByRole('button', { name: 'Edit Study tutor' })).toBeInTheDocument()
+    // System rows in the personal list are read-only: View, never Edit/Delete.
+    expect(screen.getByRole('button', { name: 'View Study tutor' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete Study tutor' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit My CV editor' })).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Make Study tutor the default' }),
     ).toBeInTheDocument()
@@ -174,7 +182,12 @@ describe('personas settings pages', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete My CV editor' }))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    const confirm = within(dialog).getByRole('button', { name: 'Delete' })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('Type My CV editor to confirm'), {
+      target: { value: 'My CV editor' },
+    })
+    fireEvent.click(confirm)
     await waitFor(() => expect(deletePersona).toHaveBeenCalledWith(PERSONAL.id))
   })
 
@@ -196,7 +209,7 @@ describe('personas settings pages', () => {
     await waitFor(() => expect(setPersonaDefault).toHaveBeenCalledWith(TUTOR.id))
   })
 
-  test('the admin list is system-scoped, exposes lock/default and never Delete', async () => {
+  test('the admin list is system-scoped and a locked default hides destructive actions', async () => {
     listAdminPersonas.mockResolvedValue([TUTOR])
     getAdminPersonaDefault.mockResolvedValue({
       scope: 'system',
@@ -206,26 +219,54 @@ describe('personas settings pages', () => {
     renderPage(<PersonasAdminTab />)
 
     expect(await screen.findByText('Instance personas')).toBeInTheDocument()
-    await screen.findByRole('button', { name: 'Archive Study tutor' })
+    expect(await screen.findByRole('button', { name: 'Edit Study tutor' })).toBeInTheDocument()
     expect(screen.getAllByText('Study tutor').length).toBeGreaterThan(0)
     expect(screen.getByRole('switch', { name: /Lock the instance default/ })).toHaveAttribute(
       'aria-checked',
       'true',
     )
-    expect(screen.getByRole('button', { name: 'Archive Study tutor' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Archive Study tutor' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete Study tutor' })).not.toBeInTheDocument()
   })
 
-  test('the admin archive action confirms and calls the admin endpoint', async () => {
+  test('the admin archive action confirms with typed echo and calls the admin endpoint', async () => {
     listAdminPersonas.mockResolvedValue([TUTOR])
+    getAdminPersonaDefault.mockResolvedValue({
+      scope: 'system',
+      persona_id: TUTOR.id,
+      locked: false,
+    })
     archiveAdminPersona.mockResolvedValue({ ...TUTOR, status: 'archived' })
     renderPage(<PersonasAdminTab />)
     await screen.findByRole('button', { name: 'Archive Study tutor' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Archive Study tutor' }))
     const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Type Study tutor to confirm'), {
+      target: { value: 'Study tutor' },
+    })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }))
     await waitFor(() => expect(archiveAdminPersona).toHaveBeenCalledWith(TUTOR.id))
+  })
+
+  test('the admin delete action confirms with typed echo and calls the admin endpoint', async () => {
+    listAdminPersonas.mockResolvedValue([TUTOR])
+    getAdminPersonaDefault.mockResolvedValue({
+      scope: 'system',
+      persona_id: TUTOR.id,
+      locked: false,
+    })
+    deleteAdminPersona.mockResolvedValue(undefined)
+    renderPage(<PersonasAdminTab />)
+    await screen.findByRole('button', { name: 'Delete Study tutor' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Study tutor' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Type Study tutor to confirm'), {
+      target: { value: 'Study tutor' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(deleteAdminPersona).toHaveBeenCalledWith(TUTOR.id))
   })
 
   test('the admin lock switch calls the lock endpoint', async () => {
@@ -236,7 +277,7 @@ describe('personas settings pages', () => {
       locked: true,
     })
     renderPage(<PersonasAdminTab />)
-    await screen.findByRole('button', { name: 'Archive Study tutor' })
+    await screen.findByRole('button', { name: 'Edit Study tutor' })
 
     fireEvent.click(screen.getByRole('switch', { name: /Lock the instance default/ }))
     await waitFor(() => expect(lockAdminPersonaDefault).toHaveBeenCalledWith(true))
@@ -259,5 +300,20 @@ describe('personas settings pages', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Make Study tutor the default' }))
     await waitFor(() => expect(setAdminPersonaDefault).toHaveBeenCalledWith(TUTOR.id, false))
+  })
+
+  test('the admin duplicate action uses the admin duplicate endpoint', async () => {
+    listAdminPersonas.mockResolvedValue([TUTOR])
+    duplicateAdminPersona.mockResolvedValue({
+      ...TUTOR,
+      id: 'p-copy',
+      name: 'Study tutor copy',
+      dropped_tools: [],
+    })
+    renderPage(<PersonasAdminTab />)
+    await screen.findByRole('button', { name: 'Duplicate Study tutor' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate Study tutor' }))
+    await waitFor(() => expect(duplicateAdminPersona).toHaveBeenCalledWith(TUTOR.id))
   })
 })

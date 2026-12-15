@@ -3,26 +3,35 @@ import { useTranslation } from 'react-i18next'
 
 import type { PersonaNotice, PersonaSwitchMode } from './usePersonaSwitcher'
 
-function StripShell({
+type StripTone = 'neutral' | 'warning' | 'danger'
+
+function StateStrip({
   tone,
+  alert = false,
+  message,
   children,
 }: {
-  tone: 'info' | 'warning' | 'danger'
-  children: ReactNode
+  tone: StripTone
+  alert?: boolean
+  message: ReactNode
+  children?: ReactNode
 }) {
   const toneClass =
     tone === 'danger'
-      ? 'border-danger/40 bg-danger/10 text-danger'
+      ? 'border-danger bg-danger/10 text-danger'
       : tone === 'warning'
-        ? 'border-warning/40 bg-warning/10 text-warning'
-        : 'border-border bg-subtle text-muted-foreground'
+        ? 'border-warning bg-warning/10 text-foreground'
+        : 'border-border bg-secondary text-muted-foreground'
   return (
     <div
-      role="status"
-      aria-live="polite"
+      role={alert ? 'alert' : 'status'}
+      aria-live={alert ? 'assertive' : 'polite'}
       data-testid="persona-status"
-      className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1.5 text-xs ${toneClass}`}
+      className={`flex min-w-0 flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm ${toneClass}`}
     >
+      <p className="min-w-0 flex-1 break-words">
+        <bdi>{message}</bdi>
+      </p>
       {children}
     </div>
   )
@@ -39,34 +48,32 @@ function StripAction({
     <button
       type="button"
       onClick={onClick}
-      className="font-medium underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="border-border bg-surface text-foreground hover:bg-secondary shrink-0 rounded-md border px-3 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:min-h-11"
     >
       {children}
     </button>
   )
 }
 
+/**
+ * Actionable persona status feedback only. Pending/queued switches are shown
+ * by the trigger's pending identity + Pending badge (no duplicate strip);
+ * blocked/error/deleted/archived states remain visible with status/alert
+ * semantics, focus rings, 44 px phone targets and bidi-isolated names.
+ */
 export function PersonaStatusStrip({
   mode,
-  pendingName,
-  queuedName,
-  notice,
   archivedName,
+  notice,
   blockSend,
-  onUndo,
-  onStopAndSwitch,
   onSwitchToDefault,
   onRetry,
   onDismissNotice,
 }: {
   mode: PersonaSwitchMode
-  pendingName: string | null
-  queuedName: string | null
-  notice: PersonaNotice | null
   archivedName: string | null
+  notice: PersonaNotice | null
   blockSend: boolean
-  onUndo: () => void
-  onStopAndSwitch: () => void
   onSwitchToDefault: () => void
   onRetry: () => void
   onDismissNotice: () => void
@@ -75,85 +82,82 @@ export function PersonaStatusStrip({
 
   if (notice !== null) {
     return (
-      <StripShell tone={notice.tone}>
-        <span className="min-w-0 break-words">{notice.text}</span>
-        <StripAction onClick={onDismissNotice}>{t('chat.personas.dismiss')}</StripAction>
-      </StripShell>
-    )
-  }
-
-  if (mode === 'pending' && pendingName !== null) {
-    return (
-      <StripShell tone="info">
-        <span className="min-w-0 break-words">
-          {t('chat.personas.pending', { name: pendingName })}
-        </span>
-        <StripAction onClick={onUndo}>{t('chat.personas.undo')}</StripAction>
-      </StripShell>
-    )
-  }
-
-  if (mode === 'queued' && queuedName !== null) {
-    return (
-      <StripShell tone="info">
-        <span className="min-w-0 break-words">
-          {t('chat.personas.queued', { name: queuedName })}
-        </span>
-        <StripAction onClick={onStopAndSwitch}>{t('chat.personas.stopAndSwitch')}</StripAction>
-      </StripShell>
+      <StateStrip
+        tone={
+          notice.tone === 'danger'
+            ? 'danger'
+            : notice.tone === 'warning'
+              ? 'warning'
+              : 'neutral'
+        }
+        alert={notice.tone === 'danger'}
+        message={notice.text}
+      >
+        <StripAction onClick={onDismissNotice}>
+          {t('chat.personas.dismiss')}
+        </StripAction>
+      </StateStrip>
     )
   }
 
   if (mode === 'blocked-hitl') {
     return (
-      <StripShell tone="warning">
-        <span className="min-w-0 break-words">{t('chat.personas.blockedHitl')}</span>
-      </StripShell>
+      <StateStrip
+        tone="warning"
+        alert
+        message={t('chat.personas.blockedHitl')}
+      />
     )
   }
 
   if (mode === 'forbidden') {
     return (
-      <StripShell tone="danger">
-        <span className="min-w-0 break-words">{t('chat.personas.forbidden')}</span>
-        <StripAction onClick={onSwitchToDefault}>{t('chat.personas.switchToDefault')}</StripAction>
-      </StripShell>
+      <StateStrip tone="warning" alert message={t('chat.personas.forbidden')}>
+        <StripAction onClick={onSwitchToDefault}>
+          {t('chat.personas.switchToDefault')}
+        </StripAction>
+      </StateStrip>
     )
   }
 
   if (mode === 'unavailable') {
     return (
-      <StripShell tone="warning">
-        <span className="min-w-0 break-words">{t('chat.personas.switchUnavailable')}</span>
-        <StripAction onClick={onSwitchToDefault}>{t('chat.personas.switchToDefault')}</StripAction>
-      </StripShell>
+      <StateStrip
+        tone="warning"
+        alert
+        message={t('chat.personas.switchUnavailable')}
+      >
+        <StripAction onClick={onSwitchToDefault}>
+          {t('chat.personas.switchToDefault')}
+        </StripAction>
+      </StateStrip>
     )
   }
 
   if (mode === 'error') {
     return (
-      <StripShell tone="danger">
-        <span className="min-w-0 break-words">{t('chat.personas.error.switch')}</span>
+      <StateStrip tone="danger" alert message={t('chat.personas.error.switch')}>
         <StripAction onClick={onRetry}>{t('chat.personas.retry')}</StripAction>
-      </StripShell>
+      </StateStrip>
     )
   }
 
   if (blockSend) {
     return (
-      <StripShell tone="warning">
-        <span className="min-w-0 break-words">{t('chat.personas.blockedDeleted')}</span>
-      </StripShell>
+      <StateStrip
+        tone="warning"
+        alert
+        message={t('chat.personas.blockedDeleted')}
+      />
     )
   }
 
   if (archivedName !== null) {
     return (
-      <StripShell tone="info">
-        <span className="min-w-0 break-words">
-          {t('chat.personas.archivedPinned', { name: archivedName })}
-        </span>
-      </StripShell>
+      <StateStrip
+        tone="neutral"
+        message={t('chat.personas.archivedPinned', { name: archivedName })}
+      />
     )
   }
 

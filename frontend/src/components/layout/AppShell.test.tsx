@@ -18,6 +18,7 @@ const chatPanelState = vi.hoisted(() => ({
 }))
 
 const routerHolder = vi.hoisted(() => ({
+  pathname: '/',
   search: {} as Record<string, unknown>,
   params: {} as Record<string, unknown>,
 }))
@@ -74,8 +75,8 @@ vi.mock('@tanstack/react-router', () => ({
   },
   useLocation: (options?: { select?: (location: { pathname: string }) => unknown }) =>
     options?.select
-      ? options.select({ pathname: '/' })
-      : { pathname: '/' },
+      ? options.select({ pathname: routerHolder.pathname })
+      : { pathname: routerHolder.pathname },
   useNavigate: () => navigate,
   useParams: () => routerHolder.params,
   useSearch: () => routerHolder.search,
@@ -178,10 +179,24 @@ describe('AppShell rail', () => {
     useWorkspaceStore.getState().setCourse(null)
     useChatStore.setState({ open: false, session: null })
     useDockStore.setState({ fileWidth: 480 })
+    routerHolder.pathname = '/'
     routerHolder.search = {}
     routerHolder.params = {}
     chatPanelState.props = null
     chatPanelState.sessionProps = null
+  })
+
+  test('settings routes unmount the primary nav/mobile drawer and keep logo + account menu', async () => {
+    routerHolder.pathname = '/settings'
+    const { container } = renderShell()
+    expect(await screen.findByRole('button', { name: 'Account menu' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Study Assistant/i })).toHaveAttribute(
+      'href',
+      '/',
+    )
+    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument()
+    expect(container.querySelector('aside')).toBeNull()
   })
 
   test('renders primary navigation without removed flat pages', async () => {

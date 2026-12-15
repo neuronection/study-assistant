@@ -27,6 +27,9 @@ const getAdminPersonaDiff = vi.fn()
 const publishAdminPersona = vi.fn()
 const archiveAdminPersona = vi.fn()
 const moveAdminPersonaToDraft = vi.fn()
+const discardAdminPersonaDraft = vi.fn()
+const reviewPersonaLocale = vi.fn()
+const reviewAdminPersonaLocale = vi.fn()
 const lockAdminPersonaDefault = vi.fn()
 const setAdminPersonaDefault = vi.fn()
 const restoreAdminPersonaVersion = vi.fn()
@@ -58,6 +61,12 @@ vi.mock('@/lib/api', async (importOriginal) => {
       archiveAdminPersona(...(args as [string])),
     moveAdminPersonaToDraft: (...args: unknown[]) =>
       moveAdminPersonaToDraft(...(args as [string])),
+    discardAdminPersonaDraft: (...args: unknown[]) =>
+      discardAdminPersonaDraft(...(args as [string])),
+    reviewPersonaLocale: (...args: unknown[]) =>
+      reviewPersonaLocale(...(args as [string, string])),
+    reviewAdminPersonaLocale: (...args: unknown[]) =>
+      reviewAdminPersonaLocale(...(args as [string, string])),
     lockAdminPersonaDefault: (...args: unknown[]) =>
       lockAdminPersonaDefault(...(args as [boolean])),
     setAdminPersonaDefault: (...args: unknown[]) =>
@@ -278,6 +287,37 @@ describe('persona editor', () => {
       locked: false,
     })
     restoreAdminPersonaVersion.mockResolvedValue(version({ version: 2 }))
+    discardAdminPersonaDraft.mockResolvedValue(detail({ scope: 'system' }))
+    reviewPersonaLocale.mockResolvedValue({
+      id: 'l-1',
+      locale: 'de',
+      revision: 2,
+      name: 'Lernhilfe',
+      description: '',
+      language_notes: '',
+      status: 'draft',
+      source: 'machine',
+      source_hash: 'source-hash',
+      reviewed_by: 'u-admin',
+      reviewed_at: NOW,
+      stale: false,
+      content_hash: 'hash',
+    })
+    reviewAdminPersonaLocale.mockResolvedValue({
+      id: 'l-1',
+      locale: 'de',
+      revision: 2,
+      name: 'Lernhilfe',
+      description: '',
+      language_notes: '',
+      status: 'draft',
+      source: 'machine',
+      source_hash: 'source-hash',
+      reviewed_by: 'u-admin',
+      reviewed_at: NOW,
+      stale: false,
+      content_hash: 'hash',
+    })
   })
 
   test('renders the fields, the tool matrix and never the forbidden tools', async () => {
@@ -287,7 +327,7 @@ describe('persona editor', () => {
     expect(screen.getByDisplayValue('Study tutor')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Hints over answers')).toBeInTheDocument()
     expect(screen.getByLabelText('Instructions')).toHaveValue('You are a tutor.')
-    expect(screen.getByLabelText('Reply language')).toHaveValue('auto')
+    expect(screen.getByRole('combobox', { name: 'Reply language' })).toHaveTextContent('Auto')
     expect(screen.getByText('A persona can narrow the tools you already have. It can\'t unlock new ones.')).toBeInTheDocument()
     expect(screen.getByText('Compute')).toBeInTheDocument()
     expect(screen.getByText('Search & retrieval')).toBeInTheDocument()
@@ -402,13 +442,13 @@ describe('persona editor', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
   })
 
-  test('skills are always|off and an unsupported activation blocks save', async () => {
+  test('skills configuration stays hidden in v1 and existing values are preserved', async () => {
     getPersonaDetail.mockResolvedValueOnce(
       detail({
         skills: [
           {
             skill_key: 'chat.answer',
-            activation: 'available',
+            activation: 'always',
             variables: {},
             priority: 0,
             available: true,
@@ -420,18 +460,10 @@ describe('persona editor', () => {
     renderEditor()
     await waitForEditor()
 
-    expect(
-      screen.getByText(
-        'This persona has an unsupported skill activation. Set it to Always or Off.',
-      ),
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Available' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Manual' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-
-    fireEvent.change(screen.getByRole('combobox', { name: 'chat.answer' }), {
-      target: { value: 'always' },
-    })
+    // Plan 87b S4: study has one chat skill and no runtime consumer, so the
+    // dead configuration section is hidden instead of offering unsupported states.
+    expect(screen.queryByText('Skill activation')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'chat.answer' })).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Study tutor 2' },
     })
@@ -604,10 +636,13 @@ describe('persona editor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
     const archiveDialog = await screen.findByRole('dialog')
+    fireEvent.change(within(archiveDialog).getByLabelText('Type Study tutor to confirm'), {
+      target: { value: 'Study tutor' },
+    })
     fireEvent.click(within(archiveDialog).getByRole('button', { name: 'Archive' }))
     await waitFor(() => expect(archiveAdminPersona).toHaveBeenCalledWith('p-1'))
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Restore' })[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Restore version 1' }))
     const restoreDialog = await screen.findByRole('dialog')
     fireEvent.click(within(restoreDialog).getByRole('button', { name: 'Restore' }))
     await waitFor(() =>
@@ -643,7 +678,278 @@ describe('persona editor', () => {
 
     const editor = screen.getByTestId('persona-editor')
     expect(editor).toBeInTheDocument()
-    expect(container.querySelector('form')?.className).toContain('max-w-3xl')
+    expect(container.querySelector('.max-w-3xl')).toBeInTheDocument()
     expect(container.querySelector('fieldset')).toBeInTheDocument()
+  })
+
+  test('exposes the full contract icon and accent vocabularies', async () => {
+    renderEditor()
+    await waitForEditor()
+    const icons = screen.getByRole('radiogroup', { name: 'Icon' })
+    expect(within(icons).getAllByRole('radio')).toHaveLength(10)
+    const accents = screen.getByRole('radiogroup', { name: 'Accent' })
+    expect(within(accents).getAllByRole('radio')).toHaveLength(5)
+  })
+
+  test('maps library camelCase avatar/tags to API snake_case and back', async () => {
+    const avatarUrl = 'data:image/png;base64,AAAA'
+    const tagImage = 'data:image/png;base64,BBBB'
+    const apiDetail = detail({
+      avatar: { data_url: avatarUrl },
+      tags: [
+        { label: 'Research', icon: '🔎' },
+        { label: 'Care', image_url: tagImage },
+      ],
+    })
+    getPersonaDetail.mockResolvedValueOnce(apiDetail)
+    updatePersona.mockResolvedValueOnce({
+      ...apiDetail,
+      name: 'Study tutor 2',
+    })
+    renderEditor()
+    await waitForEditor()
+    expect(screen.getAllByText('Research').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Care').length).toBeGreaterThan(0)
+
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Study tutor 2' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updatePersona).toHaveBeenCalled())
+    const payload = updatePersona.mock.calls[0][1] as Record<string, unknown>
+    expect(payload.avatar).toEqual({ data_url: avatarUrl })
+    expect(payload.tags).toEqual([
+      { label: 'Research', icon: '🔎' },
+      { label: 'Care', image_url: tagImage },
+    ])
+    expect(payload).not.toHaveProperty('avatarUrl')
+    expect(JSON.stringify(payload)).not.toContain('imageUrl')
+  })
+
+  test('tag editor emits a new tag mapped to the contract payload', async () => {
+    renderEditor()
+    await waitForEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }))
+    fireEvent.change(screen.getByLabelText('Label 1'), {
+      target: { value: 'Research' },
+    })
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Study tutor 2' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updatePersona).toHaveBeenCalled())
+    const payload = updatePersona.mock.calls[0][1] as Record<string, unknown>
+    expect(payload.tags).toEqual([{ label: 'Research' }])
+  })
+
+  test('source language edits default_locale and saves contract locale fields', async () => {
+    getPersonaDetail.mockResolvedValueOnce(
+      detail({
+        locales: [
+          {
+            id: 'l-1',
+            locale: 'de',
+            revision: 1,
+            name: 'Lernhilfe',
+            description: 'Hinweise',
+            language_notes: '',
+            status: 'published',
+            source: 'authored',
+            content_hash: 'hash',
+          },
+        ],
+      }),
+    )
+    renderEditor()
+    await waitForEditor()
+    expect(screen.getByLabelText('Localized name')).toHaveAttribute('maxlength', '40')
+    expect(screen.getByLabelText('Localized description')).toHaveAttribute('maxlength', '120')
+    expect(screen.getByLabelText('Localized language notes')).toHaveAttribute('maxlength', '500')
+
+    fireEvent.click(screen.getByRole('combobox', { name: /English/i }))
+    fireEvent.click(await screen.findByRole('option', { name: /German/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updatePersona).toHaveBeenCalled())
+    const payload = updatePersona.mock.calls[0][1] as Record<string, unknown>
+    expect(payload.default_locale).toBe('de')
+    expect(payload.locales).toEqual([
+      expect.objectContaining({ locale: 'de', name: 'Lernhilfe' }),
+    ])
+  })
+
+  test('machine locale provenance exposes review and calls the review endpoint', async () => {
+    getPersonaDetail.mockResolvedValueOnce(
+      detail({
+        locales: [
+          {
+            id: 'l-1',
+            locale: 'de',
+            revision: 1,
+            name: 'Lernhilfe',
+            description: '',
+            language_notes: '',
+            status: 'draft',
+            source: 'machine',
+            source_hash: 'source-hash',
+            reviewed_by: null,
+            reviewed_at: null,
+            stale: false,
+            content_hash: 'hash',
+          },
+        ],
+      }),
+    )
+    renderEditor()
+    await waitForEditor()
+    expect(screen.getAllByText('Machine').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Mark reviewed' }))
+    await waitFor(() => expect(reviewPersonaLocale).toHaveBeenCalledWith('p-1', 'de'))
+    expect(await screen.findByText('Deutsch reviewed.')).toBeInTheDocument()
+  })
+
+  test('admin draft can be discarded and the published baseline is synced', async () => {
+    const draft = {
+      revision: 2,
+      name: 'Study tutor',
+      description: '',
+      icon: 'sparkles',
+      accent: 'neutral',
+      avatar: null,
+      tags: [],
+      copyable: true,
+      version_id: 'v-draft',
+      updated_at: NOW,
+    }
+    getAdminPersona.mockResolvedValueOnce(
+      detail({ scope: 'system', status: 'published', draft }),
+    )
+    discardAdminPersonaDraft.mockResolvedValueOnce(
+      detail({ scope: 'system', status: 'published' }),
+    )
+    renderEditor('system')
+    await waitForEditor()
+    expect(screen.getByText(/unpublished draft changes/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard draft' }))
+    await waitFor(() => expect(discardAdminPersonaDraft).toHaveBeenCalledWith('p-1'))
+    expect(
+      await screen.findByText('Draft discarded. Published version unchanged.'),
+    ).toBeInTheDocument()
+  })
+
+  test('admin save posts the draft expected revision and syncs the baseline', async () => {
+    const draft = {
+      revision: 3,
+      name: 'Study tutor',
+      description: 'Hints over answers',
+      icon: 'sparkles',
+      accent: 'neutral',
+      avatar: null,
+      tags: [],
+      copyable: true,
+      version_id: 'v-draft',
+      updated_at: NOW,
+    }
+    getAdminPersona.mockResolvedValueOnce(
+      detail({ scope: 'system', status: 'draft', draft }),
+    )
+    updateAdminPersona.mockResolvedValueOnce(
+      detail({
+        scope: 'system',
+        status: 'draft',
+        name: 'Study tutor 2',
+        draft: { ...draft, revision: 4, name: 'Study tutor 2' },
+      }),
+    )
+    renderEditor('system')
+    await waitForEditor()
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Study tutor 2' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updateAdminPersona).toHaveBeenCalled())
+    const payload = updateAdminPersona.mock.calls[0][1] as Record<string, unknown>
+    expect(payload.expected_revision).toBe(3)
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled(),
+    )
+    expect(screen.getByText('Saved')).toBeInTheDocument()
+  })
+
+  test('admin version history compares through the diff endpoint', async () => {
+    getAdminPersona.mockResolvedValueOnce(
+      detail({
+        scope: 'system',
+        status: 'published',
+        versions: [
+          version(),
+          version({
+            id: 'v-2',
+            version: 2,
+            is_current: false,
+            prompt_template: 'You are a tutor.\nNew prompt',
+          }),
+        ],
+      }),
+    )
+    getAdminPersonaDiff.mockResolvedValueOnce({
+      diff_hash: 'diff-hash',
+      to_version: 2,
+      from_version: 1,
+      prompt: '--- v1\n+++ v2\n@@\n-You are a tutor.\n+You are a tutor.\n+New prompt',
+      tools: {},
+      skills: {},
+      content_hash: 'hash',
+    })
+    const { container } = renderEditor('system')
+    await waitForEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Compare version 2' }))
+    await waitFor(() => expect(getAdminPersonaDiff).toHaveBeenCalledWith('p-1', 2))
+    await waitFor(() =>
+      expect(container.querySelector('[data-as="text-diff-view"]')).toBeInTheDocument(),
+    )
+  })
+
+  test('publish dialog blocks dirty forms with an explanation', async () => {
+    renderEditor('system')
+    await waitForEditor()
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Study tutor 3' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/Publishing blocked/i)
+    expect(
+      within(dialog).getByRole('button', { name: 'Publish version' }),
+    ).toBeDisabled()
+  })
+
+  test('publish dialog surfaces stale-hash conflicts', async () => {
+    renderEditor('system')
+    await waitForEditor()
+    publishAdminPersona.mockRejectedValueOnce(
+      new ApiError('changed', 409, { code: 'diff_changed' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Change note'), {
+      target: { value: 'Tighten the prompt' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish version' }))
+    expect(
+      await within(dialog).findByText(/The draft changed/),
+    ).toBeInTheDocument()
+  })
+
+  test('system personas opened from the personal scope are read-only', async () => {
+    getPersonaDetail.mockResolvedValueOnce(detail({ scope: 'system' }))
+    renderEditor('user')
+    await waitForEditor()
+    expect(screen.getByText(/managed by your instance/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
   })
 })

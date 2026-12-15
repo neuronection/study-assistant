@@ -447,9 +447,32 @@ describe('persona switcher', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }))
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: /Persona: Study tutor/i }),
+        within(dialog).getByRole('button', { name: 'Study tutor — Instance' }),
       ).toBeInTheDocument(),
     )
+  })
+
+  test('avatars and tags render in the picker and tag filters narrow the list', async () => {
+    const tag = { label: 'Research', icon: '🔎' }
+    getPersonaBootstrap.mockResolvedValue(
+      bootstrap({
+        personas: [
+          { ...TUTOR, avatar: { data_url: 'data:image/png;base64,AAAA' }, tags: [tag] },
+          { ...COACH, tags: [{ label: 'Care' }] },
+        ],
+      }),
+    )
+    renderPanel()
+    const { dialog } = await openPicker()
+    expect(within(dialog).getAllByText('Research').length).toBeGreaterThan(0)
+    const filter = within(dialog).getByRole('group', { name: 'Filter by tags' })
+    fireEvent.click(within(filter).getByRole('button', { name: 'Research' }))
+    expect(
+      within(dialog).queryByRole('button', { name: 'Exam coach — Instance' }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Study tutor — Instance' }),
+    ).toBeInTheDocument()
   })
 
   test('an empty list still opens with a named empty state', async () => {

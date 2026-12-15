@@ -101,26 +101,42 @@ The Tools tab gathers every web-facing and indexing surface:
   card never writes: every action stays in the controls above it. See
   [Retrieval operations](../dev/retrieval-ops.md).
 - **Skills** — the prompt library; see [Skills & prompt library](skills.md).
-- **Personas** — personal behavior presets for chat. Create one, duplicate a
-  published instance persona, or leave the default. A persona can narrow the
-  tools you already have but cannot unlock new ones; it only applies from the
-  next message. Personas may also show an optional avatar (a png, jpeg or webp
-  image data URL decoded to at most 96 KiB) and up to 8 authored tags with
-  unique labels (1–32 characters), an optional short icon (16 characters), or a
-  logo image data URL (decoded to at most 32 KiB). See
+- **Personas** — personal behavior presets for chat, shown as a card grid
+  with search, scope/status/tag filters and paging. Create one, duplicate a
+  copyable persona, or leave the default. A persona can narrow the tools you
+  already have but cannot unlock new ones; it only applies from the next
+  message. Cards show avatars, icons, tags and state badges; instance personas
+  open read-only with **View** (hidden Edit/Delete). The editor uses the
+  shared avatar/tag/icon/accent pickers, the full icon vocabulary, an
+  accessible reply-language picker, and a dropdown localized-versions editor
+  (name/description/language notes at 40/120/500) with an editable **source
+  language** and add/remove locale controls. Machine-translated rows keep
+  their provenance and can be marked reviewed; the v1 skills section is hidden
+  because study has no runtime skill consumer. See
   [Chat with your tutor](chat.md).
 
 ## Instance personas (admin)
 
-Admin-only tab (`/settings?tab=personas-admin`): publish versioned system
-personas, open their version history/diff, restore a version, move a published
-or archived persona back to draft, archive them, and set or lock the default
-for everyone in the instance. Publishing requires a change note and a prompt
-diff. Moving to draft copies the live version into a new draft and keeps every
-historical version intact: new chats fall back to the instance default, while
-conversations already using the persona keep their last published version.
-Non-admins cannot open the tab, even by URL, and never see a private profile
-persona here.
+Admin-only tab (`/settings?tab=personas-admin`): a card grid of instance
+personas where you can create, edit, duplicate (as a new draft), publish,
+archive, delete (typed confirmation), set the default, and open version
+history/diff to compare or restore a version. Draft updates stay staged and
+the card/editor show **Draft pending** until published; **Discard draft**
+reverts to the published baseline without touching history. Publishing requires
+a change note and a reviewed prompt/identity/locale diff, is blocked while
+edits are unsaved, and reports stale-hash conflicts so you can reopen and
+review the new diff. Moving to draft copies the live version into a new draft
+and keeps every historical version intact: new chats fall back to the instance
+default, while conversations already using the persona keep their last
+published version. Non-admins cannot open the tab, even by URL, and never see a
+private profile persona here.
+
+Settings routes render one focused settings navigation: the product sidebar
+and mobile drawer are replaced by the settings rail with a **Back to app**
+control that returns to the previous non-settings route (including its query)
+and falls back to the home page. Persona and section deep links keep the
+existing `?tab=…&section=…` grammar, plus an optional `persona` parameter for
+the full-page editor.
 
 ## Account and users
 

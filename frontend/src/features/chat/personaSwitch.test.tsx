@@ -322,15 +322,14 @@ describe('persona switch semantics', () => {
       expect(switchSessionPersona).toHaveBeenCalledWith('4', COACH.id),
     )
 
-    // The trigger keeps the ACTIVE persona and marks the chosen one Pending.
+    // D1: the trigger shows the PENDING persona + Pending badge; no duplicate
+    // pending strip is rendered (the trigger names the pending state itself).
     expect(
       screen.getByRole('button', {
-        name: /Persona: Study tutor.*Pending: Exam coach/i,
+        name: /Persona: Exam coach\. Change persona — Pending, applies from your next message/,
       }),
     ).toBeInTheDocument()
-    expect(screen.getByTestId('persona-status')).toHaveTextContent(
-      'Exam coach will reply from your next message',
-    )
+    expect(screen.queryByTestId('persona-status')).not.toBeInTheDocument()
     // History and draft are untouched.
     expect(screen.getByText('The rule is simple.')).toBeInTheDocument()
     expect(input.value).toBe('draft question')
@@ -341,7 +340,9 @@ describe('persona switch semantics', () => {
     )
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: /Persona: Exam coach/i }),
+        screen.getByRole('button', {
+          name: /Persona: Exam coach\. Change persona$/,
+        }),
       ).toBeInTheDocument(),
     )
     expect(screen.queryByTestId('persona-status')).not.toBeInTheDocument()
@@ -349,28 +350,20 @@ describe('persona switch semantics', () => {
     expect(screen.getByTestId('persona-turn-chip')).toHaveTextContent('Study tutor')
   })
 
-  test('undo restores the previous persona before the next send', async () => {
+  test('the pending identity needs no redundant strip or undo control', async () => {
     renderPanel()
     await screen.findByText('The rule is simple.')
     await selectPersona('Exam coach — Instance')
     await waitFor(() =>
       expect(switchSessionPersona).toHaveBeenCalledWith('4', COACH.id),
     )
-
-    fireEvent.click(
-      within(screen.getByTestId('persona-status')).getByRole('button', {
-        name: 'Undo',
-      }),
-    )
-    await waitFor(() =>
-      expect(switchSessionPersona).toHaveBeenLastCalledWith('4', TUTOR.id),
-    )
-    await waitFor(() =>
-      expect(screen.queryByTestId('persona-status')).not.toBeInTheDocument(),
-    )
+    expect(screen.queryByTestId('persona-status')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Undo' }),
+    ).not.toBeInTheDocument()
   })
 
-  test('A10 switching while a reply streams queues, then stop and switch applies', async () => {
+  test('A10 switching while a reply streams shows queued pending identity without a strip', async () => {
     renderPanel()
     const input = (await screen.findByPlaceholderText(
       'Ask about your material…',
@@ -383,19 +376,12 @@ describe('persona switch semantics', () => {
 
     await selectPersona('Exam coach — Instance')
     expect(switchSessionPersona).not.toHaveBeenCalled()
-    expect(screen.getByTestId('persona-status')).toHaveTextContent(
-      'Switches to Exam coach when this reply finishes',
-    )
-
-    fireEvent.click(
-      within(screen.getByTestId('persona-status')).getByRole('button', {
-        name: 'Stop and switch',
+    expect(
+      screen.getByRole('button', {
+        name: /Persona: Exam coach\. Change persona — Pending, applies from your next message/,
       }),
-    )
-    await waitFor(() => expect(stopChatTurn).toHaveBeenCalledWith('4'))
-    await waitFor(() =>
-      expect(switchSessionPersona).toHaveBeenCalledWith('4', COACH.id),
-    )
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('persona-status')).not.toBeInTheDocument()
   })
 
   test('A11 a pending approval blocks the switch, then it works after resolve', async () => {
@@ -450,9 +436,12 @@ describe('persona switch semantics', () => {
     renderPanel({ sessionId: null })
 
     await selectPersona('Exam coach — Instance')
-    expect(screen.getByTestId('persona-status')).toHaveTextContent(
-      'Exam coach will reply from your next message',
-    )
+    expect(
+      screen.getByRole('button', {
+        name: /Persona: Exam coach\. Change persona — Pending, applies from your next message/,
+      }),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('persona-status')).not.toBeInTheDocument()
 
     const input = composer()
     fireEvent.change(input, { target: { value: 'hello tutor' } })

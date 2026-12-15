@@ -1,23 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  BookOpen,
-  Brain,
-  Flame,
-  GraduationCap,
-  PenLine,
-  Sparkles,
-  Target,
-  type LucideIcon,
-} from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { findLocaleOption } from '@neuronection/assistant-ui/languages'
-import type {
-  PersonaAccent,
-  PersonaItem,
-  PersonaScope,
-} from '@/components/ui/persona-switcher'
+import type { PersonaItem, PersonaScope } from '@/components/ui/persona-switcher'
 import {
   ApiError,
   duplicatePersona,
@@ -28,6 +15,12 @@ import {
   switchSessionPersona,
   type ChatMessage,
 } from '@/lib/api'
+import {
+  asPersonaAccent,
+  personaAvatarUrl,
+  personaIcon,
+  personaTagsFromApi,
+} from '@/lib/personaCatalog'
 import { useOnlineStatus } from '@/lib/use-online'
 
 export type PersonaSwitchMode =
@@ -52,27 +45,6 @@ export interface UsePersonaSwitcherOptions {
   messages: ChatMessage[] | undefined
   sending: boolean
   onStop?: () => void
-}
-
-const ICONS: Record<string, LucideIcon> = {
-  sparkles: Sparkles,
-  'graduation-cap': GraduationCap,
-  target: Target,
-  'pen-line': PenLine,
-  pen: PenLine,
-  book: BookOpen,
-  brain: Brain,
-  flame: Flame,
-}
-
-const ACCENTS: PersonaAccent[] = ['primary', 'ai', 'success', 'warning', 'neutral']
-
-function personaIcon(name: string | undefined): LucideIcon {
-  return (name !== undefined && ICONS[name]) || Sparkles
-}
-
-function personaAccent(accent: string | undefined): PersonaAccent {
-  return (ACCENTS as string[]).includes(accent ?? '') ? (accent as PersonaAccent) : 'neutral'
 }
 
 function replyLanguageName(tag: string): string {
@@ -149,7 +121,9 @@ export function usePersonaSwitcher({
         description: persona.description || undefined,
         scope: (persona.scope === 'user' ? 'user' : 'organization') as PersonaScope,
         icon: personaIcon(persona.icon),
-        accent: personaAccent(persona.accent),
+        accent: asPersonaAccent(persona.accent),
+        avatarUrl: personaAvatarUrl(persona.avatar),
+        tags: personaTagsFromApi(persona.tags),
         isDefault: persona.id === defaultId,
         defaultLocked:
           persona.id === defaultId && defaultScope === 'system' && defaultLocked,
@@ -173,7 +147,9 @@ export function usePersonaSwitcher({
         description: pinned.description || undefined,
         scope: (pinned.scope === 'user' ? 'user' : 'organization') as PersonaScope,
         icon: personaIcon(pinned.icon),
-        accent: personaAccent(pinned.accent),
+        accent: asPersonaAccent(pinned.accent),
+        avatarUrl: personaAvatarUrl(pinned.avatar),
+        tags: personaTagsFromApi(pinned.tags),
         rowLocked: pinned.scope === 'system',
         copyable: pinned.copyable,
         archived: pinned.status === 'archived',
@@ -221,9 +197,11 @@ export function usePersonaSwitcher({
     () => items.find((item) => item.id === currentId) ?? null,
     [items, currentId],
   )
+  const pendingId = pending?.id ?? queuedId ?? null
   const pendingPersona = useMemo(
-    () => (pending !== null ? (items.find((item) => item.id === pending.id) ?? null) : null),
-    [items, pending],
+    () =>
+      pendingId !== null ? (items.find((item) => item.id === pendingId) ?? null) : null,
+    [items, pendingId],
   )
   const queuedPersona = useMemo(
     () => (queuedId !== null ? (items.find((item) => item.id === queuedId) ?? null) : null),
@@ -504,7 +482,7 @@ export function usePersonaSwitcher({
     personas: items,
     currentId,
     currentPersona,
-    pendingId: pending?.id ?? null,
+    pendingId,
     pendingPersona,
     queuedPersona,
     mode,

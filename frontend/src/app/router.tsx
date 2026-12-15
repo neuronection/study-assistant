@@ -342,11 +342,18 @@ const settingsRoute = createRoute({
   path: '/settings',
   validateSearch: (
     search: Record<string, unknown>
-  ): { tab?: string; section?: string; obs?: string; detail?: string } => ({
+  ): {
+    tab?: string
+    section?: string
+    obs?: string
+    detail?: string
+    persona?: string
+  } => ({
     tab: typeof search.tab === 'string' ? search.tab : undefined,
     section: typeof search.section === 'string' ? search.section : undefined,
     obs: typeof search.obs === 'string' ? search.obs : undefined,
     detail: typeof search.detail === 'string' ? search.detail : undefined,
+    persona: typeof search.persona === 'string' ? search.persona : undefined,
   }),
   component: () => <SettingsPage />,
 })

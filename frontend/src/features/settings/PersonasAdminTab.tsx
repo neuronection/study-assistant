@@ -8,6 +8,8 @@ import { ConfirmationModal } from '@/components/ui/confirmation-modal'
 import { SwitchRow } from '@/components/ui/switch-row'
 import {
   archiveAdminPersona,
+  deleteAdminPersona,
+  duplicateAdminPersona,
   getAdminPersonaDefault,
   listAdminPersonas,
   lockAdminPersonaDefault,
@@ -18,19 +20,46 @@ import {
 import { PersonaEditor } from './personas/PersonaEditor'
 import { PersonaListView } from './personas/PersonaListView'
 
+export interface PersonasAdminTabProps {
+  /** undefined = list, null = create, string = edit. */
+  personaView?: string | null
+  onPersonaViewChange?: (view: string | null | undefined) => void
+  editorHref?: (persona: PersonaDetail) => string | undefined
+}
+
 /**
  * Settings → Instance personas (plan 87b §10.3): admin-only system rows. The
  * tab is filtered out for non-admins in SettingsPage, so a direct
  * `?tab=personas-admin` URL falls back to General and never mounts this
  * component.
  */
-export function PersonasAdminTab() {
+export function PersonasAdminTab({
+  personaView,
+  onPersonaViewChange,
+  editorHref,
+}: PersonasAdminTabProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [editing, setEditing] = useState<string | null | undefined>(undefined)
+  const controlled = personaView !== undefined || onPersonaViewChange !== undefined
+  const [internalEditing, setInternalEditing] = useState<string | null | undefined>(
+    undefined,
+  )
+  const editing = controlled ? personaView : internalEditing
+  const setEditing = (next: string | null | undefined) => {
+    if (controlled) {
+      onPersonaViewChange?.(next)
+    } else {
+      setInternalEditing(next)
+    }
+  }
   const [pendingArchive, setPendingArchive] = useState<PersonaDetail | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<PersonaDetail | null>(null)
   const [busy, setBusy] = useState(false)
+  const [busyAction, setBusyAction] = useState<{ id: string; action: string } | null>(
+    null,
+  )
   const [actionError, setActionError] = useState<string | null>(null)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
 
   const personasQuery = useQuery({
     queryKey: ['admin-personas'],
@@ -64,14 +93,41 @@ export function PersonasAdminTab() {
 
   const makeDefault = async (persona: PersonaDetail) => {
     setBusy(true)
+    setBusyAction({ id: persona.id, action: 'default' })
     setActionError(null)
+    setActionNotice(null)
     try {
       await setAdminPersonaDefault(persona.id, defaultQuery.data?.locked ?? false)
       invalidate()
+      setActionNotice(t('settings.personas.defaultSet', { name: persona.name }))
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t('settings.personas.saveError'))
     } finally {
       setBusy(false)
+      setBusyAction(null)
+    }
+  }
+
+  const duplicate = async (persona: PersonaDetail) => {
+    setBusy(true)
+    setBusyAction({ id: persona.id, action: 'duplicate' })
+    setActionError(null)
+    setActionNotice(null)
+    try {
+      const copy = await duplicateAdminPersona(persona.id)
+      invalidate()
+      const dropped = copy.dropped_tools ?? []
+      setActionNotice(
+        t('settings.personas.duplicated', {
+          name: copy.name,
+          tools: dropped.length > 0 ? dropped.join(', ') : '—',
+        }),
+      )
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t('settings.personas.saveError'))
+    } finally {
+      setBusy(false)
+      setBusyAction(null)
     }
   }
 
@@ -91,6 +147,7 @@ export function PersonasAdminTab() {
   const archive = async () => {
     if (pendingArchive === null) return
     setBusy(true)
+    setBusyAction({ id: pendingArchive.id, action: 'archive' })
     setActionError(null)
     try {
       await archiveAdminPersona(pendingArchive.id)
@@ -101,6 +158,25 @@ export function PersonasAdminTab() {
       setPendingArchive(null)
     } finally {
       setBusy(false)
+      setBusyAction(null)
+    }
+  }
+
+  const remove = async () => {
+    if (pendingDelete === null) return
+    setBusy(true)
+    setBusyAction({ id: pendingDelete.id, action: 'delete' })
+    setActionError(null)
+    try {
+      await deleteAdminPersona(pendingDelete.id)
+      invalidate()
+      setPendingDelete(null)
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t('settings.personas.saveError'))
+      setPendingDelete(null)
+    } finally {
+      setBusy(false)
+      setBusyAction(null)
     }
   }
 
@@ -108,6 +184,18 @@ export function PersonasAdminTab() {
     (personasQuery.data ?? []).find(
       (persona) => persona.id === defaultQuery.data?.persona_id,
     )?.name ?? defaultQuery.data?.persona_id ?? '—'
+
+  const echoFor = (persona: PersonaDetail | null) =>
+    persona !== null
+      ? {
+          label: t('settings.personas.typeEchoHint', { name: persona.name }),
+          inputLabel: t('settings.personas.typeEchoLabel', { name: persona.name }),
+          placeholder: persona.name,
+          hint: t('settings.personas.typeEchoHint', { name: persona.name }),
+          mismatchLabel: t('settings.personas.typeEchoMismatch'),
+          expected: persona.name,
+        }
+      : undefined
 
   return (
     <div className="space-y-3">
@@ -133,6 +221,11 @@ export function PersonasAdminTab() {
           {actionError}
         </p>
       ) : null}
+      {actionNotice ? (
+        <p role="status" className="text-success text-sm">
+          {actionNotice}
+        </p>
+      ) : null}
       <PersonaListView
         scope="system"
         personas={personasQuery.data ?? []}
@@ -143,10 +236,17 @@ export function PersonasAdminTab() {
         onRetry={() => void personasQuery.refetch()}
         onCreate={() => setEditing(null)}
         onEdit={(persona) => setEditing(persona.id)}
-        onDuplicate={(persona) => setEditing(persona.id)}
+        onView={(persona) => setEditing(persona.id)}
+        editorHref={editorHref}
+        onDuplicate={(persona) => void duplicate(persona as PersonaDetail)}
+        onDelete={(persona) => setPendingDelete(persona as PersonaDetail)}
         onArchive={(persona) => setPendingArchive(persona as PersonaDetail)}
         onPublish={(persona) => setEditing(persona.id)}
+        onVersionHistory={(persona) => setEditing(persona.id)}
         onMakeDefault={(persona) => void makeDefault(persona as PersonaDetail)}
+        busyAction={(persona) =>
+          busyAction?.id === persona.id ? busyAction.action : null
+        }
       />
       <div className="text-muted-foreground flex items-center gap-2 text-xs">
         <Lock className="size-3.5" aria-hidden />
@@ -164,7 +264,24 @@ export function PersonasAdminTab() {
         cancelLabel={t('settings.personas.cancel')}
         destructive
         busy={busy}
+        typedEcho={echoFor(pendingArchive)}
         onConfirm={() => void archive()}
+      />
+      <ConfirmationModal
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null)
+        }}
+        title={t('settings.personas.deleteTitle')}
+        description={t('settings.personas.deleteHintNamed', {
+          name: pendingDelete?.name ?? '',
+        })}
+        confirmLabel={t('settings.personas.delete')}
+        cancelLabel={t('settings.personas.cancel')}
+        destructive
+        busy={busy}
+        typedEcho={echoFor(pendingDelete)}
+        onConfirm={() => void remove()}
       />
     </div>
   )
