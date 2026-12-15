@@ -8,7 +8,7 @@ Turn pinning lives on `/chat/sessions/{id}/persona` (chat.py).
 
 from __future__ import annotations
 
-import re
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -19,6 +19,10 @@ from sqlalchemy.orm import Session
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..domain.models import AiPersona, AiPersonaVersion, ChatSession
 from ..services.platform.personas import (
+    PERSONA_AVATAR_THUMBNAIL_EDGE,
+    PERSONA_LIST_DEFAULT_LIMIT,
+    PERSONA_LIST_MAX_LIMIT,
+    PERSONA_TAG_THUMBNAIL_EDGE,
     PersonaError,
     PersonaSnapshot,
     create_persona,
@@ -31,6 +35,7 @@ from ..services.platform.personas import (
     persona_for_read,
     persona_for_write,
     persona_locales,
+    persona_media_enabled,
     persona_skill_defaults,
     persona_tool_catalog,
     persona_tool_rules,
@@ -44,6 +49,7 @@ from ..services.platform.personas import (
     review_persona_locale,
     set_user_default,
     system_default_locked,
+    thumbnail_data_url,
     tool_registry,
     update_persona,
     validate_persona_save,
@@ -161,24 +167,6 @@ def persona_patch_args(body: PersonaPatch) -> dict[str, Any]:
     return args
 
 
-def check_expected_revision(
-    session: Session, persona: AiPersona, expected_revision: int | None
-) -> None:
-    if expected_revision is None:
-        return
-    if persona.scope == "system":
-        draft = persona_draft(session, persona)
-        current = draft.revision if draft is not None else 0
-    else:
-        latest = latest_version(session, persona)
-        current = latest.version if latest is not None else 0
-    if expected_revision != current:
-        raise PersonaError(
-            "diff_changed",
-            "the persona changed since it was loaded; reload before saving",
-        )
-
-
 def _version_out(
     version: AiPersonaVersion | None, *, current_id: str | None
 ) -> PersonaVersionOut | None:
@@ -244,6 +232,34 @@ def _locale_out(row: Any, *, stale: bool = False) -> PersonaLocaleOut:
     )
 
 
+def _media_projection(
+    session: Session,
+    avatar: Mapping[str, Any] | None,
+    tags: Sequence[Mapping[str, Any]],
+    *,
+    media_variant: str,
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """Serialize media, applying the operator kill switch and list thumbnails."""
+    if not persona_media_enabled(session):
+        return None, []
+    projected_avatar: dict[str, Any] | None = None
+    if avatar is not None:
+        projected_avatar = dict(avatar)
+        if projected_avatar.get("data_url") and media_variant == "thumb":
+            projected_avatar["data_url"] = thumbnail_data_url(
+                str(projected_avatar["data_url"]), PERSONA_AVATAR_THUMBNAIL_EDGE
+            )
+    projected_tags: list[dict[str, Any]] = []
+    for tag in tags:
+        clean = dict(tag)
+        if clean.get("image_url") and media_variant == "thumb":
+            clean["image_url"] = thumbnail_data_url(
+                str(clean["image_url"]), PERSONA_TAG_THUMBNAIL_EDGE
+            )
+        projected_tags.append(clean)
+    return projected_avatar, projected_tags
+
+
 def persona_out(
     session: Session,
     persona: AiPersona,
@@ -253,6 +269,7 @@ def persona_out(
     default_source: str | None = None,
     default_locked: bool = False,
     inherited_default: bool | None = None,
+    media_variant: str = "full",
 ) -> PersonaOut:
     pointer = pointer_version(session, persona)
     latest = _working_version(session, persona, include_drafts=include_drafts)
@@ -261,16 +278,28 @@ def persona_out(
     current_view = latest if (include_drafts and draft is not None) else pointer
     working_id = persona.current_version_id
     is_default = default_persona_id is not None and persona.id == default_persona_id
+    avatar, tags = _media_projection(
+        session,
+        identity_source.avatar,
+        list(identity_source.tags or []),
+        media_variant=media_variant,
+    )
     draft_out = None
     if draft is not None:
+        draft_avatar, draft_tags = _media_projection(
+            session,
+            draft.avatar,
+            list(draft.tags or []),
+            media_variant=media_variant,
+        )
         draft_out = PersonaDraftOut(
             revision=draft.revision,
             name=draft.name,
             description=draft.description,
             icon=draft.icon,
             accent=draft.accent,
-            avatar=PersonaAvatar(**draft.avatar) if draft.avatar else None,
-            tags=[PersonaTag(**tag) for tag in (draft.tags or [])],
+            avatar=PersonaAvatar(**draft_avatar) if draft_avatar else None,
+            tags=[PersonaTag(**tag) for tag in draft_tags],
             copyable=draft.copyable,
             version_id=draft.version_id,
             updated_at=draft.updated_at,
@@ -283,8 +312,8 @@ def persona_out(
         description=identity_source.description,
         icon=identity_source.icon,
         accent=identity_source.accent,
-        avatar=PersonaAvatar(**identity_source.avatar) if identity_source.avatar else None,
-        tags=[PersonaTag(**tag) for tag in (identity_source.tags or [])],
+        avatar=PersonaAvatar(**avatar) if avatar else None,
+        tags=[PersonaTag(**tag) for tag in tags],
         status=persona.status,
         copyable=identity_source.copyable,
         forked_from_id=persona.forked_from_id,
@@ -352,6 +381,7 @@ def persona_detail(
     default_source: str | None = None,
     default_locked: bool = False,
     inherited_default: bool | None = None,
+    media_variant: str = "full",
 ) -> PersonaDetailOut:
     versions = persona_versions(session, persona)
     current = _working_version(session, persona, include_drafts=include_drafts)
@@ -370,6 +400,7 @@ def persona_detail(
         default_source=default_source,
         default_locked=default_locked,
         inherited_default=inherited_default,
+        media_variant=media_variant,
     )
     draft = persona_draft(session, persona) if include_drafts else None
     current_id = persona.current_version_id
@@ -438,12 +469,16 @@ def _catalog(session: Session, profile_id: str) -> list[PersonaToolCatalogEntryO
 @router.get("/bootstrap", response_model=PersonaBootstrapOut)
 def bootstrap(
     session_id: str | None = Query(default=None),
+    limit: int = Query(default=PERSONA_LIST_DEFAULT_LIMIT, ge=1, le=PERSONA_LIST_MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
     session: Session = Depends(get_session),
 ) -> PersonaBootstrapOut:
     user_id, profile_id = _bind(session)
     if not personas_enabled(session):
         return PersonaBootstrapOut(enabled=False)
-    personas = list_visible_personas(session, user_id=user_id, profile_id=profile_id)
+    personas = list_visible_personas(session, user_id=user_id, profile_id=profile_id)[
+        offset : offset + limit
+    ]
     default_persona, _row, default_source = default_for_user(
         session, user_id=user_id, profile_id=profile_id
     )
@@ -476,6 +511,7 @@ def bootstrap(
                 default_persona_id=default_id,
                 default_source=default_source,
                 default_locked=locked,
+                media_variant="thumb",
             )
             for persona in personas
         ],
@@ -486,6 +522,7 @@ def bootstrap(
                 default_persona_id=default_id,
                 default_source=default_source,
                 default_locked=locked,
+                media_variant="thumb",
             )
             if default_persona is not None
             else None
@@ -497,6 +534,7 @@ def bootstrap(
                 default_persona_id=default_id,
                 default_source=default_source,
                 default_locked=locked,
+                media_variant="thumb",
             )
             if pinned is not None
             else None
@@ -507,7 +545,11 @@ def bootstrap(
 
 
 @router.get("", response_model=list[PersonaOut])
-def list_personas(session: Session = Depends(get_session)) -> list[PersonaOut]:
+def list_personas(
+    limit: int = Query(default=PERSONA_LIST_DEFAULT_LIMIT, ge=1, le=PERSONA_LIST_MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
+    session: Session = Depends(get_session),
+) -> list[PersonaOut]:
     user_id, profile_id = _bind(session)
     default_persona, _row, _source = default_for_user(
         session, user_id=user_id, profile_id=profile_id
@@ -529,8 +571,9 @@ def list_personas(session: Session = Depends(get_session)) -> list[PersonaOut]:
             default_persona_id=default_id,
             default_source=_source,
             default_locked=locked,
+            media_variant="thumb",
         )
-        for persona in personas
+        for persona in personas[offset : offset + limit]
     ]
 
 
@@ -619,11 +662,11 @@ def patch_persona(
     user_id, profile_id = _bind(session)
     try:
         persona = persona_for_write(session, persona_id, user_id=user_id, profile_id=profile_id)
-        check_expected_revision(session, persona, body.expected_revision)
         update_persona(
             session,
             persona,
             actor_id=actor.user_id,
+            expected_revision=body.expected_revision,
             **persona_patch_args(body),
         )
         record_persona_audit(
@@ -886,23 +929,12 @@ def put_skills(
     return persona_detail(session, persona, profile_id)
 
 
-@router.post("/{persona_id}/preview", response_model=PersonaPreviewOut)
-def preview_persona(
-    persona_id: str,
+def preview_persona_version(
+    session: Session,
+    persona: AiPersona,
+    version: AiPersonaVersion,
     body: PersonaPreviewIn,
-    session: Session = Depends(get_session),
 ) -> PersonaPreviewOut:
-    user_id, profile_id = _bind(session)
-    try:
-        persona = persona_for_read(session, persona_id, user_id=user_id, profile_id=profile_id)
-    except PersonaError as error:
-        raise persona_http_error(error) from error
-    version = _viewer_version(session, persona)
-    if version is None:
-        raise HTTPException(
-            status_code=404,
-            detail={"code": "version_not_found", "message": "persona has no version"},
-        )
     prompt = body.prompt_template if body.prompt_template is not None else version.prompt_template
     schema = (
         body.variables_schema
@@ -916,11 +948,10 @@ def preview_persona(
     try:
         _engine, schema = validate_persona_save(template=prompt, variables_schema=schema)
     except PersonaError as error:
-        unknown = re.findall(r"'([^']+)'", error.message)
         return PersonaPreviewOut(
             rendered_persona_layer="",
             token_estimate=0,
-            unknown_variables=unknown if error.code == "unknown_variable" else [],
+            unknown_variables=[],
             error=error.code,
             fallback=False,
         )
@@ -961,6 +992,26 @@ def preview_persona(
         error=rendered.error,
         fallback=rendered.used_fallback,
     )
+
+
+@router.post("/{persona_id}/preview", response_model=PersonaPreviewOut)
+def preview_persona(
+    persona_id: str,
+    body: PersonaPreviewIn,
+    session: Session = Depends(get_session),
+) -> PersonaPreviewOut:
+    user_id, profile_id = _bind(session)
+    try:
+        persona = persona_for_read(session, persona_id, user_id=user_id, profile_id=profile_id)
+    except PersonaError as error:
+        raise persona_http_error(error) from error
+    version = _viewer_version(session, persona)
+    if version is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "version_not_found", "message": "persona has no version"},
+        )
+    return preview_persona_version(session, persona, version, body)
 
 
 @defaults_router.get("", response_model=PersonaDefaultOut)
@@ -1013,5 +1064,6 @@ __all__ = [
     "persona_detail",
     "persona_http_error",
     "persona_out",
+    "preview_persona_version",
     "router",
 ]

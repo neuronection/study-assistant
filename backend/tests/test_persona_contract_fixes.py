@@ -281,8 +281,8 @@ def test_cross_scope_names_are_per_scope_and_clear_semantics(client: TestClient)
 def test_admin_draft_stages_identity_media_and_is_invisible_to_users(client: TestClient) -> None:
     _enable(client)
     api = "/api/v1/admin/personas"
-    avatar_v1 = _data_url("png", _image("png", color=(1, 2, 3)))
-    avatar_v2 = _data_url("jpeg", _image("jpeg", color=(200, 10, 10)))
+    avatar_v1 = _data_url("png", _image("png", size=(300, 300), color=(1, 2, 3)))
+    avatar_v2 = _data_url("jpeg", _image("jpeg", size=(300, 300), color=(200, 10, 10)))
     created = client.post(
         api,
         json={
@@ -329,7 +329,8 @@ def test_admin_draft_stages_identity_media_and_is_invisible_to_users(client: Tes
     listed = {row["id"]: row for row in peer.get("/api/v1/personas").json()}
     assert listed[persona_id]["name"] == "Staged tutor"
     assert listed[persona_id]["description"] == "Published identity"
-    assert listed[persona_id]["avatar"] == published_avatar
+    assert listed[persona_id]["avatar"]["data_url"].startswith("data:image/")
+    assert listed[persona_id]["avatar"] != published_avatar
     assert listed[persona_id]["tags"] == [{"label": "Live"}]
     assert listed[persona_id]["current_version"]["prompt_template"] == "Published prompt"
     assert "Draft" not in str(listed[persona_id])
@@ -395,7 +396,6 @@ def test_consecutive_admin_drafts_and_publish_current_conflict(client: TestClien
                     "name": "Entwurf",
                     "description": "Beschreibung",
                     "language_notes": "Kurz.",
-                    "source": "machine",
                 }
             ],
         },
@@ -423,7 +423,6 @@ def test_consecutive_admin_drafts_and_publish_current_conflict(client: TestClien
                     "name": "Entwurf 2",
                     "description": "Beschreibung",
                     "language_notes": "Kurz.",
-                    "source": "machine",
                 }
             ],
             "expected_revision": 1,
@@ -505,6 +504,20 @@ def test_locale_immutability_provenance_and_review(client: TestClient) -> None:
     detail_v1 = client.get(f"{api}/{persona_id}").json()
     version_1_id = detail_v1["current_version"]["id"]
 
+    forged_source = client.patch(
+        f"{api}/{persona_id}",
+        json={
+            "locales": [
+                {
+                    "locale": "fr",
+                    "name": "Tuteur",
+                    "source": "machine",
+                }
+            ]
+        },
+    )
+    assert forged_source.status_code == 422
+
     patched = client.patch(
         f"{api}/{persona_id}",
         json={
@@ -514,13 +527,26 @@ def test_locale_immutability_provenance_and_review(client: TestClient) -> None:
                     "name": "Tuteur",
                     "description": "Patient",
                     "language_notes": "Réponds en français.",
-                    "source": "machine",
                 }
             ]
         },
     )
     assert patched.status_code == 200, patched.text
-    draft_locale = patched.json()["locales"][0]
+    assert patched.json()["locales"][0]["source"] == "authored"
+    # Simulate the audited server-side translation path marking the draft row
+    # machine-produced (no client write can reach this state).
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        draft_row = session.scalars(
+            select(AiPersonaLocale).where(
+                AiPersonaLocale.locale == "fr",
+                AiPersonaLocale.status == ContentLocaleStatus.DRAFT.value,
+            )
+        ).first()
+        assert draft_row is not None
+        draft_row.source = "machine"
+        session.commit()
+    refreshed = client.get(f"{api}/{persona_id}").json()
+    draft_locale = refreshed["locales"][0]
     assert draft_locale["source"] == "machine"
     assert draft_locale["status"] == "draft"
     assert draft_locale["source_hash"]
@@ -567,7 +593,7 @@ def test_locale_immutability_provenance_and_review(client: TestClient) -> None:
         assert rows[1].reviewed_at is not None
 
     # Publishing promotes the draft locale row; the old version row is untouched.
-    patched_version = patched.json()["current_version"]["version"]
+    patched_version = refreshed["current_version"]["version"]
     diff = client.get(f"{api}/{persona_id}/versions/{patched_version}/diff").json()
     published = client.post(
         f"{api}/{persona_id}/publish",
@@ -594,12 +620,12 @@ def test_locale_immutability_provenance_and_review(client: TestClient) -> None:
                     "name": "Tuteur édité",
                     "description": "Patient",
                     "language_notes": "Réponds en français.",
-                    "source": "machine",
                 }
             ]
         },
     )
     assert edited.status_code == 200, edited.text
+    assert edited.json()["locales"][0]["source"] == "authored"
     assert edited.json()["locales"][0]["reviewed_by"] is None
     assert edited.json()["locales"][0]["revision"] == 1
     still_published = client.get(f"/api/v1/personas/{persona_id}/locales").json()
@@ -641,12 +667,18 @@ def test_user_locale_edit_is_new_version_and_old_rows_stay(client: TestClient) -
     assert created.status_code == 201, created.text
     persona_id = created.json()["id"]
     version_1_id = created.json()["current_version"]["id"]
-    updated = client.put(
+    forged = client.put(
         f"/api/v1/personas/{persona_id}/locales",
         json=[{"locale": "de", "name": "Zwei", "source": "machine"}],
     )
+    assert forged.status_code == 422
+    updated = client.put(
+        f"/api/v1/personas/{persona_id}/locales",
+        json=[{"locale": "de", "name": "Zwei"}],
+    )
     assert updated.status_code == 200, updated.text
     assert updated.json()[0]["name"] == "Zwei"
+    assert updated.json()[0]["source"] == "authored"
     detail = client.get(f"/api/v1/personas/{persona_id}").json()
     assert detail["current_version"]["version"] == 2
     assert detail["current_version"]["id"] != version_1_id
@@ -1096,11 +1128,22 @@ def test_admin_duplicate_copies_all_fields_and_audit_failure_rolls_back(
             "generation_config": {"temperature": 0.2},
             "tools": [{"tool_key": "CALC", "mode": "deny"}],
             "skills": [{"skill_key": "chat.answer", "activation": "always"}],
-            "locales": [{"locale": "fr", "name": "Copie", "source": "machine"}],
+            "locales": [{"locale": "fr", "name": "Copie"}],
         },
     )
     assert created.status_code == 201, created.text
     source = created.json()
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        from app.domain.models import AiPersonaVersion
+
+        version_row = session.get(AiPersonaVersion, source["latest_version"]["id"])
+        assert version_row is not None
+        locale_row = session.scalars(
+            select(AiPersonaLocale).where(AiPersonaLocale.version_id == version_row.id)
+        ).first()
+        assert locale_row is not None
+        locale_row.source = "machine"
+        session.commit()
     long_name = "N" * 40
     copied = client.post(f"{api}/{source['id']}/duplicate", json={"name": long_name})
     assert copied.status_code == 201, copied.text

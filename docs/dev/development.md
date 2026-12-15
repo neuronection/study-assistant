@@ -87,6 +87,9 @@ is lazy too. `frontend/scripts/check-bundle-budget.mjs` fails CI when the entry
 chunk exceeds **300 kB gzip**, the initial JS (entry + modulepreloads) exceeds
 **900 kB gzip**, or a required route chunk disappears. The chat dock remains
 part of the shell on purpose, so its markdown/KaTeX payload counts as initial.
+The lecture recorder dialog is lazy-loaded (its own 8.6 kB / 2.9 kB gzip
+chunk); measured initial JS is 898.1 kB gzip (entry 267.4 kB) with all nine
+required route chunks present.
 Locale dictionaries: English is eager; German, Greek and Spanish load on demand.
 
 Budgets and the required route-chunk prefixes live in

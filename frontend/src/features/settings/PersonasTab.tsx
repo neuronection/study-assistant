@@ -73,9 +73,11 @@ export function PersonasTab({
         personaId={editing}
         scope="user"
         onBack={() => setEditing(undefined)}
-        onSaved={() => {
+        onSaved={(_persona, reason) => {
           invalidate()
-          setEditing(undefined)
+          if (reason !== 'save' && reason !== 'discard') {
+            setEditing(undefined)
+          }
         }}
       />
     )

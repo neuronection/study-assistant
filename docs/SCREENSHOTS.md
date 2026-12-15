@@ -84,7 +84,7 @@ _Tutor chat — a demo study answer with math, a recall chart and a flashcard-de
 
 ### personas
 
-_Persona picker — grouped instance rows with the Default and Current badges; choosing another row shows the Pending state._
+_Persona picker — grouped instance rows with the Default and Current badges; choosing another row shows its pending identity and a Pending badge on the trigger (no redundant pending strip)._
 
 ![personas — Persona picker — grouped instance rows with the Default and Current badges; choosing another row shows the Pending state.](images/personas-desktop--picker.png)
 
@@ -96,13 +96,13 @@ _2 frames in order._
 
 ![personas — Default and Current rows in the grouped picker.](images/personas-desktop--picker.png)
 
-**Choosing another persona pins it as Pending until the next message; the active persona stays Current.**
+**Choosing another persona pins it as Pending until the next message; the trigger names the pending persona with a Pending badge while the active persona stays Current.**
 
 ![personas — Choosing another persona pins it as Pending until the next message; the active persona stays Current.](images/personas-desktop--pending.png)
 
 ### personas-dark
 
-_Persona picker in dark theme — the same Default, Current and Pending states with the dark token set._
+_Persona picker in dark theme — the same Default, Current and trigger pending-identity states with the dark token set._
 
 ![personas-dark — Persona picker in dark theme — the same Default, Current and Pending states with the dark token set.](images/personas-dark-desktop--picker.png)
 
@@ -114,7 +114,7 @@ _2 frames in order._
 
 ![personas-dark — The picker in dark theme at desktop and 320 px rail widths.](images/personas-dark-desktop--picker.png)
 
-**The same Pending switch in dark theme; the chosen persona applies from the next message.**
+**The same pending trigger identity in dark theme; the chosen persona applies from the next message.**
 
 ![personas-dark — The same Pending switch in dark theme; the chosen persona applies from the next message.](images/personas-dark-desktop--pending.png)
 

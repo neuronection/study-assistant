@@ -162,6 +162,17 @@ export async function previewPersona(
   return json<PersonaPreview>(response)
 }
 
+export async function previewAdminPersona(
+  personaId: string,
+  payload: PersonaPreviewRequest,
+): Promise<PersonaPreview> {
+  const response = await apiFetch(
+    `/api/v1/admin/personas/${personaId}/preview`,
+    body(payload as unknown as JsonBody),
+  )
+  return json<PersonaPreview>(response)
+}
+
 export async function listPersonaToolCatalog(): Promise<PersonaToolCatalogEntry[]> {
   const response = await apiFetch('/api/v1/personas/tools')
   return json<PersonaToolCatalogEntry[]>(response)

@@ -173,21 +173,30 @@ per-product plaintext-tolerance ledger.
     route manifest is the authority for the mapping.
   - **Instance personas (`persona_admin`):** every `/api/v1/admin/personas`
     mutation (create, update, duplicate, delete, publish, archive,
-    move-to-draft, discard-draft, restore, scoped locales/tools/skills and
-    locale review, default, lock) asks for a fresh proof. Personal
-    `/api/v1/personas*` routes are the caller's own data and stay un-gated.
+    move-to-draft, discard-draft, restore, scoped `PUT` locales and locale
+    review, default, lock) asks for a fresh proof. Admin preview is a read and
+    stays un-gated; personal `/api/v1/personas*` routes are the caller's own
+    data and stay un-gated. Audit write failures roll back every mutation in
+    its transaction.
   - **Persona data handling (data-minimization conclusion):** study has no
     health PHI detector or attestation workflow, so persona data is handled
     with data-minimization plus log/audit/error redaction and media hardening
     rather than a PHI workflow claim. Audit rows carry ids/keys/hashes only
     (never prompt, description, tag, locale or provider text), validation
-    errors strip raw input, and generated media is validated before decode
-    (avatar ≤96 KiB, tag image ≤32 KiB, aggregate ≤350 KiB decoded/request,
-    512 KiB JSON body cap, exact MIME/magic, 4096 px bomb guard, no
-    animation/SVG/remote URLs, EXIF/GPS stripped by canonical re-encode).
-    Persona writes ride the family DEFAULT rate-limit bucket; no remote image
-    fetch is performed. Locale `source`/`source_hash`/`reviewed_by`/`reviewed_at`
-    are server-controlled and changes require an audited review action.
+    errors carry codes/field locations only (never raw tag/locale/icon/skill/
+    prompt input), and generated media is validated before decode (avatar
+    ≤96 KiB, tag image ≤32 KiB, aggregate ≤350 KiB decoded/request, streaming
+    512 KiB JSON body cap including chunked bodies, exact MIME/magic, 4096 px
+    bomb guard, no animation/SVG/remote URLs, EXIF/GPS stripped by canonical
+    re-encode). Persona writes ride the family DEFAULT rate-limit bucket; no
+    remote image fetch is performed. List/bootstrap/admin list responses use
+    bounded pagination (`limit`/`offset`, max 200) and compact thumbnails. Locale
+    `source`/`source_hash`/`reviewed_by`/`reviewed_at` are server-controlled:
+    clients cannot submit `source` or review fields (closed DTO 422), unchanged
+    content preserves stored machine provenance, and changes require an
+    audited review action. Rollback switches: `ai.personas_enabled` gates
+    bootstrapping/pinning/turns and `ai.personas_media_enabled` hides and
+    refuses persona media.
   - **Ordering:** route authorization (`require_admin`) and the hidden-404
     scope resolution run first, then the proof, then the mutation. A
     non-admin always sees the ordinary `403 admin access required`, never a

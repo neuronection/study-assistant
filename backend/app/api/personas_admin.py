@@ -15,6 +15,8 @@ from nx_auth.stepup import StepUpAction, require_step_up
 from sqlalchemy.orm import Session
 
 from ..services.platform.personas import (
+    PERSONA_LIST_DEFAULT_LIMIT,
+    PERSONA_LIST_MAX_LIMIT,
     PersonaError,
     archive_persona,
     create_persona,
@@ -24,7 +26,6 @@ from ..services.platform.personas import (
     effective_system_default,
     list_system_personas,
     move_persona_to_draft,
-    persona_draft,
     persona_for_read,
     persona_for_write,
     persona_version_diff,
@@ -54,14 +55,17 @@ from .persona_schemas import (
     PersonaLocaleIn,
     PersonaLocaleOut,
     PersonaPatch,
+    PersonaPreviewIn,
+    PersonaPreviewOut,
     PersonaVersionOut,
 )
 from .personas import (
     _locale_out,
-    check_expected_revision,
+    _working_version,
     persona_detail,
     persona_http_error,
     persona_patch_args,
+    preview_persona_version,
 )
 
 router = APIRouter(prefix="/admin/personas", tags=["personas-admin"])
@@ -94,7 +98,17 @@ def _profile_id(session: Session) -> str:
     return ensure_default_profile(session).id
 
 
-def _admin_detail(session: Session, persona: object) -> PersonaDetailOut:
+def _inherited_default(persona: object, default_persona: object | None, source: str) -> bool:
+    return (
+        default_persona is not None
+        and getattr(persona, "id", None) == getattr(default_persona, "id", None)
+        and source in {"config", "builtin"}
+    )
+
+
+def _admin_detail(
+    session: Session, persona: object, *, media_variant: str = "full"
+) -> PersonaDetailOut:
     default_persona, source, _row = effective_system_default(session)
     return persona_detail(
         session,
@@ -104,13 +118,16 @@ def _admin_detail(session: Session, persona: object) -> PersonaDetailOut:
         default_persona_id=default_persona.id if default_persona is not None else None,
         default_source=source,
         default_locked=system_default_locked(session),
-        inherited_default=source in {"config", "builtin"},
+        inherited_default=_inherited_default(persona, default_persona, source),
+        media_variant=media_variant,
     )
 
 
 @router.get("", response_model=list[PersonaDetailOut])
 def admin_list_personas(
     status: str | None = Query(default=None),
+    limit: int = Query(default=PERSONA_LIST_DEFAULT_LIMIT, ge=1, le=PERSONA_LIST_MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
     actor: Principal = Depends(require_admin),
     session: Session = Depends(get_session),
 ) -> list[PersonaDetailOut]:
@@ -132,9 +149,10 @@ def admin_list_personas(
             default_persona_id=default_id,
             default_source=source,
             default_locked=locked,
-            inherited_default=source in {"config", "builtin"},
+            inherited_default=_inherited_default(persona, default_persona, source),
+            media_variant="thumb",
         )
-        for persona in personas
+        for persona in personas[offset : offset + limit]
     ]
 
 
@@ -212,11 +230,11 @@ def admin_patch_persona(
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         _require_persona_admin_proof(request, actor)
-        check_expected_revision(session, persona, body.expected_revision)
         update_persona(
             session,
             persona,
             actor_id=actor.user_id,
+            expected_revision=body.expected_revision,
             **persona_patch_args(body),
         )
         record_persona_audit(
@@ -243,15 +261,12 @@ def admin_publish_persona(
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         _require_persona_admin_proof(request, actor)
-        if body.expected_revision is not None:
-            draft = persona_draft(session, persona)
-            if draft is None or draft.revision != body.expected_revision:
-                raise PersonaError("diff_changed", "the draft revision changed; reload")
         version = publish_persona(
             session,
             persona,
             actor_id=actor.user_id,
             confirm_diff_hash=body.confirm_diff_hash,
+            expected_revision=body.expected_revision,
         )
         record_persona_audit(
             session,
@@ -488,6 +503,28 @@ def admin_review_locale(
         session.rollback()
         raise persona_http_error(error) from error
     return _locale_out(row)
+
+
+@router.post("/{persona_id}/preview", response_model=PersonaPreviewOut)
+def admin_preview_persona(
+    persona_id: str,
+    body: PersonaPreviewIn,
+    actor: Principal = Depends(require_admin),
+    session: Session = Depends(get_session),
+) -> PersonaPreviewOut:
+    """Preview the admin working/draft version, including unpublished rows."""
+    del actor
+    try:
+        persona = persona_for_read(session, persona_id, user_id="", profile_id="", admin=True)
+    except PersonaError as error:
+        raise persona_http_error(error) from error
+    version = _working_version(session, persona, include_drafts=True)
+    if version is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "version_not_found", "message": "persona has no version"},
+        )
+    return preview_persona_version(session, persona, version, body)
 
 
 @router.get("/{persona_id}/versions", response_model=list[PersonaVersionOut])

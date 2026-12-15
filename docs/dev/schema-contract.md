@@ -166,24 +166,37 @@ The law in practice (0074):
   published pointer, draft revision, identity/media and version/locale
   content. Promotion of draft identity/media + working version + published
   locale statuses, draft deletion and the same-transaction audit row happen in
-  one transaction. A stale hash/revision is typed 409 `diff_changed`; an
-  already-current publish with the current hash is an idempotent no-op.
-- **Discard / restore / duplicate.** Discard deletes the draft row and reverts
-  the editor to published (version history remains immutable). Restore creates
-  a **new published version** from the source version's content/tools/skills/
-  generation/locales and clears any draft; identity/media stay persona-level
+  one transaction. The row lock and `expected_revision` check for both PATCH
+  and publish run inside the service transaction (system draft revision and
+  user latest-version number), so two writers with the same expected revision
+  yield one success and one typed 409 `diff_changed`. Publish promotes only
+  the draft's staged `version_id`; with no draft it is an idempotent no-op
+  only for the current published pointer, promotes a fresh draft-only
+  persona's unpublished version, and otherwise returns 409 `no_draft`. An
+  orphan unpublished version (for example from a discarded draft) is never
+  promoted implicitly.
+- **Discard / restore / duplicate.** Discard deletes the draft row **and** its
+  unpublished working versions, and reverts the editor to the published
+  pointer; version history no longer shows discarded content and a later
+  publish cannot promote it. Restore creates a **new published version**
+  immediately from the source version's content/tools/skills/generation/
+  locales and clears any draft; identity/media stay persona-level
   (version-only restore rule). Duplicate is one transaction copying identity/
   media, version content, tools, skills, generation and locales with a legal
   ≤40-character unique name and a `forked_from_id` link; an injected audit
-  failure rolls the whole copy back.
+  failure rolls the whole copy back. Every admin persona mutation writes its
+  audit row in the same transaction; an audit failure rolls the mutation back.
 - **Locale provenance.** Locale edits always create new immutable version child
   rows; published locale rows are never mutated in place. `source`
   (`authored|machine`), `source_hash` (computed server-side from the source
-  locale content), and `reviewed_by`/`reviewed_at` are server-controlled: the
-  review action appends a new revision with the audited reviewer, unchanged
-  content/source preserves the review across version copies, and changing
-  content or source clears it. Clients cannot send `reviewed_by`/`reviewed_at`
-  (closed DTO rejects unknown fields).
+  locale content), and `reviewed_by`/`reviewed_at` are server-controlled. The
+  locale write DTO omits `source` (closed schema rejects it with 422);
+  ordinary writes create/keep `authored` provenance, an unchanged write
+  preserves previously stored machine provenance, and changing locale content
+  or source metadata reverts it to authored. The review action appends a new
+  revision with the audited reviewer; unchanged content/source preserves the
+  review across version copies, and changing content or source clears it.
+  Clients cannot send `reviewed_by`/`reviewed_at` either.
 - **Contract limits + legacy normalization policy.** Name ≤40, description
   ≤120, language notes ≤500, locale code ≤35 matching
   `^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$`, locale name/description 40/120,
@@ -195,17 +208,25 @@ The law in practice (0074):
   unknown legacy icons/accents to `sparkles`/`neutral`; no persona row is
   deleted. Downgrade truncates back to the previous widths and drops the draft
   table; upgrade/downgrade are tested on SQLite and run in the PostgreSQL twin.
-- **Media hardening + redaction.** Avatar ≤96 KiB decoded and tag image ≤32 KiB
-  decoded (aggregate decoded media ≤350 KiB/request), JSON body cap 512 KiB
-  (413 `payload_too_large`), exact MIME/magic, 4096 px/pixel bomb guard,
-  single-frame only (no animation/SVG), EXIF/GPS stripped by re-encoding to a
-  canonical PNG/JPEG/WebP, and over-cap canonical output rejected. No remote
-  URLs. Persona writes ride the family rate limiter (DEFAULT bucket) rather
-  than adding a new kit bucket; no external image fetch is performed. Audit
-  rows carry ids/keys/hashes only and validation errors strip raw input —
-  study has no health PHI detector/attestation workflow, so the recorded
-  conclusion is **data-minimization + log/audit/error redaction + media
-  hardening** (no PHI workflow claim).
+- **Media hardening + redaction + list budget.** Avatar ≤96 KiB decoded and tag
+  image ≤32 KiB decoded (aggregate decoded media ≤350 KiB/request), streaming
+  aggregate request body cap 512 KiB for persona writes (413
+  `payload_too_large`, enforced even when a chunked body omits Content-Length),
+  exact MIME/magic, 4096 px/pixel bomb guard, single-frame only (no
+  animation/SVG), EXIF/GPS stripped by re-encoding to a canonical PNG/JPEG/
+  WebP, and over-cap canonical output rejected. No remote URLs. Persona
+  writes ride the family rate limiter (DEFAULT bucket) rather than adding a
+  new kit bucket; no external image fetch is performed. List/bootstrap/admin
+  list projections return downscaled avatar/tag thumbnails (128/64 px) and
+  accept bounded `limit`/`offset` (default/max 200) so media never serializes
+  full-size per row; the `ai.personas_media_enabled` instance setting (default
+  on) is an operator kill switch that hides stored media and rejects media
+  writes, while `ai.personas_enabled` remains the picker/turn kill switch.
+  Audit rows carry ids/keys/hashes only and validation errors carry codes and
+  field locations only (no raw tag/locale/icon/skill/prompt text) — study has
+  no health PHI detector/attestation workflow, so the recorded conclusion is
+  **data-minimization + log/audit/error redaction + media hardening** (no PHI
+  workflow claim).
 - **Defaults.** Precedence is PersonaDefault row → config/local default
   (`instance_settings.ai.persona_default_key`, then `SA_PERSONA_DEFAULT_KEY`)
   → built-in `study-tutor`; archived/deleted/tombstoned targets fall through.
