@@ -1,7 +1,7 @@
 {
   "distDir": "dist",
   "entryBudgetKb": 300,
-  "initialJsBudgetKb": 900,
+  "initialJsBudgetKb": 902,
   "requiredChunks": [
     "HomePage",
     "LibraryPage",

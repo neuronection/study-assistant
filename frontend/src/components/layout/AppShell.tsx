@@ -51,6 +51,7 @@ import { NotificationBell } from './NotificationBell'
 import { ProfileSwitcherMenu } from './ProfileSwitcherMenu'
 import { SidebarFooter } from './SidebarFooter'
 import { useThemePreference } from '@/components/theme/use-theme-preference'
+import { SettingsReturnContext } from '@/features/settings/settingsReturn'
 
 const FileDock = lazy(() =>
   import('./FileDock').then((module) => ({ default: module.FileDock }))
@@ -408,6 +409,30 @@ function AppShellInner() {
   const { setScope } = useSessionScope()
   const location = useLocation()
   const navigate = useNavigate()
+  const locationRecord = location as unknown as {
+    pathname: string
+    searchStr?: string
+    search?: string
+    href?: string
+  }
+  const settingsActive =
+    locationRecord.pathname === '/settings' ||
+    locationRecord.pathname.startsWith('/settings/')
+  const locationQuery =
+    typeof locationRecord.searchStr === 'string'
+      ? locationRecord.searchStr
+      : typeof locationRecord.search === 'string'
+        ? locationRecord.search
+        : typeof locationRecord.href === 'string' && locationRecord.href.includes('?')
+          ? locationRecord.href.slice(locationRecord.href.indexOf('?'))
+          : ''
+  const currentHref = `${locationRecord.pathname}${locationQuery}`
+  const [lastNonSettingsHref, setLastNonSettingsHref] = useState<string | null>(null)
+  useEffect(() => {
+    if (!settingsActive) {
+      setLastNonSettingsHref((previous) => (previous === currentHref ? previous : currentHref))
+    }
+  }, [currentHref, settingsActive])
   const queryClient = useQueryClient()
   const params = useParams({ strict: false }) as { courseId?: string; nodeId?: string }
   const workspaceSearch = useSearch({ strict: false }) as {
@@ -653,8 +678,96 @@ function AppShellInner() {
     await queryClient.invalidateQueries()
   }
 
+  const accountMenu = (
+    <UserMenu
+      className="w-full"
+      triggerClassName="w-full rounded-md"
+      switcher={
+        <ProfileSwitcherMenu
+          profiles={profileList}
+          selectedId={selected}
+          loading={profiles.isLoading}
+          onSelect={(profileId) => void switchProfile(profileId)}
+        />
+      }
+      contentClassName="overflow-visible"
+      user={menuUser}
+      labels={{
+        openMenu: t('auth.accountMenu'),
+        language: t('settings.languageLabel'),
+      }}
+      language={i18n.resolvedLanguage ?? 'en'}
+      onLanguageChange={(next) => void setLocale(next)}
+      languages={localeOptions([...UI_LOCALE_CODES]).map(({ value, label, description, ariaLabel }) => ({
+        id: value,
+        label,
+        description,
+        ariaLabel,
+      }))}
+      status={demoMode ? { label: t('demo.badge'), tone: 'warning' } : undefined}
+      theme={theme}
+      onThemeChange={setTheme}
+      themeLabels={{
+        light: t('theme.light'),
+        dark: t('theme.dark'),
+        system: t('theme.system'),
+      }}
+      items={[
+        { id: 'profile', label: t('nav.profile'), icon: UserCircle },
+        { id: 'settings', label: t('nav.settings'), icon: Settings },
+        { id: 'notifications', label: t('notifications.label'), icon: Bell },
+        { id: 'about', label: t('nav.about'), icon: Info },
+        ...(canSeeUpdateRow &&
+        updateCheck?.update_available &&
+        updateCheck.latest_version
+          ? [
+              {
+                id: 'update',
+                label: t('update.releaseNotes'),
+                icon: Download,
+              },
+            ]
+          : []),
+      ]}
+      onItemSelect={(id) => {
+        if (id === 'profile') void navigate({ to: '/profile' })
+        if (id === 'settings') void navigate({ to: '/settings' })
+        if (id === 'notifications') void navigate({ to: '/notifications' })
+        if (id === 'about') void navigate({ to: '/about' })
+        if (id === 'update' && updateCheck) {
+          window.open(updateCheck.release_url, '_blank', 'noreferrer')
+        }
+      }}
+      onLogout={() => void logoutSession()}
+      logoutLabel={t('auth.signOut')}
+    />
+  )
+
   return (
+    <SettingsReturnContext.Provider value={{ previousHref: lastNonSettingsHref }}>
     <div className="bg-surface text-foreground flex h-[100dvh] overflow-hidden">
+      {settingsActive ? (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <header className="border-border bg-surface flex items-center gap-3 border-b px-4 py-2">
+            <AppLogo />
+            <div className="ms-auto w-full max-w-xs">{accountMenu}</div>
+          </header>
+          <main id="main-content" className="min-h-0 flex-1 overflow-y-auto">
+            <Suspense
+              fallback={
+                <div className="mx-auto max-w-4xl space-y-3 p-8" aria-busy="true">
+                  <div className="bg-subtle h-8 w-52 animate-pulse rounded" />
+                  <div className="bg-subtle h-24 w-full animate-pulse rounded-lg" />
+                  <div className="bg-subtle h-40 w-full animate-pulse rounded-lg" />
+                </div>
+              }
+            >
+              <RouteFade />
+            </Suspense>
+          </main>
+        </div>
+      ) : (
+      <>
       <aside className="border-border bg-subtle hidden w-60 shrink-0 border-r md:block">
         <SidebarNav
           items={PRIMARY_NAV.map(({ to, icon, labelKey }) => ({
@@ -739,68 +852,7 @@ function AppShellInner() {
           }
           footer={
             <div className="space-y-2">
-              <UserMenu
-                className="w-full"
-                triggerClassName="w-full rounded-md"
-                switcher={
-                  <ProfileSwitcherMenu
-                    profiles={profileList}
-                    selectedId={selected}
-                    loading={profiles.isLoading}
-                    onSelect={(profileId) => void switchProfile(profileId)}
-                  />
-                }
-                contentClassName="overflow-visible"
-                user={menuUser}
-                labels={{
-                  openMenu: t('auth.accountMenu'),
-                  language: t('settings.languageLabel'),
-                }}
-                language={i18n.resolvedLanguage ?? 'en'}
-                onLanguageChange={(next) => void setLocale(next)}
-                languages={localeOptions([...UI_LOCALE_CODES]).map(({ value, label, description, ariaLabel }) => ({
-                  id: value,
-                  label,
-                  description,
-                  ariaLabel,
-                }))}
-                status={demoMode ? { label: t('demo.badge'), tone: 'warning' } : undefined}
-                theme={theme}
-                onThemeChange={setTheme}
-                themeLabels={{
-                  light: t('theme.light'),
-                  dark: t('theme.dark'),
-                  system: t('theme.system'),
-                }}
-                items={[
-                  { id: 'profile', label: t('nav.profile'), icon: UserCircle },
-                  { id: 'settings', label: t('nav.settings'), icon: Settings },
-                  { id: 'notifications', label: t('notifications.label'), icon: Bell },
-                  { id: 'about', label: t('nav.about'), icon: Info },
-                  ...(canSeeUpdateRow &&
-                  updateCheck?.update_available &&
-                  updateCheck.latest_version
-                    ? [
-                        {
-                          id: 'update',
-                          label: t('update.releaseNotes'),
-                          icon: Download,
-                        },
-                      ]
-                    : []),
-                ]}
-                onItemSelect={(id) => {
-                  if (id === 'profile') void navigate({ to: '/profile' })
-                  if (id === 'settings') void navigate({ to: '/settings' })
-                  if (id === 'notifications') void navigate({ to: '/notifications' })
-                  if (id === 'about') void navigate({ to: '/about' })
-                  if (id === 'update' && updateCheck) {
-                    window.open(updateCheck.release_url, '_blank', 'noreferrer')
-                  }
-                }}
-                onLogout={() => void logoutSession()}
-                logoutLabel={t('auth.signOut')}
-              />
+              {accountMenu}
               <div className="flex items-center justify-end gap-1 pt-1">
                 <NotificationBell />
                 <ActivityButton />
@@ -851,6 +903,8 @@ function AppShellInner() {
           <RouteFade />
         </Suspense>
       </main>
+      </>
+      )}
       {lectureDraft && !lectureDismissed ? (
         <div
           className="bg-surface border-border fixed bottom-4 left-1/2 z-40 flex w-[min(92vw,40rem)] -translate-x-1/2 items-center gap-3 rounded-lg border px-3 py-2 shadow-[var(--as-shadow-3)]"
@@ -887,12 +941,12 @@ function AppShellInner() {
         />
       ) : null}
       <AudioPlayerBar />
-      {fileOpen ? (
+      {!settingsActive && fileOpen ? (
         <Suspense fallback={null}>
           <FileDock />
         </Suspense>
       ) : null}
-      {chatOpen && !rail.chatDeferred ? (
+      {!settingsActive && chatOpen && !rail.chatDeferred ? (
         <StudyChatProvider sessionId={sessionId ?? chatSession?.id ?? null}>
           <StudyChatPanel
             layoutWidth={rail.chatWidth ?? undefined}
@@ -912,19 +966,21 @@ function AppShellInner() {
       <UrlImportDialog />
       <WindowDropOverlay />
       <ReviewSyncNotice />
-      <MobileBottomBar
-        activePath={location.pathname}
-        dueCount={dueCount}
-        onNavigate={(path) => void navigate({ to: path as never })}
-        onCapture={async (files) => {
-          for (const file of Array.from(files)) {
-            await offlineJournal.enqueueCapture(file, 'camera')
-          }
-          window.dispatchEvent(new Event('sa-capture-enqueued'))
-          await navigate({ to: '/library' })
-        }}
-        onSearch={palette.openPalette}
-      />
+      {!settingsActive ? (
+        <MobileBottomBar
+          activePath={location.pathname}
+          dueCount={dueCount}
+          onNavigate={(path) => void navigate({ to: path as never })}
+          onCapture={async (files) => {
+            for (const file of Array.from(files)) {
+              await offlineJournal.enqueueCapture(file, 'camera')
+            }
+            window.dispatchEvent(new Event('sa-capture-enqueued'))
+            await navigate({ to: '/library' })
+          }}
+          onSearch={palette.openPalette}
+        />
+      ) : null}
       {quarantine.notice ? (
         <DatastoreQuarantineDialog
           notice={quarantine.notice}
@@ -934,5 +990,6 @@ function AppShellInner() {
         <OnboardingWizard />
       )}
     </div>
+    </SettingsReturnContext.Provider>
   )
 }

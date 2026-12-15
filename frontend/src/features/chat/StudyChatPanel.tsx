@@ -243,10 +243,13 @@ export function StudyChatPanel({
     () => ({
       trigger: (name: string) => t('chat.personas.trigger', { name }),
       triggerEmpty: t('chat.personas.triggerEmpty'),
+      pendingTrigger: (name: string) => t('chat.personas.pendingTrigger', { name }),
       pendingNote: (name: string) => t('chat.personas.pendingNote', { name }),
       panelTitle: t('chat.personas.panelTitle'),
       panelDescription: t('chat.personas.panelDescription'),
       searchLabel: t('chat.personas.searchLabel'),
+      searchButton: t('chat.personas.searchLabel'),
+      infoButton: t('nav.about'),
       searchPlaceholder: t('chat.personas.searchPlaceholder'),
       empty: t('chat.personas.empty'),
       emptyQuery: (query: string) => t('chat.personas.emptyQuery', { query }),
@@ -270,6 +273,16 @@ export function StudyChatPanel({
       rowLabel: (name: string, scope: string) =>
         t('chat.personas.rowLabel', { name, scope }),
       searchToNarrow: t('chat.personas.searchToNarrow'),
+      filterByTags: t('chat.personas.filterByTags'),
+      clearFilters: t('chat.personas.clearFilters'),
+      noMatchForTags: (tags: string[]) =>
+        t('chat.personas.noMatchForTags', { tags: tags.join(', ') }),
+      tagChipLabel: (tag: { label: string }) => tag.label,
+      removeTag: (tag: { label: string }) =>
+        t('chat.personas.removeTag', { label: tag.label }),
+      tagsCount: (count: number) => t('chat.personas.tagsCount', { count }),
+      showAllTags: (count: number) => t('chat.personas.showAllTags', { count }),
+      showFewerTags: t('chat.personas.showFewerTags'),
     }),
     [t],
   )
@@ -278,8 +291,6 @@ export function StudyChatPanel({
     (persona.notice !== null ||
       persona.blockSend ||
       persona.archivedName !== null ||
-      persona.mode === 'pending' ||
-      persona.mode === 'queued' ||
       persona.mode === 'blocked-hitl' ||
       persona.mode === 'forbidden' ||
       persona.mode === 'unavailable' ||
@@ -1083,13 +1094,9 @@ export function StudyChatPanel({
                 {showPersonaStrip ? (
                   <PersonaStatusStrip
                     mode={persona.mode}
-                    pendingName={persona.pendingPersona?.name ?? null}
-                    queuedName={persona.queuedPersona?.name ?? null}
                     notice={persona.notice}
                     archivedName={persona.archivedName}
                     blockSend={persona.blockSend}
-                    onUndo={() => void persona.undo()}
-                    onStopAndSwitch={persona.stopAndSwitch}
                     onSwitchToDefault={persona.switchToDefault}
                     onRetry={persona.retrySwitch}
                     onDismissNotice={persona.dismissNotice}
