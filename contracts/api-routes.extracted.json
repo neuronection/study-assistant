@@ -2030,6 +2030,24 @@
     },
     {
       "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "upload_persona_media_route_api_v1_personas_media_post",
+      "path": "/api/v1/personas/media"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_persona_media_api_v1_personas_media__asset_id__get",
+      "path": "/api/v1/personas/media/{asset_id}"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_persona_media_thumb_api_v1_personas_media__asset_id__thumb_get",
+      "path": "/api/v1/personas/media/{asset_id}/thumb"
+    },
+    {
+      "common_resource": "tools.personas",
       "method": "GET",
       "name": "list_persona_tools_api_v1_personas_tools_get",
       "path": "/api/v1/personas/tools"

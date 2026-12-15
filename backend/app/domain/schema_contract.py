@@ -42,6 +42,7 @@ from ..core.vocab import (
     NotificationKind,
     NotificationSeverity,
     PaperSource,
+    PersonaMediaKind,
     PersonaScope,
     PersonaStatus,
     PersonaTemplateEngine,
@@ -78,6 +79,7 @@ CLOSED_SETS: dict[str, type[StrVocab]] = {
     "ai_persona_defaults.scope": PersonaScope,
     "ai_persona_locales.source": ContentLocaleSource,
     "ai_persona_locales.status": ContentLocaleStatus,
+    "ai_persona_media_assets.kind": PersonaMediaKind,
     "ai_persona_skill_defaults.activation": SkillActivation,
     "ai_persona_tool_rules.mode": PersonaToolMode,
     "ai_persona_versions.template_engine": PersonaTemplateEngine,
@@ -253,6 +255,9 @@ PROFILE_SCOPE: dict[str, str] = {
     "ai_persona_drafts": "persona_id → ai_personas (system or profile-scoped)",
     "ai_persona_locales": (
         "version_id → ai_persona_versions → ai_personas (system or profile-scoped)"
+    ),
+    "ai_persona_media_assets": (
+        "owner_user_id → users.id (user-scoped uploads; system personas may reference)"
     ),
     "ai_persona_skill_defaults": (
         "version_id → ai_persona_versions → ai_personas (system or profile-scoped)"

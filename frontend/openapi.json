@@ -1654,6 +1654,20 @@
         "title": "Body_upload_material_api_v1_materials_post",
         "type": "object"
       },
+      "Body_upload_persona_media_route_api_v1_personas_media_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_persona_media_route_api_v1_personas_media_post",
+        "type": "object"
+      },
       "BranchNodeOut": {
         "properties": {
           "active_child_id": {
@@ -12933,15 +12947,62 @@
       "PersonaAvatar": {
         "additionalProperties": false,
         "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "data_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Url"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "title": "PersonaAvatar",
+        "type": "object"
+      },
+      "PersonaAvatarOut": {
+        "$ref": "#/components/schemas/PersonaAvatarPayload"
+      },
+      "PersonaAvatarPayload": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
           "data_url": {
             "title": "Data Url",
             "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
           }
         },
-        "required": [
-          "data_url"
-        ],
-        "title": "PersonaAvatar",
+        "title": "PersonaAvatarPayload",
         "type": "object"
       },
       "PersonaBootstrapOut": {
@@ -13214,7 +13275,7 @@
           "avatar": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PersonaAvatar"
+                "$ref": "#/components/schemas/PersonaAvatarOut"
               },
               {
                 "type": "null"
@@ -13508,7 +13569,7 @@
           "avatar": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PersonaAvatar"
+                "$ref": "#/components/schemas/PersonaAvatarOut"
               },
               {
                 "type": "null"
@@ -13606,7 +13667,7 @@
           "avatar": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PersonaAvatar"
+                "$ref": "#/components/schemas/PersonaAvatarOut"
               },
               {
                 "type": "null"
@@ -13944,6 +14005,59 @@
         "title": "PersonaLocaleOut",
         "type": "object"
       },
+      "PersonaMediaAssetRead": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "thumb_url": {
+            "title": "Thumb Url",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_id",
+          "kind",
+          "url",
+          "thumb_url",
+          "width",
+          "height",
+          "bytes",
+          "content_type",
+          "sha256"
+        ],
+        "title": "PersonaMediaAssetRead",
+        "type": "object"
+      },
       "PersonaOut": {
         "properties": {
           "accent": {
@@ -13953,7 +14067,7 @@
           "avatar": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PersonaAvatar"
+                "$ref": "#/components/schemas/PersonaAvatarOut"
               },
               {
                 "type": "null"
@@ -14552,6 +14666,17 @@
       "PersonaTag-Input": {
         "additionalProperties": false,
         "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
           "icon": {
             "anyOf": [
               {
@@ -14577,6 +14702,17 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
         "required": [
@@ -14591,6 +14727,10 @@
       "PersonaTagPayload": {
         "additionalProperties": false,
         "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
           "icon": {
             "title": "Icon",
             "type": "string"
@@ -14601,6 +14741,10 @@
           },
           "label": {
             "title": "Label",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
             "type": "string"
           }
         },
@@ -44407,6 +44551,140 @@
           }
         },
         "summary": "Put Persona Default",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/media": {
+      "post": {
+        "operationId": "upload_persona_media_route_api_v1_personas_media_post",
+        "parameters": [
+          {
+            "description": "Media kind: avatar or tag",
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "description": "Media kind: avatar or tag",
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_persona_media_route_api_v1_personas_media_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaMediaAssetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Persona Media Route",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/media/{asset_id}": {
+      "get": {
+        "operationId": "get_persona_media_api_v1_personas_media__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona Media",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/media/{asset_id}/thumb": {
+      "get": {
+        "operationId": "get_persona_media_thumb_api_v1_personas_media__asset_id__thumb_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona Media Thumb",
         "tags": [
           "personas"
         ]

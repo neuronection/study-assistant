@@ -8,20 +8,28 @@ Turn pinning lives on `/chat/sessions/{id}/persona` (chat.py).
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
 from nx_auth.deps import get_current_user
 from nx_auth.principal import Principal
 from sqlalchemy.orm import Session
 
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..domain.models import AiPersona, AiPersonaVersion, ChatSession
+from ..services.platform.persona_media import (
+    persona_media_asset_payload,
+    reclaim_persona_assets,
+    resolve_persona_media_asset,
+    upload_persona_media,
+)
 from ..services.platform.personas import (
     PERSONA_AVATAR_THUMBNAIL_EDGE,
     PERSONA_LIST_DEFAULT_LIMIT,
     PERSONA_LIST_MAX_LIMIT,
+    PERSONA_MEDIA_UPLOAD_MAX_BYTES,
     PERSONA_TAG_THUMBNAIL_EDGE,
     PersonaError,
     PersonaSnapshot,
@@ -35,6 +43,8 @@ from ..services.platform.personas import (
     persona_for_read,
     persona_for_write,
     persona_locales,
+    persona_media_asset_ids,
+    persona_media_asset_url,
     persona_media_enabled,
     persona_skill_defaults,
     persona_tool_catalog,
@@ -56,9 +66,11 @@ from ..services.platform.personas import (
     visible_persona,
 )
 from ..services.platform.profiles import ensure_default_profile
-from .deps import get_session
+from ..storage.object_storage import ObjectNotFound, StorageError
+from .deps import get_session, storage_http_exception
+from .me_profile import AvatarUploadLimiter
 from .persona_schemas import (
-    PersonaAvatar,
+    PersonaAvatarOut,
     PersonaBootstrapOut,
     PersonaCreate,
     PersonaDefaultOut,
@@ -70,6 +82,7 @@ from .persona_schemas import (
     PersonaDuplicateOut,
     PersonaLocaleIn,
     PersonaLocaleOut,
+    PersonaMediaAssetRead,
     PersonaOut,
     PersonaPatch,
     PersonaPreviewIn,
@@ -121,11 +134,73 @@ def persona_http_error(error: PersonaError) -> HTTPException:
         status = 404
     elif error.code in _CONFLICT_CODES:
         status = 409
+    elif error.code == "unsupported_media_type":
+        status = 415
+    elif error.code == "payload_too_large":
+        status = 413
+    elif error.code == "media_upload_disabled":
+        status = 503
     else:
         status = 422
     return HTTPException(
         status_code=status,
         detail={"code": error.code, "message": error.message},
+    )
+
+
+PERSONA_MEDIA_UPLOADS_PER_MINUTE = 10
+_PERSONA_MEDIA_RATE_WINDOW_SECONDS = 60.0
+
+
+def _media_limiter(request: Request) -> AvatarUploadLimiter:
+    limiter = getattr(request.app.state, "persona_media_upload_limiter", None)
+    if limiter is None:
+        limiter = AvatarUploadLimiter(
+            PERSONA_MEDIA_UPLOADS_PER_MINUTE,
+            _PERSONA_MEDIA_RATE_WINDOW_SECONDS,
+        )
+        request.app.state.persona_media_upload_limiter = limiter
+    return limiter
+
+
+def limit_persona_media_uploads(
+    request: Request,
+    user: Principal = Depends(get_current_user),
+) -> Principal:
+    if not _media_limiter(request).allow(user.user_id):
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "media_upload_rate_limited",
+                "message": "too many persona media uploads; try again in a minute",
+            },
+            headers={"Retry-After": "60"},
+        )
+    return user
+
+
+def _persona_media_candidates(session: Session, persona: AiPersona) -> set[str]:
+    candidates = persona_media_asset_ids(persona)
+    draft = persona_draft(session, persona)
+    if draft is not None:
+        candidates |= persona_media_asset_ids(draft)
+    return candidates
+
+
+def _reclaim_removed_media(
+    request: Request,
+    session: Session,
+    persona: AiPersona,
+    candidates: set[str],
+) -> None:
+    if not candidates:
+        return
+    owner_user_id = persona.user_id if persona.scope == "user" else None
+    reclaim_persona_assets(
+        session,
+        request.app.state.blobs,
+        candidates,
+        owner_user_id=owner_user_id,
     )
 
 
@@ -242,17 +317,34 @@ def _media_projection(
     """Serialize media, applying the operator kill switch and list thumbnails."""
     if not persona_media_enabled(session):
         return None, []
+    thumb = media_variant == "thumb"
     projected_avatar: dict[str, Any] | None = None
     if avatar is not None:
         projected_avatar = dict(avatar)
-        if projected_avatar.get("data_url") and media_variant == "thumb":
+        asset_id = projected_avatar.get("asset_id")
+        if isinstance(asset_id, str) and asset_id:
+            projected_avatar = {
+                "asset_id": asset_id,
+                "url": persona_media_asset_url(asset_id, thumb=thumb),
+            }
+        elif projected_avatar.get("data_url") and thumb:
             projected_avatar["data_url"] = thumbnail_data_url(
                 str(projected_avatar["data_url"]), PERSONA_AVATAR_THUMBNAIL_EDGE
             )
     projected_tags: list[dict[str, Any]] = []
     for tag in tags:
         clean = dict(tag)
-        if clean.get("image_url") and media_variant == "thumb":
+        asset_id = clean.get("asset_id")
+        if isinstance(asset_id, str) and asset_id:
+            projected: dict[str, Any] = {"label": str(clean.get("label", ""))}
+            icon = clean.get("icon")
+            if isinstance(icon, str) and icon:
+                projected["icon"] = icon
+            projected["asset_id"] = asset_id
+            projected["url"] = persona_media_asset_url(asset_id, thumb=thumb)
+            projected_tags.append(projected)
+            continue
+        if clean.get("image_url") and thumb:
             clean["image_url"] = thumbnail_data_url(
                 str(clean["image_url"]), PERSONA_TAG_THUMBNAIL_EDGE
             )
@@ -298,7 +390,7 @@ def persona_out(
             description=draft.description,
             icon=draft.icon,
             accent=draft.accent,
-            avatar=PersonaAvatar(**draft_avatar) if draft_avatar else None,
+            avatar=PersonaAvatarOut(**draft_avatar) if draft_avatar is not None else None,
             tags=[PersonaTag(**tag) for tag in draft_tags],
             copyable=draft.copyable,
             version_id=draft.version_id,
@@ -312,7 +404,7 @@ def persona_out(
         description=identity_source.description,
         icon=identity_source.icon,
         accent=identity_source.accent,
-        avatar=PersonaAvatar(**avatar) if avatar else None,
+        avatar=PersonaAvatarOut(**avatar) if avatar is not None else None,
         tags=[PersonaTag(**tag) for tag in tags],
         status=persona.status,
         copyable=identity_source.copyable,
@@ -623,6 +715,126 @@ def create_persona_route(
     return persona_detail(session, persona, profile_id)
 
 
+@router.post("/media", response_model=PersonaMediaAssetRead, status_code=201)
+async def upload_persona_media_route(
+    request: Request,
+    file: UploadFile = File(...),
+    kind: str = Query(..., description="Media kind: avatar or tag"),
+    user: Principal = Depends(limit_persona_media_uploads),
+    session: Session = Depends(get_session),
+) -> PersonaMediaAssetRead:
+    user_id, profile_id = _bind(session)
+    data = await file.read(PERSONA_MEDIA_UPLOAD_MAX_BYTES + 1)
+    try:
+        row = upload_persona_media(
+            session,
+            request.app.state.blobs,
+            owner_user_id=user_id,
+            owner_profile_id=profile_id,
+            kind=kind,
+            data=data,
+        )
+        record_persona_audit(
+            session,
+            action="persona.media.upload",
+            resource=f"{row.asset_id}:{row.kind}",
+            actor=user.user_id,
+        )
+        session.commit()
+    except PersonaError as error:
+        session.rollback()
+        raise persona_http_error(error) from error
+    except StorageError as error:
+        session.rollback()
+        raise storage_http_exception(error) from error
+    return PersonaMediaAssetRead(**persona_media_asset_payload(row))
+
+
+def _serve_persona_media(
+    request: Request,
+    session: Session,
+    *,
+    asset_id: str,
+    user_id: str,
+    thumb: bool,
+) -> Response:
+    try:
+        row = resolve_persona_media_asset(
+            session,
+            user_id=user_id,
+            asset_id=asset_id,
+            thumb=thumb,
+        )
+    except PersonaError as error:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": error.code, "message": error.message},
+        ) from error
+    blob_sha = row.thumb_blob_sha if thumb else row.blob_sha
+    etag = f'"{blob_sha}"'
+    headers = {
+        "Content-Disposition": "inline",
+        "X-Content-Type-Options": "nosniff",
+        "ETag": etag,
+        "Cache-Control": "private, max-age=31536000, immutable",
+        "Vary": "Cookie",
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    iterator = request.app.state.blobs.stream(blob_sha)
+    try:
+        first = next(iterator)
+    except StopIteration:
+        first = b""
+    except ObjectNotFound as error:
+        raise HTTPException(status_code=404, detail="media asset content missing") from error
+    except StorageError as error:
+        raise storage_http_exception(error) from error
+
+    def body() -> Iterator[bytes]:
+        if first:
+            yield first
+        yield from iterator
+
+    return StreamingResponse(
+        body(),
+        media_type=row.content_type,
+        headers=headers,
+    )
+
+
+@router.get("/media/{asset_id}/thumb")
+def get_persona_media_thumb(
+    asset_id: str,
+    request: Request,
+    user: Principal = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> Response:
+    return _serve_persona_media(
+        request,
+        session,
+        asset_id=asset_id,
+        user_id=user.user_id,
+        thumb=True,
+    )
+
+
+@router.get("/media/{asset_id}")
+def get_persona_media(
+    asset_id: str,
+    request: Request,
+    user: Principal = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> Response:
+    return _serve_persona_media(
+        request,
+        session,
+        asset_id=asset_id,
+        user_id=user.user_id,
+        thumb=False,
+    )
+
+
 @router.get("/tools", response_model=list[PersonaToolCatalogEntryOut])
 def list_persona_tools(session: Session = Depends(get_session)) -> list[PersonaToolCatalogEntryOut]:
     _user_id, profile_id = _bind(session)
@@ -656,12 +868,14 @@ def get_persona(
 def patch_persona(
     persona_id: str,
     body: PersonaPatch,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> PersonaDetailOut:
     user_id, profile_id = _bind(session)
     try:
         persona = persona_for_write(session, persona_id, user_id=user_id, profile_id=profile_id)
+        removed_media = _persona_media_candidates(session, persona)
         update_persona(
             session,
             persona,
@@ -679,18 +893,21 @@ def patch_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
+    _reclaim_removed_media(request, session, persona, removed_media)
     return persona_detail(session, persona, profile_id)
 
 
 @router.delete("/{persona_id}", status_code=204)
 def delete_persona_route(
     persona_id: str,
+    request: Request,
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> None:
     user_id, profile_id = _bind(session)
     try:
         persona = persona_for_write(session, persona_id, user_id=user_id, profile_id=profile_id)
+        removed_media = _persona_media_candidates(session, persona)
         delete_persona(session, persona, actor_id=actor.user_id)
         record_persona_audit(
             session,
@@ -702,6 +919,7 @@ def delete_persona_route(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
+    _reclaim_removed_media(request, session, persona, removed_media)
 
 
 @router.post(

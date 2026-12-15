@@ -59,6 +59,7 @@ from ...domain.models import (
     AiPersonaDefault,
     AiPersonaDraft,
     AiPersonaLocale,
+    AiPersonaMediaAsset,
     AiPersonaSkillDefault,
     AiPersonaToolRule,
     AiPersonaVersion,
@@ -77,6 +78,7 @@ from .skills import SkillsError, SkillService
 
 PERSONAS_FLAG_KEY: Final = "ai.personas_enabled"
 PERSONA_MEDIA_FLAG_KEY: Final = "ai.personas_media_enabled"
+PERSONA_MEDIA_UPLOAD_FLAG_KEY: Final = "ai.personas_media_upload_enabled"
 PERSONA_LIST_DEFAULT_LIMIT: Final = 200
 PERSONA_LIST_MAX_LIMIT: Final = 200
 PERSONA_AVATAR_THUMBNAIL_EDGE: Final = 128
@@ -279,6 +281,14 @@ def persona_media_enabled(db: Session) -> bool:
     responses without removing any rows.
     """
     return _instance_flag(db, PERSONA_MEDIA_FLAG_KEY, default=True)
+
+
+def persona_media_upload_enabled(db: Session) -> bool:
+    """Operator rollback switch for persona media uploads (default on)."""
+    row = db.get(InstanceSetting, PERSONA_MEDIA_UPLOAD_FLAG_KEY)
+    if row is None:
+        return True
+    return str(row.value).strip().lower() not in {"0", "false", "off", "no"}
 
 
 # ---------------------------------------------------------------------------
@@ -1396,8 +1406,15 @@ PERSONA_TAG_IMAGE_MAX_BYTES: Final = 32 * 1024
 PERSONA_MEDIA_TOTAL_MAX_BYTES: Final = 350 * 1024
 PERSONA_IMAGE_MAX_DIMENSION: Final = 4096
 PERSONA_IMAGE_MAX_PIXELS: Final = PERSONA_IMAGE_MAX_DIMENSION * PERSONA_IMAGE_MAX_DIMENSION
-PERSONA_AVATAR_LONG_EDGE: Final = 1024
-PERSONA_TAG_LONG_EDGE: Final = 256
+PERSONA_AVATAR_LONG_EDGE: Final = 512
+PERSONA_TAG_LONG_EDGE: Final = 128
+PERSONA_MEDIA_UPLOAD_MAX_BYTES: Final = 5 * 1024 * 1024
+PERSONA_MEDIA_AVATAR_THUMB_LONG_EDGE: Final = 128
+PERSONA_MEDIA_TAG_THUMB_LONG_EDGE: Final = 64
+ASSET_ID_RE: Final = re.compile(r"^[0-9a-f]{64}$")
+PERSONA_MEDIA_PATH_RE: Final = re.compile(
+    r"^/api/v1/personas/media/(?P<asset_id>[0-9a-f]{64})(?P<thumb>/thumb)?$"
+)
 IMAGE_DATA_URL_RE: Final = re.compile(
     r"^data:image/(?P<kind>png|jpeg|webp);base64,(?P<data>[A-Za-z0-9+/]+={0,2})$"
 )
@@ -1553,7 +1570,15 @@ def _encode_image(image: Image.Image, mime: str) -> bytes:
     return buffer.getvalue()
 
 
-def _normalize_persona_image(
+@dataclass(frozen=True)
+class NormalizedPersonaImage:
+    data: bytes
+    mime: str
+    width: int
+    height: int
+
+
+def normalize_persona_image(
     decoded: bytes,
     *,
     kind: str,
@@ -1561,7 +1586,7 @@ def _normalize_persona_image(
     field_label: str,
     code: str,
     long_edge: int,
-) -> bytes:
+) -> NormalizedPersonaImage:
     mime = IMAGE_MIME_BY_KIND[kind]
     if _sniff_image_mime(decoded) != mime:
         raise PersonaError(code, f"{field_label} does not match its declared image type")
@@ -1597,6 +1622,7 @@ def _normalize_persona_image(
                 clean = _flatten_image_rgb(clean)
             prepared = _downscale_image(clean, long_edge)
             output = _encode_image(prepared, mime)
+            width, height = prepared.size
     except PersonaError:
         raise
     except (
@@ -1613,7 +1639,26 @@ def _normalize_persona_image(
         raise PersonaError(
             code, f"{field_label} exceeds {max_bytes // 1024} KiB after canonical re-encoding"
         )
-    return output
+    return NormalizedPersonaImage(data=output, mime=mime, width=width, height=height)
+
+
+def _normalize_persona_image(
+    decoded: bytes,
+    *,
+    kind: str,
+    max_bytes: int,
+    field_label: str,
+    code: str,
+    long_edge: int,
+) -> bytes:
+    return normalize_persona_image(
+        decoded,
+        kind=kind,
+        max_bytes=max_bytes,
+        field_label=field_label,
+        code=code,
+        long_edge=long_edge,
+    ).data
 
 
 def _canonical_data_url(
@@ -1684,45 +1729,210 @@ def thumbnail_data_url(data_url: str, long_edge: int) -> str:
         return data_url
 
 
-def _media_decoded_bytes(avatar: dict[str, str] | None, tags: Sequence[dict[str, str]]) -> int:
+def persona_media_asset_url(asset_id: str, *, thumb: bool = False) -> str:
+    return f"/api/v1/personas/media/{asset_id}{'/thumb' if thumb else ''}"
+
+
+def media_asset_ids(
+    avatar: Mapping[str, Any] | None,
+    tags: Sequence[Mapping[str, Any]] | None,
+) -> set[str]:
+    found: set[str] = set()
+    if isinstance(avatar, Mapping):
+        asset_id = avatar.get("asset_id")
+        if isinstance(asset_id, str) and asset_id:
+            found.add(asset_id)
+    if isinstance(tags, Sequence) and not isinstance(tags, (str, bytes)):
+        for tag in tags:
+            if isinstance(tag, Mapping):
+                asset_id = tag.get("asset_id")
+                if isinstance(asset_id, str) and asset_id:
+                    found.add(asset_id)
+    return found
+
+
+def persona_media_asset_ids(source: Any) -> set[str]:
+    return media_asset_ids(
+        getattr(source, "avatar", None),
+        getattr(source, "tags", None) or [],
+    )
+
+
+def _asset_referenced_by_system_persona(db: Session, asset_id: str) -> bool:
+    personas = db.scalars(
+        select(AiPersona).where(
+            AiPersona.scope == PersonaScope.SYSTEM.value,
+            AiPersona.deleted_at.is_(None),
+        )
+    )
+    for persona in personas:
+        if asset_id in persona_media_asset_ids(persona):
+            return True
+    drafts = db.scalars(
+        select(AiPersonaDraft)
+        .join(AiPersona, AiPersona.id == AiPersonaDraft.persona_id)
+        .where(
+            AiPersona.scope == PersonaScope.SYSTEM.value,
+            AiPersona.deleted_at.is_(None),
+        )
+    )
+    return any(asset_id in persona_media_asset_ids(draft) for draft in drafts)
+
+
+def _media_asset_bytes(
+    db: Session | None,
+    payloads: Sequence[Mapping[str, Any] | None],
+) -> dict[str, int]:
+    if db is None:
+        return {}
+    ids = {
+        str(payload["asset_id"])
+        for payload in payloads
+        if isinstance(payload, Mapping) and isinstance(payload.get("asset_id"), str)
+    }
+    if not ids:
+        return {}
+    sizes: dict[str, int] = {}
+    for row in db.scalars(select(AiPersonaMediaAsset).where(AiPersonaMediaAsset.asset_id.in_(ids))):
+        sizes[row.asset_id] = max(sizes.get(row.asset_id, 0), int(row.bytes))
+    return sizes
+
+
+def _media_decoded_bytes(
+    avatar: Mapping[str, Any] | None,
+    tags: Sequence[Mapping[str, Any]],
+    *,
+    asset_bytes: Mapping[str, int] | None = None,
+) -> int:
     total = 0
-    urls: list[str] = []
-    if avatar and avatar.get("data_url"):
-        urls.append(avatar["data_url"])
-    urls.extend(tag["image_url"] for tag in tags if tag.get("image_url"))
-    for url in urls:
-        _, _, encoded = url.partition(",")
-        total += (len(encoded) * 3) // 4
+
+    def payload_bytes(payload: Mapping[str, Any] | None) -> int:
+        if not isinstance(payload, Mapping):
+            return 0
+        data_url = payload.get("data_url") or payload.get("image_url")
+        if isinstance(data_url, str) and data_url:
+            _, _, encoded = data_url.partition(",")
+            return (len(encoded) * 3) // 4
+        asset_id = payload.get("asset_id")
+        if isinstance(asset_id, str) and asset_bytes:
+            return int(asset_bytes.get(asset_id, 0))
+        return 0
+
+    total += payload_bytes(avatar)
+    total += sum(payload_bytes(tag) for tag in tags)
     return total
 
 
-def _check_media_budget(avatar: dict[str, str] | None, tags: Sequence[dict[str, str]]) -> None:
-    if _media_decoded_bytes(avatar, tags) > PERSONA_MEDIA_TOTAL_MAX_BYTES:
+def _check_media_budget(
+    avatar: Mapping[str, Any] | None,
+    tags: Sequence[Mapping[str, Any]],
+    *,
+    asset_bytes: Mapping[str, int] | None = None,
+) -> None:
+    if _media_decoded_bytes(avatar, tags, asset_bytes=asset_bytes) > PERSONA_MEDIA_TOTAL_MAX_BYTES:
         raise PersonaError(
             "media_budget_exceeded",
             f"avatar and tag images exceed {PERSONA_MEDIA_TOTAL_MAX_BYTES // 1024} KiB decoded",
         )
 
 
-def validate_persona_avatar(value: Any) -> dict[str, str] | None:
+def _validate_asset_reference(
+    db: Session | None,
+    *,
+    asset_id: Any,
+    url: Any,
+    kind: str,
+    field_label: str,
+    code: str,
+    owner_user_id: str | None,
+    system_scope: bool,
+) -> str:
+    if not isinstance(asset_id, str) or ASSET_ID_RE.fullmatch(asset_id) is None:
+        raise PersonaError(
+            code,
+            f"{field_label} asset_id must be a 64-character lowercase SHA-256 hex id",
+        )
+    if url is not None:
+        if not isinstance(url, str):
+            raise PersonaError(code, f"{field_label} url must be a same-origin media path")
+        match = PERSONA_MEDIA_PATH_RE.fullmatch(url)
+        if match is None or match.group("asset_id") != asset_id:
+            raise PersonaError(
+                code,
+                f"{field_label} url must be the same-origin media path for its asset_id",
+            )
+    if db is None or owner_user_id is None:
+        raise PersonaError(code, f"{field_label} asset reference cannot be resolved")
+    if not persona_media_upload_enabled(db):
+        raise PersonaError("media_upload_disabled", "persona media uploads are disabled")
+    rows = list(
+        db.scalars(select(AiPersonaMediaAsset).where(AiPersonaMediaAsset.asset_id == asset_id))
+    )
+    if not rows:
+        raise PersonaError("media_asset_not_found", f"{field_label} asset was not found")
+    visible = [row for row in rows if row.owner_user_id == owner_user_id]
+    if not visible and system_scope and _asset_referenced_by_system_persona(db, asset_id):
+        visible = rows
+    if not visible:
+        raise PersonaError("media_asset_not_found", f"{field_label} asset was not found")
+    if not any(row.kind == kind for row in visible):
+        raise PersonaError("media_asset_kind_mismatch", f"{field_label} asset kind does not match")
+    return persona_media_asset_url(asset_id)
+
+
+def validate_persona_avatar(
+    value: Any,
+    *,
+    db: Session | None = None,
+    owner_user_id: str | None = None,
+    system_scope: bool = False,
+) -> dict[str, str] | None:
     if value is None:
         return None
     if not isinstance(value, Mapping):
         raise PersonaError("invalid_avatar", "avatar must be an object or null")
-    unknown = set(value) - {"data_url"}
+    present = {key: item for key, item in value.items() if item is not None}
+    unknown = set(present) - {"data_url", "asset_id", "url"}
     if unknown:
-        raise PersonaError("invalid_avatar", "avatar may only contain data_url")
-    data_url = _canonical_data_url(
-        value.get("data_url"),
-        max_bytes=PERSONA_AVATAR_MAX_BYTES,
-        field_label="avatar",
-        code="invalid_avatar",
-        long_edge=PERSONA_AVATAR_LONG_EDGE,
-    )
-    return {"data_url": data_url}
+        raise PersonaError("invalid_avatar", "avatar may only contain data_url, asset_id and url")
+    if "data_url" in present and "asset_id" in present:
+        raise PersonaError(
+            "invalid_avatar", "avatar must use either data_url or asset_id, not both"
+        )
+    if "data_url" in present:
+        data_url = _canonical_data_url(
+            present.get("data_url"),
+            max_bytes=PERSONA_AVATAR_MAX_BYTES,
+            field_label="avatar",
+            code="invalid_avatar",
+            long_edge=PERSONA_AVATAR_LONG_EDGE,
+        )
+        return {"data_url": data_url}
+    if "asset_id" in present:
+        asset_id = present.get("asset_id")
+        url = _validate_asset_reference(
+            db,
+            asset_id=asset_id,
+            url=present.get("url"),
+            kind="avatar",
+            field_label="avatar",
+            code="invalid_avatar",
+            owner_user_id=owner_user_id,
+            system_scope=system_scope,
+        )
+        return {"asset_id": str(asset_id), "url": url}
+    if "url" in present:
+        raise PersonaError("invalid_avatar", "avatar url requires asset_id")
+    raise PersonaError("invalid_avatar", "avatar must provide data_url or asset_id")
 
 
-def validate_persona_tags(value: Any) -> list[dict[str, str]]:
+def validate_persona_tags(
+    value: Any,
+    *,
+    db: Session | None = None,
+    owner_user_id: str | None = None,
+    system_scope: bool = False,
+) -> list[dict[str, str]]:
     if value is None:
         return []
     if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
@@ -1734,9 +1944,13 @@ def validate_persona_tags(value: Any) -> list[dict[str, str]]:
     for entry in value:
         if not isinstance(entry, Mapping):
             raise PersonaError("invalid_tags", "each tag must be an object")
-        unknown = set(entry) - {"label", "icon", "image_url"}
+        present = {key: item for key, item in entry.items() if item is not None}
+        unknown = set(present) - {"label", "icon", "image_url", "asset_id", "url"}
         if unknown:
-            raise PersonaError("invalid_tags", "tag may only contain label, icon and image_url")
+            raise PersonaError(
+                "invalid_tags",
+                "tag may only contain label, icon, image_url, asset_id and url",
+            )
         raw_label = entry.get("label")
         if not isinstance(raw_label, str):
             raise PersonaError("invalid_tags", "tag label is required")
@@ -1762,11 +1976,13 @@ def validate_persona_tags(value: Any) -> list[dict[str, str]]:
                         f"tag icon must be at most {PERSONA_TAG_ICON_MAX} characters",
                     )
                 clean_tag["icon"] = icon
-        raw_image = entry.get("image_url")
+        raw_image = present.get("image_url")
+        has_image = False
         if raw_image is not None:
             if not isinstance(raw_image, str):
                 raise PersonaError("invalid_tags", "tag image_url must be a string")
             if raw_image.strip():
+                has_image = True
                 clean_tag["image_url"] = _canonical_data_url(
                     raw_image,
                     max_bytes=PERSONA_TAG_IMAGE_MAX_BYTES,
@@ -1774,9 +1990,78 @@ def validate_persona_tags(value: Any) -> list[dict[str, str]]:
                     code="invalid_tags",
                     long_edge=PERSONA_TAG_LONG_EDGE,
                 )
+        if "asset_id" in present:
+            if has_image:
+                raise PersonaError(
+                    "invalid_tags",
+                    "tag must use either image_url or asset_id, not both",
+                )
+            asset_id = present.get("asset_id")
+            url = _validate_asset_reference(
+                db,
+                asset_id=asset_id,
+                url=present.get("url"),
+                kind="tag",
+                field_label="tag image",
+                code="invalid_tags",
+                owner_user_id=owner_user_id,
+                system_scope=system_scope,
+            )
+            clean_tag["asset_id"] = str(asset_id)
+            clean_tag["url"] = url
+        elif "url" in present:
+            raise PersonaError("invalid_tags", "tag url requires asset_id")
         cleaned.append(clean_tag)
-    _check_media_budget(None, cleaned)
+    _check_media_budget(
+        None,
+        cleaned,
+        asset_bytes=_media_asset_bytes(db, list(cleaned)),
+    )
     return cleaned
+
+
+def persona_media_avatar_out(
+    raw: Mapping[str, Any] | None,
+    *,
+    thumb: bool = False,
+) -> dict[str, str] | None:
+    if not isinstance(raw, Mapping):
+        return None
+    asset_id = raw.get("asset_id")
+    if isinstance(asset_id, str) and asset_id:
+        return {
+            "asset_id": asset_id,
+            "url": persona_media_asset_url(asset_id, thumb=thumb),
+        }
+    data_url = raw.get("data_url")
+    if isinstance(data_url, str) and data_url:
+        return {"data_url": data_url}
+    return None
+
+
+def persona_media_tags_out(
+    raw_tags: Sequence[Mapping[str, Any]] | None,
+    *,
+    thumb: bool = False,
+) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    for raw in raw_tags or []:
+        if not isinstance(raw, Mapping):
+            continue
+        tag: dict[str, str] = {"label": str(raw.get("label", ""))}
+        icon = raw.get("icon")
+        if isinstance(icon, str) and icon:
+            tag["icon"] = icon
+        asset_id = raw.get("asset_id")
+        if isinstance(asset_id, str) and asset_id:
+            tag["asset_id"] = asset_id
+            tag["url"] = persona_media_asset_url(asset_id, thumb=thumb)
+        else:
+            image_url = raw.get("image_url")
+            if isinstance(image_url, str) and image_url:
+                tag["image_url"] = image_url
+        out.append(tag)
+    return out
 
 
 def validate_response_language(value: str | None) -> str:
@@ -2520,15 +2805,31 @@ def create_persona(
         accent=accent,
         language_notes=language_notes,
     )
+    media_owner_id = user_id if scope == PersonaScope.USER.value else actor_id
+    system_scope = scope == PersonaScope.SYSTEM.value
     if reencode_media:
-        clean_avatar = validate_persona_avatar(avatar)
-        clean_tags = validate_persona_tags(tags)
+        clean_avatar = validate_persona_avatar(
+            avatar,
+            db=db,
+            owner_user_id=media_owner_id,
+            system_scope=system_scope,
+        )
+        clean_tags = validate_persona_tags(
+            tags,
+            db=db,
+            owner_user_id=media_owner_id,
+            system_scope=system_scope,
+        )
     else:
         clean_avatar = dict(avatar) if avatar is not None else None
         clean_tags = [dict(tag) for tag in (tags or [])]
     if not persona_media_enabled(db) and (clean_avatar is not None or clean_tags):
         raise PersonaError("media_disabled", "persona media is disabled by the operator")
-    _check_media_budget(clean_avatar, clean_tags)
+    _check_media_budget(
+        clean_avatar,
+        clean_tags,
+        asset_bytes=_media_asset_bytes(db, [clean_avatar, *clean_tags]),
+    )
     default_locale = validate_default_locale(default_locale)
     normalized = normalize_persona_name(name)
     _ensure_unique_name(
@@ -2685,19 +2986,38 @@ def update_persona(
             avatar = _AVATAR_OMITTED
         if tags is not None and len(tags) == 0:
             tags = None
+    media_owner_id = actor_id if is_system else persona.user_id
     resolved_avatar = (
-        validate_persona_avatar(avatar)
+        validate_persona_avatar(
+            avatar,
+            db=db,
+            owner_user_id=media_owner_id,
+            system_scope=is_system,
+        )
         if not isinstance(avatar, _AvatarOmitted)
         else identity["avatar"]
     )
-    resolved_tags = validate_persona_tags(tags) if tags is not None else identity["tags"]
+    resolved_tags = (
+        validate_persona_tags(
+            tags,
+            db=db,
+            owner_user_id=media_owner_id,
+            system_scope=is_system,
+        )
+        if tags is not None
+        else identity["tags"]
+    )
     if not persona_media_enabled(db):
         media_changed = (
             not isinstance(avatar, _AvatarOmitted) and resolved_avatar != identity["avatar"]
         ) or resolved_tags != identity["tags"]
         if media_changed:
             raise PersonaError("media_disabled", "persona media is disabled by the operator")
-    _check_media_budget(resolved_avatar, resolved_tags)
+    _check_media_budget(
+        resolved_avatar,
+        resolved_tags,
+        asset_bytes=_media_asset_bytes(db, [resolved_avatar, *resolved_tags]),
+    )
     resolved_copyable = copyable if copyable is not None else identity["copyable"]
     notes = (
         language_notes
@@ -2967,6 +3287,8 @@ def delete_persona(db: Session, persona: AiPersona, *, actor_id: str | None) -> 
     draft = persona_draft(db, persona)
     if draft is not None:
         db.delete(draft)
+    persona.avatar = None
+    persona.tags = []
     persona.deleted_at = utcnow()
     persona.updated_by = actor_id
     db.flush()
@@ -3311,6 +3633,12 @@ def discard_persona_draft(db: Session, persona: AiPersona, *, actor_id: str | No
 def archive_persona(db: Session, persona: AiPersona, *, actor_id: str | None) -> None:
     _release_defaults(db, persona, action="archive")
     persona.status = PersonaStatus.ARCHIVED.value
+    persona.avatar = None
+    persona.tags = []
+    draft = persona_draft(db, persona)
+    if draft is not None:
+        draft.avatar = None
+        draft.tags = []
     persona.updated_by = actor_id
     db.flush()
 
@@ -3623,12 +3951,16 @@ def persona_tool_runtime_from_profile(
 
 
 __all__ = [
+    "ASSET_ID_RE",
     "FULL_TOOL_DOC_VERSION",
     "PERSONAS_FLAG_KEY",
     "PERSONA_ACCENTS",
     "PERSONA_ICONS",
+    "PERSONA_MEDIA_UPLOAD_FLAG_KEY",
+    "PERSONA_MEDIA_UPLOAD_MAX_BYTES",
     "PERSONA_TOOL_SUBSET_DOC_VERSION",
     "PERSONA_VARIABLE_ALLOWLIST",
+    "NormalizedPersonaImage",
     "OverlayResult",
     "PersonaError",
     "PersonaSnapshot",
@@ -3658,6 +3990,8 @@ __all__ = [
     "latest_version",
     "list_system_personas",
     "list_visible_personas",
+    "media_asset_ids",
+    "normalize_persona_image",
     "normalize_persona_name",
     "persona_diff_hash",
     "persona_draft",
@@ -3666,7 +4000,12 @@ __all__ = [
     "persona_key_base",
     "persona_language",
     "persona_locales",
+    "persona_media_asset_ids",
+    "persona_media_asset_url",
+    "persona_media_avatar_out",
     "persona_media_enabled",
+    "persona_media_tags_out",
+    "persona_media_upload_enabled",
     "persona_skill_defaults",
     "persona_tool_catalog",
     "persona_tool_rules",

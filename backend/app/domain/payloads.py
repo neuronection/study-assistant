@@ -760,12 +760,16 @@ type SkillVariablesSchema = dict[str, Any]
 
 class PersonaAvatarDict(TypedDict, total=False):
     data_url: str
+    asset_id: str
+    url: str
 
 
 class PersonaTagDict(TypedDict, total=False):
     label: str
     icon: str
     image_url: str
+    asset_id: str
+    url: str
 
 
 type PersonaTagList = list[PersonaTagDict]

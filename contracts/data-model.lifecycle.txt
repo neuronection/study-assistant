@@ -26,6 +26,7 @@ ai_personas :: record
 ai_persona_drafts :: record
 ai_persona_versions :: record
 ai_persona_locales :: record
+ai_persona_media_assets :: record
 ai_persona_tool_rules :: record
 ai_persona_skill_defaults :: record
 ai_persona_defaults :: record

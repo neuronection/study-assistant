@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from ...core.vocab import (
     ContentLocaleSource,
     ContentLocaleStatus,
+    PersonaMediaKind,
     PersonaScope,
     PersonaStatus,
     PersonaTemplateEngine,
@@ -370,6 +371,57 @@ class AiPersonaDefault(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class AiPersonaMediaAsset(Base):
+    """Content-addressed uploaded persona image with a bounded thumbnail.
+
+    ``asset_id`` is the SHA-256 of the canonical re-encoded bytes and identifies
+    the asset in the contract media path; rows are owner-scoped so a foreign
+    user's asset is indistinguishable from a missing one. The blob columns are
+    RESTRICT foreign keys into the shared blob store, so reclaiming one row
+    never deletes bytes another row or reference still needs.
+    """
+
+    __tablename__ = "ai_persona_media_assets"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_user_id",
+            "asset_id",
+            "kind",
+            name="uq_ai_persona_media_assets_owner_asset_kind",
+        ),
+        Index("ix_ai_persona_media_assets_asset_id", "asset_id"),
+        Index("ix_ai_persona_media_assets_owner_user_id", "owner_user_id"),
+        vocab_check("kind", PersonaMediaKind),
+        CheckConstraint(
+            "width > 0 AND height > 0 AND thumb_width > 0 AND thumb_height > 0 AND bytes > 0",
+            name="media_dimensions_positive",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(_UUID, primary_key=True, default=new_uuid)
+    asset_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(16))
+    owner_user_id: Mapped[str] = mapped_column(
+        _UUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    owner_profile_id: Mapped[str | None] = mapped_column(
+        _UUID, ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    blob_sha: Mapped[str] = mapped_column(
+        String(64), ForeignKey("blobs.sha256", ondelete="RESTRICT"), nullable=False
+    )
+    thumb_blob_sha: Mapped[str] = mapped_column(
+        String(64), ForeignKey("blobs.sha256", ondelete="RESTRICT"), nullable=False
+    )
+    content_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    thumb_width: Mapped[int] = mapped_column(Integer, nullable=False)
+    thumb_height: Mapped[int] = mapped_column(Integer, nullable=False)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class AiPersonaDraft(Base):
     """Per-persona draft staging identity/media and a working version pointer.
 
@@ -422,6 +474,7 @@ __all__ = [
     "AiPersonaDefault",
     "AiPersonaDraft",
     "AiPersonaLocale",
+    "AiPersonaMediaAsset",
     "AiPersonaSkillDefault",
     "AiPersonaToolRule",
     "AiPersonaVersion",

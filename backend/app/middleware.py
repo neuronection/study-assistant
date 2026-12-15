@@ -156,6 +156,9 @@ PROFILE_BIND_EXEMPT_PREFIXES = (
     # own profile, verifies the session user owns it, and the single-use
     # state stays bound to that profile (ADR-0052 Rev 3 E12).
     "/api/v1/calendar/oauth/callback",
+    # Persona media GETs are <img> subresources (no X-Profile-Id header); the
+    # route authenticates the session user and owner-scopes the asset id.
+    "/api/v1/personas/media",
     "/api/docs",
 )
 
@@ -176,33 +179,34 @@ async def _send_json_error(send: Any, status: int, detail: str) -> None:
 
 
 PERSONA_REQUEST_MAX_BYTES = 512 * 1024
+PERSONA_MEDIA_UPLOAD_BODY_MAX_BYTES = (5 * 1024 * 1024) + (64 * 1024)
 
 
 class PersonaBodyCapMiddleware:
-    """Aggregate request body cap for persona writes (plan 244/246 hardening).
+    """Aggregate request body cap for persona writes and media uploads.
 
     The decoded avatar/tag media budget is enforced in the service; this
-    middleware rejects an oversized JSON request before Pydantic/base64 work.
-    It streams every persona write body regardless of Content-Length (or its
-    absence with chunked transfer encoding), caps the aggregate bytes and
-    replays the buffered body to the app unchanged.
+    middleware rejects an oversized JSON request before Pydantic/base64 work
+    and enforces the 5 MiB raw upload cap on both declared and streamed
+    (chunked) multipart bodies before parsing. It streams every persona write
+    body regardless of Content-Length (or its absence with chunked transfer
+    encoding), caps the aggregate bytes and replays the buffered body to the
+    app unchanged.
     """
 
     def __init__(self, app: Any) -> None:
         self.app = app
 
     @staticmethod
-    async def _send_too_large(send: Any) -> None:
-        body = json.dumps(
-            {
-                "detail": {
-                    "code": "payload_too_large",
-                    "message": (
-                        f"persona request body exceeds {PERSONA_REQUEST_MAX_BYTES // 1024} KiB"
-                    ),
-                }
-            }
-        ).encode("utf-8")
+    async def _send_too_large(send: Any, *, is_media_upload: bool) -> None:
+        message = (
+            "persona media upload exceeds the 5 MiB limit"
+            if is_media_upload
+            else f"persona request body exceeds {PERSONA_REQUEST_MAX_BYTES // 1024} KiB"
+        )
+        body = json.dumps({"detail": {"code": "payload_too_large", "message": message}}).encode(
+            "utf-8"
+        )
         await send(
             {
                 "type": "http.response.start",
@@ -221,11 +225,15 @@ class PersonaBodyCapMiddleware:
             return
         path: str = scope.get("path", "")
         method = str(scope.get("method", "GET")).upper()
-        is_persona_write = method in {"POST", "PUT", "PATCH", "DELETE"} and (
-            path == "/api/v1/personas"
-            or path.startswith("/api/v1/personas/")
-            or path == "/api/v1/admin/personas"
-            or path.startswith("/api/v1/admin/personas/")
+        is_media_upload = method == "POST" and path.rstrip("/") == "/api/v1/personas/media"
+        is_persona_write = is_media_upload or (
+            method in {"POST", "PUT", "PATCH", "DELETE"}
+            and (
+                path == "/api/v1/personas"
+                or path.startswith("/api/v1/personas/")
+                or path == "/api/v1/admin/personas"
+                or path.startswith("/api/v1/admin/personas/")
+            )
         )
         if not is_persona_write:
             await self.app(scope, receive, send)
@@ -238,8 +246,11 @@ class PersonaBodyCapMiddleware:
             declared = int(headers.get("content-length", "0"))
         except ValueError:
             declared = 0
-        if declared > PERSONA_REQUEST_MAX_BYTES:
-            await self._send_too_large(send)
+        limit = (
+            PERSONA_MEDIA_UPLOAD_BODY_MAX_BYTES if is_media_upload else PERSONA_REQUEST_MAX_BYTES
+        )
+        if declared > limit:
+            await self._send_too_large(send, is_media_upload=is_media_upload)
             return
         chunks: list[bytes] = []
         total = 0
@@ -250,8 +261,8 @@ class PersonaBodyCapMiddleware:
             chunk = event.get("body", b"")
             if chunk:
                 total += len(chunk)
-                if total > PERSONA_REQUEST_MAX_BYTES:
-                    await self._send_too_large(send)
+                if total > limit:
+                    await self._send_too_large(send, is_media_upload=is_media_upload)
                     return
                 chunks.append(chunk)
             if not event.get("more_body", False):

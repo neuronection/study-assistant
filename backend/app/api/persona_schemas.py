@@ -53,25 +53,60 @@ class PersonaSkillDefaultOut(BaseModel):
     reason: str | None = None
 
 
+class PersonaAvatarPayload(TypedDict):
+    data_url: NotRequired[str]
+    asset_id: NotRequired[str]
+    url: NotRequired[str]
+
+
 class PersonaAvatar(_Closed):
-    data_url: str
+    data_url: str | None = None
+    asset_id: str | None = None
+    url: str | None = None
+
+
+class PersonaAvatarOut(BaseModel):
+    data_url: str | None = None
+    asset_id: str | None = None
+    url: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_fields(self, handler: Any) -> PersonaAvatarPayload:
+        data = handler(self)
+        return {key: value for key, value in data.items() if value is not None}  # type: ignore[return-value]
 
 
 class PersonaTagPayload(TypedDict):
     label: str
     icon: NotRequired[str]
     image_url: NotRequired[str]
+    asset_id: NotRequired[str]
+    url: NotRequired[str]
 
 
 class PersonaTag(_Closed):
     label: str
     icon: str | None = None
     image_url: str | None = None
+    asset_id: str | None = None
+    url: str | None = None
 
     @model_serializer(mode="wrap")
     def _omit_empty_fields(self, handler: Any) -> PersonaTagPayload:
         data = handler(self)
         return {key: value for key, value in data.items() if value is not None}  # type: ignore[return-value]
+
+
+class PersonaMediaAssetRead(BaseModel):
+    asset_id: str
+    kind: str
+    url: str
+    thumb_url: str
+    width: int
+    height: int
+    bytes: int
+    content_type: str
+    sha256: str
 
 
 class PersonaLocaleIn(_Closed):
@@ -121,7 +156,7 @@ class PersonaDraftOut(BaseModel):
     description: str
     icon: str
     accent: str
-    avatar: PersonaAvatar | None = None
+    avatar: PersonaAvatarOut | None = None
     tags: list[PersonaTag] = Field(default_factory=list)
     copyable: bool
     version_id: str | None = None
@@ -136,7 +171,7 @@ class PersonaOut(BaseModel):
     description: str
     icon: str
     accent: str
-    avatar: PersonaAvatar | None = None
+    avatar: PersonaAvatarOut | None = None
     tags: list[PersonaTag] = Field(default_factory=list)
     status: str
     copyable: bool

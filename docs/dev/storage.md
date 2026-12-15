@@ -48,6 +48,27 @@ The historical study layout is preserved — no desktop data migration:
 not used by this host yet. Keys are server-generated; no user filename ever
 becomes a path.
 
+## Persona media assets
+
+Persona avatar/tag uploads (`POST /api/v1/personas/media`, multipart `file` +
+`kind=avatar|tag`) reuse the same content-addressed layout: canonical
+re-encoded bytes and a bounded thumbnail are two blob objects referenced by
+`ai_persona_media_assets.blob_sha` / `thumb_blob_sha` (RESTRICT foreign keys).
+The row is owner-scoped (`owner_user_id`, optional `owner_profile_id`) and
+carries the contract `asset_id` (SHA-256 of the canonical bytes), dimensions,
+byte count and content type. Public reads go through
+`GET /api/v1/personas/media/{asset_id}` and `/thumb` with session auth,
+owner-or-referenced-persona scope, immutable private cache headers and ETag;
+no public URL or bucket leak is minted. Replacing/deleting/archiving media,
+discarding/publishing drafts, profile deletion and account erasure call the
+reference-aware reclaim helper, which removes an unreferenced asset row and
+then deletes each blob only when no other row/foreign key still references it.
+Blob bytes and rows live in the local blob tree/database snapshot, so existing
+backup/export/restore paths include them. `ai.personas_media_upload_enabled`
+(default true) is the operator rollback switch: when false uploads and new
+asset refs fail typed `media_upload_disabled`, while existing asset reads and
+inline `data_url` writes continue to work.
+
 ## Storage status card
 
 Settings → Developer → **Storage** (admins only) is a read-only operator card,

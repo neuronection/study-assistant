@@ -22,6 +22,7 @@ from alembic.config import Config
 from conftest import AnonymousTestClient, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from migration_head import HEAD_REVISION
 from nx_auth.stepup import StepUpAction
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -399,6 +400,4 @@ def test_migration_round_trip_on_sqlite(tmp_path: Path) -> None:
 
     command.upgrade(config, "head")
     with sqlite3.connect(db_path) as raw:
-        assert raw.execute("SELECT version_num FROM alembic_version").fetchone()[0] == (
-            "0045_persona_drafts_and_limits"
-        )
+        assert raw.execute("SELECT version_num FROM alembic_version").fetchone()[0] == HEAD_REVISION
