@@ -763,6 +763,12 @@ def test_admin_media_kill_switch_allows_unrelated_save_and_rejects_changed_avata
     )
     assert changed_avatar.status_code == 422, changed_avatar.text
     assert changed_avatar.json()["detail"]["code"] == "media_disabled"
+    changed_tags = client.patch(
+        f"{api}/{persona_id}",
+        json={"tags": [{"label": "Changed", "image_url": tag}]},
+    )
+    assert changed_tags.status_code == 422, changed_tags.text
+    assert changed_tags.json()["detail"]["code"] == "media_disabled"
     with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
         setting = session.scalars(
             select(InstanceSetting).where(InstanceSetting.key == "ai.personas_media_enabled")
