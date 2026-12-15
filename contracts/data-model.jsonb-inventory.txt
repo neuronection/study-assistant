@@ -24,6 +24,8 @@ answers.response :: keep-open graded response document
 ai_interactions.metadata :: keep-open caller-supplied embedding tags (space_id/kind/view/chunk_index; schema version sibling; never text)
 ai_interactions.bound_tool_keys :: keep-open sorted frozen persona-bound tool key list (list[str])
 ai_interactions.skill_version_ids :: keep-open resolved task/persona skill version id list (list[str])
+ai_persona_drafts.avatar :: keep-open staged persona avatar image data URL (PersonaAvatarDict)
+ai_persona_drafts.tags :: keep-open staged authored persona tag list (PersonaTagList)
 ai_persona_skill_defaults.variables :: keep-open scalar persona skill variable map
 ai_persona_versions.generation_config :: keep-open bounded server persona generation config (stored only, never model/provider/secret)
 ai_persona_versions.variables_schema :: keep-open server projection of the persona variable allowlist (additionalProperties false)

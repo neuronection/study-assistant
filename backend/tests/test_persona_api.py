@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import base64
+import io
 from typing import Any
 
 from conftest import mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from persona_helpers import create_persona, create_user_profile, enable_personas
+from PIL import Image
 from sqlalchemy import select
 
 from app.domain.models import AuditEvent
@@ -39,12 +41,21 @@ def _data_url(kind: str, payload: bytes) -> str:
     return f"data:image/{kind};base64,{base64.b64encode(payload).decode()}"
 
 
+def _image_bytes(kind: str, *, size: tuple[int, int] = (2, 2)) -> bytes:
+    fmt = {"png": "PNG", "jpeg": "JPEG", "webp": "WEBP"}[kind]
+    buffer = io.BytesIO()
+    Image.new("RGB", size, (40, 120, 200)).save(buffer, format=fmt)
+    return buffer.getvalue()
+
+
 def _png(extra: int = 0) -> bytes:
-    return b"\x89PNG\r\n\x1a\n" + b"\x00" * extra
+    data = _image_bytes("png")
+    return data + (b"\x00" * extra) if extra else data
 
 
 def _jpeg(extra: int = 0) -> bytes:
-    return b"\xff\xd8\xff" + b"\x00" * extra
+    data = _image_bytes("jpeg")
+    return data + (b"\x00" * extra) if extra else data
 
 
 def persona_body(**overrides: Any) -> dict[str, Any]:
@@ -99,7 +110,7 @@ def test_user_create_list_get_patch_delete(client: TestClient) -> None:
 def test_persona_avatar_and_tags_roundtrip_bootstrap_and_duplicate(client: TestClient) -> None:
     enable(client)
     avatar_url = _data_url("png", _png())
-    logo_url = _data_url("webp", b"RIFF\x00\x00\x00\x00WEBP")
+    logo_url = _data_url("webp", _image_bytes("webp"))
     created = client.post(
         "/api/v1/personas",
         json=persona_body(
@@ -113,33 +124,35 @@ def test_persona_avatar_and_tags_roundtrip_bootstrap_and_duplicate(client: TestC
     )
     assert created.status_code == 201, created.text
     row = created.json()
-    assert row["avatar"] == {"data_url": avatar_url}
-    assert row["tags"] == [
-        {"label": "Study", "icon": "📚", "image_url": logo_url},
-        {"label": "Calm"},
-    ]
+    assert row["avatar"]["data_url"].startswith("data:image/png;base64,")
+    assert row["tags"][0]["label"] == "Study"
+    assert row["tags"][0]["icon"] == "📚"
+    assert row["tags"][0]["image_url"].startswith("data:image/webp;base64,")
+    assert row["tags"][1] == {"label": "Calm"}
+    saved_avatar = row["avatar"]
+    saved_tags = row["tags"]
 
     listed = client.get("/api/v1/personas").json()
     listed_row = next(entry for entry in listed if entry["id"] == row["id"])
-    assert listed_row["avatar"] == {"data_url": avatar_url}
-    assert listed_row["tags"] == row["tags"]
+    assert listed_row["avatar"] == saved_avatar
+    assert listed_row["tags"] == saved_tags
     builtin = next(entry for entry in listed if entry["key"] == "study-tutor")
     assert builtin["avatar"] is None
     assert builtin["tags"] == []
 
     detail = client.get(f"/api/v1/personas/{row['id']}").json()
-    assert detail["avatar"] == {"data_url": avatar_url}
-    assert detail["tags"] == row["tags"]
+    assert detail["avatar"] == saved_avatar
+    assert detail["tags"] == saved_tags
     bootstrap = client.get("/api/v1/personas/bootstrap").json()
     boot_row = next(entry for entry in bootstrap["personas"] if entry["id"] == row["id"])
-    assert boot_row["avatar"] == {"data_url": avatar_url}
-    assert boot_row["tags"] == row["tags"]
+    assert boot_row["avatar"] == saved_avatar
+    assert boot_row["tags"] == saved_tags
 
     # Omitted fields leave existing avatar/tags untouched.
     untouched = client.patch(f"/api/v1/personas/{row['id']}", json={"name": "Media persona 2"})
     assert untouched.status_code == 200, untouched.text
-    assert untouched.json()["avatar"] == {"data_url": avatar_url}
-    assert untouched.json()["tags"] == row["tags"]
+    assert untouched.json()["avatar"] == saved_avatar
+    assert untouched.json()["tags"] == saved_tags
 
     # Explicit avatar null clears; tags replaces.
     cleared = client.patch(
@@ -158,25 +171,41 @@ def test_persona_avatar_and_tags_roundtrip_bootstrap_and_duplicate(client: TestC
         },
     )
     assert reset.status_code == 200, reset.text
+    reset_avatar = reset.json()["avatar"]
+    reset_tags = reset.json()["tags"]
     copied = client.post(f"/api/v1/personas/{row['id']}/duplicate", json={})
     assert copied.status_code == 201, copied.text
-    assert copied.json()["avatar"] == {"data_url": avatar_url}
-    assert copied.json()["tags"] == [{"label": "Copy tag", "image_url": logo_url}]
+    assert copied.json()["avatar"] == reset_avatar
+    assert copied.json()["tags"] == reset_tags
 
 
 def test_persona_avatar_and_tag_validation_is_typed_422(client: TestClient) -> None:
     enable(client)
     oversized_avatar = _data_url("png", _png(96 * 1024))
     oversized_logo = _data_url("png", _png(32 * 1024))
+    animated = io.BytesIO()
+    first = Image.new("RGB", (2, 2), (255, 0, 0))
+    second = Image.new("RGB", (2, 2), (0, 255, 0))
+    first.save(animated, format="PNG", save_all=True, append_images=[second])
     avatar_cases = [
         # bad MIME
         "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+        # remote URL
+        "https://example.test/avatar.png",
+        # SVG data URL
+        "data:image/svg+xml;base64,PHN2Zy8+",
         # bad base64 (matches the regex but fails decoding)
         "data:image/png;base64,A",
         # oversize avatar (decoded > 96 KiB)
         oversized_avatar,
         # magic bytes do not match the declared type
         _data_url("jpeg", _png()),
+        # corrupt/truncated image bytes
+        _data_url("png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 8),
+        # animated image
+        _data_url("png", animated.getvalue()),
+        # dimension bomb (header > 4096)
+        _data_url("png", _image_bytes("png", size=(5000, 2))),
     ]
     for index, avatar in enumerate(avatar_cases):
         response = client.post(
@@ -193,6 +222,7 @@ def test_persona_avatar_and_tag_validation_is_typed_422(client: TestClient) -> N
         [{"label": "Ok", "icon": "x" * 17}],
         [{"label": "Ok", "image_url": oversized_logo}],
         [{"label": "Ok", "image_url": _data_url("png", _jpeg())}],
+        [{"label": "Ok", "image_url": "https://example.test/logo.png"}],
     ]
     for index, tags in enumerate(tag_cases):
         response = client.post(
@@ -217,7 +247,7 @@ def test_admin_persona_avatar_and_tags(client: TestClient) -> None:
     )
     assert created.status_code == 201, created.text
     persona = created.json()
-    assert persona["avatar"] == {"data_url": avatar_url}
+    assert persona["avatar"]["data_url"].startswith("data:image/jpeg;base64,")
     assert persona["tags"] == [{"label": "Admin"}]
 
     patched = client.patch(
@@ -443,21 +473,21 @@ def test_locales_tools_skills_and_preview(client: TestClient) -> None:
 def test_defaults_and_system_lock(client: TestClient) -> None:
     enable(client)
     mine = client.post("/api/v1/personas", json=persona_body(name="Default me")).json()
-    set_default = client.put("/api/v1/persona-defaults", json={"persona_id": mine["id"]})
+    set_default = client.put("/api/v1/personas/default", json={"persona_id": mine["id"]})
     assert set_default.status_code == 200, set_default.text
-    current = client.get("/api/v1/persona-defaults").json()
+    current = client.get("/api/v1/personas/default").json()
     assert current["scope"] == "user"
     assert current["persona_id"] == mine["id"]
 
-    locked = client.put("/api/v1/admin/persona-defaults/lock", json={"locked": True})
+    locked = client.put("/api/v1/admin/personas/default/lock", json={"locked": True})
     assert locked.status_code == 200, locked.text
     blocked = client.put(
-        "/api/v1/persona-defaults",
+        "/api/v1/personas/default",
         json={"persona_id": "00000000-0000-0000-0000-000000000000"},
     )
     assert blocked.status_code == 409
     assert blocked.json()["detail"]["code"] == "default_locked"
-    unlocked = client.put("/api/v1/admin/persona-defaults/lock", json={"locked": False})
+    unlocked = client.put("/api/v1/admin/personas/default/lock", json={"locked": False})
     assert unlocked.status_code == 200
 
 
@@ -522,7 +552,8 @@ def test_admin_create_publish_archive_versions_diff_restore(client: TestClient) 
     restored = client.post(f"{api}/{persona['id']}/versions/1/restore")
     assert restored.status_code == 201, restored.text
     assert restored.json()["version"] == 3
-    assert restored.json()["is_current"] is False
+    assert restored.json()["is_current"] is True
+    assert restored.json()["published_at"] is not None
 
     with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
         actions = {

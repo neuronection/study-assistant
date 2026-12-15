@@ -1005,6 +1005,8 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "skill_versions.params": "SkillParams",
     "skill_versions.tool_keys": "StringList",
     "skill_versions.variables_schema": "SkillVariablesSchema",
+    "ai_persona_drafts.avatar": "PersonaAvatarDict",
+    "ai_persona_drafts.tags": "PersonaTagList",
     "ai_persona_versions.variables_schema": "PersonaVariablesSchema",
     "ai_persona_versions.generation_config": "PersonaGenerationConfig",
     "ai_persona_skill_defaults.variables": "PersonaSkillVariables",

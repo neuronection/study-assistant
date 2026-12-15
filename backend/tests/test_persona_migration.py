@@ -142,12 +142,30 @@ def test_head_seeds_three_builtins_and_a_system_default(tmp_path: Path) -> None:
     assert {
         "ai_personas",
         "ai_persona_versions",
+        "ai_persona_drafts",
         "ai_persona_locales",
         "ai_persona_tool_rules",
         "ai_persona_skill_defaults",
         "ai_persona_defaults",
         "skill_version_locales",
     } <= _tables(db_path)
+    assert {
+        "persona_id",
+        "revision",
+        "name",
+        "description",
+        "icon",
+        "accent",
+        "avatar",
+        "tags",
+        "copyable",
+        "version_id",
+        "updated_by",
+        "created_at",
+        "updated_at",
+    } <= _columns(db_path, "ai_persona_drafts")
+    with sqlite3.connect(db_path) as raw:
+        assert raw.execute("SELECT COUNT(*) FROM ai_persona_drafts").fetchone()[0] == 0
     assert {"persona_id", "persona_locale"} <= _columns(db_path, "chat_sessions")
     assert {
         "persona_version_id",
@@ -276,12 +294,126 @@ def test_media_tags_migration_up_down_round_trip(tmp_path: Path) -> None:
     command.downgrade(cfg, "0043_auth_step_up_proofs")
     assert "tags" not in _columns(db_path, "ai_personas")
     assert "avatar" not in _columns(db_path, "ai_personas")
+    assert "ai_persona_drafts" not in _tables(db_path)
 
     command.upgrade(cfg, "head")
     with sqlite3.connect(db_path) as raw:
         assert raw.execute("SELECT COUNT(*) FROM ai_personas").fetchone()[0] == 3
         rows = raw.execute("SELECT avatar, tags FROM ai_personas").fetchall()
         assert all(row == (None, "[]") for row in rows)
+
+
+def test_draft_table_limits_and_legacy_normalization_round_trip(tmp_path: Path) -> None:
+    db_path = tmp_path / "draft-limits.db"
+    cfg = _cfg(db_path)
+    command.upgrade(cfg, "0044_persona_media_tags")
+    first_id, second_id = _uid(), _uid()
+    version_id = _uid()
+    long_name = "Extremely long legacy persona name that exceeds forty characters"
+    with _connect(db_path) as connection:
+        now = datetime.now(UTC).isoformat()
+        for persona_id, key, name in (
+            (first_id, "legacy-one", long_name),
+            (second_id, "legacy-two", long_name + " 2"),
+        ):
+            connection.execute(
+                "INSERT INTO ai_personas "
+                "(id, key, seed_key, scope, user_id, scope_ref, name, name_normalized, "
+                " description, icon, accent, status, deleted_at, current_version_id, "
+                " forked_from_id, copyable, created_by, updated_by, created_at, updated_at) "
+                "VALUES (?, ?, NULL, 'system', NULL, NULL, ?, ?, ?, 'bogus-icon', "
+                " 'bogus-accent', 'draft', NULL, NULL, NULL, 1, NULL, NULL, ?, ?)",
+                (
+                    persona_id,
+                    key,
+                    name,
+                    name.casefold(),
+                    "D" * 180,
+                    now,
+                    now,
+                ),
+            )
+        connection.execute(
+            "INSERT INTO ai_persona_versions "
+            "(id, persona_id, version, default_locale, prompt_template, template_engine, "
+            " variables_schema, response_language, language_notes, generation_config, "
+            " content_hash, published_at, created_by, created_at) "
+            "VALUES (?, ?, 1, 'en-US-x-long', 'Hi', 'restricted', '{}', 'en-US-x-long', '', "
+            " '{}', ?, NULL, NULL, ?)",
+            (version_id, first_id, "0" * 64, now),
+        )
+        connection.execute(
+            "INSERT INTO ai_persona_locales "
+            "(id, version_id, locale, revision, name, description, language_notes, "
+            " prompt_template, status, source, source_hash, reviewed_by, reviewed_at, "
+            " content_hash) VALUES (?, ?, ?, 1, ?, ?, '', NULL, 'published', 'authored', "
+            " ?, NULL, NULL, ?)",
+            (
+                _uid(),
+                version_id,
+                "de-DE-x-long-locale-code",
+                "L" * 90,
+                "E" * 200,
+                "0" * 64,
+                "0" * 64,
+            ),
+        )
+
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db_path) as raw:
+        assert "ai_persona_drafts" in _tables(db_path)
+        assert raw.execute("SELECT COUNT(*) FROM ai_persona_drafts").fetchone()[0] == 0
+        people = raw.execute(
+            "SELECT name, name_normalized, description, icon, accent FROM ai_personas "
+            "WHERE id IN (?, ?) ORDER BY key",
+            (first_id, second_id),
+        ).fetchall()
+        assert len(people) == 2
+        assert all(len(row[0]) <= 40 and len(row[2]) <= 120 for row in people)
+        assert len({row[1] for row in people}) == 2
+        assert all(row[3] == "sparkles" and row[4] == "neutral" for row in people)
+        version = raw.execute(
+            "SELECT default_locale, response_language FROM ai_persona_versions WHERE id = ?",
+            (version_id,),
+        ).fetchone()
+        assert version == ("en-US-x-long"[:35], "en-US-x-long"[:35])
+        locale = raw.execute(
+            "SELECT locale, name, description FROM ai_persona_locales WHERE version_id = ?",
+            (version_id,),
+        ).fetchone()
+        assert len(locale[0]) <= 35 and len(locale[1]) <= 40 and len(locale[2]) <= 120
+        raw.execute(
+            "INSERT INTO ai_persona_drafts "
+            "(id, persona_id, revision, name, name_normalized, description, icon, accent, "
+            " avatar, tags, copyable, version_id, updated_by, created_at, updated_at) "
+            "VALUES (?, ?, 1, 'Draft', 'draft', '', 'sparkles', 'neutral', NULL, '[]', 1, "
+            " ?, NULL, ?, ?)",
+            (
+                _uid(),
+                first_id,
+                version_id,
+                datetime.now(UTC).isoformat(),
+                datetime.now(UTC).isoformat(),
+            ),
+        )
+        raw.commit()
+        connection = sqlite3.connect(db_path)
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("DELETE FROM ai_personas WHERE id = ?", (first_id,))
+        connection.commit()
+        assert (
+            connection.execute(
+                "SELECT COUNT(*) FROM ai_persona_drafts WHERE persona_id = ?", (first_id,)
+            ).fetchone()[0]
+            == 0
+        )
+        connection.close()
+
+    command.downgrade(cfg, "0044_persona_media_tags")
+    assert "ai_persona_drafts" not in _tables(db_path)
+    assert "avatar" in _columns(db_path, "ai_personas")
+    command.upgrade(cfg, "head")
+    assert "ai_persona_drafts" in _tables(db_path)
 
 
 def test_down_up_round_trip_drops_and_restores_the_persona_schema(tmp_path: Path) -> None:

@@ -205,6 +205,9 @@ from .persona import (
     AiPersonaDefault as AiPersonaDefault,
 )
 from .persona import (
+    AiPersonaDraft as AiPersonaDraft,
+)
+from .persona import (
     AiPersonaLocale as AiPersonaLocale,
 )
 from .persona import (

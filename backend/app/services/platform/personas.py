@@ -16,7 +16,9 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import io
 import json
+import os
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -24,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final, cast
 
+from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -53,6 +56,7 @@ from ...core.vocab import (
 from ...domain.models import (
     AiPersona,
     AiPersonaDefault,
+    AiPersonaDraft,
     AiPersonaLocale,
     AiPersonaSkillDefault,
     AiPersonaToolRule,
@@ -432,13 +436,22 @@ def check_persona_tool_escalation(
 
 
 def check_skill_activation(activation: str, *, task_skill: bool = False) -> None:
-    """Study accepts `always|off` only (S4); the task skill cannot be off."""
-    if activation not in {SkillActivation.ALWAYS.value, SkillActivation.OFF.value}:
+    """Study accepts `always|manual|off`; `manual` is stored for the picker.
+
+    `manual` is a valid contract activation (the chat tool runtime exposes
+    manual skills on demand); `available` stays outside study v1's surface.
+    The task skill must remain `always`.
+    """
+    if activation not in {
+        SkillActivation.ALWAYS.value,
+        SkillActivation.MANUAL.value,
+        SkillActivation.OFF.value,
+    }:
         raise PersonaError(
             "activation_unsupported",
-            "study supports only always|off skill activation",
+            "study supports only always|manual|off skill activation",
         )
-    if task_skill and activation == SkillActivation.OFF.value:
+    if task_skill and activation != SkillActivation.ALWAYS.value:
         raise PersonaError("task_skill_protected", "the task skill cannot be disabled")
 
 
@@ -749,6 +762,31 @@ def _default_persona(
         )
         if persona is not None and persona.status in _PERSONA_DEFAULT_STATUSES:
             return persona, "system_default"
+    configured = db.get(InstanceSetting, "ai.persona_default_key")
+    if configured is None:
+        configured = db.get(InstanceSetting, "ai.default_persona")
+    key = (
+        str(configured.value).strip()
+        if configured is not None
+        else str(os.environ.get("SA_PERSONA_DEFAULT_KEY", "")).strip()
+    )
+    if key:
+        candidate = db.scalars(
+            select(AiPersona).where(
+                AiPersona.key == key,
+                AiPersona.deleted_at.is_(None),
+            )
+        ).first()
+        if candidate is None:
+            candidate = db.get(AiPersona, key)
+        if (
+            candidate is not None
+            and candidate.deleted_at is None
+            and candidate.status in _PERSONA_DEFAULT_STATUSES
+            and _visible_persona(db, candidate.id, user_id=user_id, profile_id=profile_id)
+            is not None
+        ):
+            return candidate, "config"
     builtin = db.scalars(
         select(AiPersona).where(
             AiPersona.key == BUILTIN_DEFAULT_KEY,
@@ -1333,14 +1371,28 @@ CONTENT_LOCALE_RE: Final = re.compile(r"^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$")
 PERSONA_NAME_MAX: Final = 40
 PERSONA_DESCRIPTION_MAX: Final = 120
 PERSONA_NOTES_MAX: Final = 500
+PERSONA_PROMPT_SOFT_MAX: Final = 4000
+PERSONA_PROMPT_MAX: Final = 8192
+PERSONA_LOCALE_CODE_MAX: Final = 35
+PERSONA_LOCALE_NAME_MAX: Final = 40
 PERSONA_TAGS_MAX: Final = 8
 PERSONA_TAG_LABEL_MAX: Final = 32
 PERSONA_TAG_ICON_MAX: Final = 16
 PERSONA_AVATAR_MAX_BYTES: Final = 96 * 1024
 PERSONA_TAG_IMAGE_MAX_BYTES: Final = 32 * 1024
+PERSONA_MEDIA_TOTAL_MAX_BYTES: Final = 350 * 1024
+PERSONA_IMAGE_MAX_DIMENSION: Final = 4096
+PERSONA_IMAGE_MAX_PIXELS: Final = PERSONA_IMAGE_MAX_DIMENSION * PERSONA_IMAGE_MAX_DIMENSION
+PERSONA_AVATAR_LONG_EDGE: Final = 1024
+PERSONA_TAG_LONG_EDGE: Final = 256
 IMAGE_DATA_URL_RE: Final = re.compile(
     r"^data:image/(?P<kind>png|jpeg|webp);base64,(?P<data>[A-Za-z0-9+/]+={0,2})$"
 )
+IMAGE_MIME_BY_KIND: Final[dict[str, str]] = {
+    "png": "image/png",
+    "jpeg": "image/jpeg",
+    "webp": "image/webp",
+}
 GENERATION_CONFIG_KEYS: Final[frozenset[str]] = frozenset(
     {"temperature", "top_p", "max_tokens", "stop"}
 )
@@ -1420,9 +1472,9 @@ def validate_persona_metadata(
     accent: str,
     language_notes: str,
 ) -> tuple[str, str]:
-    cleaned_name = name.strip()
+    cleaned_name = " ".join(name.strip().split())
     if not 1 <= len(cleaned_name) <= PERSONA_NAME_MAX:
-        raise PersonaError("invalid_name", f"name must be 1-{PERSONA_NAME_MAX} characters")
+        raise PersonaError("name_invalid", f"name must be 1-{PERSONA_NAME_MAX} characters")
     if len(description) > PERSONA_DESCRIPTION_MAX:
         raise PersonaError(
             "invalid_description",
@@ -1440,29 +1492,172 @@ def validate_persona_metadata(
     return cleaned_name, description
 
 
+def _sniff_image_mime(decoded: bytes) -> str | None:
+    if decoded.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if decoded.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if len(decoded) >= 12 and decoded[:4] == b"RIFF" and decoded[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 def _matches_image_magic(kind: str, decoded: bytes) -> bool:
-    if kind == "png":
-        return decoded.startswith(b"\x89PNG\r\n\x1a\n")
-    if kind == "jpeg":
-        return decoded.startswith(b"\xff\xd8\xff")
-    return len(decoded) >= 12 and decoded[:4] == b"RIFF" and decoded[8:12] == b"WEBP"
+    return _sniff_image_mime(decoded) == IMAGE_MIME_BY_KIND.get(kind)
 
 
-def _validate_image_data_url(raw: Any, *, max_bytes: int, field_label: str, code: str) -> str:
+def _flatten_image_rgb(image: Image.Image) -> Image.Image:
+    if image.mode == "RGB":
+        return image
+    if image.mode in {"RGBA", "LA", "P"}:
+        canvas = Image.new("RGB", image.size, (255, 255, 255))
+        rgba = image.convert("RGBA")
+        canvas.paste(rgba, mask=rgba.split()[3])
+        return canvas
+    return image.convert("RGB")
+
+
+def _downscale_image(image: Image.Image, long_edge: int) -> Image.Image:
+    width, height = image.size
+    longest = max(width, height)
+    if longest <= long_edge:
+        return image
+    factor = long_edge / longest
+    return image.resize(
+        (max(1, round(width * factor)), max(1, round(height * factor))),
+        Image.Resampling.LANCZOS,
+    )
+
+
+def _encode_image(image: Image.Image, mime: str) -> bytes:
+    buffer = io.BytesIO()
+    if mime == "image/png":
+        image.save(buffer, format="PNG", optimize=True)
+    elif mime == "image/jpeg":
+        image.save(buffer, format="JPEG", quality=90, optimize=True)
+    else:
+        image.save(buffer, format="WEBP", quality=90, method=4)
+    return buffer.getvalue()
+
+
+def _normalize_persona_image(
+    decoded: bytes,
+    *,
+    kind: str,
+    max_bytes: int,
+    field_label: str,
+    code: str,
+    long_edge: int,
+) -> bytes:
+    mime = IMAGE_MIME_BY_KIND[kind]
+    if _sniff_image_mime(decoded) != mime:
+        raise PersonaError(code, f"{field_label} does not match its declared image type")
+    try:
+        # Header pass: verify() detects truncation and dimensions/pixel bombs
+        # are checked before any full decode allocates memory.
+        with Image.open(io.BytesIO(decoded)) as probe:
+            width, height = probe.size
+            if width <= 0 or height <= 0:
+                raise PersonaError(code, f"{field_label} has no pixels")
+            if (
+                width > PERSONA_IMAGE_MAX_DIMENSION
+                or height > PERSONA_IMAGE_MAX_DIMENSION
+                or width * height > PERSONA_IMAGE_MAX_PIXELS
+            ):
+                raise PersonaError(
+                    code,
+                    f"{field_label} exceeds {PERSONA_IMAGE_MAX_DIMENSION}x"
+                    f"{PERSONA_IMAGE_MAX_DIMENSION} pixels",
+                )
+            if getattr(probe, "n_frames", 1) != 1:
+                raise PersonaError(code, f"{field_label} animated images are not allowed")
+            probe.verify()
+        with Image.open(io.BytesIO(decoded)) as source:
+            source.load()
+            if getattr(source, "n_frames", 1) != 1:
+                raise PersonaError(code, f"{field_label} animated images are not allowed")
+            oriented = ImageOps.exif_transpose(source)
+            # A fresh copy without `info` strips EXIF/GPS and other metadata.
+            clean = oriented.copy()
+            clean.info = {}
+            if mime == "image/jpeg":
+                clean = _flatten_image_rgb(clean)
+            prepared = _downscale_image(clean, long_edge)
+            output = _encode_image(prepared, mime)
+    except PersonaError:
+        raise
+    except (
+        UnidentifiedImageError,
+        OSError,
+        SyntaxError,
+        ValueError,
+        Image.DecompressionBombError,
+    ) as error:
+        raise PersonaError(code, f"{field_label} could not be decoded") from error
+    if not output:
+        raise PersonaError(code, f"{field_label} could not be encoded")
+    if len(output) > max_bytes:
+        raise PersonaError(
+            code, f"{field_label} exceeds {max_bytes // 1024} KiB after canonical re-encoding"
+        )
+    return output
+
+
+def _canonical_data_url(
+    raw: Any,
+    *,
+    max_bytes: int,
+    field_label: str,
+    code: str,
+    long_edge: int,
+) -> str:
     if not isinstance(raw, str):
         raise PersonaError(code, f"{field_label} must be a png, jpeg or webp data URL")
     match = IMAGE_DATA_URL_RE.match(raw)
     if match is None:
         raise PersonaError(code, f"{field_label} must be a png, jpeg or webp data URL")
+    encoded = match.group("data")
+    # Pre-decode cap: base64 expands by 4/3; reject obviously over-cap
+    # payloads before allocating/decoding the bytes.
+    if (len(encoded) * 3) // 4 > max_bytes + 2:
+        raise PersonaError(code, f"{field_label} exceeds {max_bytes // 1024} KiB")
     try:
-        decoded = base64.b64decode(match.group("data"), validate=True)
+        decoded = base64.b64decode(encoded, validate=True)
     except (binascii.Error, ValueError) as error:
         raise PersonaError(code, f"{field_label} is not valid base64") from error
     if len(decoded) > max_bytes:
         raise PersonaError(code, f"{field_label} exceeds {max_bytes // 1024} KiB")
-    if not _matches_image_magic(match.group("kind"), decoded):
-        raise PersonaError(code, f"{field_label} does not match its declared image type")
-    return raw
+    kind = match.group("kind")
+    canonical = _normalize_persona_image(
+        decoded,
+        kind=kind,
+        max_bytes=max_bytes,
+        field_label=field_label,
+        code=code,
+        long_edge=long_edge,
+    )
+    encoded_out = base64.b64encode(canonical).decode("ascii")
+    return f"data:image/{kind};base64,{encoded_out}"
+
+
+def _media_decoded_bytes(avatar: dict[str, str] | None, tags: Sequence[dict[str, str]]) -> int:
+    total = 0
+    urls: list[str] = []
+    if avatar and avatar.get("data_url"):
+        urls.append(avatar["data_url"])
+    urls.extend(tag["image_url"] for tag in tags if tag.get("image_url"))
+    for url in urls:
+        _, _, encoded = url.partition(",")
+        total += (len(encoded) * 3) // 4
+    return total
+
+
+def _check_media_budget(avatar: dict[str, str] | None, tags: Sequence[dict[str, str]]) -> None:
+    if _media_decoded_bytes(avatar, tags) > PERSONA_MEDIA_TOTAL_MAX_BYTES:
+        raise PersonaError(
+            "media_budget_exceeded",
+            f"avatar and tag images exceed {PERSONA_MEDIA_TOTAL_MAX_BYTES // 1024} KiB decoded",
+        )
 
 
 def validate_persona_avatar(value: Any) -> dict[str, str] | None:
@@ -1473,11 +1668,12 @@ def validate_persona_avatar(value: Any) -> dict[str, str] | None:
     unknown = set(value) - {"data_url"}
     if unknown:
         raise PersonaError("invalid_avatar", "avatar may only contain data_url")
-    data_url = _validate_image_data_url(
+    data_url = _canonical_data_url(
         value.get("data_url"),
         max_bytes=PERSONA_AVATAR_MAX_BYTES,
         field_label="avatar",
         code="invalid_avatar",
+        long_edge=PERSONA_AVATAR_LONG_EDGE,
     )
     return {"data_url": data_url}
 
@@ -1527,13 +1723,15 @@ def validate_persona_tags(value: Any) -> list[dict[str, str]]:
             if not isinstance(raw_image, str):
                 raise PersonaError("invalid_tags", "tag image_url must be a string")
             if raw_image.strip():
-                clean_tag["image_url"] = _validate_image_data_url(
+                clean_tag["image_url"] = _canonical_data_url(
                     raw_image,
                     max_bytes=PERSONA_TAG_IMAGE_MAX_BYTES,
                     field_label="tag image_url",
                     code="invalid_tags",
+                    long_edge=PERSONA_TAG_LONG_EDGE,
                 )
         cleaned.append(clean_tag)
+    _check_media_budget(None, cleaned)
     return cleaned
 
 
@@ -1541,10 +1739,23 @@ def validate_response_language(value: str | None) -> str:
     cleaned = (value or "auto").strip()
     if not cleaned or cleaned.lower() == "auto":
         return "auto"
+    if len(cleaned) > PERSONA_LOCALE_CODE_MAX or CONTENT_LOCALE_RE.match(cleaned) is None:
+        raise PersonaError("response_language_invalid", "invalid response language code")
     try:
         normalise_language_tag(cleaned)
     except ValueError as error:
         raise PersonaError("response_language_invalid", str(error)) from error
+    return cleaned
+
+
+def validate_default_locale(value: str | None) -> str:
+    cleaned = (value or "en").strip()
+    if (
+        not cleaned
+        or len(cleaned) > PERSONA_LOCALE_CODE_MAX
+        or CONTENT_LOCALE_RE.match(cleaned) is None
+    ):
+        raise PersonaError("locale_invalid", f"invalid default locale '{cleaned}'")
     return cleaned
 
 
@@ -1571,17 +1782,17 @@ def validate_generation_config(value: dict[str, Any] | None) -> dict[str, Any]:
                 raise PersonaError("generation_config_invalid", "top_p must be 0-1")
             cleaned[key] = float(raw)
         elif key == "max_tokens":
-            if isinstance(raw, bool) or not isinstance(raw, int) or not 1 <= raw <= 200_000:
-                raise PersonaError("generation_config_invalid", "max_tokens must be 1-200000")
+            if isinstance(raw, bool) or not isinstance(raw, int) or not 1 <= raw <= 65_536:
+                raise PersonaError("generation_config_invalid", "max_tokens must be 1-65536")
             cleaned[key] = raw
         elif key == "stop":
             if (
                 not isinstance(raw, list)
                 or len(raw) > 4
-                or any(not isinstance(item, str) or len(item) > 100 for item in raw)
+                or any(not isinstance(item, str) or not 1 <= len(item) <= 64 for item in raw)
             ):
                 raise PersonaError(
-                    "generation_config_invalid", "stop must be up to 4 short strings"
+                    "generation_config_invalid", "stop must be up to 4 strings of 1-64 chars"
                 )
             cleaned[key] = list(raw)
     return cleaned
@@ -1625,13 +1836,35 @@ def validate_skill_defaults(db: Session, skills: Sequence[dict[str, Any]]) -> li
             raise PersonaError("not_chat_skill", str(error)) from error
         if skill.task != "chat":
             raise PersonaError("not_chat_skill", f"'{key}' is not a chat skill")
+        # Only a visible, published (active system-scope) pack version may be
+        # referenced; cross-tenant/course-scoped or inactive versions are
+        # rejected so a persona cannot pin hidden content.
+        active_system = db.scalars(
+            select(SkillVersion).where(
+                SkillVersion.skill_id == skill.id,
+                SkillVersion.scope_type == "system",
+                SkillVersion.scope_ref.is_(None),
+                SkillVersion.is_active.is_(True),
+            )
+        ).first()
+        if active_system is None:
+            raise PersonaError("skill_unavailable", f"skill '{key}' is not published")
         activation = str(entry.get("activation", "off"))
         check_skill_activation(activation, task_skill=key == "chat.answer")
         pinned = entry.get("skill_version_id")
         if pinned:
             version = db.get(SkillVersion, str(pinned))
-            if version is None or version.skill_id != skill.id:
-                raise PersonaError("skill_version_invalid", "pinned skill version is unknown")
+            if (
+                version is None
+                or version.skill_id != skill.id
+                or version.scope_type != "system"
+                or version.scope_ref is not None
+                or not version.is_active
+            ):
+                raise PersonaError(
+                    "skill_version_invalid",
+                    "pinned skill version must be a published system-scope version",
+                )
         variables = entry.get("variables") or {}
         if not isinstance(variables, dict) or any(
             not isinstance(value, (str, int, float, bool)) for value in variables.values()
@@ -1655,8 +1888,18 @@ def validate_locales(
     cleaned: list[dict[str, Any]] = []
     seen: set[str] = set()
     for entry in locales:
+        unknown = set(entry) - {
+            "locale",
+            "name",
+            "description",
+            "language_notes",
+            "prompt_template",
+            "source",
+        }
+        if unknown:
+            raise PersonaError("locale_invalid", "unknown locale fields are not accepted")
         locale = str(entry.get("locale", "")).strip()
-        if not CONTENT_LOCALE_RE.match(locale):
+        if len(locale) > PERSONA_LOCALE_CODE_MAX or not CONTENT_LOCALE_RE.match(locale):
             raise PersonaError("locale_invalid", f"invalid locale '{locale}'")
         if locale in seen:
             raise PersonaError("locale_invalid", f"duplicate locale '{locale}'")
@@ -1667,23 +1910,60 @@ def validate_locales(
                 "localized prompt templates are not supported in v1",
             )
         name = str(entry.get("name", "")).strip()
-        if not 1 <= len(name) <= 80:
-            raise PersonaError("locale_invalid", "localized name must be 1-80 characters")
+        if not 1 <= len(name) <= PERSONA_LOCALE_NAME_MAX:
+            raise PersonaError(
+                "locale_invalid",
+                f"localized name must be 1-{PERSONA_LOCALE_NAME_MAX} characters",
+            )
         description = str(entry.get("description", ""))
         if len(description) > PERSONA_DESCRIPTION_MAX:
             raise PersonaError("locale_invalid", "localized description is too long")
         notes = str(entry.get("language_notes", ""))
         if len(notes) > PERSONA_NOTES_MAX:
             raise PersonaError("locale_invalid", "localized language notes are too long")
+        source = str(entry.get("source") or ContentLocaleSource.AUTHORED.value)
+        if source not in {item.value for item in ContentLocaleSource}:
+            raise PersonaError("locale_invalid", "locale source must be authored or machine")
         cleaned.append(
             {
                 "locale": locale,
                 "name": name,
                 "description": description,
                 "language_notes": notes,
+                "source": source,
             }
         )
     return cleaned
+
+
+def _locale_content_hash(entry: Mapping[str, Any]) -> str:
+    payload = {
+        "locale": entry["locale"],
+        "name": entry["name"],
+        "description": entry.get("description", ""),
+        "language_notes": entry.get("language_notes", ""),
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def _locale_source_hash(
+    *,
+    default_locale: str,
+    name: str,
+    description: str,
+    language_notes: str,
+) -> str:
+    payload = {
+        "default_locale": default_locale,
+        "name": name,
+        "description": description,
+        "language_notes": language_notes,
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 def _version_content_hash(
@@ -1696,8 +1976,11 @@ def _version_content_hash(
     generation_config: dict[str, Any],
     rules: Sequence[tuple[str, str]],
     skills: Sequence[dict[str, Any]],
+    locales: Sequence[dict[str, Any]] = (),
+    default_locale: str = "en",
 ) -> str:
     payload = {
+        "default_locale": default_locale,
         "prompt_template": prompt_template,
         "template_engine": template_engine,
         "variables_schema": variables_schema,
@@ -1718,19 +2001,64 @@ def _version_content_hash(
             ),
             key=lambda item: item["skill_key"],
         ),
+        "locale_variants": sorted(
+            (
+                {
+                    "locale": entry["locale"],
+                    "name": entry["name"],
+                    "description": entry.get("description", ""),
+                    "language_notes": entry.get("language_notes", ""),
+                    "source": entry.get("source", ContentLocaleSource.AUTHORED.value),
+                }
+                for entry in locales
+            ),
+            key=lambda item: item["locale"],
+        ),
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _latest_locale_rows(
+    db: Session, version: AiPersonaVersion | None
+) -> dict[str, AiPersonaLocale]:
+    if version is None:
+        return {}
+    rows = list(
+        db.scalars(
+            select(AiPersonaLocale)
+            .where(AiPersonaLocale.version_id == version.id)
+            .order_by(AiPersonaLocale.locale, AiPersonaLocale.revision)
+        )
+    )
+    latest: dict[str, AiPersonaLocale] = {}
+    for row in rows:
+        latest[row.locale] = row
+    return latest
 
 
 def _write_locales(
     db: Session,
     version: AiPersonaVersion,
     locales: Sequence[dict[str, Any]],
+    *,
+    published: bool,
+    default_locale: str,
+    source_name: str,
+    source_description: str,
+    source_language_notes: str,
+    previous: Mapping[str, AiPersonaLocale] | None = None,
 ) -> None:
-    """Insert new immutable locale revisions (never mutate an old row)."""
+    """Insert new immutable locale revision rows (never mutate content in place)."""
+    source_hash = _locale_source_hash(
+        default_locale=default_locale,
+        name=source_name,
+        description=source_description,
+        language_notes=source_language_notes,
+    )
+    prior = previous if previous is not None else _latest_locale_rows(db, version)
     for entry in locales:
-        previous = db.scalars(
+        existing_same_version = db.scalars(
             select(AiPersonaLocale)
             .where(
                 AiPersonaLocale.version_id == version.id,
@@ -1738,7 +2066,20 @@ def _write_locales(
             )
             .order_by(AiPersonaLocale.revision.desc())
         ).first()
-        revision = (previous.revision + 1) if previous is not None else 1
+        revision = (existing_same_version.revision + 1) if existing_same_version is not None else 1
+        content_hash = _locale_content_hash(entry)
+        source = str(entry.get("source") or ContentLocaleSource.AUTHORED.value)
+        previous_row = prior.get(entry["locale"])
+        reviewed_by = None
+        reviewed_at = None
+        if (
+            previous_row is not None
+            and previous_row.content_hash == content_hash
+            and previous_row.source_hash == source_hash
+            and previous_row.source == source
+        ):
+            reviewed_by = previous_row.reviewed_by
+            reviewed_at = previous_row.reviewed_at
         db.add(
             AiPersonaLocale(
                 version_id=version.id,
@@ -1748,14 +2089,16 @@ def _write_locales(
                 description=entry["description"],
                 language_notes=entry["language_notes"],
                 prompt_template=None,
-                status=ContentLocaleStatus.PUBLISHED.value,
-                source=ContentLocaleSource.AUTHORED.value,
-                source_hash=hashlib.sha256(
-                    f"authored:{entry['locale']}:{revision}".encode()
-                ).hexdigest(),
-                content_hash=hashlib.sha256(
-                    json.dumps(entry, sort_keys=True, separators=(",", ":")).encode()
-                ).hexdigest(),
+                status=(
+                    ContentLocaleStatus.PUBLISHED.value
+                    if published
+                    else ContentLocaleStatus.DRAFT.value
+                ),
+                source=source,
+                source_hash=source_hash,
+                reviewed_by=reviewed_by,
+                reviewed_at=reviewed_at,
+                content_hash=content_hash,
             )
         )
 
@@ -1797,23 +2140,15 @@ def _source_skills(db: Session, version: AiPersonaVersion | None) -> list[dict[s
 
 
 def _source_locales(db: Session, version: AiPersonaVersion | None) -> list[dict[str, Any]]:
-    if version is None:
-        return []
     return [
         {
             "locale": row.locale,
             "name": row.name,
             "description": row.description,
             "language_notes": row.language_notes,
+            "source": row.source,
         }
-        for row in db.scalars(
-            select(AiPersonaLocale)
-            .where(
-                AiPersonaLocale.version_id == version.id,
-                AiPersonaLocale.status == ContentLocaleStatus.PUBLISHED.value,
-            )
-            .order_by(AiPersonaLocale.locale, AiPersonaLocale.revision)
-        )
+        for _locale, row in sorted(_latest_locale_rows(db, version).items())
     ]
 
 
@@ -1833,13 +2168,18 @@ def _add_version(
     locales: Sequence[dict[str, Any]],
     published: bool,
     created_by: str | None,
+    default_locale: str = "en",
+    source_name: str | None = None,
+    source_description: str | None = None,
+    previous_locales: Mapping[str, AiPersonaLocale] | None = None,
     now: datetime | None = None,
 ) -> AiPersonaVersion:
     moment = now or utcnow()
+    clean_default = validate_default_locale(default_locale)
     row = AiPersonaVersion(
         persona_id=persona.id,
         version=version,
-        default_locale="en",
+        default_locale=clean_default,
         prompt_template=prompt_template,
         template_engine=template_engine,
         variables_schema=variables_schema,
@@ -1855,6 +2195,8 @@ def _add_version(
             generation_config=generation_config,
             rules=rules,
             skills=skills,
+            locales=locales,
+            default_locale=clean_default,
         ),
         published_at=moment if published else None,
         created_by=created_by,
@@ -1875,7 +2217,19 @@ def _add_version(
             )
         )
     if locales:
-        _write_locales(db, row, locales)
+        _write_locales(
+            db,
+            row,
+            locales,
+            published=published,
+            default_locale=clean_default,
+            source_name=source_name if source_name is not None else persona.name,
+            source_description=(
+                source_description if source_description is not None else persona.description
+            ),
+            source_language_notes=language_notes,
+            previous=previous_locales,
+        )
     db.flush()
     return row
 
@@ -2016,13 +2370,64 @@ def persona_skill_defaults(db: Session, version: AiPersonaVersion) -> list[AiPer
 
 
 def persona_locales(db: Session, version: AiPersonaVersion) -> list[AiPersonaLocale]:
-    return list(
+    rows = list(
         db.scalars(
             select(AiPersonaLocale)
             .where(AiPersonaLocale.version_id == version.id)
             .order_by(AiPersonaLocale.locale, AiPersonaLocale.revision)
         )
     )
+    latest: dict[str, AiPersonaLocale] = {}
+    for row in rows:
+        latest[row.locale] = row
+    return sorted(latest.values(), key=lambda row: row.locale)
+
+
+def persona_draft(db: Session, persona: AiPersona) -> AiPersonaDraft | None:
+    return db.scalars(select(AiPersonaDraft).where(AiPersonaDraft.persona_id == persona.id)).first()
+
+
+def _next_version_number(db: Session, persona: AiPersona) -> int:
+    latest = _latest_version(db, persona.id)
+    return (latest.version + 1) if latest is not None else 1
+
+
+def _ensure_unique_draft_name(
+    db: Session,
+    normalized: str,
+    *,
+    scope: str,
+    user_id: str | None,
+    profile_id: str | None,
+    exclude_persona_id: str,
+) -> None:
+    statement = (
+        select(AiPersonaDraft)
+        .join(AiPersona, AiPersona.id == AiPersonaDraft.persona_id)
+        .where(
+            AiPersona.scope == scope,
+            AiPersona.deleted_at.is_(None),
+            AiPersona.id != exclude_persona_id,
+            AiPersonaDraft.name_normalized == normalized,
+        )
+    )
+    if scope == PersonaScope.USER.value:
+        statement = statement.where(AiPersona.user_id == user_id, AiPersona.scope_ref == profile_id)
+    if db.scalars(statement).first() is not None:
+        raise PersonaError("duplicate_name", "a persona with that name already exists")
+
+
+def _draft_identity(persona: AiPersona, draft: AiPersonaDraft | None) -> dict[str, Any]:
+    source = draft if draft is not None else persona
+    return {
+        "name": source.name,
+        "description": source.description,
+        "icon": source.icon,
+        "accent": source.accent,
+        "avatar": dict(source.avatar) if source.avatar is not None else None,
+        "tags": [dict(tag) for tag in (source.tags or [])],
+        "copyable": source.copyable,
+    }
 
 
 def create_persona(
@@ -2043,6 +2448,7 @@ def create_persona(
     variables_schema: dict[str, Any] | None = None,
     template_engine: str | None = None,
     response_language: str = "auto",
+    default_locale: str | None = None,
     language_notes: str = "",
     generation_config: dict[str, Any] | None = None,
     tool_rules: Sequence[dict[str, Any]] | None = None,
@@ -2051,6 +2457,7 @@ def create_persona(
     status: str | None = None,
     seed_key: str | None = None,
     forked_from_id: str | None = None,
+    reencode_media: bool = True,
 ) -> AiPersona:
     if scope not in {item.value for item in PersonaScope}:
         raise PersonaError("invalid_scope", "scope must be system or user")
@@ -2065,8 +2472,14 @@ def create_persona(
         accent=accent,
         language_notes=language_notes,
     )
-    clean_avatar = validate_persona_avatar(avatar)
-    clean_tags = validate_persona_tags(tags)
+    if reencode_media:
+        clean_avatar = validate_persona_avatar(avatar)
+        clean_tags = validate_persona_tags(tags)
+    else:
+        clean_avatar = dict(avatar) if avatar is not None else None
+        clean_tags = [dict(tag) for tag in (tags or [])]
+    _check_media_budget(clean_avatar, clean_tags)
+    default_locale = validate_default_locale(default_locale)
     normalized = normalize_persona_name(name)
     _ensure_unique_name(
         db,
@@ -2138,6 +2551,9 @@ def create_persona(
         locales=clean_locales,
         published=published,
         created_by=actor_id,
+        default_locale=default_locale,
+        source_name=name,
+        source_description=description,
     )
     if published:
         persona.current_version_id = version.id
@@ -2161,38 +2577,57 @@ def update_persona(
     variables_schema: dict[str, Any] | None = None,
     template_engine: str | None = None,
     response_language: str | None = None,
+    default_locale: str | None = None,
     language_notes: str | None = None,
     generation_config: dict[str, Any] | None = None,
     tool_rules: Sequence[dict[str, Any]] | None = None,
     skill_defaults: Sequence[dict[str, Any]] | None = None,
     locales: Sequence[dict[str, Any]] | None = None,
 ) -> AiPersonaVersion:
-    source = _source_version(db, persona)
-    next_version = (source.version + 1) if source is not None else 1
-    resolved_name = name if name is not None else persona.name
-    resolved_description = description if description is not None else persona.description
-    resolved_icon = icon if icon is not None else persona.icon
-    resolved_accent = accent if accent is not None else persona.accent
+    is_system = persona.scope == PersonaScope.SYSTEM.value
+    if is_system:
+        # Serialize concurrent admin draft writes on PostgreSQL; SQLite
+        # ignores FOR UPDATE but the CAS revision check still guards stale
+        # callers.
+        db.scalars(select(AiPersona).where(AiPersona.id == persona.id).with_for_update()).first()
+    draft = persona_draft(db, persona) if is_system else None
+    if is_system:
+        if draft is not None and draft.version_id:
+            source = db.get(AiPersonaVersion, draft.version_id)
+            if source is not None and source.persona_id != persona.id:
+                source = None
+        else:
+            source = None
+        if source is None:
+            source = pointer_version(db, persona) or _latest_version(db, persona.id)
+    else:
+        source = _latest_version(db, persona.id)
+    identity = _draft_identity(persona, draft)
+    previous_locales = _latest_locale_rows(db, source)
+    next_version = _next_version_number(db, persona)
+    resolved_name = name if name is not None else identity["name"]
+    resolved_description = description if description is not None else identity["description"]
+    resolved_icon = icon if icon is not None else identity["icon"]
+    resolved_accent = accent if accent is not None else identity["accent"]
     resolved_avatar = (
         validate_persona_avatar(avatar)
         if not isinstance(avatar, _AvatarOmitted)
-        else (dict(persona.avatar) if persona.avatar is not None else None)
+        else identity["avatar"]
     )
-    resolved_tags = (
-        validate_persona_tags(tags)
-        if tags is not None
-        else [dict(tag) for tag in (persona.tags or [])]
+    resolved_tags = validate_persona_tags(tags) if tags is not None else identity["tags"]
+    _check_media_budget(resolved_avatar, resolved_tags)
+    resolved_copyable = copyable if copyable is not None else identity["copyable"]
+    notes = (
+        language_notes
+        if language_notes is not None
+        else (source.language_notes if source is not None else "")
     )
     resolved_name, resolved_description = validate_persona_metadata(
         name=resolved_name,
         description=resolved_description,
         icon=resolved_icon,
         accent=resolved_accent,
-        language_notes=(
-            language_notes
-            if language_notes is not None
-            else (source.language_notes if source is not None else "")
-        ),
+        language_notes=notes,
     )
     normalized = normalize_persona_name(resolved_name)
     _ensure_unique_name(
@@ -2203,6 +2638,15 @@ def update_persona(
         profile_id=persona.scope_ref,
         exclude_id=persona.id,
     )
+    if is_system:
+        _ensure_unique_draft_name(
+            db,
+            normalized,
+            scope=persona.scope,
+            user_id=persona.user_id,
+            profile_id=persona.scope_ref,
+            exclude_persona_id=persona.id,
+        )
     prompt = (
         prompt_template
         if prompt_template is not None
@@ -2223,10 +2667,10 @@ def update_persona(
         if response_language is not None
         else (source.response_language if source is not None else "auto")
     )
-    notes = (
-        language_notes
-        if language_notes is not None
-        else (source.language_notes if source is not None else "")
+    resolved_default_locale = validate_default_locale(
+        default_locale
+        if default_locale is not None
+        else (source.default_locale if source is not None else "en")
     )
     generation = validate_generation_config(
         generation_config
@@ -2247,7 +2691,7 @@ def update_persona(
     clean_locales = (
         validate_locales(list(locales)) if locales is not None else _source_locales(db, source)
     )
-    published = persona.scope == PersonaScope.USER.value
+    published = not is_system
     version = _add_version(
         db,
         persona,
@@ -2263,7 +2707,46 @@ def update_persona(
         locales=clean_locales,
         published=published,
         created_by=actor_id,
+        default_locale=resolved_default_locale,
+        source_name=resolved_name,
+        source_description=resolved_description,
+        previous_locales=previous_locales,
     )
+    if is_system:
+        now = utcnow()
+        if draft is None:
+            draft = AiPersonaDraft(
+                persona_id=persona.id,
+                revision=1,
+                name=resolved_name,
+                name_normalized=normalized,
+                description=resolved_description,
+                icon=resolved_icon,
+                accent=resolved_accent,
+                avatar=cast(PersonaAvatarDict | None, resolved_avatar),
+                tags=cast(PersonaTagList, resolved_tags),
+                copyable=bool(resolved_copyable),
+                version_id=version.id,
+                updated_by=actor_id,
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(draft)
+        else:
+            draft.revision += 1
+            draft.name = resolved_name
+            draft.name_normalized = normalized
+            draft.description = resolved_description
+            draft.icon = resolved_icon
+            draft.accent = resolved_accent
+            draft.avatar = cast(PersonaAvatarDict | None, resolved_avatar)
+            draft.tags = cast(PersonaTagList, resolved_tags)
+            draft.copyable = bool(resolved_copyable)
+            draft.version_id = version.id
+            draft.updated_by = actor_id
+            draft.updated_at = now
+        db.flush()
+        return version
     persona.name = resolved_name
     persona.name_normalized = normalized
     persona.description = resolved_description
@@ -2274,9 +2757,8 @@ def update_persona(
     if copyable is not None:
         persona.copyable = copyable
     persona.updated_by = actor_id
-    if published:
-        persona.current_version_id = version.id
-        persona.status = PersonaStatus.PUBLISHED.value
+    persona.current_version_id = version.id
+    persona.status = PersonaStatus.PUBLISHED.value
     db.flush()
     return version
 
@@ -2288,17 +2770,101 @@ def replace_locales(
     actor_id: str | None,
     locales: Sequence[dict[str, Any]],
 ) -> AiPersonaVersion:
-    source = _source_version(db, persona)
-    if source is None:
+    return update_persona(
+        db,
+        persona,
+        actor_id=actor_id,
+        locales=locales,
+    )
+
+
+def review_persona_locale(
+    db: Session,
+    persona: AiPersona,
+    *,
+    locale: str,
+    actor_id: str | None,
+    admin: bool = False,
+) -> AiPersonaLocale:
+    draft = persona_draft(db, persona) if admin else None
+    version: AiPersonaVersion | None = None
+    if draft is not None and draft.version_id:
+        version = db.get(AiPersonaVersion, draft.version_id)
+    if version is None:
+        version = pointer_version(db, persona) or _latest_version(db, persona.id)
+    if version is None:
         raise PersonaError("version_not_found", "persona has no version")
-    clean = validate_locales(list(locales))
-    _write_locales(db, source, clean)
+    rows = _latest_locale_rows(db, version)
+    row = rows.get(locale)
+    if row is None:
+        raise PersonaError("locale_not_found", "locale variant not found")
+    identity = _draft_identity(persona, draft)
+    expected_source_hash = _locale_source_hash(
+        default_locale=version.default_locale,
+        name=identity["name"],
+        description=identity["description"],
+        language_notes=version.language_notes,
+    )
+    if row.source_hash != expected_source_hash:
+        raise PersonaError("locale_stale", "locale source changed; reload before reviewing")
+    reviewed = AiPersonaLocale(
+        version_id=version.id,
+        locale=row.locale,
+        revision=row.revision + 1,
+        name=row.name,
+        description=row.description,
+        language_notes=row.language_notes,
+        prompt_template=None,
+        status=row.status,
+        source=row.source,
+        source_hash=row.source_hash,
+        reviewed_by=actor_id,
+        reviewed_at=utcnow(),
+        content_hash=row.content_hash,
+    )
+    db.add(reviewed)
     persona.updated_by = actor_id
     db.flush()
-    return source
+    return reviewed
+
+
+def _release_defaults(db: Session, persona: AiPersona, *, action: str) -> None:
+    rows = list(
+        db.scalars(select(AiPersonaDefault).where(AiPersonaDefault.persona_id == persona.id))
+    )
+    if not rows:
+        return
+    locked_system = any(row.scope == "system" and row.locked for row in rows)
+    if locked_system:
+        raise PersonaError(
+            "default_locked",
+            f"cannot {action} a locked system default persona",
+        )
+    builtin = db.scalars(
+        select(AiPersona).where(
+            AiPersona.key == BUILTIN_DEFAULT_KEY,
+            AiPersona.scope == PersonaScope.SYSTEM.value,
+            AiPersona.deleted_at.is_(None),
+            AiPersona.id != persona.id,
+        )
+    ).first()
+    for row in rows:
+        if (
+            row.scope == "system"
+            and builtin is not None
+            and builtin.status == PersonaStatus.PUBLISHED.value
+        ):
+            row.persona_id = builtin.id
+        else:
+            db.delete(row)
+    db.flush()
 
 
 def delete_persona(db: Session, persona: AiPersona, *, actor_id: str | None) -> None:
+    _release_defaults(db, persona, action="delete")
+    draft = persona_draft(db, persona)
+    if draft is not None:
+        db.delete(draft)
     persona.deleted_at = utcnow()
     persona.updated_by = actor_id
     db.flush()
@@ -2308,10 +2874,12 @@ def duplicate_persona(
     db: Session,
     source: AiPersona,
     *,
-    user_id: str,
-    profile_id: str,
+    user_id: str | None = None,
+    profile_id: str | None = None,
     actor_id: str,
     name: str | None = None,
+    scope: str = PersonaScope.USER.value,
+    status: str | None = None,
 ) -> tuple[AiPersona, list[str]]:
     if not source.copyable:
         raise PersonaError("not_copyable", "this persona cannot be copied")
@@ -2322,30 +2890,43 @@ def duplicate_persona(
     rules = _source_rules(db, version)
     kept_rules = [(key, mode) for key, mode in rules if key in known_tools]
     dropped = sorted(key for key, _mode in rules if key not in known_tools)
-    target_name = (name or f"{source.name} copy").strip()[:PERSONA_NAME_MAX]
+    raw_base = (name if name is not None else f"{source.name} copy").strip()
+    if not raw_base:
+        raise PersonaError("name_invalid", "name must be non-empty")
+    base_name = raw_base[:PERSONA_NAME_MAX]
+    target_name = base_name
     counter = 2
-    while (
-        db.scalars(
-            select(AiPersona).where(
-                AiPersona.scope == PersonaScope.USER.value,
-                AiPersona.user_id == user_id,
-                AiPersona.scope_ref == profile_id,
-                AiPersona.name_normalized == normalize_persona_name(target_name),
-                AiPersona.deleted_at.is_(None),
+    while True:
+        statement = select(AiPersona).where(
+            AiPersona.scope == scope,
+            AiPersona.name_normalized == normalize_persona_name(target_name),
+            AiPersona.deleted_at.is_(None),
+        )
+        if scope == PersonaScope.USER.value:
+            statement = statement.where(
+                AiPersona.user_id == user_id, AiPersona.scope_ref == profile_id
             )
-        ).first()
-        is not None
-    ):
+        if db.scalars(statement).first() is None:
+            break
         suffix = f" {counter}"
-        target_name = f"{(name or source.name)[: PERSONA_NAME_MAX - len(suffix)]}{suffix}"
+        target_name = f"{raw_base[: PERSONA_NAME_MAX - len(suffix)]}{suffix}"
         counter += 1
     skills = _source_skills(db, version)
     locales = _source_locales(db, version)
+    resolved_scope = scope
+    if resolved_scope == PersonaScope.SYSTEM.value:
+        owner_user_id = None
+        owner_profile_id = None
+        target_status = status or PersonaStatus.DRAFT.value
+    else:
+        owner_user_id = user_id
+        owner_profile_id = profile_id
+        target_status = status or PersonaStatus.PUBLISHED.value
     persona = create_persona(
         db,
-        scope=PersonaScope.USER.value,
-        user_id=user_id,
-        profile_id=profile_id,
+        scope=resolved_scope,
+        user_id=owner_user_id,
+        profile_id=owner_profile_id,
         actor_id=actor_id,
         name=target_name,
         description=source.description,
@@ -2361,6 +2942,7 @@ def duplicate_persona(
         # whether the source text is copyable.
         template_engine=RESTRICTED_ENGINE,
         response_language=version.response_language,
+        default_locale=version.default_locale,
         language_notes=version.language_notes,
         generation_config=dict(version.generation_config or {}),
         tool_rules=[{"tool_key": key, "mode": mode} for key, mode in kept_rules],
@@ -2375,8 +2957,9 @@ def duplicate_persona(
             for entry in skills
         ],
         locales=locales,
-        status=PersonaStatus.PUBLISHED.value,
+        status=target_status,
         forked_from_id=source.id,
+        reencode_media=False,
     )
     return persona, dropped
 
@@ -2487,6 +3070,25 @@ def default_for_user(
     return persona, system_row, source
 
 
+def effective_system_default(
+    db: Session,
+) -> tuple[AiPersona | None, str, AiPersonaDefault | None]:
+    system_row = db.scalars(
+        select(AiPersonaDefault).where(AiPersonaDefault.scope == PersonaScope.SYSTEM.value)
+    ).first()
+    if system_row is not None:
+        persona = db.get(AiPersona, system_row.persona_id)
+        if (
+            persona is not None
+            and persona.deleted_at is None
+            and persona.scope == PersonaScope.SYSTEM.value
+            and persona.status in _PERSONA_DEFAULT_STATUSES
+        ):
+            return persona, "system", system_row
+    persona, source = _default_persona(db, user_id=None, profile_id=None)
+    return persona, source, system_row
+
+
 def publish_persona(
     db: Session,
     persona: AiPersona,
@@ -2494,16 +3096,55 @@ def publish_persona(
     actor_id: str | None,
     confirm_diff_hash: str,
 ) -> AiPersonaVersion:
+    draft = db.scalars(
+        select(AiPersonaDraft).where(AiPersonaDraft.persona_id == persona.id).with_for_update()
+    ).first()
+    expected = persona_diff_hash(db, persona)
+    if confirm_diff_hash != expected:
+        raise PersonaError("diff_changed", "the diff changed; reload before publishing")
     current = pointer_version(db, persona)
+    if draft is not None:
+        working = db.get(AiPersonaVersion, draft.version_id) if draft.version_id else None
+        if working is None or working.persona_id != persona.id:
+            working = _latest_version(db, persona.id)
+        if working is None:
+            raise PersonaError("version_not_found", "persona has no version")
+        now = utcnow()
+        persona.name = draft.name
+        persona.name_normalized = draft.name_normalized
+        persona.description = draft.description
+        persona.icon = draft.icon
+        persona.accent = draft.accent
+        persona.avatar = cast(
+            PersonaAvatarDict | None, dict(draft.avatar) if draft.avatar is not None else None
+        )
+        persona.tags = cast(PersonaTagList, [dict(tag) for tag in (draft.tags or [])])
+        persona.copyable = draft.copyable
+        working.published_at = now
+        for locale_row in db.scalars(
+            select(AiPersonaLocale).where(AiPersonaLocale.version_id == working.id)
+        ):
+            locale_row.status = ContentLocaleStatus.PUBLISHED.value
+        persona.current_version_id = working.id
+        persona.status = PersonaStatus.PUBLISHED.value
+        persona.updated_by = actor_id
+        db.delete(draft)
+        db.flush()
+        return working
     latest = _latest_version(db, persona.id)
     if latest is None:
         raise PersonaError("version_not_found", "persona has no version")
     if current is not None and latest.id == current.id:
+        # Idempotent retry of an already-current publish: the caller
+        # confirmed the current diff hash, so return the current version.
+        return current
+    if current is None and persona.status != PersonaStatus.DRAFT.value:
         raise PersonaError("no_draft", "there is no draft version to publish")
-    expected = persona_diff_hash(db, persona)
-    if confirm_diff_hash != expected:
-        raise PersonaError("diff_changed", "the diff changed; reload before publishing")
     latest.published_at = utcnow()
+    for locale_row in db.scalars(
+        select(AiPersonaLocale).where(AiPersonaLocale.version_id == latest.id)
+    ):
+        locale_row.status = ContentLocaleStatus.PUBLISHED.value
     persona.current_version_id = latest.id
     persona.status = PersonaStatus.PUBLISHED.value
     persona.updated_by = actor_id
@@ -2511,7 +3152,18 @@ def publish_persona(
     return latest
 
 
+def discard_persona_draft(db: Session, persona: AiPersona, *, actor_id: str | None) -> bool:
+    draft = persona_draft(db, persona)
+    if draft is None:
+        return False
+    db.delete(draft)
+    persona.updated_by = actor_id
+    db.flush()
+    return True
+
+
 def archive_persona(db: Session, persona: AiPersona, *, actor_id: str | None) -> None:
+    _release_defaults(db, persona, action="archive")
     persona.status = PersonaStatus.ARCHIVED.value
     persona.updated_by = actor_id
     db.flush()
@@ -2524,8 +3176,17 @@ def restore_persona_version(
     source_version: AiPersonaVersion,
     actor_id: str | None,
 ) -> AiPersonaVersion:
-    latest = latest_version(db, persona)
-    next_version = (latest.version + 1) if latest is not None else 1
+    """Restore a version as a new published version.
+
+    Identity/media stay persona-level (version-only restore rule): the
+    restored version reproduces prompt/tools/skills/generation/locales and
+    locale provenance. Any pending draft is discarded because the restore is
+    already a published state change.
+    """
+    next_version = _next_version_number(db, persona)
+    draft = persona_draft(db, persona)
+    if draft is not None:
+        db.delete(draft)
     engine, schema = validate_persona_save(
         template=source_version.prompt_template,
         variables_schema=dict(source_version.variables_schema or {}),
@@ -2545,9 +3206,15 @@ def restore_persona_version(
         rules=_source_rules(db, source_version),
         skills=_source_skills(db, source_version),
         locales=_source_locales(db, source_version),
-        published=False,
+        published=True,
         created_by=actor_id,
+        default_locale=source_version.default_locale,
+        source_name=persona.name,
+        source_description=persona.description,
+        previous_locales=_latest_locale_rows(db, source_version),
     )
+    persona.current_version_id = version.id
+    persona.status = PersonaStatus.PUBLISHED.value
     persona.updated_by = actor_id
     db.flush()
     return version
@@ -2559,23 +3226,17 @@ def move_persona_to_draft(
     *,
     actor_id: str | None,
 ) -> AiPersonaVersion:
-    """Move a published/archived persona back to draft without mutating history.
-
-    A new immutable version is copied from the current published pointer, the
-    pointer is cleared and the persona status becomes ``draft``. New
-    conversations therefore fall back to the next scope (a draft is never
-    selectable), while existing pinned conversations keep resolving the last
-    published version (``resolve_turn_persona``). Historical versions,
-    locales, tool rules and skills are never touched.
-    """
+    """Move a published/archived persona back to draft without mutating history."""
     source = pointer_version(db, persona)
     if source is None or source.published_at is None:
         raise PersonaError(
             "no_published_version",
             "persona has no published version to move to draft",
         )
-    latest = latest_version(db, persona)
-    next_version = (latest.version + 1) if latest is not None else 1
+    draft = persona_draft(db, persona)
+    if draft is not None:
+        db.delete(draft)
+    next_version = _next_version_number(db, persona)
     engine, schema = validate_persona_save(
         template=source.prompt_template,
         variables_schema=dict(source.variables_schema or {}),
@@ -2597,6 +3258,10 @@ def move_persona_to_draft(
         locales=_source_locales(db, source),
         published=False,
         created_by=actor_id,
+        default_locale=source.default_locale,
+        source_name=persona.name,
+        source_description=persona.description,
+        previous_locales=_latest_locale_rows(db, source),
     )
     persona.current_version_id = None
     persona.status = PersonaStatus.DRAFT.value
@@ -2605,15 +3270,39 @@ def move_persona_to_draft(
     return version
 
 
+def _identity_snapshot(source: AiPersona | AiPersonaDraft) -> dict[str, Any]:
+    return {
+        "name": source.name,
+        "description": source.description,
+        "icon": source.icon,
+        "accent": source.accent,
+        "avatar": dict(source.avatar) if source.avatar is not None else None,
+        "tags": [dict(tag) for tag in (source.tags or [])],
+        "copyable": source.copyable,
+    }
+
+
 def persona_diff_hash(db: Session, persona: AiPersona) -> str:
     current = pointer_version(db, persona)
     latest = latest_version(db, persona)
+    draft = persona_draft(db, persona)
+    identity = _identity_snapshot(draft if draft is not None else persona)
     payload = {
         "persona_id": persona.id,
         "current_version_id": current.id if current is not None else None,
         "current_hash": current.content_hash if current is not None else None,
         "latest_version_id": latest.id if latest is not None else None,
         "latest_hash": latest.content_hash if latest is not None else None,
+        "draft": (
+            {
+                "id": draft.id,
+                "revision": draft.revision,
+                "version_id": draft.version_id,
+            }
+            if draft is not None
+            else None
+        ),
+        "identity": identity,
     }
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
@@ -2626,6 +3315,7 @@ def persona_version_diff(
     import difflib
 
     base = pointer_version(db, persona)
+    draft = persona_draft(db, persona)
     base_prompt = base.prompt_template if base is not None else ""
     prompt_diff = "\n".join(
         difflib.unified_diff(
@@ -2636,6 +3326,13 @@ def persona_version_diff(
             lineterm="",
         )
     )
+    before_identity = _identity_snapshot(persona)
+    after_source: AiPersona | AiPersonaDraft = (
+        draft if draft is not None and draft.version_id == version.id else persona
+    )
+    after_identity = _identity_snapshot(after_source)
+    before_locales = _source_locales(db, base)
+    after_locales = _source_locales(db, version)
     return {
         "from_version": base.version if base is not None else None,
         "to_version": version.version,
@@ -2653,6 +3350,22 @@ def persona_version_diff(
                 {key: entry[key] for key in ("skill_key", "activation", "priority")}
                 for entry in _source_skills(db, version)
             ],
+        },
+        "identity": {"before": before_identity, "after": after_identity},
+        "media": {
+            "before": {
+                "avatar": before_identity["avatar"],
+                "tags": before_identity["tags"],
+            },
+            "after": {
+                "avatar": after_identity["avatar"],
+                "tags": after_identity["tags"],
+            },
+        },
+        "locales": {"before": before_locales, "after": after_locales},
+        "default_locale": {
+            "before": base.default_locale if base is not None else None,
+            "after": version.default_locale,
         },
         "content_hash": version.content_hash,
         "diff_hash": persona_diff_hash(db, persona),
@@ -2763,14 +3476,17 @@ __all__ = [
     "current_version",
     "default_for_user",
     "delete_persona",
+    "discard_persona_draft",
     "duplicate_persona",
     "effective_persona_variables",
+    "effective_system_default",
     "ensure_user_default_change_allowed",
     "latest_version",
     "list_system_personas",
     "list_visible_personas",
     "normalize_persona_name",
     "persona_diff_hash",
+    "persona_draft",
     "persona_for_read",
     "persona_for_write",
     "persona_key_base",
@@ -2795,6 +3511,7 @@ __all__ = [
     "resolve_tool_policy",
     "resolve_turn_persona",
     "restore_persona_version",
+    "review_persona_locale",
     "runtime_entitlement",
     "set_system_default",
     "set_system_default_locked",
@@ -2804,6 +3521,7 @@ __all__ = [
     "tool_surface",
     "trace_persona",
     "update_persona",
+    "validate_default_locale",
     "validate_generation_config",
     "validate_locales",
     "validate_persona_avatar",

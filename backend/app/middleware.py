@@ -175,6 +175,67 @@ async def _send_json_error(send: Any, status: int, detail: str) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
+PERSONA_REQUEST_MAX_BYTES = 512 * 1024
+
+
+class PersonaBodyCapMiddleware:
+    """Coarse request body cap for persona writes (plan 244/246 media hardening).
+
+    The decoded avatar/tag media budget is enforced in the service; this
+    middleware rejects an oversized JSON request before Pydantic/base64 work.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path: str = scope.get("path", "")
+        method = str(scope.get("method", "GET")).upper()
+        is_persona_write = method in {"POST", "PUT", "PATCH", "DELETE"} and (
+            path == "/api/v1/personas"
+            or path.startswith("/api/v1/personas/")
+            or path == "/api/v1/admin/personas"
+            or path.startswith("/api/v1/admin/personas/")
+        )
+        if is_persona_write:
+            headers = {
+                key.decode("latin-1").lower(): value.decode("latin-1")
+                for key, value in scope.get("headers", [])
+            }
+            try:
+                declared = int(headers.get("content-length", "0"))
+            except ValueError:
+                declared = 0
+            if declared > PERSONA_REQUEST_MAX_BYTES:
+                body = json.dumps(
+                    {
+                        "detail": {
+                            "code": "payload_too_large",
+                            "message": (
+                                f"persona request body exceeds "
+                                f"{PERSONA_REQUEST_MAX_BYTES // 1024} KiB"
+                            ),
+                        }
+                    }
+                ).encode("utf-8")
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 413,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"content-length", str(len(body)).encode("ascii")),
+                        ],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
+        await self.app(scope, receive, send)
+
+
 class RegistrationWindowMiddleware:
     """Close the anonymous first-admin window (plan 88a §4.3).
 

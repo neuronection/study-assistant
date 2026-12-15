@@ -34,7 +34,7 @@ def test_non_admin_admin_route_403(client: TestClient) -> None:
     peer = non_admin(client)
     assert peer.get("/api/v1/admin/personas").status_code == 403
     assert peer.post("/api/v1/admin/personas", json=body()).status_code == 403
-    assert peer.put("/api/v1/admin/persona-defaults/lock", json={"locked": True}).status_code == 403
+    assert peer.put("/api/v1/admin/personas/default/lock", json={"locked": True}).status_code == 403
 
 
 def test_client_cannot_supply_scope_or_owner(client: TestClient) -> None:

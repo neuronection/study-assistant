@@ -145,6 +145,73 @@ The law in practice (0074):
   `materials(course_id, source_url_norm)` (its partial index already excludes
   NULL).
 
+## Persona draft, media and provenance law (plans 244 §B / 246 §1)
+
+- **Per-persona draft record.** `ai_persona_drafts` holds at most one row per
+  persona (`uq_ai_persona_drafts_persona_id`, cascade on persona delete) and
+  stages identity/media (`name`, `description`, `icon`, `accent`, `avatar`,
+  `tags`, `copyable`), a monotonically bumped `revision`, and the working
+  `version_id` whose immutable version child rows carry content, tool rules,
+  skills, generation and locale variants. Scope is inherited from
+  `persona_id -> ai_personas` (the same profile/user ownership rule as every
+  persona child; study enforces it in the service layer, there is no database
+  RLS). Existing rows backfill with **no draft row**: the published row is the
+  fallback state until an admin edits.
+- **Published reads stay published.** User pickers/lists/bootstrap/detail read
+  published `ai_personas` identity/media and the published version pointer
+  only. Admin detail overlays the draft identity/media/working version while a
+  draft exists; no draft leaks into user-facing responses.
+- **Atomic CAS publish.** Publish compares the caller's `confirm_diff_hash`
+  (and optional draft `expected_revision`) against the diff hash covering
+  published pointer, draft revision, identity/media and version/locale
+  content. Promotion of draft identity/media + working version + published
+  locale statuses, draft deletion and the same-transaction audit row happen in
+  one transaction. A stale hash/revision is typed 409 `diff_changed`; an
+  already-current publish with the current hash is an idempotent no-op.
+- **Discard / restore / duplicate.** Discard deletes the draft row and reverts
+  the editor to published (version history remains immutable). Restore creates
+  a **new published version** from the source version's content/tools/skills/
+  generation/locales and clears any draft; identity/media stay persona-level
+  (version-only restore rule). Duplicate is one transaction copying identity/
+  media, version content, tools, skills, generation and locales with a legal
+  ≤40-character unique name and a `forked_from_id` link; an injected audit
+  failure rolls the whole copy back.
+- **Locale provenance.** Locale edits always create new immutable version child
+  rows; published locale rows are never mutated in place. `source`
+  (`authored|machine`), `source_hash` (computed server-side from the source
+  locale content), and `reviewed_by`/`reviewed_at` are server-controlled: the
+  review action appends a new revision with the audited reviewer, unchanged
+  content/source preserves the review across version copies, and changing
+  content or source clears it. Clients cannot send `reviewed_by`/`reviewed_at`
+  (closed DTO rejects unknown fields).
+- **Contract limits + legacy normalization policy.** Name ≤40, description
+  ≤120, language notes ≤500, locale code ≤35 matching
+  `^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$`, locale name/description 40/120,
+  prompt ≤8192 chars/8 KiB bytes, generation `max_tokens` ≤65536 and stop items
+  1–64, full icon/accent enums, tool rule `inherit|allow|deny` (never `ask`).
+  Migration `0045_persona_drafts_and_limits` normalizes pre-existing rows by
+  truncating over-long strings to the contract ceiling (colliding scoped names
+  get a deterministic ` 2`/` 3` suffix within 40 characters) and resetting
+  unknown legacy icons/accents to `sparkles`/`neutral`; no persona row is
+  deleted. Downgrade truncates back to the previous widths and drops the draft
+  table; upgrade/downgrade are tested on SQLite and run in the PostgreSQL twin.
+- **Media hardening + redaction.** Avatar ≤96 KiB decoded and tag image ≤32 KiB
+  decoded (aggregate decoded media ≤350 KiB/request), JSON body cap 512 KiB
+  (413 `payload_too_large`), exact MIME/magic, 4096 px/pixel bomb guard,
+  single-frame only (no animation/SVG), EXIF/GPS stripped by re-encoding to a
+  canonical PNG/JPEG/WebP, and over-cap canonical output rejected. No remote
+  URLs. Persona writes ride the family rate limiter (DEFAULT bucket) rather
+  than adding a new kit bucket; no external image fetch is performed. Audit
+  rows carry ids/keys/hashes only and validation errors strip raw input —
+  study has no health PHI detector/attestation workflow, so the recorded
+  conclusion is **data-minimization + log/audit/error redaction + media
+  hardening** (no PHI workflow claim).
+- **Defaults.** Precedence is PersonaDefault row → config/local default
+  (`instance_settings.ai.persona_default_key`, then `SA_PERSONA_DEFAULT_KEY`)
+  → built-in `study-tutor`; archived/deleted/tombstoned targets fall through.
+  Archiving/deleting a persona releases or reassigns referencing defaults and
+  is blocked with 409 `default_locked` when the system default is locked.
+
 ## Trash TTL
 
 `deleted_items.purge_after` is the restore deadline (7 days); the pruning job
@@ -153,7 +220,7 @@ hard-deletes expired snapshots.
 ## Inventory
 
 <!-- schema-inventory:start -->
-<!-- generated by scripts/schema_inventory.py — do not edit by hand (101 tables) -->
+<!-- generated by scripts/schema_inventory.py — do not edit by hand (102 tables) -->
 
 | Table | Identity | Profile scope | Foreign keys | Closed sets (CHECK) | JSON columns (species) | Indexes & checks |
 |---|---|---|---|---|---|---|
@@ -161,10 +228,11 @@ hard-deletes expired snapshots.
 | `activities` | `id` CHAR(32) | profile_id | `course_id`→`courses.id` ON DELETE CASCADE (fk_activities_course_id)<br>`course_id`→`tree_nodes.course_id`, `node_id`→`tree_nodes.id` ON DELETE CASCADE (fk_activities_node_id_course_id)<br>`profile_id`→`profiles.id` ON DELETE CASCADE (fk_activities_profile_id) | — | `config` (state)<br>`generated_from` (state) | `ix_activities_course_id`(course_id)<br>`ix_activities_profile_id`(profile_id) |
 | `ai_interactions` | `id` CHAR(32) | operational (instance AI telemetry, no user-content record) | — | — | `bound_tool_keys` (list)<br>`metadata` (state)<br>`skill_version_ids` (list) | `ix_ai_interactions_context`(context_type, context_id)<br>`ix_ai_interactions_task`(task)<br>CHECKs: `ck_ai_interactions_price_source_allowed`: price_source IN ('user', 'builtin', 'local', 'unknown')<br>`ck_ai_interactions_usage_source_allowed`: usage_source IN ('provider', 'estimated', 'partial', 'unknown') |
 | `ai_persona_defaults` | `id` CHAR(32) | scope='system' (instance) or scope='user' via scope_ref → profiles.id | `created_by`→`users.id` ON DELETE SET NULL (fk_ai_persona_defaults_created_by)<br>`persona_id`→`ai_personas.id` ON DELETE CASCADE (fk_ai_persona_defaults_persona_id)<br>`scope_ref`→`profiles.id` ON DELETE CASCADE (fk_ai_persona_defaults_scope_ref)<br>`user_id`→`users.id` ON DELETE CASCADE (fk_ai_persona_defaults_user_id) | `scope` → PersonaScope | — | `uq_ai_persona_defaults_system`(scope) [unique, partial]<br>`uq_ai_persona_defaults_user`(user_id, scope_ref) [unique, partial]<br>CHECKs: `ck_ai_persona_defaults_scope_allowed`: scope IN ('system', 'user')<br>`ck_ai_persona_defaults_scope_owner_consistent`: (scope = 'system' AND user_id IS NULL AND scope_ref IS NULL) OR (scope = 'user' AND user_id IS NOT NULL AND scope_ref IS NOT NULL) |
+| `ai_persona_drafts` | `id` CHAR(32) | persona_id → ai_personas (system or profile-scoped) | `persona_id`→`ai_personas.id` ON DELETE CASCADE (fk_ai_persona_drafts_persona_id)<br>`updated_by`→`users.id` ON DELETE SET NULL (fk_ai_persona_drafts_updated_by)<br>`version_id`→`ai_persona_versions.id` ON DELETE SET NULL (fk_ai_persona_drafts_version_id) | — | `avatar` (state)<br>`tags` (list) | CHECKs: `ck_ai_persona_drafts_revision_positive`: revision >= 1 |
 | `ai_persona_locales` | `id` CHAR(32) | version_id → ai_persona_versions → ai_personas (system or profile-scoped) | `reviewed_by`→`users.id` ON DELETE SET NULL (fk_ai_persona_locales_reviewed_by)<br>`version_id`→`ai_persona_versions.id` ON DELETE CASCADE (fk_ai_persona_locales_version_id) | `source` → ContentLocaleSource<br>`status` → ContentLocaleStatus | — | `ix_ai_persona_locales_version_locale`(version_id, locale)<br>CHECKs: `ck_ai_persona_locales_revision_positive`: revision >= 1<br>`ck_ai_persona_locales_source_allowed`: source IN ('authored', 'machine')<br>`ck_ai_persona_locales_status_allowed`: status IN ('draft', 'published', 'superseded') |
 | `ai_persona_skill_defaults` | `id` CHAR(32) | version_id → ai_persona_versions → ai_personas (system or profile-scoped) | `skill_version_id`→`skill_versions.id` ON DELETE SET NULL (fk_ai_persona_skill_defaults_skill_version_id)<br>`version_id`→`ai_persona_versions.id` ON DELETE CASCADE (fk_ai_persona_skill_defaults_version_id) | `activation` → SkillActivation | `variables` (state) | `ix_ai_persona_skill_defaults_version_priority`(version_id, priority)<br>CHECKs: `ck_ai_persona_skill_defaults_activation_allowed`: activation IN ('always', 'available', 'manual', 'off') |
 | `ai_persona_tool_rules` | `id` CHAR(32) | version_id → ai_persona_versions → ai_personas (system or profile-scoped) | `version_id`→`ai_persona_versions.id` ON DELETE CASCADE (fk_ai_persona_tool_rules_version_id) | `mode` → PersonaToolMode | — | CHECKs: `ck_ai_persona_tool_rules_mode_allowed`: mode IN ('inherit', 'allow', 'deny') |
-| `ai_persona_versions` | `id` CHAR(32) | persona_id → ai_personas (system or profile-scoped) | `created_by`→`users.id` ON DELETE SET NULL (fk_ai_persona_versions_created_by)<br>`persona_id`→`ai_personas.id` ON DELETE CASCADE (fk_ai_persona_versions_persona_id) | `template_engine` → PersonaTemplateEngine | `generation_config` (state)<br>`variables_schema` (state) | CHECKs: `ck_ai_persona_versions_response_language_valid`: response_language = 'auto' OR length(response_language) BETWEEN 2 AND 20<br>`ck_ai_persona_versions_template_engine_allowed`: template_engine IN ('restricted', 'jinja_sandboxed')<br>`ck_ai_persona_versions_version_positive`: version >= 1 |
+| `ai_persona_versions` | `id` CHAR(32) | persona_id → ai_personas (system or profile-scoped) | `created_by`→`users.id` ON DELETE SET NULL (fk_ai_persona_versions_created_by)<br>`persona_id`→`ai_personas.id` ON DELETE CASCADE (fk_ai_persona_versions_persona_id) | `template_engine` → PersonaTemplateEngine | `generation_config` (state)<br>`variables_schema` (state) | CHECKs: `ck_ai_persona_versions_response_language_valid`: response_language = 'auto' OR length(response_language) BETWEEN 2 AND 35<br>`ck_ai_persona_versions_template_engine_allowed`: template_engine IN ('restricted', 'jinja_sandboxed')<br>`ck_ai_persona_versions_version_positive`: version >= 1 |
 | `ai_personas` | `id` CHAR(32) | scope='system' (instance) or scope='user' via scope_ref → profiles.id (owner user_id → users.id) | `created_by`→`users.id` ON DELETE SET NULL (fk_ai_personas_created_by)<br>`forked_from_id`→`ai_personas.id` ON DELETE SET NULL (fk_ai_personas_forked_from_id)<br>`scope_ref`→`profiles.id` ON DELETE CASCADE (fk_ai_personas_scope_ref)<br>`updated_by`→`users.id` ON DELETE SET NULL (fk_ai_personas_updated_by)<br>`user_id`→`users.id` ON DELETE CASCADE (fk_ai_personas_user_id) | `scope` → PersonaScope<br>`status` → PersonaStatus | `avatar` (state)<br>`tags` (list) | `ix_ai_personas_scope_status`(scope, status)<br>`ix_ai_personas_user_status`(user_id, scope_ref, status)<br>`uq_ai_personas_seed_key`(seed_key) [unique, partial]<br>`uq_ai_personas_system_key`(key) [unique, partial]<br>`uq_ai_personas_system_name`(name_normalized) [unique, partial]<br>`uq_ai_personas_user_key`(user_id, scope_ref, key) [unique, partial]<br>`uq_ai_personas_user_name`(user_id, scope_ref, name_normalized) [unique, partial]<br>CHECKs: `ck_ai_personas_key_nonempty`: key <> '' AND name_normalized <> ''<br>`ck_ai_personas_scope_allowed`: scope IN ('system', 'user')<br>`ck_ai_personas_scope_owner_consistent`: (scope = 'system' AND user_id IS NULL AND scope_ref IS NULL) OR (scope = 'user' AND user_id IS NOT NULL AND scope_ref IS NOT NULL)<br>`ck_ai_personas_status_allowed`: status IN ('draft', 'published', 'archived') |
 | `ai_price_overrides` | `id` CHAR(32) | instance | `provider_ref`→`providers.id` ON DELETE CASCADE (fk_ai_price_overrides_provider_ref) | — | — | CHECKs: `ck_ai_price_overrides_match_allowed`: match IN ('exact', 'prefix')<br>`ck_ai_price_overrides_metering_allowed`: metering IN ('tokens', 'input_only', 'output_only') |
 | `answers` | `id` CHAR(32) | attempt_id → attempts → activities.profile_id | `attempt_id`→`attempts.id` ON DELETE CASCADE (fk_answers_attempt_id)<br>`question_id`→`questions.id` ON DELETE CASCADE (fk_answers_question_id) | — | `error_tags` (list)<br>`feedback` (document)<br>`help_events` (document)<br>`response` (document) | `ix_answers_attempt_id`(attempt_id)<br>`ix_answers_question_id`(question_id) |

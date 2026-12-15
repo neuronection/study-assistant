@@ -172,9 +172,22 @@ per-product plaintext-tolerance ledger.
     effective reads/summaries/usage/preset reads stay un-gated; the admin
     route manifest is the authority for the mapping.
   - **Instance personas (`persona_admin`):** every `/api/v1/admin/personas`
-    mutation (create, update, publish, archive, move-to-draft, restore,
-    default, lock) asks for a fresh proof. Personal `/api/v1/personas*`
-    routes are the caller's own data and stay un-gated.
+    mutation (create, update, duplicate, delete, publish, archive,
+    move-to-draft, discard-draft, restore, scoped locales/tools/skills and
+    locale review, default, lock) asks for a fresh proof. Personal
+    `/api/v1/personas*` routes are the caller's own data and stay un-gated.
+  - **Persona data handling (data-minimization conclusion):** study has no
+    health PHI detector or attestation workflow, so persona data is handled
+    with data-minimization plus log/audit/error redaction and media hardening
+    rather than a PHI workflow claim. Audit rows carry ids/keys/hashes only
+    (never prompt, description, tag, locale or provider text), validation
+    errors strip raw input, and generated media is validated before decode
+    (avatar ≤96 KiB, tag image ≤32 KiB, aggregate ≤350 KiB decoded/request,
+    512 KiB JSON body cap, exact MIME/magic, 4096 px bomb guard, no
+    animation/SVG/remote URLs, EXIF/GPS stripped by canonical re-encode).
+    Persona writes ride the family DEFAULT rate-limit bucket; no remote image
+    fetch is performed. Locale `source`/`source_hash`/`reviewed_by`/`reviewed_at`
+    are server-controlled and changes require an audited review action.
   - **Ordering:** route authorization (`require_admin`) and the hidden-404
     scope resolution run first, then the proof, then the mutation. A
     non-admin always sees the ordinary `403 admin access required`, never a
