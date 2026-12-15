@@ -8,11 +8,15 @@ import {
 } from '@tanstack/react-router'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { axe } from 'vitest-axe'
+import * as matchers from 'vitest-axe/matchers'
 
 import { StudyChatPanel } from './StudyChatPanel'
 import { StudyChatProvider } from './useStudyChat'
 import { markProfileSettled } from '@/lib/api'
 import type { Persona } from '@/lib/api'
+
+expect.extend(matchers)
 
 const listChatSessions = vi.fn()
 const createChatSession = vi.fn()
@@ -479,5 +483,18 @@ describe('persona switch semantics', () => {
     fireEvent.submit(input.closest('form')!)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(sendChatMessage).not.toHaveBeenCalled()
+  })
+
+  test('the actionable persona status strip has no axe violations', async () => {
+    listChatSessions.mockResolvedValue([{ ...SESSION, persona_id: 'gone' }])
+    getPersonaBootstrap.mockResolvedValue(
+      bootstrap({ pinned: null, personas: [TUTOR] }),
+    )
+    const { container } = renderPanel()
+    await screen.findByText('The rule is simple.')
+    expect(screen.getByTestId('persona-status')).toBeInTheDocument()
+    const results = await axe(container)
+    const assertion = expect(results) as unknown as { toHaveNoViolations: () => void }
+    assertion.toHaveNoViolations()
   })
 })

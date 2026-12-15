@@ -44,7 +44,6 @@ export interface UsePersonaSwitcherOptions {
   sessionPersonaId: string | null
   messages: ChatMessage[] | undefined
   sending: boolean
-  onStop?: () => void
 }
 
 function replyLanguageName(tag: string): string {
@@ -72,7 +71,6 @@ export function usePersonaSwitcher({
   sessionPersonaId,
   messages,
   sending,
-  onStop,
 }: UsePersonaSwitcherOptions) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -198,15 +196,6 @@ export function usePersonaSwitcher({
     [items, currentId],
   )
   const pendingId = pending?.id ?? queuedId ?? null
-  const pendingPersona = useMemo(
-    () =>
-      pendingId !== null ? (items.find((item) => item.id === pendingId) ?? null) : null,
-    [items, pendingId],
-  )
-  const queuedPersona = useMemo(
-    () => (queuedId !== null ? (items.find((item) => item.id === queuedId) ?? null) : null),
-    [items, queuedId],
-  )
 
   const pinnedDeleted =
     sessionPersonaId !== null &&
@@ -336,45 +325,6 @@ export function usePersonaSwitcher({
     [online, sending, pendingHitl, apply],
   )
 
-  const stopAndSwitch = useCallback(() => {
-    const queued = queuedId !== null ? (items.find((item) => item.id === queuedId) ?? null) : null
-    if (queued === null) {
-      return
-    }
-    setQueuedId(null)
-    onStop?.()
-    void apply(queued)
-  }, [queuedId, items, onStop, apply])
-
-  const undo = useCallback(async () => {
-    if (pending === null) {
-      setMode('idle')
-      return
-    }
-    if (sessionId === null) {
-      setPending(null)
-      setMode('idle')
-      return
-    }
-    const target = pending.previousId ?? defaultId
-    if (target === null) {
-      setPending(null)
-      setMode('idle')
-      return
-    }
-    setMode('applying')
-    try {
-      await switchSessionPersona(sessionId, target)
-      setOverrideId(null)
-      setPending(null)
-      setLastAttempt(null)
-      setMode('idle')
-      invalidatePersona()
-    } catch (error) {
-      handleError(error)
-    }
-  }, [pending, sessionId, defaultId, invalidatePersona, handleError])
-
   const commitAfterSend = useCallback(() => {
     if (pending !== null) {
       setOverrideId(pending.id)
@@ -483,8 +433,6 @@ export function usePersonaSwitcher({
     currentId,
     currentPersona,
     pendingId,
-    pendingPersona,
-    queuedPersona,
     mode,
     notice,
     canSetDefault,
@@ -493,8 +441,6 @@ export function usePersonaSwitcher({
       currentPersona?.archived === true && pending === null ? currentPersona.name : null,
     pendingHitl,
     select,
-    undo,
-    stopAndSwitch,
     makeDefault,
     duplicate,
     switchToDefault,

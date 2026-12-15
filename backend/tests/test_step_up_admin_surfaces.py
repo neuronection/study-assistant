@@ -16,10 +16,10 @@ refusal, never a challenge.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
-from conftest import AnonymousTestClient, mint_session
+from conftest import AnonymousTestClient, grant_step_up, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from persona_helpers import enable_personas
@@ -176,3 +176,138 @@ def test_non_admin_refusal_precedes_step_up_challenge(
     response = getattr(plain, method)(path, json=body, headers={"X-CSRF-Token": csrf})
     assert response.status_code == 403, response.text
     assert response.json()["detail"] == "admin access required"
+
+
+def _fresh_admin_without_proof(app: FastAPI, email: str) -> AnonymousTestClient:
+    cookie, csrf, profile = mint_session(app, email=email, is_admin=True, family=True)
+    client = AnonymousTestClient(
+        app,
+        headers={"Cookie": cookie, "X-CSRF-Token": csrf, "X-Profile-Id": profile},
+    )
+    setattr(client, "session_cookie", cookie)  # noqa: B010
+    return client
+
+
+def _csrf_header(token: str) -> dict[str, str]:
+    return {"X-CSRF-Token": token}
+
+
+def _setup_proof_admin(raw_client: TestClient) -> TestClient:
+    admin = _admin(raw_client)
+    _enable_personas(admin)
+    issued = _proof(admin, "persona_admin")
+    assert issued.status_code == 200, issued.text
+    return admin
+
+
+def _create_published(admin: TestClient, name: str) -> dict[str, Any]:
+    created = admin.post(
+        "/api/v1/admin/personas",
+        json={"name": name, "prompt_template": "v1"},
+        headers=_csrf(admin),
+    )
+    assert created.status_code == 201, created.text
+    persona_id = created.json()["id"]
+    diff = admin.get(f"/api/v1/admin/personas/{persona_id}/versions/1/diff").json()
+    published = admin.post(
+        f"/api/v1/admin/personas/{persona_id}/publish",
+        json={"change_note": "v1", "confirm_diff_hash": diff["diff_hash"]},
+        headers=_csrf(admin),
+    )
+    assert published.status_code == 200, published.text
+    return cast(dict[str, Any], created.json())
+
+
+def _assert_persona_admin_denied(
+    app: FastAPI,
+    method: str,
+    path: str,
+    body: dict[str, object] | list[dict[str, str]] | None,
+    name: str,
+) -> None:
+    fresh = _fresh_admin_without_proof(app, f"noproof-{name}@study.local")
+    csrf = fresh.headers.get("X-CSRF-Token")
+    assert csrf
+    kwargs: dict[str, Any] = {"headers": _csrf_header(str(csrf))}
+    if body is not None:
+        kwargs["json"] = body
+    denied = getattr(fresh, method)(path, **kwargs)
+    assert denied.status_code == 403, (method, path, denied.text)
+    assert denied.json()["detail"] == {
+        "code": "step_up_required",
+        "action": "persona_admin",
+    }
+
+
+def test_every_persona_admin_mutation_requires_step_up(raw_client: TestClient) -> None:
+    app = raw_client.app
+    assert isinstance(app, FastAPI)
+    admin = _setup_proof_admin(raw_client)
+    base = "/api/v1/admin/personas"
+
+    persona = _create_published(admin, "All actions")
+    pid = persona["id"]
+    # draft for discard/move/preview paths
+    draft_patch = admin.patch(
+        f"{base}/{pid}",
+        json={"prompt_template": "draft"},
+        headers=_csrf(admin),
+    )
+    assert draft_patch.status_code == 200, draft_patch.text
+    draft = admin.get(f"{base}/{pid}").json()
+    diff = admin.get(f"{base}/{pid}/versions/2/diff").json()
+
+    checks: list[tuple[str, str, dict[str, object] | list[dict[str, str]] | None, str]] = [
+        ("patch", f"{base}/{pid}", {"description": "n"}, "patch"),
+        ("post", f"{base}/{pid}/duplicate", {"name": "Copy"}, "duplicate"),
+        ("post", f"{base}/{pid}/archive", None, "archive"),
+        ("post", f"{base}/{pid}/draft", None, "move-draft"),
+        ("post", f"{base}/{pid}/draft/discard", None, "discard"),
+        ("post", f"{base}/{pid}/versions/1/restore", None, "restore"),
+        ("put", f"{base}/{pid}/locales", [{"locale": "de", "name": "De"}], "locales"),
+        (
+            "post",
+            f"{base}/{pid}/publish",
+            {"change_note": "n", "confirm_diff_hash": diff["diff_hash"]},
+            "publish",
+        ),
+        (
+            "put",
+            "/api/v1/admin/personas/default?scope=system",
+            {"persona_id": pid},
+            "default",
+        ),
+        ("put", "/api/v1/admin/personas/default/lock", {"locked": True}, "lock"),
+        ("delete", f"{base}/{pid}", None, "delete"),
+    ]
+    for method, path, body, name in checks:
+        _assert_persona_admin_denied(app, method, path, body, name)
+
+    # State is unchanged after every denial (draft revision still 1).
+    after = admin.get(f"{base}/{pid}").json()
+    assert after["draft"]["revision"] == draft["draft"]["revision"]
+
+    # Locale review needs a draft locale with a valid source hash.
+    admin.put(
+        f"{base}/{pid}/locales",
+        json=[{"locale": "de", "name": "De", "description": "Text"}],
+        headers=_csrf(admin),
+    )
+    _assert_persona_admin_denied(
+        app, "post", f"{base}/{pid}/locales/de/review", None, "locale-review"
+    )
+
+    # Admin preview is a read and stays available without step-up.
+    fresh = _fresh_admin_without_proof(app, "preview-read@study.local")
+    fresh_csrf = str(fresh.headers.get("X-CSRF-Token") or "")
+    preview = fresh.post(
+        f"{base}/{pid}/preview",
+        json={"sample": {}},
+        headers=_csrf_header(fresh_csrf),
+    )
+    assert preview.status_code == 200, preview.text
+
+    # With a fresh proof the mutation succeeds.
+    grant_step_up(app, str(cast(Any, fresh).session_cookie), ("persona_admin",))
+    archived = fresh.post(f"{base}/{pid}/archive", headers=_csrf_header(fresh_csrf))
+    assert archived.status_code == 200, archived.text

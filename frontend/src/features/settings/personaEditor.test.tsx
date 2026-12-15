@@ -20,6 +20,7 @@ const updateAdminPersona = vi.fn()
 const createPersona = vi.fn()
 const createAdminPersona = vi.fn()
 const previewPersona = vi.fn()
+const previewAdminPersona = vi.fn()
 const duplicatePersona = vi.fn()
 const deletePersona = vi.fn()
 const setPersonaDefault = vi.fn()
@@ -50,6 +51,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
     createPersona: (...args: unknown[]) => createPersona(...(args as [object])),
     createAdminPersona: (...args: unknown[]) => createAdminPersona(...(args as [object])),
     previewPersona: (...args: unknown[]) => previewPersona(...(args as [string, object])),
+    previewAdminPersona: (...args: unknown[]) =>
+      previewAdminPersona(...(args as [string, object])),
     duplicatePersona: (...args: unknown[]) => duplicatePersona(...(args as [string])),
     deletePersona: (...args: unknown[]) => deletePersona(...(args as [string])),
     setPersonaDefault: (...args: unknown[]) => setPersonaDefault(...(args as [string])),
@@ -252,6 +255,13 @@ describe('persona editor', () => {
       error: null,
       fallback: false,
     })
+    previewAdminPersona.mockResolvedValue({
+      rendered_persona_layer: 'Draft persona layer.',
+      token_estimate: 4,
+      unknown_variables: [],
+      error: null,
+      fallback: false,
+    })
     duplicatePersona.mockResolvedValue({
       ...detail(),
       id: 'p-copy',
@@ -393,10 +403,42 @@ describe('persona editor', () => {
     expect(screen.getByDisplayValue('Duplicate me')).toBeInTheDocument()
   })
 
-  test('toggling a tool writes an allow/deny rule set, and a lost tool blocks save', async () => {
+  test('toggling one tool preserves untouched inherit rules and never widens policy', async () => {
+    getPersonaDetail.mockResolvedValueOnce(
+      detail({
+        tools: [
+          {
+            tool_key: 'CALC',
+            mode: 'inherit',
+            category: 'agentic',
+            requires: [],
+            available: true,
+            selectable: true,
+            reason: null,
+          },
+          {
+            tool_key: 'SEARCH',
+            mode: 'deny',
+            category: 'external',
+            requires: ['search_provider'],
+            available: true,
+            selectable: true,
+            reason: null,
+          },
+        ],
+      }),
+    )
     renderEditor()
     await waitForEditor()
 
+    expect(screen.getByRole('switch', { name: 'Web search' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    expect(screen.getByRole('switch', { name: 'Calculator' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
     fireEvent.click(screen.getByRole('switch', { name: 'Web search' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(updatePersona).toHaveBeenCalled())
@@ -405,11 +447,53 @@ describe('persona editor', () => {
     }
     expect(payload.tools).toEqual(
       expect.arrayContaining([
-        { tool_key: 'CALC', mode: 'allow' },
-        { tool_key: 'SEARCH', mode: 'allow' },
-        { tool_key: 'READ', mode: 'deny' },
+        { tool_key: 'CALC', mode: 'inherit' },
+        { tool_key: 'SEARCH', mode: 'inherit' },
       ]),
     )
+    expect(payload.tools?.some((rule) => rule.mode === 'allow')).toBe(false)
+  })
+
+  test('an untouched inherit rule round-trips verbatim when only another tool is denied', async () => {
+    getPersonaDetail.mockResolvedValueOnce(
+      detail({
+        tools: [
+          {
+            tool_key: 'CALC',
+            mode: 'inherit',
+            category: 'agentic',
+            requires: [],
+            available: true,
+            selectable: true,
+            reason: null,
+          },
+          {
+            tool_key: 'SEARCH',
+            mode: 'inherit',
+            category: 'external',
+            requires: ['search_provider'],
+            available: true,
+            selectable: true,
+            reason: null,
+          },
+        ],
+      }),
+    )
+    renderEditor()
+    await waitForEditor()
+    fireEvent.click(screen.getByRole('switch', { name: 'Web search' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updatePersona).toHaveBeenCalled())
+    const payload = updatePersona.mock.calls[0][1] as {
+      tools?: { tool_key: string; mode: string }[]
+    }
+    expect(payload.tools).toEqual(
+      expect.arrayContaining([
+        { tool_key: 'CALC', mode: 'inherit' },
+        { tool_key: 'SEARCH', mode: 'deny' },
+      ]),
+    )
+    expect(payload.tools?.some((rule) => rule.mode === 'allow')).toBe(false)
   })
 
   test('a selected tool that became unavailable is shown and blocks save until removed', async () => {
@@ -477,6 +561,36 @@ describe('persona editor', () => {
     ])
   })
 
+  test('manual skill activation round-trips instead of silently becoming off', async () => {
+    getPersonaDetail.mockResolvedValueOnce(
+      detail({
+        skills: [
+          {
+            skill_key: 'chat.answer',
+            activation: 'manual',
+            variables: {},
+            priority: 0,
+            available: true,
+            reason: null,
+          },
+        ],
+      }),
+    )
+    renderEditor()
+    await waitForEditor()
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Study tutor 2' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updatePersona).toHaveBeenCalled())
+    const payload = updatePersona.mock.calls[0][1] as {
+      skills?: { skill_key: string; activation: string }[]
+    }
+    expect(payload.skills).toEqual([
+      expect.objectContaining({ skill_key: 'chat.answer', activation: 'manual' }),
+    ])
+  })
+
   test('localized metadata saves name/description/notes only and rejects bad locales', async () => {
     getPersonaDetail.mockResolvedValueOnce(
       detail({
@@ -514,15 +628,15 @@ describe('persona editor', () => {
     expect(payload.prompt_template).toBe('You are a tutor.')
   })
 
-  test('an unsupported locale variant blocks save', async () => {
+  test('an invalid locale code blocks save', async () => {
     getPersonaDetail.mockResolvedValueOnce(
       detail({
         locales: [
           {
             id: 'l-x',
-            locale: 'xx',
+            locale: 'en--US',
             revision: 1,
-            name: 'Unsupported',
+            name: 'Invalid',
             description: '',
             language_notes: '',
             status: 'published',
@@ -536,9 +650,47 @@ describe('persona editor', () => {
     await waitForEditor()
 
     expect(
-      screen.getByText('A localized variant needs a supported locale and a name.'),
+      screen.getByText('A localized variant needs a valid locale code and a name.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  test('contract-valid locale codes outside the six interface locales save (fr-CA)', async () => {
+    getPersonaDetail.mockResolvedValueOnce(
+      detail({
+        current_version: version({ default_locale: 'fr-CA', response_language: 'fr-CA' }),
+        latest_version: version({ default_locale: 'fr-CA', response_language: 'fr-CA' }),
+        locales: [
+          {
+            id: 'l-ca',
+            locale: 'fr-CA',
+            revision: 1,
+            name: 'Tuteur',
+            description: 'Doux',
+            language_notes: '',
+            status: 'published',
+            source: 'authored',
+            content_hash: 'hash',
+          },
+        ],
+      }),
+    )
+    renderEditor()
+    await waitForEditor()
+    expect(screen.queryByText(/valid locale code/)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Localized description'), {
+      target: { value: 'Plus doux' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updatePersona).toHaveBeenCalled())
+    const payload = updatePersona.mock.calls[0][1] as {
+      default_locale?: string
+      locales?: { locale: string; description: string }[]
+    }
+    expect(payload.default_locale).toBe('fr-CA')
+    expect(payload.locales).toEqual([
+      expect.objectContaining({ locale: 'fr-CA', description: 'Plus doux' }),
+    ])
   })
 
   test('A22 dirty guard, Ctrl+S and a save error that preserves the draft', async () => {
@@ -584,6 +736,19 @@ describe('persona editor', () => {
       'p-1',
       expect.objectContaining({ prompt_template: 'You are a tutor.' }),
     )
+  })
+
+  test('admin preview uses the admin route so draft/unpublished content renders', async () => {
+    renderEditor('system')
+    await waitForEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Preview persona layer' }))
+    const region = await screen.findByRole('region', { name: 'Persona preview' })
+    expect(region).toHaveTextContent('Draft persona layer.')
+    expect(previewAdminPersona).toHaveBeenCalledWith(
+      'p-1',
+      expect.objectContaining({ prompt_template: 'You are a tutor.' }),
+    )
+    expect(previewPersona).not.toHaveBeenCalled()
   })
 
   test("A28 the admin editor publishes only with a diff hash and change note", async () => {
@@ -644,6 +809,11 @@ describe('persona editor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Restore version 1' }))
     const restoreDialog = await screen.findByRole('dialog')
+    expect(
+      within(restoreDialog).getByText(
+        'Restoring publishes a new version immediately and discards any pending draft.',
+      ),
+    ).toBeInTheDocument()
     fireEvent.click(within(restoreDialog).getByRole('button', { name: 'Restore' }))
     await waitFor(() =>
       expect(restoreAdminPersonaVersion).toHaveBeenCalledWith('p-1', 1),

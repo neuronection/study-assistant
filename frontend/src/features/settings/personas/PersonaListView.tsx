@@ -1,5 +1,5 @@
 import { Plus, Sparkles } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -203,6 +203,9 @@ export function PersonaListView({
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pageCount)
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount)
+  }, [page, pageCount])
   const paged = useMemo(
     () => filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize),
     [currentPage, filtered, pageSize],
@@ -400,7 +403,7 @@ export function PersonaListView({
             size="sm"
             variant="outline"
             disabled={currentPage <= 1}
-            onClick={() => setPage((value) => Math.max(1, value - 1))}
+            onClick={() => setPage(Math.max(1, currentPage - 1))}
           >
             {t('settings.personas.previousPage')}
           </Button>
@@ -415,7 +418,7 @@ export function PersonaListView({
             size="sm"
             variant="outline"
             disabled={currentPage >= pageCount}
-            onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
+            onClick={() => setPage(Math.min(pageCount, currentPage + 1))}
           >
             {t('settings.personas.nextPage')}
           </Button>

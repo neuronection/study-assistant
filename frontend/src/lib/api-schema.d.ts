@@ -356,6 +356,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/personas/{persona_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Preview Persona
+         * @description Preview the admin working/draft version, including unpublished rows.
+         */
+        post: operations["admin_preview_persona_api_v1_admin_personas__persona_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/personas/{persona_id}/publish": {
         parameters: {
             query?: never;
@@ -12417,8 +12437,6 @@ export interface components {
             name: string;
             /** Prompt Template */
             prompt_template?: string | null;
-            /** Source */
-            source?: ("authored" | "machine") | null;
         };
         /** PersonaLocaleOut */
         PersonaLocaleOut: {
@@ -17003,6 +17021,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string | null;
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -17502,6 +17522,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonaLocaleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_preview_persona_api_v1_admin_personas__persona_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaPreviewOut"];
                 };
             };
             /** @description Validation Error */
@@ -28754,7 +28809,10 @@ export interface operations {
     };
     list_personas_api_v1_personas_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -28768,6 +28826,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonaOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -28809,6 +28876,8 @@ export interface operations {
         parameters: {
             query?: {
                 session_id?: string | null;
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;

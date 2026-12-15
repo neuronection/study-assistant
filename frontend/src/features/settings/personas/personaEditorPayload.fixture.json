@@ -1,0 +1,132 @@
+{
+  "save_form": {
+    "name": "  Study Coach  ",
+    "description": " Hints over answers ",
+    "icon": "compass",
+    "accent": "ai",
+    "avatar": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+    "tags": [
+      { "label": "Research", "icon": "🔎" },
+      {
+        "label": "Care",
+        "imageUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+      }
+    ],
+    "copyable": true,
+    "prompt": "You are a careful tutor.",
+    "responseLanguage": "fr-CA",
+    "defaultLocale": "fr-CA",
+    "languageNotes": "Notes",
+    "locales": [
+      {
+        "locale": "fr-CA",
+        "name": "Tuteur",
+        "description": "Doux",
+        "language_notes": "Réponds en français."
+      }
+    ],
+    "skills": [
+      {
+        "skill_key": "chat.answer",
+        "skill_version_id": null,
+        "activation": "always",
+        "variables": {},
+        "priority": 0
+      }
+    ],
+    "rules": [
+      { "tool_key": "CALC", "mode": "inherit" },
+      { "tool_key": "SEARCH", "mode": "allow" }
+    ]
+  },
+  "create_payload": {
+    "name": "Study Coach",
+    "description": "Hints over answers",
+    "icon": "compass",
+    "accent": "ai",
+    "avatar": {
+      "data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+    },
+    "tags": [
+      { "label": "Research", "icon": "🔎" },
+      {
+        "label": "Care",
+        "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+      }
+    ],
+    "copyable": true,
+    "prompt_template": "You are a careful tutor.",
+    "response_language": "fr-CA",
+    "default_locale": "fr-CA",
+    "language_notes": "Notes",
+    "locales": [
+      {
+        "locale": "fr-CA",
+        "name": "Tuteur",
+        "description": "Doux",
+        "language_notes": "Réponds en français."
+      }
+    ],
+    "skills": [
+      {
+        "skill_key": "chat.answer",
+        "skill_version_id": null,
+        "activation": "always",
+        "variables": {},
+        "priority": 0
+      }
+    ],
+    "tools": [
+      { "tool_key": "CALC", "mode": "inherit" },
+      { "tool_key": "SEARCH", "mode": "allow" }
+    ]
+  },
+  "patch_payload": {
+    "name": "Study Coach",
+    "description": "Hints over answers",
+    "icon": "compass",
+    "accent": "ai",
+    "avatar": {
+      "data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+    },
+    "tags": [
+      { "label": "Research", "icon": "🔎" },
+      {
+        "label": "Care",
+        "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+      }
+    ],
+    "copyable": true,
+    "prompt_template": "You are a careful tutor.",
+    "response_language": "fr-CA",
+    "default_locale": "fr-CA",
+    "language_notes": "Notes",
+    "locales": [
+      {
+        "locale": "fr-CA",
+        "name": "Tuteur",
+        "description": "Doux",
+        "language_notes": "Réponds en français."
+      }
+    ],
+    "skills": [
+      {
+        "skill_key": "chat.answer",
+        "skill_version_id": null,
+        "activation": "always",
+        "variables": {},
+        "priority": 0
+      }
+    ],
+    "tools": [
+      { "tool_key": "CALC", "mode": "inherit" },
+      { "tool_key": "SEARCH", "mode": "allow" }
+    ],
+    "expected_revision": 0
+  },
+  "publish_payload": {
+    "change_note": "Tighter prompt",
+    "confirm_diff_hash": "diff-hash-123",
+    "expected_revision": 1
+  }
+}

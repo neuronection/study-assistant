@@ -9,7 +9,7 @@ gate. Version content is immutable; every save returns the new version.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
@@ -80,7 +80,7 @@ class PersonaLocaleIn(_Closed):
     description: str = Field(default="", max_length=120)
     language_notes: str = Field(default="", max_length=500)
     prompt_template: str | None = None
-    source: Literal["authored", "machine"] | None = None
+    # `source` is server-controlled provenance; clients cannot set it.
 
 
 class PersonaLocaleOut(BaseModel):

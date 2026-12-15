@@ -24,6 +24,7 @@ import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Any, Final, cast
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -75,6 +76,11 @@ from ...domain.payloads import PersonaAvatarDict, PersonaTagList
 from .skills import SkillsError, SkillService
 
 PERSONAS_FLAG_KEY: Final = "ai.personas_enabled"
+PERSONA_MEDIA_FLAG_KEY: Final = "ai.personas_media_enabled"
+PERSONA_LIST_DEFAULT_LIMIT: Final = 200
+PERSONA_LIST_MAX_LIMIT: Final = 200
+PERSONA_AVATAR_THUMBNAIL_EDGE: Final = 128
+PERSONA_TAG_THUMBNAIL_EDGE: Final = 64
 BUILTIN_DEFAULT_KEY: Final = "study-tutor"
 
 #: Prompt/version seams. A proper-subset tool surface is generated text, so
@@ -253,12 +259,26 @@ class PersonaSnapshot:
 # ---------------------------------------------------------------------------
 
 
+def _instance_flag(db: Session, key: str, *, default: bool) -> bool:
+    row = db.get(InstanceSetting, key)
+    if row is None:
+        return default
+    return str(row.value).strip().lower() in {"1", "true", "on", "yes"}
+
+
 def personas_enabled(db: Session) -> bool:
     """Read `ai.personas_enabled` from the instance settings (default off)."""
-    row = db.get(InstanceSetting, PERSONAS_FLAG_KEY)
-    if row is None:
-        return False
-    return str(row.value).strip().lower() in {"1", "true", "on", "yes"}
+    return _instance_flag(db, PERSONAS_FLAG_KEY, default=False)
+
+
+def persona_media_enabled(db: Session) -> bool:
+    """Rollback kill switch for persona card/draft media (default on).
+
+    Operators can set ``ai.personas_media_enabled=false`` to stop accepting new
+    persona media and hide stored avatar/tag images from list/bootstrap/detail
+    responses without removing any rows.
+    """
+    return _instance_flag(db, PERSONA_MEDIA_FLAG_KEY, default=True)
 
 
 # ---------------------------------------------------------------------------
@@ -432,7 +452,7 @@ def check_persona_tool_escalation(
     for key in tool_keys:
         entry = entries.get(key)
         if entry is None or entry.internal or entry.always_on or not entry.persona_selectable:
-            raise PersonaError("tool_unavailable", f"tool '{key}' is not available")
+            raise PersonaError("tool_unavailable", "the selected tool is not available")
 
 
 def check_skill_activation(activation: str, *, task_skill: bool = False) -> None:
@@ -533,7 +553,7 @@ def assign_template_engine(requested: str | None, *, seed: bool = False) -> str:
     if requested == SEED_ENGINE and seed:
         return SEED_ENGINE
     if requested not in ASSIGNABLE_ENGINES:
-        raise PersonaError("engine_invalid", f"unknown template engine '{requested}'")
+        raise PersonaError("engine_invalid", "unknown template engine")
     raise PersonaError(
         "engine_not_assignable",
         "template_engine is server-assigned; only engineer seeds may use the sandbox",
@@ -548,9 +568,7 @@ def validate_persona_variables_schema(variables_schema: dict[str, Any] | None) -
         raise PersonaError("invalid_variables_schema", "variables_schema must be an object")
     for key in variables_schema:
         if not isinstance(key, str) or key not in PERSONA_VARIABLE_ALLOWLIST:
-            raise PersonaError(
-                "unknown_variable", f"variable '{key}' is not in the persona allowlist"
-            )
+            raise PersonaError("unknown_variable", "a variable is not in the persona allowlist")
     return dict(variables_schema)
 
 
@@ -584,16 +602,9 @@ def validate_persona_save(
     try:
         persona_render.validate_template(template, effective_persona_variables(schema))
     except persona_render.TemplateError as error:
-        raise PersonaError(error.code, error.message) from error
+        message = "unknown template variable" if error.code == "unknown_variable" else error.message
+        raise PersonaError(error.code, message) from error
     return engine, schema
-
-
-def validate_persona_template(template: str) -> None:
-    """Raise the vendored typed error unless the template is allowlisted."""
-    try:
-        persona_render.validate_template(template, PERSONA_VARIABLE_ALLOWLIST)
-    except persona_render.TemplateError as error:
-        raise PersonaError(error.code, error.message) from error
 
 
 _MAX_CONTEXT_VALUE_BYTES: Final = persona_render.MAX_RENDERED_BYTES
@@ -1329,9 +1340,11 @@ def always_skill_texts(
         try:
             skill = service.skill(row.skill_key)
         except SkillsError as error:
-            raise PersonaError("not_chat_skill", str(error)) from error
+            raise PersonaError(
+                "not_chat_skill", "the selected skill is not a chat skill"
+            ) from error
         if skill.task != "chat":
-            raise PersonaError("not_chat_skill", f"'{row.skill_key}' is not a chat skill")
+            raise PersonaError("not_chat_skill", "the selected skill is not a chat skill")
         version: SkillVersion | None = None
         if row.skill_version_id is not None:
             pinned = db.get(SkillVersion, row.skill_version_id)
@@ -1481,9 +1494,9 @@ def validate_persona_metadata(
             f"description must be at most {PERSONA_DESCRIPTION_MAX} characters",
         )
     if icon not in PERSONA_ICONS:
-        raise PersonaError("invalid_icon", f"unknown icon '{icon}'")
+        raise PersonaError("invalid_icon", "unknown icon")
     if accent not in PERSONA_ACCENTS:
-        raise PersonaError("invalid_accent", f"unknown accent '{accent}'")
+        raise PersonaError("invalid_accent", "unknown accent")
     if len(language_notes) > PERSONA_NOTES_MAX:
         raise PersonaError(
             "invalid_language_notes",
@@ -1640,6 +1653,37 @@ def _canonical_data_url(
     return f"data:image/{kind};base64,{encoded_out}"
 
 
+@lru_cache(maxsize=256)
+def thumbnail_data_url(data_url: str, long_edge: int) -> str:
+    """Downscale a canonical persona data URL for list/bootstrap projections.
+
+    The stored avatar/tag image stays full-size; list and picker responses
+    receive a deterministic small thumbnail (same codec, no metadata) so a
+    response with maximum tags never carries the full media budget. Decoding
+    failures leave the value untouched (the stored row was already validated
+    on write).
+    """
+    match = IMAGE_DATA_URL_RE.match(data_url)
+    if match is None:
+        return data_url
+    kind = match.group("kind")
+    try:
+        decoded = base64.b64decode(match.group("data"), validate=True)
+        with Image.open(io.BytesIO(decoded)) as source:
+            source.load()
+            if max(source.size) <= long_edge:
+                return data_url
+            clean = source.copy()
+            clean.info = {}
+            if kind == "jpeg":
+                clean = _flatten_image_rgb(clean)
+            prepared = _downscale_image(clean, long_edge)
+            output = _encode_image(prepared, IMAGE_MIME_BY_KIND[kind])
+        return f"data:image/{kind};base64,{base64.b64encode(output).decode('ascii')}"
+    except Exception:
+        return data_url
+
+
 def _media_decoded_bytes(avatar: dict[str, str] | None, tags: Sequence[dict[str, str]]) -> int:
     total = 0
     urls: list[str] = []
@@ -1703,7 +1747,7 @@ def validate_persona_tags(value: Any) -> list[dict[str, str]]:
             )
         key = unicodedata.normalize("NFKC", label).casefold()
         if key in seen:
-            raise PersonaError("invalid_tags", f"duplicate tag label '{label}'")
+            raise PersonaError("invalid_tags", "duplicate tag label")
         seen.add(key)
         clean_tag: dict[str, str] = {"label": label}
         raw_icon = entry.get("icon")
@@ -1744,7 +1788,7 @@ def validate_response_language(value: str | None) -> str:
     try:
         normalise_language_tag(cleaned)
     except ValueError as error:
-        raise PersonaError("response_language_invalid", str(error)) from error
+        raise PersonaError("response_language_invalid", "invalid response language code") from error
     return cleaned
 
 
@@ -1755,7 +1799,7 @@ def validate_default_locale(value: str | None) -> str:
         or len(cleaned) > PERSONA_LOCALE_CODE_MAX
         or CONTENT_LOCALE_RE.match(cleaned) is None
     ):
-        raise PersonaError("locale_invalid", f"invalid default locale '{cleaned}'")
+        raise PersonaError("locale_invalid", "invalid default locale code")
     return cleaned
 
 
@@ -1769,7 +1813,7 @@ def validate_generation_config(value: dict[str, Any] | None) -> dict[str, Any]:
     if unknown:
         raise PersonaError(
             "generation_config_invalid",
-            f"unknown generation_config key(s): {', '.join(sorted(unknown))}",
+            "unknown generation_config key(s)",
         )
     cleaned: dict[str, Any] = {}
     for key, raw in value.items():
@@ -1813,7 +1857,7 @@ def validate_tool_rules(
         }:
             raise PersonaError("tool_rule_invalid", "tool_key and a valid mode are required")
         if key in seen:
-            raise PersonaError("tool_rule_invalid", f"duplicate tool rule '{key}'")
+            raise PersonaError("tool_rule_invalid", "duplicate tool rule")
         seen.add(key)
         cleaned.append((key, mode))
     return cleaned
@@ -1833,9 +1877,11 @@ def validate_skill_defaults(db: Session, skills: Sequence[dict[str, Any]]) -> li
         try:
             skill = service.skill(key)
         except SkillsError as error:
-            raise PersonaError("not_chat_skill", str(error)) from error
+            raise PersonaError(
+                "not_chat_skill", "the selected skill is not a chat skill"
+            ) from error
         if skill.task != "chat":
-            raise PersonaError("not_chat_skill", f"'{key}' is not a chat skill")
+            raise PersonaError("not_chat_skill", "the selected skill is not a chat skill")
         # Only a visible, published (active system-scope) pack version may be
         # referenced; cross-tenant/course-scoped or inactive versions are
         # rejected so a persona cannot pin hidden content.
@@ -1848,7 +1894,7 @@ def validate_skill_defaults(db: Session, skills: Sequence[dict[str, Any]]) -> li
             )
         ).first()
         if active_system is None:
-            raise PersonaError("skill_unavailable", f"skill '{key}' is not published")
+            raise PersonaError("skill_unavailable", "the selected skill is not published")
         activation = str(entry.get("activation", "off"))
         check_skill_activation(activation, task_skill=key == "chat.answer")
         pinned = entry.get("skill_version_id")
@@ -1884,6 +1930,8 @@ def validate_skill_defaults(db: Session, skills: Sequence[dict[str, Any]]) -> li
 
 def validate_locales(
     locales: Sequence[dict[str, Any]],
+    *,
+    allow_source: bool = False,
 ) -> list[dict[str, Any]]:
     cleaned: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -1900,9 +1948,9 @@ def validate_locales(
             raise PersonaError("locale_invalid", "unknown locale fields are not accepted")
         locale = str(entry.get("locale", "")).strip()
         if len(locale) > PERSONA_LOCALE_CODE_MAX or not CONTENT_LOCALE_RE.match(locale):
-            raise PersonaError("locale_invalid", f"invalid locale '{locale}'")
+            raise PersonaError("locale_invalid", "invalid locale code")
         if locale in seen:
-            raise PersonaError("locale_invalid", f"duplicate locale '{locale}'")
+            raise PersonaError("locale_invalid", "duplicate locale code")
         seen.add(locale)
         if entry.get("prompt_template") is not None:
             raise PersonaError(
@@ -1921,7 +1969,10 @@ def validate_locales(
         notes = str(entry.get("language_notes", ""))
         if len(notes) > PERSONA_NOTES_MAX:
             raise PersonaError("locale_invalid", "localized language notes are too long")
-        source = str(entry.get("source") or ContentLocaleSource.AUTHORED.value)
+        supplied_source = entry.get("source")
+        if supplied_source is not None and not allow_source:
+            raise PersonaError("locale_invalid", "locale source is server-controlled")
+        source = str(supplied_source or ContentLocaleSource.AUTHORED.value)
         if source not in {item.value for item in ContentLocaleSource}:
             raise PersonaError("locale_invalid", "locale source must be authored or machine")
         cleaned.append(
@@ -2309,7 +2360,7 @@ def list_system_personas(db: Session, *, status: str | None = None) -> list[AiPe
     )
     if status is not None:
         if status not in {item.value for item in PersonaStatus}:
-            raise PersonaError("invalid_status", f"unknown status '{status}'")
+            raise PersonaError("invalid_status", "unknown status")
         statement = statement.where(AiPersona.status == status)
     return list(db.scalars(statement.order_by(AiPersona.name_normalized, AiPersona.id)))
 
@@ -2322,10 +2373,6 @@ def pointer_version(db: Session, persona: AiPersona) -> AiPersonaVersion | None:
     if current is not None and current.persona_id == persona.id:
         return current
     return None
-
-
-def current_version(db: Session, persona: AiPersona) -> AiPersonaVersion | None:
-    return pointer_version(db, persona) or _latest_version(db, persona.id)
 
 
 def latest_version(db: Session, persona: AiPersona) -> AiPersonaVersion | None:
@@ -2458,6 +2505,7 @@ def create_persona(
     seed_key: str | None = None,
     forked_from_id: str | None = None,
     reencode_media: bool = True,
+    trusted_locale_sources: bool = False,
 ) -> AiPersona:
     if scope not in {item.value for item in PersonaScope}:
         raise PersonaError("invalid_scope", "scope must be system or user")
@@ -2478,6 +2526,8 @@ def create_persona(
     else:
         clean_avatar = dict(avatar) if avatar is not None else None
         clean_tags = [dict(tag) for tag in (tags or [])]
+    if not persona_media_enabled(db) and (clean_avatar is not None or clean_tags):
+        raise PersonaError("media_disabled", "persona media is disabled by the operator")
     _check_media_budget(clean_avatar, clean_tags)
     default_locale = validate_default_locale(default_locale)
     normalized = normalize_persona_name(name)
@@ -2498,14 +2548,14 @@ def create_persona(
     rules = validate_tool_rules(list(tool_rules or []))
     check_persona_tool_escalation([key for key, _mode in rules], ToolRuntime())
     skills = validate_skill_defaults(db, list(skill_defaults or []))
-    clean_locales = validate_locales(list(locales or []))
+    clean_locales = validate_locales(list(locales or []), allow_source=trusted_locale_sources)
     resolved_status = status or (
         PersonaStatus.PUBLISHED.value
         if scope == PersonaScope.USER.value
         else PersonaStatus.DRAFT.value
     )
     if resolved_status not in {item.value for item in PersonaStatus}:
-        raise PersonaError("invalid_status", f"unknown status '{resolved_status}'")
+        raise PersonaError("invalid_status", "unknown status")
     if scope == PersonaScope.USER.value and resolved_status != PersonaStatus.PUBLISHED.value:
         raise PersonaError("invalid_status", "personal personas are always published")
     persona = AiPersona(
@@ -2583,14 +2633,32 @@ def update_persona(
     tool_rules: Sequence[dict[str, Any]] | None = None,
     skill_defaults: Sequence[dict[str, Any]] | None = None,
     locales: Sequence[dict[str, Any]] | None = None,
+    expected_revision: int | None = None,
 ) -> AiPersonaVersion:
     is_system = persona.scope == PersonaScope.SYSTEM.value
-    if is_system:
-        # Serialize concurrent admin draft writes on PostgreSQL; SQLite
-        # ignores FOR UPDATE but the CAS revision check still guards stale
-        # callers.
-        db.scalars(select(AiPersona).where(AiPersona.id == persona.id).with_for_update()).first()
+    # Serialize concurrent writes on PostgreSQL (row lock); SQLite ignores FOR
+    # UPDATE but the version/draft uniqueness plus the CAS check below still
+    # reject the stale writer. The row lock is taken before reading the draft
+    # or latest version so `expected_revision` is checked against the locked
+    # state, never against a pre-lock snapshot.
+    db.scalars(
+        select(AiPersona)
+        .where(AiPersona.id == persona.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
     draft = persona_draft(db, persona) if is_system else None
+    if expected_revision is not None:
+        if is_system:
+            current_revision = draft.revision if draft is not None else 0
+        else:
+            latest_for_cas = _latest_version(db, persona.id)
+            current_revision = latest_for_cas.version if latest_for_cas is not None else 0
+        if expected_revision != current_revision:
+            raise PersonaError(
+                "diff_changed",
+                "the persona changed since it was loaded; reload before saving",
+            )
     if is_system:
         if draft is not None and draft.version_id:
             source = db.get(AiPersonaVersion, draft.version_id)
@@ -2609,12 +2677,26 @@ def update_persona(
     resolved_description = description if description is not None else identity["description"]
     resolved_icon = icon if icon is not None else identity["icon"]
     resolved_accent = accent if accent is not None else identity["accent"]
+    if not persona_media_enabled(db):
+        # While media is hidden by the operator kill switch, clients always
+        # submit the placeholder null/[] they received. Treat those as
+        # unchanged so unrelated edits still save and stored media stays hidden.
+        if avatar is None:
+            avatar = _AVATAR_OMITTED
+        if tags is not None and len(tags) == 0:
+            tags = None
     resolved_avatar = (
         validate_persona_avatar(avatar)
         if not isinstance(avatar, _AvatarOmitted)
         else identity["avatar"]
     )
     resolved_tags = validate_persona_tags(tags) if tags is not None else identity["tags"]
+    if not persona_media_enabled(db):
+        media_changed = (
+            not isinstance(avatar, _AvatarOmitted) and resolved_avatar != identity["avatar"]
+        ) or resolved_tags != identity["tags"]
+        if media_changed:
+            raise PersonaError("media_disabled", "persona media is disabled by the operator")
     _check_media_budget(resolved_avatar, resolved_tags)
     resolved_copyable = copyable if copyable is not None else identity["copyable"]
     notes = (
@@ -2688,9 +2770,29 @@ def update_persona(
         if skill_defaults is not None
         else _source_skills(db, source)
     )
-    clean_locales = (
-        validate_locales(list(locales)) if locales is not None else _source_locales(db, source)
-    )
+    if locales is not None:
+        clean_locales = validate_locales(list(locales))
+        # Locale provenance is server-controlled: an ordinary write never
+        # supplies `source`, so it is authored unless the unchanged content
+        # carries forward previously stored machine provenance.
+        source_hash = _locale_source_hash(
+            default_locale=resolved_default_locale,
+            name=resolved_name,
+            description=resolved_description,
+            language_notes=notes,
+        )
+        for entry in clean_locales:
+            previous_row = previous_locales.get(entry["locale"])
+            if (
+                previous_row is not None
+                and previous_row.content_hash == _locale_content_hash(entry)
+                and previous_row.source_hash == source_hash
+            ):
+                entry["source"] = previous_row.source
+            else:
+                entry["source"] = ContentLocaleSource.AUTHORED.value
+    else:
+        clean_locales = _source_locales(db, source)
     published = not is_system
     version = _add_version(
         db,
@@ -2960,6 +3062,7 @@ def duplicate_persona(
         status=target_status,
         forked_from_id=source.id,
         reencode_media=False,
+        trusted_locale_sources=True,
     )
     return persona, dropped
 
@@ -3095,10 +3198,24 @@ def publish_persona(
     *,
     actor_id: str | None,
     confirm_diff_hash: str,
+    expected_revision: int | None = None,
 ) -> AiPersonaVersion:
-    draft = db.scalars(
-        select(AiPersonaDraft).where(AiPersonaDraft.persona_id == persona.id).with_for_update()
+    db.scalars(
+        select(AiPersona)
+        .where(AiPersona.id == persona.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).first()
+    draft = db.scalars(
+        select(AiPersonaDraft)
+        .where(AiPersonaDraft.persona_id == persona.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if expected_revision is not None:
+        current_revision = draft.revision if draft is not None else 0
+        if current_revision != expected_revision:
+            raise PersonaError("diff_changed", "the draft revision changed; reload")
     expected = persona_diff_hash(db, persona)
     if confirm_diff_hash != expected:
         raise PersonaError("diff_changed", "the diff changed; reload before publishing")
@@ -3106,9 +3223,9 @@ def publish_persona(
     if draft is not None:
         working = db.get(AiPersonaVersion, draft.version_id) if draft.version_id else None
         if working is None or working.persona_id != persona.id:
-            working = _latest_version(db, persona.id)
-        if working is None:
-            raise PersonaError("version_not_found", "persona has no version")
+            # Never fall back to an arbitrary latest version: only the
+            # working version staged by this draft may be promoted.
+            raise PersonaError("version_not_found", "draft working version not found")
         now = utcnow()
         persona.name = draft.name
         persona.name_normalized = draft.name_normalized
@@ -3134,11 +3251,18 @@ def publish_persona(
     latest = _latest_version(db, persona.id)
     if latest is None:
         raise PersonaError("version_not_found", "persona has no version")
-    if current is not None and latest.id == current.id:
-        # Idempotent retry of an already-current publish: the caller
-        # confirmed the current diff hash, so return the current version.
-        return current
-    if current is None and persona.status != PersonaStatus.DRAFT.value:
+    if current is not None:
+        if latest.id == current.id:
+            # Idempotent retry of an already-current publish: the caller
+            # confirmed the current diff hash, so return the current version.
+            return current
+        # An unpublished version exists but no draft stages it (for example a
+        # discarded draft's orphaned working version). It must never be
+        # promoted implicitly.
+        raise PersonaError("no_draft", "there is no draft version to publish")
+    if persona.status != PersonaStatus.DRAFT.value:
+        raise PersonaError("no_draft", "there is no draft version to publish")
+    if latest.published_at is not None:
         raise PersonaError("no_draft", "there is no draft version to publish")
     latest.published_at = utcnow()
     for locale_row in db.scalars(
@@ -3157,6 +3281,28 @@ def discard_persona_draft(db: Session, persona: AiPersona, *, actor_id: str | No
     if draft is None:
         return False
     db.delete(draft)
+    # Drop unpublished working versions left by this/earlier discarded
+    # admin drafts so they disappear from version history and can never be
+    # published later. The published pointer and an archived/draft-only row's
+    # sole unpublished version are never touched.
+    unpublished = list(
+        db.scalars(
+            select(AiPersonaVersion).where(
+                AiPersonaVersion.persona_id == persona.id,
+                AiPersonaVersion.published_at.is_(None),
+                AiPersonaVersion.id != draft.version_id,
+            )
+        )
+    )
+    for version in unpublished:
+        if version.id != persona.current_version_id and not (
+            persona.current_version_id is None and persona.status == PersonaStatus.DRAFT.value
+        ):
+            db.delete(version)
+    if draft.version_id is not None and draft.version_id != persona.current_version_id:
+        working = db.get(AiPersonaVersion, draft.version_id)
+        if working is not None and working.persona_id == persona.id:
+            db.delete(working)
     persona.updated_by = actor_id
     db.flush()
     return True
@@ -3167,6 +3313,24 @@ def archive_persona(db: Session, persona: AiPersona, *, actor_id: str | None) ->
     persona.status = PersonaStatus.ARCHIVED.value
     persona.updated_by = actor_id
     db.flush()
+
+
+def _delete_staged_versions(
+    db: Session, persona: AiPersona, *, keep_version_id: str | None = None
+) -> None:
+    """Remove unpublished staged versions when a draft is discarded/replaced."""
+    keep = {persona.current_version_id, keep_version_id} - {None}
+    staged = list(
+        db.scalars(
+            select(AiPersonaVersion).where(
+                AiPersonaVersion.persona_id == persona.id,
+                AiPersonaVersion.published_at.is_(None),
+            )
+        )
+    )
+    for version in staged:
+        if version.id not in keep:
+            db.delete(version)
 
 
 def restore_persona_version(
@@ -3187,6 +3351,12 @@ def restore_persona_version(
     draft = persona_draft(db, persona)
     if draft is not None:
         db.delete(draft)
+    staged_source_id = (
+        source_version.id
+        if source_version.published_at is None and source_version.id != persona.current_version_id
+        else None
+    )
+    _delete_staged_versions(db, persona, keep_version_id=source_version.id)
     engine, schema = validate_persona_save(
         template=source_version.prompt_template,
         variables_schema=dict(source_version.variables_schema or {}),
@@ -3216,6 +3386,10 @@ def restore_persona_version(
     persona.current_version_id = version.id
     persona.status = PersonaStatus.PUBLISHED.value
     persona.updated_by = actor_id
+    if staged_source_id is not None:
+        staged_source = db.get(AiPersonaVersion, staged_source_id)
+        if staged_source is not None:
+            db.delete(staged_source)
     db.flush()
     return version
 
@@ -3236,6 +3410,7 @@ def move_persona_to_draft(
     draft = persona_draft(db, persona)
     if draft is not None:
         db.delete(draft)
+    _delete_staged_versions(db, persona)
     next_version = _next_version_number(db, persona)
     engine, schema = validate_persona_save(
         template=source.prompt_template,
@@ -3473,7 +3648,6 @@ __all__ = [
     "check_skill_activation",
     "compose_system_base",
     "create_persona",
-    "current_version",
     "default_for_user",
     "delete_persona",
     "discard_persona_draft",
@@ -3492,6 +3666,7 @@ __all__ = [
     "persona_key_base",
     "persona_language",
     "persona_locales",
+    "persona_media_enabled",
     "persona_skill_defaults",
     "persona_tool_catalog",
     "persona_tool_rules",
@@ -3517,6 +3692,7 @@ __all__ = [
     "set_system_default_locked",
     "set_user_default",
     "system_default_locked",
+    "thumbnail_data_url",
     "tool_registry",
     "tool_surface",
     "trace_persona",
@@ -3528,7 +3704,6 @@ __all__ = [
     "validate_persona_metadata",
     "validate_persona_save",
     "validate_persona_tags",
-    "validate_persona_template",
     "validate_persona_variables_schema",
     "validate_response_language",
     "validate_skill_defaults",

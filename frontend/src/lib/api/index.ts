@@ -260,6 +260,7 @@ export {
   listPersonas,
   lockAdminPersonaDefault,
   moveAdminPersonaToDraft,
+  previewAdminPersona,
   previewPersona,
   publishAdminPersona,
   putPersonaLocales,

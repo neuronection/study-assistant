@@ -67,6 +67,7 @@ import {
   listPersonaToolCatalog,
   lockAdminPersonaDefault,
   moveAdminPersonaToDraft,
+  previewAdminPersona,
   previewPersona,
   publishAdminPersona,
   restoreAdminPersonaVersion,
@@ -84,7 +85,6 @@ import {
 } from '@/lib/api'
 import {
   asPersonaAccent,
-  personaAvatarPayload,
   personaAvatarUrl,
   personaIcon,
   personaTagsFromApi,
@@ -107,9 +107,14 @@ import {
   selectedToolKeys,
   SUPPORTED_LOCALES,
   toolGroup,
+  toolRuleMode,
   toolRulesForSave,
-  toLocaleInput,
 } from './personaTypes'
+import {
+  buildPersonaPatchPayload,
+  buildPersonaPublishPayload,
+  buildPersonaSavePayload,
+} from './personaPayload'
 
 interface PersonaLocaleDraft {
   locale: string
@@ -155,12 +160,21 @@ interface ConfirmState {
   versionId?: string
 }
 
+export type PersonaSavedReason =
+  | 'save'
+  | 'publish'
+  | 'archive'
+  | 'draft'
+  | 'restore'
+  | 'duplicate'
+  | 'discard'
+
 export interface PersonaEditorProps {
   /** Null creates a new persona in the requested scope. */
   personaId: string | null
   scope: 'user' | 'system'
   onBack: () => void
-  onSaved?: (persona: PersonaDetail | null) => void
+  onSaved?: (persona: PersonaDetail | null, reason?: PersonaSavedReason) => void
   /** Force a read-only view (system rows from the personal list also become read-only automatically). */
   readOnly?: boolean
 }
@@ -223,7 +237,6 @@ function snapshot(form: FormState): string {
       name: row.name.trim(),
       description: row.description,
       language_notes: row.language_notes,
-      source: row.source ?? 'authored',
     })),
     skills: form.skills.map((row) => ({
       ...row,
@@ -369,7 +382,7 @@ interface FormProps {
   scope: 'user' | 'system'
   readOnly?: boolean
   onBack: () => void
-  onSaved?: (persona: PersonaDetail | null) => void
+  onSaved?: (persona: PersonaDetail | null, reason?: PersonaSavedReason) => void
 }
 
 function PersonaEditorForm({
@@ -391,7 +404,9 @@ function PersonaEditorForm({
   const [toolsSelected, setToolsSelected] = useState<string[]>(() =>
     selectedToolKeys(catalog, detail?.tools),
   )
-  const [toolsDirty, setToolsDirty] = useState(false)
+  const [initialToolsSelected, setInitialToolsSelected] = useState<string[]>(() =>
+    selectedToolKeys(catalog, detail?.tools),
+  )
   const [busy, setBusy] = useState(false)
   const [defaultBusy, setDefaultBusy] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -437,7 +452,7 @@ function PersonaEditorForm({
       ? t('settings.personas.notesTooLong')
       : null
   const defaultLocaleError =
-    isValidLocaleCode(form.defaultLocale) && isSupportedLocale(form.defaultLocale)
+    isValidLocaleCode(form.defaultLocale)
       ? null
       : t('settings.personas.localeInvalid')
   const localeError = form.locales.some((row) => {
@@ -451,8 +466,7 @@ function PersonaEditorForm({
       row.name.length > PERSONA_LOCALE_NAME_MAX ||
       row.description.length > PERSONA_LOCALE_DESCRIPTION_MAX ||
       row.language_notes.length > PERSONA_LOCALE_LANGUAGE_NOTES_MAX ||
-      !isValidLocaleCode(row.locale) ||
-      !isSupportedLocale(row.locale)
+      !isValidLocaleCode(row.locale)
     )
   })
     ? t('settings.personas.localeInvalid')
@@ -470,7 +484,10 @@ function PersonaEditorForm({
     [catalog, toolsSelected],
   )
   const toolsBlocked = unavailableSelected.length > 0
-  const dirty = snapshot(form) !== baseline || toolsDirty
+  const toolsChanged =
+    JSON.stringify([...toolsSelected].sort()) !==
+    JSON.stringify([...initialToolsSelected].sort())
+  const dirty = snapshot(form) !== baseline || toolsChanged
   const formValid =
     nameError === null &&
     descriptionError === null &&
@@ -516,8 +533,9 @@ function PersonaEditorForm({
       setLocalDetail(saved)
       setForm(nextForm)
       setBaseline(snapshot(nextForm))
-      setToolsSelected(selectedToolKeys(catalog, saved.tools))
-      setToolsDirty(false)
+      const nextTools = selectedToolKeys(catalog, saved.tools)
+      setToolsSelected(nextTools)
+      setInitialToolsSelected(nextTools)
       setSavedState(true)
       setActiveLocaleState((current) =>
         nextForm.locales.some((row) => row.locale === current)
@@ -535,39 +553,14 @@ function PersonaEditorForm({
     setDuplicateName(null)
     setNotice(null)
     setSavedState(false)
-    const localePayload = savedLocales(form).map((row) =>
-      toLocaleInput({
-        locale: row.locale,
-        name: row.name.trim(),
-        description: row.description,
-        language_notes: row.language_notes,
-        source: row.source,
-      }),
-    )
-    const skillsPayload = form.skills.map((skill) => ({
-      skill_key: skill.skill_key,
-      skill_version_id: skill.skill_version_id ?? null,
-      activation: normalizeActivation(skill.activation),
-      variables: skill.variables ?? {},
-      priority: skill.priority ?? 0,
-    }))
-    const payload = {
-      name: trimmedName,
-      description: form.description.trim(),
-      icon: form.icon,
-      accent: form.accent,
-      avatar: personaAvatarPayload(form.avatar),
-      tags: personaTagsToApi(form.tags),
-      copyable: form.copyable,
-      prompt_template: form.prompt,
-      response_language: form.responseLanguage,
-      default_locale: form.defaultLocale,
-      language_notes: form.languageNotes,
-      locales: localePayload,
-      skills: skillsPayload,
-    }
-    const rules = toolsDirty
-      ? toolRulesForSave(catalog, activeDetail?.tools, toolsSelected)
+    const payload = buildPersonaSavePayload(form)
+    const rules = toolsChanged
+      ? toolRulesForSave(
+          catalog,
+          activeDetail?.tools,
+          toolsSelected,
+          initialToolsSelected,
+        )
       : undefined
     try {
       let saved: PersonaDetail
@@ -580,18 +573,22 @@ function PersonaEditorForm({
           ? await createAdminPersona(create)
           : await createPersona(create)
       } else {
-        const patch = {
-          ...payload,
-          ...(rules !== undefined ? { tools: rules } : {}),
-          ...(admin ? { expected_revision: activeDetail.draft?.revision ?? 0 } : {}),
-        }
+        const expectedRevision = admin
+          ? (activeDetail.draft?.revision ?? 0)
+          : (activeDetail.current_version?.version ??
+            activeDetail.latest_version?.version ??
+            1)
+        const patch = buildPersonaPatchPayload(form, {
+          rules,
+          expectedRevision,
+        })
         saved = admin
           ? await updateAdminPersona(activeDetail.id, patch)
           : await updatePersona(activeDetail.id, patch)
       }
       syncFromSaved(saved)
       invalidate()
-      onSaved?.(saved)
+      onSaved?.(saved, 'save')
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -631,9 +628,9 @@ function PersonaEditorForm({
     onSaved,
     syncFromSaved,
     t,
-    toolsDirty,
+    toolsChanged,
     toolsSelected,
-    trimmedName,
+    initialToolsSelected,
   ])
 
   // Ctrl/Cmd+S saves; the ref keeps the listener stable across renders.
@@ -673,7 +670,7 @@ function PersonaEditorForm({
     setSaveError(null)
     try {
       if (activeDetail !== null) {
-        const result = await previewPersona(activeDetail.id, {
+        const previewPayload = {
           sample: {
             user: { first_name: 'Sam', display_name: 'Sam' },
             course: { name: 'Biology', type: 'course' },
@@ -683,7 +680,10 @@ function PersonaEditorForm({
           prompt_template: form.prompt,
           language_notes: form.languageNotes,
           response_language: form.responseLanguage,
-        })
+        }
+        const result = admin
+          ? await previewAdminPersona(activeDetail.id, previewPayload)
+          : await previewPersona(activeDetail.id, previewPayload)
         setPreview(result)
       } else {
         const local = analyzePrompt(form.prompt)
@@ -759,17 +759,18 @@ function PersonaEditorForm({
     setPublishing(true)
     setPublishError(null)
     try {
-      await publishAdminPersona(activeDetail.id, {
-        change_note: changeNote.trim(),
-        confirm_diff_hash: publishDiff.diff_hash,
-        ...(activeDetail.draft !== null && activeDetail.draft !== undefined
-          ? { expected_revision: activeDetail.draft.revision }
-          : {}),
-      })
+      await publishAdminPersona(
+        activeDetail.id,
+        buildPersonaPublishPayload(
+          changeNote,
+          publishDiff.diff_hash,
+          activeDetail.draft?.revision,
+        ),
+      )
       setPublishOpen(false)
       invalidate()
       setNotice(t('settings.personas.published'))
-      onSaved?.(null)
+      onSaved?.(null, 'publish')
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -811,23 +812,24 @@ function PersonaEditorForm({
         await archiveAdminPersona(activeDetail.id)
         invalidate()
         setConfirm(null)
-        onSaved?.(null)
+        onSaved?.(null, 'archive')
       } else if (confirm.kind === 'draft') {
         await moveAdminPersonaToDraft(activeDetail.id)
         invalidate()
         setConfirm(null)
-        onSaved?.(null)
+        onSaved?.(null, 'draft')
       } else if (confirm.kind === 'discard') {
         const saved = await discardAdminPersonaDraft(activeDetail.id)
         syncFromSaved(saved)
         invalidate()
         setConfirm(null)
         setNotice(t('settings.personas.draftDiscarded'))
+        onSaved?.(saved, 'discard')
       } else if (confirm.kind === 'restore' && confirm.version !== undefined) {
         await restoreAdminPersonaVersion(activeDetail.id, confirm.version)
         invalidate()
         setConfirm(null)
-        onSaved?.(null)
+        onSaved?.(null, 'restore')
       }
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : t('settings.personas.saveError'))
@@ -853,7 +855,7 @@ function PersonaEditorForm({
           tools: dropped.length > 0 ? dropped.join(', ') : '—',
         }),
       )
-      onSaved?.(copy)
+      onSaved?.(copy, 'duplicate')
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : t('settings.personas.saveError'))
     } finally {
@@ -962,10 +964,41 @@ function PersonaEditorForm({
   const availableLocales = SUPPORTED_LOCALES.filter(
     (locale) => !form.locales.some((row) => row.locale === locale),
   )
-  const sourceLocaleOptions = useMemo(
-    () => localeOptions([...SUPPORTED_LOCALES]),
-    [],
-  )
+  const sourceLocaleCodes = useMemo(() => {
+    const codes: string[] = [...SUPPORTED_LOCALES]
+    if (isValidLocaleCode(form.defaultLocale) && !isSupportedLocale(form.defaultLocale)) {
+      codes.push(form.defaultLocale.trim())
+    }
+    return codes
+  }, [form.defaultLocale])
+  const sourceLocaleOptions = useMemo(() => {
+    const options = localeOptions(sourceLocaleCodes)
+    if (
+      isValidLocaleCode(form.defaultLocale) &&
+      !isSupportedLocale(form.defaultLocale) &&
+      !options.some((option) => option.value === form.defaultLocale.trim())
+    ) {
+      const code = form.defaultLocale.trim()
+      options.push({
+        value: code,
+        label: code,
+        description: code,
+        ariaLabel: code,
+      })
+    }
+    return options
+  }, [form.defaultLocale, sourceLocaleCodes])
+  const responseLanguageCodes = useMemo(() => {
+    const codes: string[] = [...SUPPORTED_LOCALES]
+    if (
+      isValidLocaleCode(form.responseLanguage) &&
+      form.responseLanguage !== 'auto' &&
+      !isSupportedLocale(form.responseLanguage)
+    ) {
+      codes.push(form.responseLanguage.trim())
+    }
+    return codes
+  }, [form.responseLanguage])
   const localeRows = useMemo<PersonaLocaleRow[]>(
     () =>
       form.locales.map((row) => ({
@@ -1020,19 +1053,25 @@ function PersonaEditorForm({
 
   const toolItems = useMemo(
     () =>
-      selectableTools(catalog).map((entry) => ({
-        key: entry.tool_key,
-        label: toolLabel(entry.tool_key, t),
-        description:
-          entry.reason !== null && entry.reason !== undefined ? entry.reason : undefined,
-        group: t(`settings.personas.toolGroup.${toolGroup(entry.category)}`),
-        risk: 'read' as const,
-        available: entry.available,
-        reason: entry.available
-          ? undefined
-          : entry.reason ?? t('settings.personas.toolUnavailable'),
-      })),
-    [catalog, t],
+      selectableTools(catalog).map((entry) => {
+        const mode = toolRuleMode(activeDetail?.tools, entry.tool_key)
+        const descriptionParts = [
+          entry.reason !== null && entry.reason !== undefined ? entry.reason : null,
+          t(`settings.personas.toolMode.${mode}`),
+        ].filter((part): part is string => part !== null && part !== '')
+        return {
+          key: entry.tool_key,
+          label: toolLabel(entry.tool_key, t),
+          description: descriptionParts.length > 0 ? descriptionParts.join(' · ') : undefined,
+          group: t(`settings.personas.toolGroup.${toolGroup(entry.category)}`),
+          risk: 'read' as const,
+          available: entry.available,
+          reason: entry.available
+            ? undefined
+            : entry.reason ?? t('settings.personas.toolUnavailable'),
+        }
+      }),
+    [activeDetail?.tools, catalog, t],
   )
 
   const sharedVersions = useMemo<SharedPersonaVersion[]>(
@@ -1370,7 +1409,7 @@ function PersonaEditorForm({
               <PersonaResponseLanguageField
                 value={form.responseLanguage}
                 onChange={(value) => setField('responseLanguage', value)}
-                codes={[...SUPPORTED_LOCALES]}
+                codes={responseLanguageCodes}
                 disabled={readOnly}
                 labels={{
                   label: t('settings.personas.replyLanguage'),
@@ -1501,6 +1540,9 @@ function PersonaEditorForm({
               <p className="text-muted-foreground text-xs">
                 {t('settings.personas.toolsHint')}
               </p>
+              <p className="text-muted-foreground text-xs">
+                {t('settings.personas.toolsInheritHint')}
+              </p>
               {toolsBlocked ? (
                 <div role="alert" className="border-warning/40 bg-warning/10 rounded-md border p-3 text-xs">
                   <p className="font-medium">{t('settings.personas.toolLost')}</p>
@@ -1517,7 +1559,7 @@ function PersonaEditorForm({
                               setToolsSelected((previous) =>
                                 previous.filter((key) => key !== entry.tool_key),
                               )
-                              setToolsDirty(true)
+                              setSavedState(false)
                             }}
                           >
                             {t('settings.personas.removeTool')}
@@ -1539,7 +1581,6 @@ function PersonaEditorForm({
                     selected={toolsSelected}
                     onChange={(next) => {
                       setToolsSelected(next)
-                      setToolsDirty(true)
                       setSavedState(false)
                     }}
                     onSetGroup={(group, checked) => {
@@ -1551,7 +1592,6 @@ function PersonaEditorForm({
                           ? [...new Set([...previous, ...keys])]
                           : previous.filter((key) => !keys.includes(key)),
                       )
-                      setToolsDirty(true)
                       setSavedState(false)
                     }}
                     labels={{

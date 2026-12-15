@@ -9,11 +9,15 @@ import {
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { axe } from 'vitest-axe'
+import * as matchers from 'vitest-axe/matchers'
 
 import { StudyChatPanel } from './StudyChatPanel'
 import { StudyChatProvider } from './useStudyChat'
 import { ApiError, markProfileSettled } from '@/lib/api'
 import type { Persona } from '@/lib/api'
+
+expect.extend(matchers)
 
 const listChatSessions = vi.fn()
 const createChatSession = vi.fn()
@@ -488,5 +492,13 @@ describe('persona switcher', () => {
     renderPanel()
     const { dialog } = await openPicker()
     expect(within(dialog).getByText('No personas available')).toBeInTheDocument()
+  })
+
+  test('the open persona picker has no axe violations', async () => {
+    const { container } = renderPanel()
+    await openPicker()
+    const results = await axe(container)
+    const assertion = expect(results) as unknown as { toHaveNoViolations: () => void }
+    assertion.toHaveNoViolations()
   })
 })

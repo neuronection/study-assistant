@@ -231,7 +231,6 @@ export function StudyChatPanel({
     sessionPersonaId: activeChatSession?.persona_id ?? null,
     messages: messages.data,
     sending,
-    onStop: () => void stream.stop(),
   })
   const personaSwitcherRef = useRef<HTMLDivElement>(null)
   const openPersonaPicker = useCallback(() => {

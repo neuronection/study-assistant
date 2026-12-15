@@ -148,6 +148,12 @@
     {
       "common_resource": "tools.personas",
       "method": "POST",
+      "name": "admin_preview_persona_api_v1_admin_personas__persona_id__preview_post",
+      "path": "/api/v1/admin/personas/{persona_id}/preview"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "POST",
       "name": "admin_publish_persona_api_v1_admin_personas__persona_id__publish_post",
       "path": "/api/v1/admin/personas/{persona_id}/publish"
     },

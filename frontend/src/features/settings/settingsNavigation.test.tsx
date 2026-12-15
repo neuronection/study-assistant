@@ -9,9 +9,13 @@ import {
 } from '@tanstack/react-router'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { axe } from 'vitest-axe'
+import * as matchers from 'vitest-axe/matchers'
 
 import { SettingsPage } from './SettingsPage'
 import { SettingsReturnContext } from './settingsReturn'
+
+expect.extend(matchers)
 
 const getCurrentUser = vi.fn().mockReturnValue({
   id: 'u-admin',
@@ -32,6 +36,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...actual,
     listMySessions: () => Promise.resolve([]),
     listAdminUsers: () => Promise.resolve([]),
+    listPersonas: () => Promise.resolve([]),
+    getPersonaDefault: () =>
+      Promise.resolve({ scope: 'none', persona_id: null, locked: false }),
   }
 })
 
@@ -120,7 +127,7 @@ describe('focused settings navigation', () => {
     trigger.remove()
   })
 
-  test('keeps legacy tab redirects and role filtering intact', async () => {
+  test('keeps old tab redirects and role filtering intact', async () => {
     await renderSettingsRoute('/settings?tab=search', null)
     expect(await screen.findByText(/semantic search/i)).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Search & OCR' })).toHaveAttribute(
@@ -128,5 +135,38 @@ describe('focused settings navigation', () => {
       'true',
     )
     expect(screen.queryByRole('button', { name: /^users/i })).not.toBeInTheDocument()
+  })
+
+  test('the focused settings shell has no axe violations', async () => {
+    const { container } = await renderSettingsRoute('/settings?tab=general', '/')
+    const results = await axe(container)
+    const assertion = expect(results) as unknown as { toHaveNoViolations: () => void }
+    assertion.toHaveNoViolations()
+  })
+
+  test('narrow viewport keeps one compact settings nav and a reachable Back to app', async () => {
+    const originalMatchMedia = window.matchMedia
+    const originalInnerWidth = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 320 })
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    try {
+      await renderSettingsRoute('/settings?tab=tools&section=personas', null)
+      expect(screen.getAllByRole('navigation')).toHaveLength(1)
+      expect(screen.getByRole('button', { name: 'Back to app' })).toBeInTheDocument()
+      expect(screen.getByRole('navigation')).toBeInTheDocument()
+    } finally {
+      window.matchMedia = originalMatchMedia
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        value: originalInnerWidth,
+      })
+    }
   })
 })

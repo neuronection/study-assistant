@@ -175,6 +175,36 @@ describe('PersonaListView card grid', () => {
     expect(screen.getAllByRole('article')).toHaveLength(15)
   })
 
+  test('shrinking the filtered set clamps page state and Previous moves one page', () => {
+    const many = Array.from({ length: 25 }, (_, index) =>
+      makePersona({ id: `p-${index}`, name: `Persona ${String(index + 1).padStart(2, '0')}` }),
+    )
+    const { rerender } = renderList(
+      <PersonaListView
+        scope="user"
+        personas={many}
+        onRetry={vi.fn()}
+        onEdit={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('Page 3 of 3')).toBeInTheDocument()
+
+    // Shrink to two pages while the raw page state was 3.
+    rerender(
+      <PersonaListView
+        scope="user"
+        personas={many.slice(0, 13)}
+        onRetry={vi.fn()}
+        onEdit={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }))
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+  })
+
   test('deep links render safe anchors and draft-pending cards are flagged', () => {
     const pending = makePersona({
       id: 'p-pending',

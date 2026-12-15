@@ -1,24 +1,15 @@
 import { findLocaleOption } from '@neuronection/assistant-ui/languages'
 import type { TemplateVariable } from '@/components/ui/template-prompt-field'
 import type {
-  Persona,
-  PersonaDetail,
   PersonaLocale,
   PersonaToolCatalogEntry,
   PersonaToolRule,
   PersonaToolRuleOut,
 } from '@/lib/api'
-import {
-  PERSONA_ACCENT_KEYS,
-  PERSONA_ICON_KEYS,
-} from '@/lib/personaCatalog'
 
 /** Locale registry shipped by the family (plan 87b §11.3). */
 export const SUPPORTED_LOCALES = ['en', 'el', 'de', 'es', 'fr', 'zh-Hans'] as const
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number]
-
-export const PERSONA_ICONS = PERSONA_ICON_KEYS
-export const PERSONA_ACCENTS = PERSONA_ACCENT_KEYS
 
 /** Contract locale code ceiling and pattern (persona.schema.json `$defs.locale`). */
 export const PERSONA_LOCALE_CODE_MAX = 35
@@ -48,8 +39,7 @@ export const PERSONA_VARIABLES: TemplateVariable[] = [
   { key: 'course.type', group: 'course' },
 ]
 
-export const PERSONA_TOOL_GROUPS = ['retrieval', 'external', 'agentic', 'action'] as const
-export type PersonaToolGroup = (typeof PERSONA_TOOL_GROUPS)[number]
+export type PersonaToolGroup = 'retrieval' | 'external' | 'agentic' | 'action'
 
 /** Categories the backend reports that the editor groups differently. */
 export function toolGroup(category: string): PersonaToolGroup {
@@ -77,70 +67,110 @@ export function selectableTools(
   )
 }
 
+function ruleMap(
+  rules: PersonaToolRuleOut[] | PersonaToolRule[] | undefined,
+): Map<string, string> {
+  return new Map((rules ?? []).map((rule) => [rule.tool_key, rule.mode]))
+}
+
+function allowlistClosed(
+  entries: PersonaToolCatalogEntry[],
+  rules: PersonaToolRuleOut[] | PersonaToolRule[] | undefined,
+): boolean {
+  const map = ruleMap(rules)
+  return entries.some((entry) => map.get(entry.tool_key) === 'allow')
+}
+
 /**
- * The matrix's selected set. A persona with no rules inherits the product
- * defaults, so every available tool is shown on; an untouched matrix still
- * writes no rules.
+ * The matrix's effective selected set:
+ * - explicit `deny` is off;
+ * - explicit `allow` is on and closes the persona allowlist (policy.py drops
+ *   `inherit` rules once any allow rule exists);
+ * - `inherit` (or no rule) follows the catalog default while the allowlist is
+ *   open. An untouched matrix writes no rules.
  */
 export function selectedToolKeys(
   catalog: PersonaToolCatalogEntry[],
   rules: PersonaToolRuleOut[] | PersonaToolRule[] | undefined,
 ): string[] {
   const entries = selectableTools(catalog)
-  if (rules === undefined || rules.length === 0) {
-    return entries.filter((entry) => entry.available).map((entry) => entry.tool_key)
-  }
-  const allowed = new Set(
-    rules.filter((rule) => rule.mode !== 'deny').map((rule) => rule.tool_key),
-  )
-  return entries.filter((entry) => allowed.has(entry.tool_key)).map((entry) => entry.tool_key)
+  const map = ruleMap(rules)
+  const closed = allowlistClosed(entries, rules)
+  return entries
+    .filter((entry) => {
+      const mode = map.get(entry.tool_key)
+      if (mode === 'deny') return false
+      if (mode === 'allow') return true
+      if (closed) return false
+      return entry.available && entry.default_enabled !== false
+    })
+    .map((entry) => entry.tool_key)
 }
 
-/** Convert the matrix selection into server rules, preserving stale keys. */
+export function toolRuleMode(
+  rules: PersonaToolRuleOut[] | PersonaToolRule[] | undefined,
+  toolKey: string,
+): 'inherit' | 'allow' | 'deny' {
+  const mode = ruleMap(rules).get(toolKey)
+  return mode === 'allow' || mode === 'deny' ? mode : 'inherit'
+}
+
+/**
+ * Apply only explicitly toggled tool keys to the existing rule set.
+ *
+ * Untouched rules (including `inherit` and stale catalog keys) are preserved
+ * verbatim. Turning a tool off writes `deny`; turning one on writes `allow`
+ * only when needed (a closed allowlist or a default-disabled tool), otherwise
+ * it restores `inherit`/no rule without widening policy.
+ */
 export function toolRulesForSave(
   catalog: PersonaToolCatalogEntry[],
   rules: PersonaToolRuleOut[] | PersonaToolRule[] | undefined,
   nextSelected: string[],
+  initialSelected?: string[],
 ): PersonaToolRule[] {
   const entries = selectableTools(catalog)
-  const selected = new Set(nextSelected)
-  const next: PersonaToolRule[] = []
-  for (const entry of entries) {
-    next.push({
-      tool_key: entry.tool_key,
-      mode: selected.has(entry.tool_key) ? 'allow' : 'deny',
-    })
+  const existing = ruleMap(rules)
+  const before = new Set(initialSelected ?? selectedToolKeys(catalog, rules))
+  const next = new Set(nextSelected)
+  const closed = allowlistClosed(entries, rules)
+  const result: PersonaToolRule[] = (rules ?? []).map((rule) => ({
+    tool_key: rule.tool_key,
+    mode: rule.mode,
+  }))
+  const index = new Map(result.map((rule, position) => [rule.tool_key, position]))
+  const setMode = (toolKey: string, mode: 'inherit' | 'allow' | 'deny') => {
+    const position = index.get(toolKey)
+    if (position !== undefined) {
+      result[position] = { tool_key: toolKey, mode }
+      return
+    }
+    index.set(toolKey, result.length)
+    result.push({ tool_key: toolKey, mode })
   }
-  // A key the catalog no longer carries is preserved as-is: never widen, never
-  // silently drop the audit trail (plan 87b §7.4).
-  const known = new Set(entries.map((entry) => entry.tool_key))
-  for (const rule of rules ?? []) {
-    if (!known.has(rule.tool_key)) {
-      next.push({ tool_key: rule.tool_key, mode: rule.mode })
+  for (const entry of entries) {
+    const key = entry.tool_key
+    const wasSelected = before.has(key)
+    const isSelected = next.has(key)
+    if (wasSelected === isSelected) continue
+    if (!isSelected) {
+      setMode(key, 'deny')
+      continue
+    }
+    const existingMode = existing.get(key)
+    if (!closed && existingMode === 'deny' && entry.default_enabled !== false) {
+      setMode(key, 'inherit')
+    } else {
+      setMode(key, 'allow')
     }
   }
-  return next
+  return result
 }
 
-export function rulesEqual(
-  left: PersonaToolRule[] | PersonaToolRuleOut[] | undefined,
-  right: PersonaToolRule[] | PersonaToolRuleOut[] | undefined,
-): boolean {
-  const normalize = (rules: PersonaToolRule[] | PersonaToolRuleOut[] | undefined) =>
-    JSON.stringify(
-      [...(rules ?? [])]
-        .map((rule) => `${rule.tool_key}:${rule.mode}`)
-        .sort(),
-    )
-  return normalize(left) === normalize(right)
-}
-
-export function normalizeActivation(value: string | undefined): 'always' | 'off' {
-  return value === 'always' ? 'always' : 'off'
-}
-
-export function validActivation(value: string | undefined): boolean {
-  return value === 'always' || value === 'off'
+export function normalizeActivation(value: string | undefined): string {
+  // Study accepts always|manual|off; preserve the stored value verbatim so
+  // saving unrelated fields never rewrites a manual activation to off.
+  return value === undefined || value === '' ? 'off' : value
 }
 
 export interface PromptAnalysis {
@@ -211,10 +241,6 @@ export function promptIsValid(analysis: PromptAnalysis): boolean {
   )
 }
 
-export function shorten(value: string, length: number): string {
-  return value.length > length ? `${value.slice(0, length - 1)}…` : value
-}
-
 export function isSupportedLocale(value: string): boolean {
   return (SUPPORTED_LOCALES as readonly string[]).includes(value)
 }
@@ -223,9 +249,12 @@ export function localeName(code: string): string {
   return findLocaleOption(code)?.nativeName ?? code
 }
 
-/** Unsupported stored response-language tags fall back to Auto (UX §4.7). */
+/** Contract-valid stored tags are preserved; malformed ones fall back to Auto. */
 export function initialResponseLanguage(value: string | null | undefined): string {
-  return value !== undefined && value !== null && isSupportedLocale(value) ? value : 'auto'
+  if (value === undefined || value === null || value === '' || value === 'auto') {
+    return 'auto'
+  }
+  return isValidLocaleCode(value) ? value : 'auto'
 }
 
 export function errorCode(detail: unknown): string | null {
@@ -236,25 +265,17 @@ export function errorCode(detail: unknown): string | null {
   return null
 }
 
-export function personaSummary(persona: Persona | PersonaDetail): string {
-  const version = persona.current_version
-  if (version === null || version === undefined) return ''
-  return version.prompt_template
-}
-
 export function toLocaleInput(row: {
   locale: string
   name: string
   description: string
   language_notes: string
-  source?: 'authored' | 'machine'
 }): PersonaLocale {
   return {
     locale: row.locale,
     name: row.name,
     description: row.description,
     language_notes: row.language_notes,
-    ...(row.source === 'machine' ? { source: 'machine' as const } : {}),
   }
 }
 

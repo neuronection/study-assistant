@@ -56,6 +56,11 @@ import { SettingsReturnContext } from '@/features/settings/settingsReturn'
 const FileDock = lazy(() =>
   import('./FileDock').then((module) => ({ default: module.FileDock }))
 )
+const LectureRecorderDialog = lazy(() =>
+  import('@/features/lectures/LectureRecorderDialog').then((module) => ({
+    default: module.LectureRecorderDialog,
+  })),
+)
 import { UserMenu } from '@/components/ui/user-menu'
 import { Popover } from '@/components/ui/popover'
 import { AudioPlayerBar } from './AudioPlayerBar'
@@ -64,7 +69,6 @@ import { applySessionScopeChange } from '@/lib/audio-offline'
 import { resolveSessionScope } from '@/lib/session-scope'
 import { SidebarNav } from '@/components/ui/sidebar-nav'
 import { Button } from '@/components/ui/button'
-import { LectureRecorderDialog } from '@/features/lectures/LectureRecorderDialog'
 import { loadLectureDraft, type LectureDraft } from '@/features/lectures/lectureDraft'
 import { StudyChatPanel } from '@/features/chat/StudyChatPanel'
 import { StudyChatProvider } from '@/features/chat/useStudyChat'
@@ -927,18 +931,20 @@ function AppShellInner() {
         </div>
       ) : null}
       {lectureOpen && lectureDraft ? (
-        <LectureRecorderDialog
-          courseId={lectureDraft.courseId}
-          nodeId={lectureDraft.nodeId}
-          onClose={() => {
-            setLectureOpen(false)
-            setLectureDraft(loadLectureDraft())
-          }}
-          onCreated={() => {
-            setLectureDraft(null)
-            setLectureOpen(false)
-          }}
-        />
+        <Suspense fallback={null}>
+          <LectureRecorderDialog
+            courseId={lectureDraft.courseId}
+            nodeId={lectureDraft.nodeId}
+            onClose={() => {
+              setLectureOpen(false)
+              setLectureDraft(loadLectureDraft())
+            }}
+            onCreated={() => {
+              setLectureDraft(null)
+              setLectureOpen(false)
+            }}
+          />
+        </Suspense>
       ) : null}
       <AudioPlayerBar />
       {!settingsActive && fileOpen ? (

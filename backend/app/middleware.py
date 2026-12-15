@@ -179,14 +179,41 @@ PERSONA_REQUEST_MAX_BYTES = 512 * 1024
 
 
 class PersonaBodyCapMiddleware:
-    """Coarse request body cap for persona writes (plan 244/246 media hardening).
+    """Aggregate request body cap for persona writes (plan 244/246 hardening).
 
     The decoded avatar/tag media budget is enforced in the service; this
     middleware rejects an oversized JSON request before Pydantic/base64 work.
+    It streams every persona write body regardless of Content-Length (or its
+    absence with chunked transfer encoding), caps the aggregate bytes and
+    replays the buffered body to the app unchanged.
     """
 
     def __init__(self, app: Any) -> None:
         self.app = app
+
+    @staticmethod
+    async def _send_too_large(send: Any) -> None:
+        body = json.dumps(
+            {
+                "detail": {
+                    "code": "payload_too_large",
+                    "message": (
+                        f"persona request body exceeds {PERSONA_REQUEST_MAX_BYTES // 1024} KiB"
+                    ),
+                }
+            }
+        ).encode("utf-8")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 413,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode("ascii")),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         if scope["type"] != "http":
@@ -200,40 +227,46 @@ class PersonaBodyCapMiddleware:
             or path == "/api/v1/admin/personas"
             or path.startswith("/api/v1/admin/personas/")
         )
-        if is_persona_write:
-            headers = {
-                key.decode("latin-1").lower(): value.decode("latin-1")
-                for key, value in scope.get("headers", [])
-            }
-            try:
-                declared = int(headers.get("content-length", "0"))
-            except ValueError:
-                declared = 0
-            if declared > PERSONA_REQUEST_MAX_BYTES:
-                body = json.dumps(
-                    {
-                        "detail": {
-                            "code": "payload_too_large",
-                            "message": (
-                                f"persona request body exceeds "
-                                f"{PERSONA_REQUEST_MAX_BYTES // 1024} KiB"
-                            ),
-                        }
-                    }
-                ).encode("utf-8")
-                await send(
-                    {
-                        "type": "http.response.start",
-                        "status": 413,
-                        "headers": [
-                            (b"content-type", b"application/json"),
-                            (b"content-length", str(len(body)).encode("ascii")),
-                        ],
-                    }
-                )
-                await send({"type": "http.response.body", "body": body})
+        if not is_persona_write:
+            await self.app(scope, receive, send)
+            return
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        try:
+            declared = int(headers.get("content-length", "0"))
+        except ValueError:
+            declared = 0
+        if declared > PERSONA_REQUEST_MAX_BYTES:
+            await self._send_too_large(send)
+            return
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            event = await receive()
+            if event.get("type") == "http.disconnect":
                 return
-        await self.app(scope, receive, send)
+            chunk = event.get("body", b"")
+            if chunk:
+                total += len(chunk)
+                if total > PERSONA_REQUEST_MAX_BYTES:
+                    await self._send_too_large(send)
+                    return
+                chunks.append(chunk)
+            if not event.get("more_body", False):
+                break
+        buffered = b"".join(chunks)
+        replayed = False
+
+        async def replay_receive() -> Any:
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": buffered, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
 
 
 class RegistrationWindowMiddleware:
