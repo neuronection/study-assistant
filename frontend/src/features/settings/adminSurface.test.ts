@@ -413,7 +413,7 @@ describe('study admin surface (plan 88c)', () => {
     for (const [label, matches, expected] of groups) {
       expect(manifest.routes.filter(matches), `${label} admin routes`).toHaveLength(expected)
     }
-    expect(manifest.routes).toHaveLength(161)
+    expect(manifest.routes).toHaveLength(168)
   })
 
   test('the Users auth-mode control is declared as reviewed debt, not dropped', () => {
