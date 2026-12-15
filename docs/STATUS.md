@@ -29,6 +29,21 @@ distribution/activation (101). The round was independently reviewed and revised 
 reports are held with the maintenance notes.
 The programme has an explicit go: slices 90-A (capture intake kernel + camera inbox), 90-B (document anchors + text highlights), 90-E (offline journal) 92-G (secure-context report + TLS guide) 92-A (PWA shell + mobile navigation) 99-A (study pace settings) and 99-B (review filters/preview/cap) and 99-C (adaptive weekly plan), 99-D (retention/workload), the diagram-label first cut of 95, the bank-paper first cut of 96 and the verified Problem Desk first cut of 97 and the Studio artifact first cut of 98 and the artifact registry/narrated-topic first cut of 90-D and the media-player first cut of 90-C and lecture recording (93-A), timestamped STT/text-only purge (93-B/F), lecture moments (93-D) and transcript editing/deep links (93-C) are implemented; 90-C/D and the rest of 91–101 remain proposed.
 
+**Persona media uploads (backend, 2026-12-15):** persona avatars and tag
+logos can be uploaded through the server-mediated multipart endpoint instead
+of inline base64 only. The backend validates/re-encodes/strips metadata under
+the contract caps (avatar ≤512 px/96 KiB decoded, tag ≤128 px/32 KiB, aggregate
+≤350 KiB, raw upload ≤5 MiB), stores owner-scoped content-addressed canonical
+bytes plus bounded thumbnails in `ai_persona_media_assets` (migration
+`0046_persona_media_assets`), serves them through authenticated immutable-cache
+GET routes with hidden-404 cross-user scope, carries asset references through
+persona create/update/admin draft/publish/duplicate flows and list/bootstrap
+thumbnail URLs, and reclaims unreferenced assets on replace/delete/archive/
+draft-discard/profile-account erasure. `ai.personas_media_upload_enabled`
+defaults true and is the operator rollback switch; existing `data_url` rows and
+writes keep working. Frontend editor upload wiring and layout polish remain a
+follow-up slice.
+
 **Language coverage & AI output language (COMPLETE first wave
 2026-11-24; family adoption 2026-12-01):** the shell, settings and onboarding
 share one `localeOptions`-driven picker; `zh-Hans` shows 🇨🇳 简体中文 /

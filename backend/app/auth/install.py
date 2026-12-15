@@ -140,6 +140,20 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         # Public instance facts (S8 demo badge) must be readable pre-login.
         auth_exempt_prefixes=(*auth_config.auth_exempt_prefixes, "/api/v1/instance"),
     )
+
+    def _reclaim_erased_persona_media(asset_ids: set[str], blob_shas: set[str]) -> None:
+        blobs = getattr(application.state, "blobs", None)
+        if blobs is None:
+            return
+        from ..services.platform.persona_media import (
+            reclaim_blob_shas,
+            strip_persona_asset_references,
+        )
+
+        with session_factory() as session:
+            strip_persona_asset_references(session, asset_ids)
+            reclaim_blob_shas(session, blobs, blob_shas)
+
     install_auth_kit(
         application,
         config=auth_config,
@@ -148,7 +162,11 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
             settings.config_dir,
             pinned=(settings.session_key, settings.refresh_key, settings.data_key),
         ),
-        users=StudyUserStore(session_factory, language_seed=settings.content_language_seed),
+        users=StudyUserStore(
+            session_factory,
+            language_seed=settings.content_language_seed,
+            on_media_erased=_reclaim_erased_persona_media,
+        ),
         sessions=StudySessionStore(session_factory),
         instance=instance_store,
         profiles=StudyProfileStore(session_factory, language_seed=settings.content_language_seed),
@@ -169,6 +187,10 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         # session-authenticated + owner-scoped (ADR-0024). Health is a
         # public liveness probe (Docker HEALTHCHECK, release smoke): it
         # exposes only status/version, never owner data.
-        shell_exempt_prefixes=("/api/v1/blobs", "/api/v1/health"),
+        shell_exempt_prefixes=(
+            "/api/v1/blobs",
+            "/api/v1/health",
+            "/api/v1/personas/media",
+        ),
         owner_email="owner@local",
     )

@@ -211,6 +211,9 @@ from .persona import (
     AiPersonaLocale as AiPersonaLocale,
 )
 from .persona import (
+    AiPersonaMediaAsset as AiPersonaMediaAsset,
+)
+from .persona import (
     AiPersonaSkillDefault as AiPersonaSkillDefault,
 )
 from .persona import (

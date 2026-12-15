@@ -12,6 +12,10 @@ from ..domain.models import Profile
 from ..domain.preferences import PreferencesError, validate_preferences
 from ..extensions.search.discovery import DEFAULT_ENABLED, DEFAULT_SITE_PRESETS
 from ..ocr.imaging import ALLOWED_IMAGE_MAX_EDGE, DEFAULT_IMAGE_MAX_EDGE
+from ..services.platform.persona_media import (
+    profile_persona_asset_ids,
+    reclaim_persona_assets,
+)
 from ..services.platform.profiles import (
     create_profile,
     delete_profile,
@@ -329,6 +333,7 @@ def remove_profile(
 ) -> None:
     """Delete an owned profile (identity-auth §12): profile-scoped rows
     cascade; deleting the last profile re-provisions Default."""
+    removed_media = profile_persona_asset_ids(session, profile_id)
     if (
         delete_profile(
             session,
@@ -339,3 +344,10 @@ def remove_profile(
         is None
     ):
         raise HTTPException(status_code=404, detail="profile not found")
+    if removed_media:
+        reclaim_persona_assets(
+            session,
+            request.app.state.blobs,
+            removed_media,
+            owner_user_id=user.user_id,
+        )

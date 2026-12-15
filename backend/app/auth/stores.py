@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import threading
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -29,6 +29,7 @@ from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.domain.models import AiPersonaMediaAsset as AiPersonaMediaAssetRow
 from app.domain.models import AuditEvent as AuditEventRow
 from app.domain.models import AuthSession as AuthSessionRow
 from app.domain.models import Course as CourseRow
@@ -107,13 +108,20 @@ def _session(row: AuthSessionRow) -> SessionRecord:
 
 
 class StudyUserStore:
-    def __init__(self, factory: sessionmaker[Session], *, language_seed: str | None = None) -> None:
+    def __init__(
+        self,
+        factory: sessionmaker[Session],
+        *,
+        language_seed: str | None = None,
+        on_media_erased: Callable[[set[str], set[str]], None] | None = None,
+    ) -> None:
         self._factory = factory
         self._create_lock = threading.Lock()
         # Serializes the last-admin read-count-write for the SQLite
         # reference shape; PostgreSQL additionally takes row locks.
         self._admin_lock = threading.Lock()
         self._language_seed = language_seed
+        self._on_media_erased = on_media_erased
 
     def get(self, user_id: str) -> UserRecord | None:
         with self._factory() as session:
@@ -358,11 +366,23 @@ class StudyUserStore:
         # engine runs with `PRAGMA foreign_keys=ON` (storage/db.py), so
         # profiles, auth_sessions, and profile-scoped content follow the
         # user row through the FK cascades.
+        asset_ids: set[str] = set()
+        blob_shas: set[str] = set()
         with self._factory() as session:
             row = session.get(UserRow, user_id)
             if row is not None:
+                for asset in session.scalars(
+                    select(AiPersonaMediaAssetRow).where(
+                        AiPersonaMediaAssetRow.owner_user_id == user_id
+                    )
+                ):
+                    asset_ids.add(asset.asset_id)
+                    blob_shas.add(asset.blob_sha)
+                    blob_shas.add(asset.thumb_blob_sha)
                 session.delete(row)
                 session.commit()
+        if self._on_media_erased is not None and (asset_ids or blob_shas):
+            self._on_media_erased(asset_ids, blob_shas)
 
     def activity_counts(self) -> dict[str, int]:
         """Product-defined activity (identity-auth §12): profile-scoped

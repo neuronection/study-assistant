@@ -539,7 +539,7 @@
         "Personal personas are private to the active study profile",
         "Tool rules are enforced in the native binder and the degraded executor",
         "Instance personas are versioned; publish requires a diff and a change note",
-        "Moving an instance persona to draft copies the live version and keeps existing conversations on their last published version"
+        "Move-to-draft keeps conversations on last published version; uploads are validated, auth-served and reclaimed when unreferenced"
       ],
       "links": [
         {

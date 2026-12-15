@@ -704,6 +704,11 @@ class PersonaToolMode(StrVocab):
     DENY = "deny"
 
 
+class PersonaMediaKind(StrVocab):
+    AVATAR = "avatar"
+    TAG = "tag"
+
+
 class SkillActivation(StrVocab):
     """Skills v1 accepts everything in the contract; study's API narrows to always|off."""
 

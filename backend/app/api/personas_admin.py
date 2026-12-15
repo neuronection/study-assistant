@@ -26,8 +26,10 @@ from ..services.platform.personas import (
     effective_system_default,
     list_system_personas,
     move_persona_to_draft,
+    persona_draft,
     persona_for_read,
     persona_for_write,
+    persona_media_asset_ids,
     persona_version_diff,
     persona_versions,
     publish_persona,
@@ -61,6 +63,8 @@ from .persona_schemas import (
 )
 from .personas import (
     _locale_out,
+    _persona_media_candidates,
+    _reclaim_removed_media,
     _working_version,
     persona_detail,
     persona_http_error,
@@ -230,6 +234,7 @@ def admin_patch_persona(
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         _require_persona_admin_proof(request, actor)
+        removed_media = _persona_media_candidates(session, persona)
         update_persona(
             session,
             persona,
@@ -247,6 +252,7 @@ def admin_patch_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
+    _reclaim_removed_media(request, session, persona, removed_media)
     return _admin_detail(session, persona)
 
 
@@ -261,6 +267,7 @@ def admin_publish_persona(
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         _require_persona_admin_proof(request, actor)
+        removed_media = _persona_media_candidates(session, persona)
         version = publish_persona(
             session,
             persona,
@@ -278,6 +285,7 @@ def admin_publish_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
+    _reclaim_removed_media(request, session, persona, removed_media)
     return _version_out(version, persona.current_version_id)
 
 
@@ -291,6 +299,7 @@ def admin_archive_persona(
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         _require_persona_admin_proof(request, actor)
+        removed_media = _persona_media_candidates(session, persona)
         archive_persona(session, persona, actor_id=actor.user_id)
         record_persona_audit(
             session,
@@ -302,6 +311,7 @@ def admin_archive_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
+    _reclaim_removed_media(request, session, persona, removed_media)
     return _admin_detail(session, persona)
 
 
@@ -324,6 +334,7 @@ def admin_move_persona_to_draft(
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         _require_persona_admin_proof(request, actor)
+        removed_media = _persona_media_candidates(session, persona)
         version = move_persona_to_draft(session, persona, actor_id=actor.user_id)
         record_persona_audit(
             session,
@@ -335,6 +346,7 @@ def admin_move_persona_to_draft(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
+    _reclaim_removed_media(request, session, persona, removed_media)
     return _admin_detail(session, persona)
 
 
@@ -348,6 +360,8 @@ def admin_discard_draft(
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         _require_persona_admin_proof(request, actor)
+        draft = persona_draft(session, persona)
+        removed_media = persona_media_asset_ids(draft) if draft is not None else set()
         discarded = discard_persona_draft(session, persona, actor_id=actor.user_id)
         if discarded:
             record_persona_audit(
@@ -360,6 +374,7 @@ def admin_discard_draft(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
+    _reclaim_removed_media(request, session, persona, removed_media)
     return _admin_detail(session, persona)
 
 
@@ -383,6 +398,7 @@ def admin_delete_persona(
     try:
         persona = persona_for_write(session, persona_id, user_id="", profile_id="", admin=True)
         _require_persona_admin_proof(request, actor)
+        removed_media = _persona_media_candidates(session, persona)
         delete_persona(session, persona, actor_id=actor.user_id)
         record_persona_audit(
             session,
@@ -394,6 +410,7 @@ def admin_delete_persona(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
+    _reclaim_removed_media(request, session, persona, removed_media)
 
 
 @router.post(
@@ -594,6 +611,7 @@ def admin_restore_version(
         if source is None:
             raise PersonaError("version_not_found", "version not found")
         _require_persona_admin_proof(request, actor)
+        removed_media = _persona_media_candidates(session, persona)
         restored = restore_persona_version(
             session, persona, source_version=source, actor_id=actor.user_id
         )
@@ -607,6 +625,7 @@ def admin_restore_version(
     except PersonaError as error:
         session.rollback()
         raise persona_http_error(error) from error
+    _reclaim_removed_media(request, session, persona, removed_media)
     return _version_out(restored, persona.current_version_id)
 
 

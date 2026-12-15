@@ -50,6 +50,27 @@ one compatibility window; they carry `Deprecation`/`Sunset` headers and
 OpenAPI `deprecated: true`. New clients use the canonical paths.
 | Onboarding | `onboarding` | First-run state |
 
+### Persona media
+
+`POST /api/v1/personas/media` accepts `multipart/form-data` with a `file` part
+and a `kind=avatar|tag` query parameter (5 MiB raw body cap, per-user upload
+rate limit). It validates magic/dimensions/pixels/animation, strips EXIF/GPS
+by canonical re-encode, downscales to the contract caps, stores canonical bytes
+plus a thumbnail, and returns `PersonaMediaAssetRead` (`asset_id`, `kind`,
+`url`, `thumb_url`, `width`, `height`, `bytes`, `content_type`, `sha256`).
+`GET /api/v1/personas/media/{asset_id}` and `/thumb` serve the image only to
+the session user who owns the asset or can see a persona that references it,
+with `Cache-Control: private, max-age=31536000, immutable`, ETag/304 and
+`X-Content-Type-Options: nosniff`; a foreign or unknown asset is a hidden 404.
+Persona create/update/admin/draft DTOs accept avatar `{asset_id, url?}` and
+tags `asset_id`/`url` alongside `data_url`/`image_url`; unknown, foreign or
+kind-mismatched references are typed 422s, and list/bootstrap responses expose
+the `/thumb` URL while detail/editor responses expose the full URL. The
+operator rollback switch `ai.personas_media_upload_enabled` (default true)
+disables uploads and new asset references with typed 503
+`media_upload_disabled` without breaking existing asset reads or `data_url`
+writes. See [storage.md](storage.md) and [schema-contract.md](schema-contract.md).
+
 DTOs are Pydantic models; shared schemas live in `api/schemas.py` and
 `api/courses_schemas.py`, area-specific shapes in their router module.
 The `/config/working-dir*` routes are desktop-only and return 404 on server

@@ -5741,6 +5741,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/personas/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Persona Media Route */
+        post: operations["upload_persona_media_route_api_v1_personas_media_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personas/media/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Persona Media */
+        get: operations["get_persona_media_api_v1_personas_media__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personas/media/{asset_id}/thumb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Persona Media Thumb */
+        get: operations["get_persona_media_thumb_api_v1_personas_media__asset_id__thumb_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/personas/tools": {
         parameters: {
             query?: never;
@@ -8566,6 +8617,11 @@ export interface components {
         };
         /** Body_upload_material_api_v1_materials_post */
         Body_upload_material_api_v1_materials_post: {
+            /** File */
+            file: string;
+        };
+        /** Body_upload_persona_media_route_api_v1_personas_media_post */
+        Body_upload_persona_media_route_api_v1_personas_media_post: {
             /** File */
             file: string;
         };
@@ -12140,8 +12196,22 @@ export interface components {
         };
         /** PersonaAvatar */
         PersonaAvatar: {
+            /** Asset Id */
+            asset_id?: string | null;
             /** Data Url */
-            data_url: string;
+            data_url?: string | null;
+            /** Url */
+            url?: string | null;
+        };
+        PersonaAvatarOut: components["schemas"]["PersonaAvatarPayload"];
+        /** PersonaAvatarPayload */
+        PersonaAvatarPayload: {
+            /** Asset Id */
+            asset_id?: string;
+            /** Data Url */
+            data_url?: string;
+            /** Url */
+            url?: string;
         };
         /** PersonaBootstrapOut */
         PersonaBootstrapOut: {
@@ -12247,7 +12317,7 @@ export interface components {
         PersonaDetailOut: {
             /** Accent */
             accent: string;
-            avatar?: components["schemas"]["PersonaAvatar"] | null;
+            avatar?: components["schemas"]["PersonaAvatarOut"] | null;
             /** Copyable */
             copyable: boolean;
             /**
@@ -12339,7 +12409,7 @@ export interface components {
         PersonaDraftOut: {
             /** Accent */
             accent: string;
-            avatar?: components["schemas"]["PersonaAvatar"] | null;
+            avatar?: components["schemas"]["PersonaAvatarOut"] | null;
             /** Copyable */
             copyable: boolean;
             /** Description */
@@ -12366,7 +12436,7 @@ export interface components {
         PersonaDuplicateOut: {
             /** Accent */
             accent: string;
-            avatar?: components["schemas"]["PersonaAvatar"] | null;
+            avatar?: components["schemas"]["PersonaAvatarOut"] | null;
             /** Copyable */
             copyable: boolean;
             /**
@@ -12473,11 +12543,32 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** PersonaMediaAssetRead */
+        PersonaMediaAssetRead: {
+            /** Asset Id */
+            asset_id: string;
+            /** Bytes */
+            bytes: number;
+            /** Content Type */
+            content_type: string;
+            /** Height */
+            height: number;
+            /** Kind */
+            kind: string;
+            /** Sha256 */
+            sha256: string;
+            /** Thumb Url */
+            thumb_url: string;
+            /** Url */
+            url: string;
+            /** Width */
+            width: number;
+        };
         /** PersonaOut */
         PersonaOut: {
             /** Accent */
             accent: string;
-            avatar?: components["schemas"]["PersonaAvatar"] | null;
+            avatar?: components["schemas"]["PersonaAvatarOut"] | null;
             /** Copyable */
             copyable: boolean;
             /**
@@ -12648,22 +12739,30 @@ export interface components {
         };
         /** PersonaTag */
         "PersonaTag-Input": {
+            /** Asset Id */
+            asset_id?: string | null;
             /** Icon */
             icon?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Label */
             label: string;
+            /** Url */
+            url?: string | null;
         };
         "PersonaTag-Output": components["schemas"]["PersonaTagPayload"];
         /** PersonaTagPayload */
         PersonaTagPayload: {
+            /** Asset Id */
+            asset_id?: string;
             /** Icon */
             icon?: string;
             /** Image Url */
             image_url?: string;
             /** Label */
             label: string;
+            /** Url */
+            url?: string;
         };
         /** PersonaToolCatalogEntryOut */
         PersonaToolCatalogEntryOut: {
@@ -28945,6 +29044,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonaDefaultOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_persona_media_route_api_v1_personas_media_post: {
+        parameters: {
+            query: {
+                /** @description Media kind: avatar or tag */
+                kind: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_persona_media_route_api_v1_personas_media_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaMediaAssetRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_persona_media_api_v1_personas_media__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_persona_media_thumb_api_v1_personas_media__asset_id__thumb_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
