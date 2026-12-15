@@ -3315,8 +3315,11 @@ def archive_persona(db: Session, persona: AiPersona, *, actor_id: str | None) ->
     db.flush()
 
 
-def _delete_staged_versions(db: Session, persona: AiPersona) -> None:
+def _delete_staged_versions(
+    db: Session, persona: AiPersona, *, keep_version_id: str | None = None
+) -> None:
     """Remove unpublished staged versions when a draft is discarded/replaced."""
+    keep = {persona.current_version_id, keep_version_id} - {None}
     staged = list(
         db.scalars(
             select(AiPersonaVersion).where(
@@ -3326,7 +3329,7 @@ def _delete_staged_versions(db: Session, persona: AiPersona) -> None:
         )
     )
     for version in staged:
-        if version.id != persona.current_version_id:
+        if version.id not in keep:
             db.delete(version)
 
 
@@ -3348,7 +3351,12 @@ def restore_persona_version(
     draft = persona_draft(db, persona)
     if draft is not None:
         db.delete(draft)
-    _delete_staged_versions(db, persona)
+    staged_source_id = (
+        source_version.id
+        if source_version.published_at is None and source_version.id != persona.current_version_id
+        else None
+    )
+    _delete_staged_versions(db, persona, keep_version_id=source_version.id)
     engine, schema = validate_persona_save(
         template=source_version.prompt_template,
         variables_schema=dict(source_version.variables_schema or {}),
@@ -3378,6 +3386,10 @@ def restore_persona_version(
     persona.current_version_id = version.id
     persona.status = PersonaStatus.PUBLISHED.value
     persona.updated_by = actor_id
+    if staged_source_id is not None:
+        staged_source = db.get(AiPersonaVersion, staged_source_id)
+        if staged_source is not None:
+            db.delete(staged_source)
     db.flush()
     return version
 

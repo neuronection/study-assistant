@@ -530,6 +530,13 @@ def test_list_bootstrap_media_projection_pagination_and_kill_switch(
     )
     assert blocked.status_code == 422
     assert blocked.json()["detail"]["code"] == "media_disabled"
+    changed_avatar = _data_url("png", _image("png", size=(32, 32)))
+    blocked_avatar = client.patch(
+        f"/api/v1/personas/{persona_id}",
+        json={"avatar": {"data_url": changed_avatar}},
+    )
+    assert blocked_avatar.status_code == 422
+    assert blocked_avatar.json()["detail"]["code"] == "media_disabled"
 
     # The editor always submits the hidden null/[] media placeholders; an
     # unrelated edit must still save and keep stored media intact.
@@ -712,3 +719,87 @@ def test_unlocked_dangling_default_is_reassigned_on_delete(client: TestClient) -
         assert row is not None
         assert row.persona_id == tutor.id
         assert row.locked is False
+
+
+def test_admin_media_kill_switch_allows_unrelated_save_and_rejects_changed_avatar(
+    client: TestClient,
+) -> None:
+    _enable(client)
+    api = "/api/v1/admin/personas"
+    avatar = _data_url("png", _image("png", size=(64, 64)))
+    tag = _data_url("png", _image("png", size=(32, 32)))
+    created = client.post(
+        api,
+        json={
+            "name": "Admin media hidden",
+            "prompt_template": "Hi",
+            "avatar": {"data_url": avatar},
+            "tags": [{"label": "T", "image_url": tag}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    persona_id = created.json()["id"]
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        session.add(InstanceSetting(key="ai.personas_media_enabled", value="false"))
+        session.commit()
+    hidden = client.get(f"{api}/{persona_id}").json()
+    assert hidden["avatar"] is None and hidden["tags"] == []
+    unrelated = client.patch(
+        f"{api}/{persona_id}",
+        json={
+            "name": "Admin media renamed",
+            "description": "edited while hidden",
+            "avatar": None,
+            "tags": [],
+        },
+    )
+    assert unrelated.status_code == 200, unrelated.text
+    assert unrelated.json()["name"] == "Admin media renamed"
+    assert unrelated.json()["avatar"] is None and unrelated.json()["tags"] == []
+    different_avatar = _data_url("png", _image("png", size=(32, 32)))
+    changed_avatar = client.patch(
+        f"{api}/{persona_id}",
+        json={"avatar": {"data_url": different_avatar}},
+    )
+    assert changed_avatar.status_code == 422, changed_avatar.text
+    assert changed_avatar.json()["detail"]["code"] == "media_disabled"
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        setting = session.scalars(
+            select(InstanceSetting).where(InstanceSetting.key == "ai.personas_media_enabled")
+        ).first()
+        assert setting is not None
+        setting.value = "true"
+        session.commit()
+    restored = client.get(f"{api}/{persona_id}").json()
+    assert restored["name"] == "Admin media renamed"
+    assert restored["avatar"]["data_url"].startswith("data:image/png;base64,")
+    assert len(restored["tags"]) == 1
+
+
+def test_restore_unpublished_draft_version_copies_tools_and_locales(
+    client: TestClient,
+) -> None:
+    _enable(client)
+    api = "/api/v1/admin/personas"
+    created = client.post(
+        api,
+        json={
+            "name": "Restore draft version",
+            "prompt_template": "draft prompt",
+            "locales": [{"locale": "de", "name": "Deutsch"}],
+            "tools": [{"tool_key": "CALC", "mode": "deny"}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    persona_id = created.json()["id"]
+    assert created.json()["current_version"] is None
+    assert created.json()["latest_version"]["version"] == 1
+    restored = client.post(f"{api}/{persona_id}/versions/1/restore")
+    assert restored.status_code in (200, 201), restored.text
+    assert restored.json()["version"] == 2
+    detail = client.get(f"{api}/{persona_id}").json()
+    assert detail["locales"][0]["locale"] == "de"
+    assert detail["locales"][0]["name"] == "Deutsch"
+    assert [(row["tool_key"], row["mode"]) for row in detail["tools"]] == [("CALC", "deny")]
+    versions = client.get(f"{api}/{persona_id}/versions").json()
+    assert [row["version"] for row in versions] == [2]
