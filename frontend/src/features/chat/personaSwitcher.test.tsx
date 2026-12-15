@@ -307,6 +307,7 @@ describe('persona switcher', () => {
   test('A3 search matches name, description and reply language, and Clear restores', async () => {
     renderPanel()
     const { dialog } = await openPicker()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Search personas' }))
     const search = within(dialog).getByRole('textbox', { name: 'Search personas' })
 
     fireEvent.change(search, { target: { value: 'hints' } })
@@ -402,6 +403,9 @@ describe('persona switcher', () => {
     renderPanel()
     const trigger = await screen.findByRole('button', { name: /Persona: Study tutor/i })
     await user.click(trigger)
+    const searchToggle = await screen.findByRole('button', { name: 'Search personas' })
+    expect(searchToggle).toHaveFocus()
+    await user.click(searchToggle)
     const search = await screen.findByRole('textbox', { name: 'Search personas' })
     expect(search).toHaveFocus()
 

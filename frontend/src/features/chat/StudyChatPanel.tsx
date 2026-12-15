@@ -248,6 +248,8 @@ export function StudyChatPanel({
       panelTitle: t('chat.personas.panelTitle'),
       panelDescription: t('chat.personas.panelDescription'),
       searchLabel: t('chat.personas.searchLabel'),
+      searchButton: t('chat.personas.searchLabel'),
+      infoButton: t('nav.about'),
       searchPlaceholder: t('chat.personas.searchPlaceholder'),
       empty: t('chat.personas.empty'),
       emptyQuery: (query: string) => t('chat.personas.emptyQuery', { query }),
