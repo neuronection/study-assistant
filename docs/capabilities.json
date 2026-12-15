@@ -539,7 +539,7 @@
         "Personal personas are private to the active study profile",
         "Tool rules are enforced in the native binder and the degraded executor",
         "Instance personas are versioned; publish requires a diff and a change note",
-        "Uploads are validated, auth-served and reclaimed when unreferenced; the editor compares unsaved changes, previews contract-only JSON and falls back to inline data URLs"
+        "Uploads are validated, auth-served and reclaimed; editor diffs unsaved changes, previews contract JSON and falls back to data URLs"
       ],
       "links": [
         {
