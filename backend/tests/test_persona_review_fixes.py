@@ -531,6 +531,32 @@ def test_list_bootstrap_media_projection_pagination_and_kill_switch(
     assert blocked.status_code == 422
     assert blocked.json()["detail"]["code"] == "media_disabled"
 
+    # The editor always submits the hidden null/[] media placeholders; an
+    # unrelated edit must still save and keep stored media intact.
+    unrelated = client.patch(
+        f"/api/v1/personas/{persona_id}",
+        json={
+            "name": "Media budget renamed",
+            "description": "edited while media hidden",
+            "avatar": None,
+            "tags": [],
+        },
+    )
+    assert unrelated.status_code == 200, unrelated.text
+    assert unrelated.json()["name"] == "Media budget renamed"
+    assert unrelated.json()["avatar"] is None and unrelated.json()["tags"] == []
+    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
+        setting = session.scalars(
+            select(InstanceSetting).where(InstanceSetting.key == "ai.personas_media_enabled")
+        ).first()
+        assert setting is not None
+        setting.value = "true"
+        session.commit()
+    restored = client.get(f"/api/v1/personas/{persona_id}").json()
+    assert restored["name"] == "Media budget renamed"
+    assert restored["avatar"]["data_url"].startswith("data:image/png;base64,")
+    assert len(restored["tags"]) == 8
+
 
 # ---------------------------------------------------------------------------
 # M5 — inherited_default is gated by the effective default identity.

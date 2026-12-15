@@ -6,17 +6,10 @@ import type {
   PersonaToolRule,
   PersonaToolRuleOut,
 } from '@/lib/api'
-import {
-  PERSONA_ACCENT_KEYS,
-  PERSONA_ICON_KEYS,
-} from '@/lib/personaCatalog'
 
 /** Locale registry shipped by the family (plan 87b §11.3). */
 export const SUPPORTED_LOCALES = ['en', 'el', 'de', 'es', 'fr', 'zh-Hans'] as const
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number]
-
-export const PERSONA_ICONS = PERSONA_ICON_KEYS
-export const PERSONA_ACCENTS = PERSONA_ACCENT_KEYS
 
 /** Contract locale code ceiling and pattern (persona.schema.json `$defs.locale`). */
 export const PERSONA_LOCALE_CODE_MAX = 35

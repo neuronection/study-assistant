@@ -2677,6 +2677,14 @@ def update_persona(
     resolved_description = description if description is not None else identity["description"]
     resolved_icon = icon if icon is not None else identity["icon"]
     resolved_accent = accent if accent is not None else identity["accent"]
+    if not persona_media_enabled(db):
+        # While media is hidden by the operator kill switch, clients always
+        # submit the placeholder null/[] they received. Treat those as
+        # unchanged so unrelated edits still save and stored media stays hidden.
+        if avatar is None:
+            avatar = _AVATAR_OMITTED
+        if tags is not None and len(tags) == 0:
+            tags = None
     resolved_avatar = (
         validate_persona_avatar(avatar)
         if not isinstance(avatar, _AvatarOmitted)
@@ -3307,6 +3315,21 @@ def archive_persona(db: Session, persona: AiPersona, *, actor_id: str | None) ->
     db.flush()
 
 
+def _delete_staged_versions(db: Session, persona: AiPersona) -> None:
+    """Remove unpublished staged versions when a draft is discarded/replaced."""
+    staged = list(
+        db.scalars(
+            select(AiPersonaVersion).where(
+                AiPersonaVersion.persona_id == persona.id,
+                AiPersonaVersion.published_at.is_(None),
+            )
+        )
+    )
+    for version in staged:
+        if version.id != persona.current_version_id:
+            db.delete(version)
+
+
 def restore_persona_version(
     db: Session,
     persona: AiPersona,
@@ -3325,6 +3348,7 @@ def restore_persona_version(
     draft = persona_draft(db, persona)
     if draft is not None:
         db.delete(draft)
+    _delete_staged_versions(db, persona)
     engine, schema = validate_persona_save(
         template=source_version.prompt_template,
         variables_schema=dict(source_version.variables_schema or {}),
@@ -3374,6 +3398,7 @@ def move_persona_to_draft(
     draft = persona_draft(db, persona)
     if draft is not None:
         db.delete(draft)
+    _delete_staged_versions(db, persona)
     next_version = _next_version_number(db, persona)
     engine, schema = validate_persona_save(
         template=source.prompt_template,
