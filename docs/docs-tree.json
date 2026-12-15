@@ -355,6 +355,12 @@
               "description": "The React 19 + Vite SPA: routing, state, the typed API client, assistant-ui and i18n."
             },
             {
+              "id": "personas",
+              "file": "dev/personas.md",
+              "title": "Personas (frontend)",
+              "description": "Persona media upload/fallback, contract mapping, editor layout, flags and bundle notes."
+            },
+            {
               "id": "ui-conventions",
               "file": "dev/ui-conventions.md",
               "title": "UI conventions",

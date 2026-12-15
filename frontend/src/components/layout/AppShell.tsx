@@ -70,7 +70,11 @@ import { resolveSessionScope } from '@/lib/session-scope'
 import { SidebarNav } from '@/components/ui/sidebar-nav'
 import { Button } from '@/components/ui/button'
 import { loadLectureDraft, type LectureDraft } from '@/features/lectures/lectureDraft'
-import { StudyChatPanel } from '@/features/chat/StudyChatPanel'
+const StudyChatPanel = lazy(() =>
+  import('@/features/chat/StudyChatPanel').then((module) => ({
+    default: module.StudyChatPanel,
+  })),
+)
 import { StudyChatProvider } from '@/features/chat/useStudyChat'
 import { useActiveChatSession } from '@/features/chat/useChatSession'
 import { useDueCount } from '@/features/review/useDueCount'
@@ -954,14 +958,16 @@ function AppShellInner() {
       ) : null}
       {!settingsActive && chatOpen && !rail.chatDeferred ? (
         <StudyChatProvider sessionId={sessionId ?? chatSession?.id ?? null}>
-          <StudyChatPanel
-            layoutWidth={rail.chatWidth ?? undefined}
-            onSessionCreated={adoptSidebarSession}
-            onSelectSession={adoptSidebarSession}
-            onNewChat={onNewChat}
-            onClose={closeChat}
-            onExpand={expandChat}
-          />
+          <Suspense fallback={null}>
+            <StudyChatPanel
+              layoutWidth={rail.chatWidth ?? undefined}
+              onSessionCreated={adoptSidebarSession}
+              onSelectSession={adoptSidebarSession}
+              onNewChat={onNewChat}
+              onClose={closeChat}
+              onExpand={expandChat}
+            />
+          </Suspense>
         </StudyChatProvider>
       ) : null}
       <CommandPalette open={palette.open} onClose={palette.close} />

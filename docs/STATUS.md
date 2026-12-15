@@ -41,8 +41,13 @@ persona create/update/admin draft/publish/duplicate flows and list/bootstrap
 thumbnail URLs, and reclaims unreferenced assets on replace/delete/archive/
 draft-discard/profile-account erasure. `ai.personas_media_upload_enabled`
 defaults true and is the operator rollback switch; existing `data_url` rows and
-writes keep working. Frontend editor upload wiring and layout polish remain a
-follow-up slice.
+writes keep working. The frontend uses `@neuronection/assistant-ui` 0.99.3
+async upload pickers (drag/drop/paste/crop/remove/progress), maps contract asset
+references through lists/picker/editor/detail and falls back to local
+`data_url` encoding when uploads are disabled/unavailable; the single-page
+editor adds the identity block with immutable key/ID, read-only model info,
+**Compare revision** inline diff, compact expandable summary rows, contract
+**Preview JSON** with Copy, and a sticky footer with reset/conflict/saved states.
 
 **Language coverage & AI output language (COMPLETE first wave
 2026-11-24; family adoption 2026-12-01):** the shell, settings and onboarding

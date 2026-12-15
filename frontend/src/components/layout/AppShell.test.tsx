@@ -379,7 +379,7 @@ describe('AppShell rail', () => {
   test('sidebar chat stays open and adopts a session created on first send', async () => {
     renderShell()
     fireEvent.click(await screen.findByTitle('Open chat'))
-    expect(chatPanelState.sessionProps).not.toBeNull()
+    await waitFor(() => expect(chatPanelState.sessionProps).not.toBeNull())
     expect(chatPanelState.sessionProps?.sessionId).toBeNull()
 
     const onSessionCreated = chatPanelState.props?.onSessionCreated as (

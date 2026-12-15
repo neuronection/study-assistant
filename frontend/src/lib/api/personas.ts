@@ -1,6 +1,6 @@
 import type { components } from '@/lib/api-schema'
 
-import { apiFetch, expectOk, json } from './client'
+import { ApiError, apiFetch, apiUploadJson, expectOk, json } from './client'
 
 type Schemas = components['schemas']
 
@@ -27,6 +27,10 @@ export type PersonaCreate = Schemas['PersonaCreate']
 export type PersonaPatch = Schemas['PersonaPatch']
 export type PersonaPublish = Schemas['AdminPersonaPublishIn']
 export type PersonaPreviewRequest = Schemas['PersonaPreviewIn']
+export type PersonaMediaAsset = Schemas['PersonaMediaAssetRead']
+export type PersonaMediaKind = 'avatar' | 'tag'
+
+export const PERSONA_MEDIA_UPLOAD_MAX_BYTES = 5 * 1024 * 1024
 
 type JsonBody = Record<string, unknown>
 
@@ -52,6 +56,31 @@ export async function getPersonaBootstrap(
       : ''
   const response = await apiFetch(`/api/v1/personas/bootstrap${query}`)
   return json<PersonaBootstrap>(response)
+}
+
+export interface PersonaMediaUploadOptions {
+  onProgress?: (percent: number | null) => void
+  signal?: AbortSignal
+}
+
+export async function uploadPersonaMedia(
+  file: File,
+  kind: PersonaMediaKind,
+  options: PersonaMediaUploadOptions = {},
+): Promise<PersonaMediaAsset> {
+  if (file.size > PERSONA_MEDIA_UPLOAD_MAX_BYTES) {
+    throw new ApiError('persona media exceeds the 5 MiB limit', 413, {
+      code: 'payload_too_large',
+      message: 'persona media exceeds the 5 MiB limit',
+    })
+  }
+  const form = new FormData()
+  form.append('file', file)
+  return apiUploadJson<PersonaMediaAsset>(
+    `/api/v1/personas/media?kind=${encodeURIComponent(kind)}`,
+    form,
+    options,
+  )
 }
 
 // --- user/profile-scoped surface -------------------------------------------

@@ -494,6 +494,49 @@ describe('persona switcher', () => {
     expect(within(dialog).getByText('No personas available')).toBeInTheDocument()
   })
 
+  test('picker renders asset thumbnails lazily and rejects remote URLs', async () => {
+    const avatarId = 'a'.repeat(64)
+    const tagId = 'b'.repeat(64)
+    const avatarThumb = `/api/v1/personas/media/${avatarId}/thumb`
+    const tagThumb = `/api/v1/personas/media/${tagId}/thumb`
+    const assetPersona = {
+      ...TUTOR,
+      name: 'Asset persona',
+      avatar: { asset_id: avatarId, url: avatarThumb },
+      tags: [{ label: 'Asset tag', asset_id: tagId, url: tagThumb }],
+    }
+    const remotePersona = {
+      ...COACH,
+      id: 'p-remote',
+      key: 'p-remote',
+      name: 'Remote coach',
+      avatar: { data_url: 'https://evil.example/avatar.png' },
+      tags: [{ label: 'Remote tag', image_url: 'https://evil.example/tag.png' }],
+    }
+    getPersonaBootstrap.mockResolvedValue(
+      bootstrap({
+        personas: [assetPersona, remotePersona],
+        default: assetPersona,
+        pinned: assetPersona,
+      }),
+    )
+    renderPanel()
+    const trigger = await screen.findByRole('button', { name: /Persona: Asset persona/i })
+    expect(trigger.querySelector(`img[src="${avatarThumb}"]`)).toBeInTheDocument()
+    const { dialog } = await openPicker()
+    const avatarImg = dialog.querySelector(`img[src="${avatarThumb}"]`)
+    const tagImg = dialog.querySelector(`img[src="${tagThumb}"]`)
+    expect(avatarImg).toBeInTheDocument()
+    expect(avatarImg).toHaveAttribute('loading', 'lazy')
+    expect(tagImg).toBeInTheDocument()
+    expect(tagImg).toHaveAttribute('loading', 'lazy')
+    expect(dialog.querySelector('img[src^="https://"]')).not.toBeInTheDocument()
+    expect(dialog).toHaveTextContent('Remote tag')
+
+    fireEvent.error(avatarImg as Element)
+    expect(dialog.querySelector(`img[src="${avatarThumb}"]`)).not.toBeInTheDocument()
+  })
+
   test('the open persona picker has no axe violations', async () => {
     const { container } = renderPanel()
     await openPicker()

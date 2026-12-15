@@ -539,7 +539,8 @@
         "Personal personas are private to the active study profile",
         "Tool rules are enforced in the native binder and the degraded executor",
         "Instance personas are versioned; publish requires a diff and a change note",
-        "Move-to-draft keeps conversations on last published version; uploads are validated, auth-served and reclaimed when unreferenced"
+        "Move-to-draft keeps conversations on last published version; uploads are validated, auth-served and reclaimed when unreferenced",
+        "The editor compares unsaved prompt changes, previews the contract-only JSON and falls back to inline data URLs when uploads are unavailable"
       ],
       "links": [
         {

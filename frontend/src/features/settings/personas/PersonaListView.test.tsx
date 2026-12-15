@@ -269,6 +269,50 @@ describe('PersonaListView card grid', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 
+  test('asset avatars/tags render lazy thumb URLs and fall back on error or remote URLs', () => {
+    const avatarId = 'a'.repeat(64)
+    const tagId = 'b'.repeat(64)
+    const avatarThumb = `/api/v1/personas/media/${avatarId}/thumb`
+    const tagThumb = `/api/v1/personas/media/${tagId}/thumb`
+    const assetPersona = makePersona({
+      id: 'p-asset',
+      key: 'p-asset',
+      name: 'Asset persona',
+      avatar: { asset_id: avatarId, url: avatarThumb },
+      tags: [{ label: 'Asset tag', asset_id: tagId, url: tagThumb }],
+    })
+    const remotePersona = makePersona({
+      id: 'p-remote',
+      key: 'p-remote',
+      name: 'Remote persona',
+      icon: 'compass',
+      avatar: { data_url: 'https://evil.example/avatar.png' },
+      tags: [{ label: 'Remote tag', image_url: 'https://evil.example/tag.png' }],
+    })
+    const { container } = renderList(
+      <PersonaListView
+        scope="user"
+        personas={[assetPersona, remotePersona]}
+        onRetry={vi.fn()}
+        onEdit={vi.fn()}
+      />,
+    )
+    const avatarImg = container.querySelector(`img[src="${avatarThumb}"]`)
+    const tagImg = container.querySelector(`img[src="${tagThumb}"]`)
+    expect(avatarImg).toBeInTheDocument()
+    expect(avatarImg).toHaveAttribute('loading', 'lazy')
+    expect(tagImg).toBeInTheDocument()
+    expect(tagImg).toHaveAttribute('loading', 'lazy')
+    expect(container.querySelector('img[src^="https://"]')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Remote tag').length).toBeGreaterThan(0)
+
+    fireEvent.error(avatarImg as Element)
+    expect(container.querySelector(`img[src="${avatarThumb}"]`)).not.toBeInTheDocument()
+    expect(
+      container.querySelector('[data-persona-id="p-asset"] [data-as="persona-avatar"] svg'),
+    ).toBeInTheDocument()
+  })
+
   test('the grid passes axe on a populated list', async () => {
     const { container } = renderList(
       <PersonaListView

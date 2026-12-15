@@ -1,4 +1,4 @@
-import type { PersonaTag } from '@/components/ui/persona-fields'
+import type { PersonaMediaValue, PersonaTag } from '@/components/ui/persona-fields'
 import type {
   PersonaCreate,
   PersonaPatch,
@@ -29,7 +29,7 @@ export interface PersonaPayloadForm {
   description: string
   icon: string
   accent: string
-  avatar: string | null
+  avatar: PersonaMediaValue
   tags: PersonaTag[]
   copyable: boolean
   prompt: string
@@ -85,6 +85,17 @@ export function buildPersonaPatchPayload(
     ...(options.expectedRevision !== undefined && options.expectedRevision !== null
       ? { expected_revision: options.expectedRevision }
       : {}),
+  }
+}
+
+/** Contract fields only, derived from the current editor draft (no internal ids). */
+export function buildPersonaContractPreview(
+  form: PersonaPayloadForm,
+  tools: PersonaToolRule[] = [],
+): PersonaCreate {
+  return {
+    ...buildPersonaSavePayload(form),
+    tools: tools.map((rule) => ({ tool_key: rule.tool_key, mode: rule.mode })),
   }
 }
 

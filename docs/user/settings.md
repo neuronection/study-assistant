@@ -106,13 +106,28 @@ The Tools tab gathers every web-facing and indexing surface:
   copyable persona, or leave the default. A persona can narrow the tools you
   already have but cannot unlock new ones; it only applies from the next
   message. Cards show avatars, icons, tags and state badges; instance personas
-  open read-only with **View** (hidden Edit/Delete). The editor uses the
-  shared avatar/tag/icon/accent pickers, the full icon vocabulary, an
-  accessible reply-language picker, and a dropdown localized-versions editor
+  open read-only with **View** (hidden Edit/Delete). Avatars and tag logos can
+  be uploaded from the file picker, dropped, pasted, cropped/zoomed and removed;
+  uploads are validated and re-encoded by the server (PNG/JPEG/WebP, 5 MiB raw
+  limit, server-capped sizes) and stored as content-addressed media, while
+  older inline data URLs keep working and the editor falls back to local
+  encoding when uploads are disabled or unavailable. The single-page editor
+  keeps a focused identity block (avatar tile, name, read-only key/ID, description
+  counter and source indicator, inline tag chips), a read-only note that the
+  persona uses your configured chat model/task assignment with a link to **AI
+  settings** (personas never choose an LLM), the prominent instructions field
+  with **Compare revision** against the saved version, compact expandable
+  **Languages & locales / Tools / Tool rules / Skills / Generation** rows with
+  current-value summaries and `+N` overflow, a collapsed **Preview JSON** row
+  showing the contract-only payload with Copy, and a sticky footer with
+  **Save & Create** / **Save** / **Publish** (admin), reset confirmation and
+  clear unsaved/saved/error/conflict states. The editor uses the shared
+  avatar/tag/icon/accent pickers, the full icon vocabulary, an accessible
+  reply-language picker, and a dropdown localized-versions editor
   (name/description/language notes at 40/120/500) with an editable **source
   language** and add/remove locale controls. Machine-translated rows keep
-  their provenance and can be marked reviewed; the v1 skills section is hidden
-  because study has no runtime skill consumer. See
+  their provenance and can be marked reviewed; the v1 skills section stays
+  hidden because study has no runtime skill consumer. See
   [Chat with your tutor](chat.md).
 
 ## Instance personas (admin)

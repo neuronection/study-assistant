@@ -128,5 +128,59 @@
     "change_note": "Tighter prompt",
     "confirm_diff_hash": "diff-hash-123",
     "expected_revision": 1
+  },
+  "asset_save_form": {
+    "name": "Asset Coach",
+    "description": "Uploaded media",
+    "icon": "sparkles",
+    "accent": "neutral",
+    "avatar": {
+      "asset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "url": "/api/v1/personas/media/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "tags": [
+      {
+        "label": "Research",
+        "icon": "🔎",
+        "assetId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "url": "/api/v1/personas/media/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "thumbUrl": "/api/v1/personas/media/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/thumb"
+      }
+    ],
+    "copyable": true,
+    "prompt": "You are a careful tutor.",
+    "responseLanguage": "auto",
+    "defaultLocale": "en",
+    "languageNotes": "",
+    "locales": [],
+    "skills": []
+  },
+  "asset_create_payload": {
+    "name": "Asset Coach",
+    "description": "Uploaded media",
+    "icon": "sparkles",
+    "accent": "neutral",
+    "avatar": {
+      "asset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "url": "/api/v1/personas/media/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "tags": [
+      {
+        "label": "Research",
+        "icon": "🔎",
+        "asset_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "url": "/api/v1/personas/media/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "copyable": true,
+    "prompt_template": "You are a careful tutor.",
+    "response_language": "auto",
+    "default_locale": "en",
+    "language_notes": "",
+    "locales": [],
+    "skills": [],
+    "tools": [
+      { "tool_key": "CALC", "mode": "inherit" }
+    ]
   }
 }

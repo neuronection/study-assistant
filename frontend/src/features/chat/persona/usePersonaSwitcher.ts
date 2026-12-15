@@ -17,7 +17,7 @@ import {
 } from '@/lib/api'
 import {
   asPersonaAccent,
-  personaAvatarUrl,
+  personaAvatarFields,
   personaIcon,
   personaTagsFromApi,
 } from '@/lib/personaCatalog'
@@ -120,7 +120,7 @@ export function usePersonaSwitcher({
         scope: (persona.scope === 'user' ? 'user' : 'organization') as PersonaScope,
         icon: personaIcon(persona.icon),
         accent: asPersonaAccent(persona.accent),
-        avatarUrl: personaAvatarUrl(persona.avatar),
+        ...personaAvatarFields(persona.avatar),
         tags: personaTagsFromApi(persona.tags),
         isDefault: persona.id === defaultId,
         defaultLocked:
@@ -146,7 +146,7 @@ export function usePersonaSwitcher({
         scope: (pinned.scope === 'user' ? 'user' : 'organization') as PersonaScope,
         icon: personaIcon(pinned.icon),
         accent: asPersonaAccent(pinned.accent),
-        avatarUrl: personaAvatarUrl(pinned.avatar),
+        ...personaAvatarFields(pinned.avatar),
         tags: personaTagsFromApi(pinned.tags),
         rowLocked: pinned.scope === 'system',
         copyable: pinned.copyable,

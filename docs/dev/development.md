@@ -85,10 +85,10 @@ in web mode; reset by recreating the dev-db volume.
 The app shell stays eager and every page route is `React.lazy`; the Home route
 is lazy too. `frontend/scripts/check-bundle-budget.mjs` fails CI when the entry
 chunk exceeds **300 kB gzip**, the initial JS (entry + modulepreloads) exceeds
-**900 kB gzip**, or a required route chunk disappears. The chat dock remains
-part of the shell on purpose, so its markdown/KaTeX payload counts as initial.
-The lecture recorder dialog is lazy-loaded (its own 8.6 kB / 2.9 kB gzip
-chunk); measured initial JS is 898.1 kB gzip (entry 267.4 kB) with all nine
+**900 kB gzip**, or a required route chunk disappears. The docked chat panel is
+lazy-loaded (42.4 kB gzip with its markdown/KaTeX graph loaded on demand) and
+the lecture recorder dialog keeps its own 8.6 kB / 2.9 kB gzip chunk; measured
+initial JS is 651.6 kB gzip (entry 215.2 kB, 36 modulepreloads) with all nine
 required route chunks present.
 Locale dictionaries: English is eager; German, Greek and Spanish load on demand.
 

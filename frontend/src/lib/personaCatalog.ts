@@ -16,7 +16,20 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-import type { PersonaAccent, PersonaTag } from '@neuronection/assistant-ui/persona-fields'
+import {
+  personaAvatarFromContract,
+  personaAvatarToContract,
+  personaMediaPath,
+  personaMediaSrc,
+  personaTagImageFromContract,
+  personaTagImageToContract,
+  safePersonaDataUrl,
+  safePersonaMediaUrl,
+  type PersonaAccent,
+  type PersonaAvatarContract,
+  type PersonaMediaValue,
+  type PersonaTag,
+} from '@neuronection/assistant-ui/persona-fields'
 
 /** Contract icon vocabulary (persona.schema.json `$defs.persona.properties.icon`). */
 export const PERSONA_ICON_KEYS = [
@@ -80,6 +93,8 @@ export interface PersonaTagApi {
   label: string
   icon?: string | null
   image_url?: string | null
+  asset_id?: string | null
+  url?: string | null
 }
 
 /** API snake_case tag payload -> shared library camelCase value. */
@@ -91,35 +106,98 @@ export function personaTagsFromApi(
     if (tag.icon !== undefined && tag.icon !== null && tag.icon !== '') {
       value.icon = tag.icon
     }
-    if (tag.image_url !== undefined && tag.image_url !== null && tag.image_url !== '') {
-      value.imageUrl = tag.image_url
+    const dataUrl = safePersonaDataUrl(tag.image_url)
+    if (dataUrl) value.imageUrl = dataUrl
+    const media = personaTagImageFromContract({
+      image_url: tag.image_url ?? undefined,
+      asset_id: tag.asset_id ?? undefined,
+      url: tag.url ?? undefined,
+    })
+    if (media !== null && typeof media === 'object' && media.asset_id) {
+      const assetId = media.asset_id
+      value.assetId = assetId
+      const resolved = safeMediaUrlForAsset(media.url, assetId)
+      if (resolved?.endsWith('/thumb')) {
+        value.thumbUrl = resolved
+      } else if (resolved) {
+        value.url = resolved
+      }
     }
     return value
   })
 }
 
-/** Shared library camelCase tags -> API snake_case payload (no library keys). */
+function safeMediaUrlForAsset(
+  url: string | undefined,
+  assetId: string,
+): string | undefined {
+  const safe = safePersonaMediaUrl(url)
+  if (!safe) return undefined
+  const match = /\/api\/v1\/personas\/media\/([0-9a-f]{64})(\/thumb)?$/.exec(safe)
+  if (!match) return undefined
+  if (match[1] === assetId) return safe
+  return personaMediaPath(assetId, Boolean(match[2]))
+}
+
+/** Shared library camelCase tags -> API contract payload (no library keys). */
 export function personaTagsToApi(tags: ReadonlyArray<PersonaTag>): PersonaTagApi[] {
   return tags.map((tag) => {
     const value: PersonaTagApi = { label: tag.label.trim() }
     const icon = tag.icon?.trim()
     if (icon) value.icon = icon
-    if (tag.imageUrl) value.image_url = tag.imageUrl
+    const media = personaTagImageToContract(tag)
+    if (media?.image_url) value.image_url = media.image_url
+    if (media?.asset_id) value.asset_id = media.asset_id
+    if (media?.url) value.url = media.url
     return value
   })
 }
 
+export interface PersonaAvatarFields {
+  avatarUrl?: string
+  avatarAssetId?: string
+  avatarThumbUrl?: string
+}
+
+/** Map the API avatar contract to the shared picker/list item fields. */
+export function personaAvatarFields(
+  avatar: PersonaAvatarContract | null | undefined,
+): PersonaAvatarFields {
+  const value = personaAvatarFromContract(avatar)
+  if (value === null) return {}
+  if (typeof value === 'string') return { avatarUrl: value }
+  const assetId = value.asset_id
+  const url = safePersonaMediaUrl(value.url)
+  if (assetId) {
+    if (url?.endsWith('/thumb')) {
+      return {
+        avatarAssetId: assetId,
+        avatarThumbUrl: safeMediaUrlForAsset(url, assetId) ?? url,
+      }
+    }
+    return {
+      avatarAssetId: assetId,
+      ...(url ? { avatarUrl: safeMediaUrlForAsset(url, assetId) ?? url } : {}),
+    }
+  }
+  const dataUrl = safePersonaDataUrl(value.data_url)
+  return dataUrl ? { avatarUrl: dataUrl } : {}
+}
+
 export function personaAvatarUrl(
-  avatar: { data_url?: string | null } | null | undefined,
+  avatar: PersonaAvatarContract | null | undefined,
 ): string | undefined {
-  const dataUrl = avatar?.data_url
-  return typeof dataUrl === 'string' && dataUrl.length > 0 ? dataUrl : undefined
+  return personaMediaSrc(personaAvatarFromContract(avatar))
+}
+
+export function personaAvatarValue(
+  avatar: PersonaAvatarContract | null | undefined,
+): PersonaMediaValue {
+  return personaAvatarFromContract(avatar)
 }
 
 export function personaAvatarPayload(
-  dataUrl: string | null | undefined,
-): { data_url: string } | null {
-  return typeof dataUrl === 'string' && dataUrl.length > 0
-    ? { data_url: dataUrl }
-    : null
+  value: PersonaMediaValue | null | undefined,
+): PersonaAvatarContract | null {
+  return personaAvatarToContract(value)
 }
