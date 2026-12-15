@@ -45,7 +45,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   'book-open': BookOpen,
   'message-circle': MessageCircle,
   wand: Wand2,
-  // Pre-contract study labels kept renderable for legacy rows until they are
+  // Pre-contract study labels kept renderable for stored old rows until they are
   // re-saved with a contract icon.
   target: Target,
   'pen-line': PenLine,

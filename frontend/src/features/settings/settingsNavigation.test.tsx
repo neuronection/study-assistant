@@ -127,7 +127,7 @@ describe('focused settings navigation', () => {
     trigger.remove()
   })
 
-  test('keeps legacy tab redirects and role filtering intact', async () => {
+  test('keeps old tab redirects and role filtering intact', async () => {
     await renderSettingsRoute('/settings?tab=search', null)
     expect(await screen.findByText(/semantic search/i)).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Search & OCR' })).toHaveAttribute(
