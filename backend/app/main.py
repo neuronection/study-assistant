@@ -111,10 +111,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             seed_notification_kinds(session)
             session.commit()
         from .services.capture import sweep_expired_captures
+        from .services.platform.persona_media import sweep_unreferenced_persona_assets
 
         with app.state.session_factory() as session:
             sweep_expired_captures(session)
             session.commit()
+            sweep_unreferenced_persona_assets(session, app.state.blobs)
         jobs: JobRunner = app.state.jobs
         jobs.start()
         scheduler: ScanScheduler = app.state.scans

@@ -156,11 +156,17 @@ PROFILE_BIND_EXEMPT_PREFIXES = (
     # own profile, verifies the session user owns it, and the single-use
     # state stays bound to that profile (ADR-0052 Rev 3 E12).
     "/api/v1/calendar/oauth/callback",
-    # Persona media GETs are <img> subresources (no X-Profile-Id header); the
-    # route authenticates the session user and owner-scopes the asset id.
-    "/api/v1/personas/media",
     "/api/docs",
 )
+
+# Persona media GETs are <img> subresources (no X-Profile-Id header); the
+# route authenticates the session user and owner-scopes the asset id. The
+# trailing slash keeps the upload POST (`/api/v1/personas/media`) bound.
+PERSONA_MEDIA_GET_PREFIX = "/api/v1/personas/media/"
+
+
+def _profile_bind_media_get_exempt(path: str, method: str) -> bool:
+    return method.upper() in {"GET", "HEAD"} and path.startswith(PERSONA_MEDIA_GET_PREFIX)
 
 
 async def _send_json_error(send: Any, status: int, detail: str) -> None:
@@ -405,8 +411,10 @@ class ProfileBindingMiddleware:
         principal = scope.get("state", {}).get("nx_principal")
         user_id: str | None = principal.user_id if principal is not None else None
         raw = headers.get("x-profile-id")
-        exempt = any(
-            path.startswith(prefix) for prefix in PROFILE_BIND_EXEMPT_PREFIXES
+        method = str(scope.get("method") or "GET").upper()
+        exempt = (
+            _profile_bind_media_get_exempt(path, method)
+            or any(path.startswith(prefix) for prefix in PROFILE_BIND_EXEMPT_PREFIXES)
         ) and not any(path.startswith(prefix) for prefix in PROFILE_BIND_SCOPED_PREFIXES)
         profile_id: str | None = None
         with self.session_factory() as session:

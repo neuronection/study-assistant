@@ -2449,8 +2449,8 @@
         "copy": "Copiar",
         "copied": "Vista previa JSON copiada.",
         "copyFailed": "No se pudo copiar el JSON.",
-        "hint": "Campos del contrato del borrador actual. Solo vista previa: edita los campos de arriba.",
-        "regionLabel": "Carga del contrato de la persona"
+        "hint": "Vista previa del paquete de persona (esquema v1) para el borrador actual. La clave del borrador y los campos que asigna el servidor son marcadores; la validación del servidor sigue aplicándose. Solo vista previa: edita los campos de arriba.",
+        "regionLabel": "Vista previa del contrato de paquete de persona"
       },
       "imageCrop": {
         "title": "Recortar imagen",
@@ -2477,7 +2477,7 @@
         "uploadRateLimited": "Demasiadas subidas. Inténtalo de nuevo en breve.",
         "uploadInvalid": "No se pudo subir esa imagen.",
         "uploadUnavailable": "La subida no está disponible. La imagen se guardó localmente.",
-        "uploadFailed": "No se pudo subir esa imagen. Se guardó localmente."
+        "uploadFailed": "No se pudo subir esa imagen. Inténtalo de nuevo o elige otra imagen."
       },
       "iconName": {
         "sparkles": "Destellos",

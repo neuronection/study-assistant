@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -23,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...core.vocab import PersonaMediaKind, PersonaScope, PersonaStatus
-from ...domain.models import AiPersona, AiPersonaDraft, AiPersonaMediaAsset
+from ...domain.models import AiPersona, AiPersonaDraft, AiPersonaMediaAsset, utcnow
 from ...storage.blob_refs import reclaim_blob
 from ...storage.blobs import BlobStore
 from .personas import (
@@ -44,6 +45,10 @@ from .personas import (
     persona_media_enabled,
     persona_media_upload_enabled,
 )
+
+#: Abandoned uploads (no persona/draft reference) are swept at boot after
+#: this many days; referenced assets are never considered.
+PERSONA_MEDIA_ASSET_TTL_DAYS: int = 7
 
 _KIND_BY_MIME: dict[str, str] = {mime: kind for kind, mime in IMAGE_MIME_BY_KIND.items()}
 _KIND_LIMITS: dict[str, tuple[int, int, int]] = {
@@ -80,6 +85,8 @@ def upload_persona_media(
     owner_profile_id: str | None,
     kind: str,
     data: bytes,
+    created_blobs: list[str] | None = None,
+    created_asset_rows: list[str] | None = None,
 ) -> AiPersonaMediaAsset:
     """Validate, re-encode, thumbnail and store one persona media upload."""
     if not persona_media_enabled(session):
@@ -129,7 +136,11 @@ def upload_persona_media(
     if existing is not None:
         return existing
     stored = store.put(canonical.data, mime=canonical.mime, session=session)
+    if stored.created and created_blobs is not None:
+        created_blobs.append(stored.sha256)
     stored_thumb = store.put(thumbnail.data, mime=thumbnail.mime, session=session)
+    if stored_thumb.created and created_blobs is not None:
+        created_blobs.append(stored_thumb.sha256)
     row = AiPersonaMediaAsset(
         asset_id=asset_id,
         kind=kind,
@@ -159,6 +170,8 @@ def upload_persona_media(
         if existing is None:
             raise
         return existing
+    if created_asset_rows is not None:
+        created_asset_rows.append(str(row.id))
     return row
 
 
@@ -176,18 +189,40 @@ def persona_media_asset_payload(row: AiPersonaMediaAsset) -> dict[str, Any]:
     }
 
 
-def _asset_visible_by_reference(session: Session, *, asset_id: str, user_id: str) -> bool:
+def _asset_visible_by_reference(
+    session: Session,
+    *,
+    asset_id: str,
+    user_id: str,
+    is_admin: bool = False,
+) -> bool:
     personas = session.scalars(select(AiPersona).where(AiPersona.deleted_at.is_(None)))
     for persona in personas:
         if asset_id not in persona_media_asset_ids(persona):
             continue
-        if persona.scope == PersonaScope.SYSTEM.value and persona.status in {
-            PersonaStatus.PUBLISHED.value,
-            PersonaStatus.ARCHIVED.value,
-        }:
+        if persona.scope == PersonaScope.SYSTEM.value and (
+            persona.status
+            in {
+                PersonaStatus.PUBLISHED.value,
+                PersonaStatus.ARCHIVED.value,
+            }
+            or is_admin
+        ):
             return True
         if persona.scope == PersonaScope.USER.value and persona.user_id == user_id:
             return True
+    if is_admin:
+        drafts = session.scalars(
+            select(AiPersonaDraft)
+            .join(AiPersona, AiPersona.id == AiPersonaDraft.persona_id)
+            .where(
+                AiPersona.scope == PersonaScope.SYSTEM.value,
+                AiPersona.deleted_at.is_(None),
+            )
+        )
+        for draft in drafts:
+            if asset_id in persona_media_asset_ids(draft):
+                return True
     return False
 
 
@@ -197,6 +232,7 @@ def resolve_persona_media_asset(
     user_id: str,
     asset_id: str,
     thumb: bool = False,
+    is_admin: bool = False,
 ) -> AiPersonaMediaAsset:
     if not persona_media_enabled(session):
         raise PersonaError("media_asset_not_found", "media asset not found")
@@ -213,7 +249,11 @@ def resolve_persona_media_asset(
         raise PersonaError("media_asset_not_found", "media asset not found")
     owned = [row for row in rows if row.owner_user_id == user_id]
     visible = owned or (
-        rows if _asset_visible_by_reference(session, asset_id=asset_id, user_id=user_id) else []
+        rows
+        if _asset_visible_by_reference(
+            session, asset_id=asset_id, user_id=user_id, is_admin=is_admin
+        )
+        else []
     )
     if not visible:
         raise PersonaError("media_asset_not_found", "media asset not found")
@@ -288,7 +328,7 @@ def reclaim_persona_assets(
     owned_rows = [
         row for row in all_rows if owner_user_id is None or row.owner_user_id == owner_user_id
     ]
-    rows = owned_rows or all_rows
+    rows = owned_rows if owner_user_id is not None else all_rows
     if not rows:
         return 0
     blob_shas: set[str] = set()
@@ -309,6 +349,69 @@ def reclaim_blob_shas(session: Session, store: BlobStore, blob_shas: set[str]) -
         if reclaim_blob(session, store, sha256):
             reclaimed += 1
     return reclaimed
+
+
+def cleanup_uploaded_persona_blobs(
+    session: Session,
+    store: BlobStore,
+    blob_shas: Sequence[str],
+    *,
+    asset_row_ids: Sequence[str] = (),
+) -> int:
+    """Best-effort cleanup for rows/blobs created by an upload that failed."""
+    removed_rows = 0
+    for row_id in asset_row_ids:
+        row = session.get(AiPersonaMediaAsset, row_id)
+        if row is not None:
+            session.delete(row)
+            removed_rows += 1
+    if removed_rows:
+        session.flush()
+        session.commit()
+    reclaimed = 0
+    for sha256 in sorted({sha for sha in blob_shas if sha}):
+        if reclaim_blob(session, store, sha256):
+            reclaimed += 1
+    return max(removed_rows, reclaimed)
+
+
+def sweep_unreferenced_persona_assets(
+    session: Session,
+    store: BlobStore,
+    *,
+    ttl_days: int = PERSONA_MEDIA_ASSET_TTL_DAYS,
+    now: datetime | None = None,
+) -> int:
+    """Delete asset rows (and their blobs) older than the TTL and unreferenced.
+
+    Uploads land before a persona/draft references them; abandoned uploads are
+    swept at boot rather than accumulating forever. A still-referenced asset
+    (or one shared with another row) is never removed.
+    """
+    referenced = _all_referenced_asset_ids(session)
+    cutoff = (now or utcnow()) - timedelta(days=ttl_days)
+    victims: list[AiPersonaMediaAsset] = []
+    for row in session.scalars(select(AiPersonaMediaAsset)):
+        if row.asset_id in referenced:
+            continue
+        created_at = row.created_at
+        if created_at.tzinfo is None and cutoff.tzinfo is not None:
+            created_at = created_at.replace(tzinfo=UTC)
+        if created_at >= cutoff:
+            continue
+        victims.append(row)
+    if not victims:
+        return 0
+    blob_shas: set[str] = set()
+    for row in victims:
+        blob_shas.add(row.blob_sha)
+        blob_shas.add(row.thumb_blob_sha)
+        session.delete(row)
+    session.flush()
+    session.commit()
+    for sha256 in sorted(blob_shas):
+        reclaim_blob(session, store, sha256)
+    return len(victims)
 
 
 def strip_persona_asset_references(session: Session, asset_ids: set[str]) -> bool:
@@ -355,6 +458,8 @@ def strip_persona_asset_references(session: Session, asset_ids: set[str]) -> boo
 
 
 __all__ = [
+    "PERSONA_MEDIA_ASSET_TTL_DAYS",
+    "cleanup_uploaded_persona_blobs",
     "owned_persona_asset_blobs",
     "persona_media_asset_payload",
     "profile_persona_asset_ids",
@@ -362,5 +467,6 @@ __all__ = [
     "reclaim_persona_assets",
     "resolve_persona_media_asset",
     "strip_persona_asset_references",
+    "sweep_unreferenced_persona_assets",
     "upload_persona_media",
 ]

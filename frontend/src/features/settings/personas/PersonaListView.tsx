@@ -372,14 +372,16 @@ export function PersonaListView({
                 data-tag={tag.label}
                 className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:min-h-11"
               >
-                <PersonaTagChip
-                  tag={tag}
-                  className={
-                    selected
-                      ? 'border-primary bg-primary/10 text-foreground'
-                      : undefined
-                  }
-                />
+                <bdi>
+                  <PersonaTagChip
+                    tag={tag}
+                    className={
+                      selected
+                        ? 'border-primary bg-primary/10 text-foreground'
+                        : undefined
+                    }
+                  />
+                </bdi>
               </button>
             )
           })}
@@ -454,6 +456,7 @@ export function PersonaListView({
       />
 
       <PersonaCardGrid
+        dir="auto"
         personas={paged}
         onOpen={openRaw}
         hrefFor={(item) => {

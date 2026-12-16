@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..domain.models import AiPersona, AiPersonaVersion, ChatSession
 from ..services.platform.persona_media import (
+    cleanup_uploaded_persona_blobs,
     persona_media_asset_payload,
     reclaim_persona_assets,
     resolve_persona_media_asset,
@@ -715,6 +716,27 @@ def create_persona_route(
     return persona_detail(session, persona, profile_id)
 
 
+def _reclaim_failed_upload_blobs(
+    request: Request,
+    blob_shas: Sequence[str],
+    asset_row_ids: Sequence[str] = (),
+) -> None:
+    if not blob_shas and not asset_row_ids:
+        return
+    try:
+        with request.app.state.session_factory() as session:
+            cleanup_uploaded_persona_blobs(
+                session,
+                request.app.state.blobs,
+                blob_shas,
+                asset_row_ids=asset_row_ids,
+            )
+    except Exception:
+        # The upload already failed; cleanup is best-effort and must not mask
+        # the original error.
+        pass
+
+
 @router.post("/media", response_model=PersonaMediaAssetRead, status_code=201)
 async def upload_persona_media_route(
     request: Request,
@@ -725,6 +747,8 @@ async def upload_persona_media_route(
 ) -> PersonaMediaAssetRead:
     user_id, profile_id = _bind(session)
     data = await file.read(PERSONA_MEDIA_UPLOAD_MAX_BYTES + 1)
+    created_blobs: list[str] = []
+    created_asset_rows: list[str] = []
     try:
         row = upload_persona_media(
             session,
@@ -733,6 +757,8 @@ async def upload_persona_media_route(
             owner_profile_id=profile_id,
             kind=kind,
             data=data,
+            created_blobs=created_blobs,
+            created_asset_rows=created_asset_rows,
         )
         record_persona_audit(
             session,
@@ -743,10 +769,16 @@ async def upload_persona_media_route(
         session.commit()
     except PersonaError as error:
         session.rollback()
+        _reclaim_failed_upload_blobs(request, created_blobs, created_asset_rows)
         raise persona_http_error(error) from error
     except StorageError as error:
         session.rollback()
+        _reclaim_failed_upload_blobs(request, created_blobs, created_asset_rows)
         raise storage_http_exception(error) from error
+    except BaseException:
+        session.rollback()
+        _reclaim_failed_upload_blobs(request, created_blobs, created_asset_rows)
+        raise
     return PersonaMediaAssetRead(**persona_media_asset_payload(row))
 
 
@@ -757,6 +789,7 @@ def _serve_persona_media(
     asset_id: str,
     user_id: str,
     thumb: bool,
+    is_admin: bool = False,
 ) -> Response:
     try:
         row = resolve_persona_media_asset(
@@ -764,6 +797,7 @@ def _serve_persona_media(
             user_id=user_id,
             asset_id=asset_id,
             thumb=thumb,
+            is_admin=is_admin,
         )
     except PersonaError as error:
         raise HTTPException(
@@ -816,6 +850,7 @@ def get_persona_media_thumb(
         asset_id=asset_id,
         user_id=user.user_id,
         thumb=True,
+        is_admin=bool(user.is_admin),
     )
 
 
@@ -832,6 +867,7 @@ def get_persona_media(
         asset_id=asset_id,
         user_id=user.user_id,
         thumb=False,
+        is_admin=bool(user.is_admin),
     )
 
 

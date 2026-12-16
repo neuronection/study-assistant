@@ -1,12 +1,19 @@
 import type { PersonaMediaValue, PersonaTag } from '@/components/ui/persona-fields'
 import type {
   PersonaCreate,
+  PersonaDetail,
   PersonaPatch,
   PersonaPublish,
   PersonaToolRule,
 } from '@/lib/api'
 import { personaAvatarPayload, personaTagsToApi } from '@/lib/personaCatalog'
 
+import {
+  buildPersonaPack,
+  PERSONA_PACK_VARIABLE_ALLOWLIST,
+  type PersonaPack,
+  type PersonaPackScope,
+} from './personaPack'
 import { normalizeActivation, toLocaleInput } from './personaTypes'
 
 export interface PersonaPayloadLocale {
@@ -14,6 +21,11 @@ export interface PersonaPayloadLocale {
   name: string
   description: string
   language_notes: string
+  source?: string
+  status?: string
+  revision?: number
+  reviewed_by?: string | null
+  reviewed_at?: string | null
 }
 
 export interface PersonaPayloadSkill {
@@ -88,16 +100,50 @@ export function buildPersonaPatchPayload(
   }
 }
 
-/** Contract fields only, derived from the current editor draft (no internal ids). */
+export interface PersonaContractPreviewOptions {
+  detail?: PersonaDetail | null
+  scope?: PersonaPackScope
+  userRef?: string | null
+  tenantRef?: string | null
+  generationConfig?: Record<string, unknown>
+}
+
+/**
+ * Build the schema version 1 `persona-pack` preview from the current editor
+ * draft. Save/create/update requests still use PersonaCreate / PersonaPatch.
+ */
 export function buildPersonaContractPreview(
   form: PersonaPayloadForm,
   tools: PersonaToolRule[] = [],
-): PersonaCreate {
-  return {
-    ...buildPersonaSavePayload(form),
-    tools: tools.map((rule) => ({ tool_key: rule.tool_key, mode: rule.mode })),
-  }
+  options: PersonaContractPreviewOptions = {},
+): PersonaPack {
+  const scope: PersonaPackScope = options.scope ?? 'user'
+  return buildPersonaPack({
+    draft: {
+      name: form.name,
+      description: form.description,
+      icon: form.icon,
+      accent: form.accent,
+      avatar: form.avatar,
+      tags: form.tags,
+      copyable: form.copyable,
+      promptTemplate: form.prompt,
+      responseLanguage: form.responseLanguage,
+      defaultLocale: form.defaultLocale,
+      languageNotes: form.languageNotes,
+      locales: form.locales,
+      skills: form.skills,
+      toolRules: tools.map((rule) => ({ tool_key: rule.tool_key, mode: rule.mode })),
+    },
+    detail: options.detail ?? null,
+    scope,
+    userRef: options.userRef,
+    tenantRef: options.tenantRef,
+    generationConfig: options.generationConfig,
+  })
 }
+
+export { PERSONA_PACK_VARIABLE_ALLOWLIST }
 
 export function buildPersonaPublishPayload(
   changeNote: string,

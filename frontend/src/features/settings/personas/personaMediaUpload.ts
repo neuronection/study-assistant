@@ -1,3 +1,4 @@
+import { PersonaImageError } from '@/components/ui/persona-fields'
 import { ApiError } from '@/lib/api'
 
 import { errorCode } from './personaTypes'
@@ -17,11 +18,52 @@ export function personaMediaUploadErrorKey(error: unknown): PersonaMediaUploadEr
   const code = errorCode(error.detail)
   if (code === 'media_upload_disabled') return 'uploadDisabled'
   if (code === 'media_disabled') return 'mediaDisabled'
-  if (code === 'payload_too_large') return 'uploadTooLarge'
-  if (code === 'media_upload_rate_limited') return 'uploadRateLimited'
-  if (code === 'invalid_media' || code === 'unsupported_media_type' || code === 'invalid_media_kind') {
+  if (code === 'payload_too_large' || error.status === 413) return 'uploadTooLarge'
+  if (code === 'media_upload_rate_limited' || error.status === 429) return 'uploadRateLimited'
+  if (
+    code === 'invalid_media' ||
+    code === 'unsupported_media_type' ||
+    code === 'invalid_media_kind' ||
+    error.status === 415 ||
+    error.status === 422
+  ) {
     return 'uploadInvalid'
   }
-  if (error.status === 0 || error.status >= 500) return 'uploadUnavailable'
+  if (error.status === 0 || [404, 405, 501, 503].includes(error.status)) {
+    return 'uploadUnavailable'
+  }
   return 'uploadFailed'
+}
+
+/**
+ * Only deliberate degradation falls back to local data-URL encoding: offline /
+ * missing endpoint and the operator upload kill-switches. Validation,
+ * permission, rate-limit and other server failures must surface instead of
+ * bypassing the server.
+ */
+export function personaMediaUploadFallbackEligible(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true
+  return error.status === 0 || [404, 405, 501, 503].includes(error.status)
+}
+
+/**
+ * Re-throw a non-fallback upload failure as a non-`upload` PersonaImageError
+ * so the shared picker shows the field error without replacing the draft with
+ * a data URL.
+ */
+export function personaUploadImageError(error: unknown): PersonaImageError {
+  const code = error instanceof ApiError ? errorCode(error.detail) : null
+  if (
+    error instanceof ApiError &&
+    (error.status === 413 || code === 'payload_too_large')
+  ) {
+    return new PersonaImageError('too-large')
+  }
+  if (
+    error instanceof ApiError &&
+    (error.status === 415 || code === 'unsupported_media_type')
+  ) {
+    return new PersonaImageError('unsupported')
+  }
+  return new PersonaImageError('decode')
 }

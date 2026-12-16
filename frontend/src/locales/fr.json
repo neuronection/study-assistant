@@ -2807,8 +2807,8 @@
         "copy": "Copier",
         "copied": "Aperçu JSON copié.",
         "copyFailed": "Impossible de copier le JSON.",
-        "hint": "Champs du contrat pour le brouillon actuel. Aperçu uniquement — modifie les champs ci-dessus.",
-        "regionLabel": "Charge de contrat de la persona"
+        "hint": "Aperçu du paquet de persona (schéma v1) pour le brouillon actuel. La clé du brouillon et les champs attribués par le serveur sont des espaces réservés ; la validation serveur s’applique toujours. Aperçu uniquement — modifie les champs ci-dessus.",
+        "regionLabel": "Aperçu du contrat de paquet de persona"
       },
       "imageCrop": {
         "title": "Recadrer l’image",
@@ -2835,7 +2835,7 @@
         "uploadRateLimited": "Trop d’envois. Réessaie bientôt.",
         "uploadInvalid": "Cette image n’a pas pu être envoyée.",
         "uploadUnavailable": "L’envoi est indisponible. L’image a été enregistrée localement.",
-        "uploadFailed": "Impossible d’envoyer cette image. Elle a été enregistrée localement."
+        "uploadFailed": "Impossible d’envoyer cette image. Réessaie ou choisis une autre image."
       },
       "iconName": {
         "sparkles": "Étincelles",

@@ -2669,8 +2669,8 @@
         "copy": "复制",
         "copied": "已复制预览 JSON。",
         "copyFailed": "无法复制 JSON。",
-        "hint": "当前草稿的契约字段。仅预览——请编辑上方字段。",
-        "regionLabel": "人格契约载荷"
+        "hint": "当前草稿的 schema v1 人格包预览。草稿键名和服务器分配的字段为占位符；服务器校验仍然生效。仅预览——请编辑上方字段。",
+        "regionLabel": "人格包契约预览"
       },
       "imageCrop": {
         "title": "裁剪图片",
@@ -2697,7 +2697,7 @@
         "uploadRateLimited": "上传次数过多。请稍后重试。",
         "uploadInvalid": "无法上传该图片。",
         "uploadUnavailable": "上传不可用。图片已改为本地存储。",
-        "uploadFailed": "无法上传该图片。图片已改为本地存储。"
+        "uploadFailed": "无法上传该图片。请重试或选择其他图片。"
       },
       "iconName": {
         "sparkles": "星光",

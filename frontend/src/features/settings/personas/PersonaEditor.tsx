@@ -88,6 +88,7 @@ import {
   type PersonaToolCatalogEntry,
   type PersonaVersion as PersonaVersionOut,
 } from '@/lib/api'
+import { getCurrentUser } from '@/lib/auth-session'
 import {
   asPersonaAccent,
   personaAvatarPayload,
@@ -122,7 +123,11 @@ import {
   buildPersonaPublishPayload,
   buildPersonaSavePayload,
 } from './personaPayload'
-import { personaMediaUploadErrorKey } from './personaMediaUpload'
+import {
+  personaMediaUploadErrorKey,
+  personaMediaUploadFallbackEligible,
+  personaUploadImageError,
+} from './personaMediaUpload'
 
 interface PersonaLocaleDraft {
   locale: string
@@ -134,6 +139,7 @@ interface PersonaLocaleDraft {
   reviewed_by?: string | null
   stale?: boolean | null
   status?: string
+  revision?: number
 }
 
 interface PersonaSkillDraft {
@@ -171,6 +177,26 @@ const SUMMARY_IDS: Record<SummaryKey, string> = {
   skills: 'persona-section-skills',
   generation: 'persona-section-generation',
   'preview-json': 'persona-section-preview-json',
+}
+
+function sectionKeyFromHash(hash: string): SummaryKey | null {
+  const value = hash.replace(/^#/, '')
+  if (!value) return null
+  return (
+    (Object.keys(SUMMARY_IDS) as SummaryKey[]).find(
+      (key) => SUMMARY_IDS[key] === value || key === value,
+    ) ?? null
+  )
+}
+
+function currentHashSection(): SummaryKey | null {
+  try {
+    return typeof window === 'undefined'
+      ? null
+      : sectionKeyFromHash(window.location.hash)
+  } catch {
+    return null
+  }
 }
 
 interface ConfirmState {
@@ -223,6 +249,7 @@ function initialForm(detail: PersonaDetail | null): FormState {
       reviewed_by: row.reviewed_by ?? null,
       stale: row.stale ?? null,
       status: row.status,
+      revision: row.revision,
     })),
     skills: (detail?.skills ?? []).map((row) => ({
       skill_key: row.skill_key,
@@ -296,7 +323,7 @@ function DisclosureRow({
   return (
     <section
       id={id}
-      className="border-border bg-surface rounded-lg border"
+      className="border-border bg-surface scroll-mt-4 rounded-lg border"
       data-testid={`persona-summary-${id}`}
     >
       <button
@@ -509,29 +536,64 @@ function PersonaEditorForm({
   const [mediaNotice, setMediaNotice] = useState<string | null>(null)
   const [compareOpen, setCompareOpen] = useState(false)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
-  const [openSections, setOpenSections] = useState<Record<SummaryKey, boolean>>({
-    languages: true,
-    tools: true,
-    'tool-rules': false,
-    skills: false,
-    generation: false,
-    'preview-json': false,
+  const [openSections, setOpenSections] = useState<Record<SummaryKey, boolean>>(() => {
+    const initial: Record<SummaryKey, boolean> = {
+      languages: true,
+      tools: true,
+      'tool-rules': false,
+      skills: false,
+      generation: false,
+      'preview-json': false,
+    }
+    const target = currentHashSection()
+    if (target) initial[target] = true
+    return initial
+  })
+  const lastHashKeyRef = useRef<SummaryKey | null>(currentHashSection())
+  const scrollSeqRef = useRef(0)
+  const [scrollTarget, setScrollTarget] = useState<{
+    key: SummaryKey
+    seq: number
+  } | null>(() => {
+    const target = currentHashSection()
+    return target ? { key: target, seq: 0 } : null
   })
 
   useEffect(() => {
-    try {
-      const hash = window.location.hash.replace(/^#/, '')
-      if (!hash) return
-      const match = (Object.keys(SUMMARY_IDS) as SummaryKey[]).find(
-        (key) => SUMMARY_IDS[key] === hash || key === hash,
-      )
-      if (match) {
-        setOpenSections((previous) => ({ ...previous, [match]: true }))
+    const applyHash = () => {
+      const target = sectionKeyFromHash(window.location.hash)
+      if (target !== null) {
+        lastHashKeyRef.current = target
+        setOpenSections((previous) =>
+          previous[target] ? previous : { ...previous, [target]: true },
+        )
+        scrollSeqRef.current += 1
+        setScrollTarget({ key: target, seq: scrollSeqRef.current })
+        return
       }
-    } catch {
-      void 0
+      const previous = lastHashKeyRef.current
+      if (previous !== null) {
+        lastHashKeyRef.current = null
+        setOpenSections((state) => ({ ...state, [previous]: false }))
+      }
+    }
+    window.addEventListener('hashchange', applyHash)
+    window.addEventListener('popstate', applyHash)
+    return () => {
+      window.removeEventListener('hashchange', applyHash)
+      window.removeEventListener('popstate', applyHash)
     }
   }, [])
+
+  useEffect(() => {
+    if (scrollTarget === null) return
+    const element = document.getElementById(SUMMARY_IDS[scrollTarget.key])
+    if (!element) return
+    if (typeof element.scrollIntoView === 'function') {
+      element.scrollIntoView({ block: 'start' })
+    }
+    setScrollTarget(null)
+  }, [scrollTarget, openSections])
 
   useEffect(() => {
     if (copyState === 'idle') return
@@ -540,22 +602,33 @@ function PersonaEditorForm({
   }, [copyState])
 
   const toggleSection = (key: SummaryKey) => {
-    setOpenSections((previous) => {
-      const nextOpen = !previous[key]
-      try {
-        if (typeof window !== 'undefined' && window.history?.replaceState) {
-          const base = `${window.location.pathname}${window.location.search}`
-          window.history.replaceState(
-            null,
-            '',
-            nextOpen ? `${base}#${SUMMARY_IDS[key]}` : base,
-          )
+    const nextOpen = !openSections[key]
+    setOpenSections((previous) => ({ ...previous, [key]: nextOpen }))
+    try {
+      if (typeof window !== 'undefined' && window.history?.pushState) {
+        const currentHash = window.location.hash
+        const currentKey = sectionKeyFromHash(currentHash)
+        const hashMatches = currentKey === key || currentHash === `#${key}`
+        const base = `${window.location.pathname}${window.location.search}`
+        const nextHash = nextOpen
+          ? `#${SUMMARY_IDS[key]}`
+          : hashMatches
+            ? ''
+            : currentHash
+        const nextUrl = `${base}${nextHash}`
+        const currentUrl = `${base}${currentHash}`
+        if (nextUrl !== currentUrl) {
+          window.history.pushState(null, '', nextUrl)
+          lastHashKeyRef.current = nextOpen ? key : hashMatches ? null : lastHashKeyRef.current
+        } else if (nextOpen) {
+          lastHashKeyRef.current = key
+        } else if (hashMatches) {
+          lastHashKeyRef.current = null
         }
-      } catch {
-        void 0
       }
-      return { ...previous, [key]: nextOpen }
-    })
+    } catch {
+      void 0
+    }
   }
 
   const readOnly =
@@ -779,7 +852,10 @@ function PersonaEditorForm({
         setMediaNotice(
           t(`settings.personas.mediaUploadError.${personaMediaUploadErrorKey(error)}`),
         )
-        throw error
+        if (personaMediaUploadFallbackEligible(error)) {
+          throw error
+        }
+        throw personaUploadImageError(error)
       }
     },
     [t],
@@ -1063,6 +1139,7 @@ function PersonaEditorForm({
         description: '',
         language_notes: '',
         source: 'authored',
+        revision: 1,
       },
     ])
     setActiveLocaleState(locale)
@@ -1430,7 +1507,16 @@ function PersonaEditorForm({
           ),
           1,
         )
-  const contractJson = JSON.stringify(buildPersonaContractPreview(form, effectiveRules), null, 2)
+  const contractJson = JSON.stringify(
+    buildPersonaContractPreview(form, effectiveRules, {
+      detail: activeDetail,
+      scope: admin ? 'system' : 'user',
+      userRef: getCurrentUser()?.id ?? null,
+      generationConfig: generationConfig as Record<string, unknown>,
+    }),
+    null,
+    2,
+  )
   const copyPreviewJson = async () => {
     try {
       if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
@@ -1644,7 +1730,7 @@ function PersonaEditorForm({
       ) : null}
       {notice ? (
         <p role="status" className="text-success text-sm">
-          {notice}
+          <bdi>{notice}</bdi>
         </p>
       ) : null}
       {mediaNotice ? (
@@ -1694,6 +1780,7 @@ function PersonaEditorForm({
                     </label>
                     <input
                       id="persona-name"
+                      dir="auto"
                       className="bg-surface border-border focus-visible:outline-ring w-full rounded-md border px-3 py-2 text-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-1 max-sm:min-h-11"
                       value={form.name}
                       maxLength={PERSONA_NAME_MAX}
@@ -1709,11 +1796,15 @@ function PersonaEditorForm({
                       >
                         <span>
                           {t('settings.personas.immutableKey')}:{' '}
-                          <code className="break-all">{activeDetail.key}</code>
+                          <code dir="ltr" className="break-all">
+                            {activeDetail.key}
+                          </code>
                         </span>
                         <span>
                           {t('settings.personas.immutableId')}:{' '}
-                          <code className="break-all">{activeDetail.id}</code>
+                          <code dir="ltr" className="break-all">
+                            {activeDetail.id}
+                          </code>
                         </span>
                       </p>
                     ) : (
@@ -1740,6 +1831,7 @@ function PersonaEditorForm({
                     </label>
                     <input
                       id="persona-description"
+                      dir="auto"
                       className="bg-surface border-border focus-visible:outline-ring w-full rounded-md border px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-1 max-sm:min-h-11"
                       value={form.description}
                       maxLength={PERSONA_DESCRIPTION_MAX}
@@ -1783,6 +1875,7 @@ function PersonaEditorForm({
 
                 <div className="min-w-0">
                   <PersonaAvatarPicker
+                    dir="auto"
                     value={form.avatar}
                     icon={personaIcon(form.icon)}
                     name={form.name}
@@ -1828,6 +1921,7 @@ function PersonaEditorForm({
               </div>
 
               <PersonaTagEditor
+                dir="auto"
                 tags={form.tags}
                 onChange={(tags) => setField('tags', tags)}
                 maxTags={PERSONA_MAX_TAGS}
@@ -1981,6 +2075,7 @@ function PersonaEditorForm({
               </label>
               <textarea
                 id="persona-language-notes"
+                dir="auto"
                 className="bg-surface border-border focus-visible:outline-ring w-full rounded-md border px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-1 max-sm:min-h-11"
                 rows={3}
                 maxLength={PERSONA_LANGUAGE_NOTES_MAX}
@@ -2002,6 +2097,7 @@ function PersonaEditorForm({
               {t('settings.personas.localesHint')}
             </p>
             <PersonaLocalesEditor
+              dir="auto"
               locales={localeRows}
               activeLocale={activeLocale}
               onActiveLocaleChange={setActiveLocaleState}
@@ -2248,7 +2344,7 @@ function PersonaEditorForm({
 
           <section
             id={SUMMARY_IDS['preview-json']}
-            className="border-border bg-surface rounded-lg border"
+            className="border-border bg-surface scroll-mt-4 rounded-lg border"
             data-testid="persona-summary-preview-json"
           >
             <div className="flex flex-wrap items-center gap-2 px-3 py-2">
@@ -2310,6 +2406,7 @@ function PersonaEditorForm({
                 </p>
                 <pre
                   role="region"
+                  dir="ltr"
                   aria-label={t('settings.personas.previewJson.regionLabel')}
                   className="bg-subtle overflow-x-auto rounded-md p-3 text-xs break-words whitespace-pre-wrap"
                 >
