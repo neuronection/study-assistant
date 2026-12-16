@@ -25,6 +25,23 @@ component conventions live in [ui-conventions.md](ui-conventions.md).
 Dependencies are pinned in `frontend/package.json`; the app's own version
 mirrors the root release version.
 
+## Brand assets
+
+Canonical brand files are vendored byte-identically in `assets/` from the
+approved Neuronection brand kit (`study-assistant/logos/symbol-flat.svg` →
+`assets/icon.svg`, plus `favicon.ico`, `apple-touch-icon.png`, `icon-512.png`
+and `study-1280.png`). Never hand-edit derived files: `bash scripts/sync-brand.sh`
+copies the mapped files to `frontend/public/` and derives `icon-192.png`
+(LANCZOS resize from the approved 512) and `icon-maskable-512.png` (approved
+mark scaled to 0.64 on the approved study navy `#172f44`, opaque RGB) via
+`scripts/gen-brand-pwa.py`. The script requires Python 3 with Pillow (the repo
+`.venv` or the system interpreter). `bash scripts/sync-brand.sh --check`
+verifies copied bytes and regenerated PWA output without rewriting. The PWA and
+browser palette uses the approved study teal `#2f8d84` for `theme-color` and
+manifest `theme_color`, and `#172f44` for manifest `background_color`.
+`frontend/src/brand-assets.test.ts` pins the canonical/derived hashes,
+dimensions, modes, manifest icon links and SVG self-containment.
+
 ## Routing
 
 All routes live in `frontend/src/app/router.tsx` (TanStack Router), wrapped by
