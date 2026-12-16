@@ -278,6 +278,20 @@ def test_every_persona_admin_mutation_requires_step_up(raw_client: TestClient) -
             "default",
         ),
         ("put", "/api/v1/admin/personas/default/lock", {"locked": True}, "lock"),
+        (
+            "post",
+            f"{base}/localize",
+            {
+                "source_locale": "en",
+                "source": {
+                    "name": "Persona",
+                    "description": "Description",
+                    "language_notes": "",
+                },
+                "target_locales": ["de"],
+            },
+            "localize",
+        ),
         ("delete", f"{base}/{pid}", None, "delete"),
     ]
     for method, path, body, name in checks:

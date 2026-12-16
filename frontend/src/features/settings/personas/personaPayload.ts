@@ -74,6 +74,7 @@ export function buildPersonaSavePayload(form: PersonaPayloadForm): PersonaCreate
           name: row.name.trim(),
           description: row.description,
           language_notes: row.language_notes,
+          source: row.source,
         }),
       ),
     skills: form.skills.map((skill) => ({

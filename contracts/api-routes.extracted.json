@@ -81,6 +81,12 @@
     },
     {
       "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "admin_localize_persona_api_v1_admin_personas_localize_post",
+      "path": "/api/v1/admin/personas/localize"
+    },
+    {
+      "common_resource": "tools.personas",
       "method": "DELETE",
       "name": "admin_delete_persona_api_v1_admin_personas__persona_id__delete",
       "path": "/api/v1/admin/personas/{persona_id}"
@@ -2027,6 +2033,12 @@
       "method": "PUT",
       "name": "put_persona_default_api_v1_personas_default_put",
       "path": "/api/v1/personas/default"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "localize_persona_route_api_v1_personas_localize_post",
+      "path": "/api/v1/personas/localize"
     },
     {
       "common_resource": "tools.personas",

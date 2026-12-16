@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
@@ -19,6 +20,15 @@ from sqlalchemy.orm import Session
 
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..domain.models import AiPersona, AiPersonaVersion, ChatSession
+from ..services.platform.persona_localize import (
+    PERSONA_LOCALIZE_RATE_LIMIT,
+    PERSONA_LOCALIZE_RATE_WINDOW_SECONDS,
+    PersonaLocalizeError,
+    SlidingWindowLimiter,
+    localize_audit_resource,
+    localize_availability,
+    localize_persona_metadata,
+)
 from ..services.platform.persona_media import (
     cleanup_uploaded_persona_blobs,
     persona_media_asset_payload,
@@ -83,6 +93,9 @@ from .persona_schemas import (
     PersonaDuplicateOut,
     PersonaLocaleIn,
     PersonaLocaleOut,
+    PersonaLocalizationOut,
+    PersonaLocalizeIn,
+    PersonaLocalizeOut,
     PersonaMediaAssetRead,
     PersonaOut,
     PersonaPatch,
@@ -178,6 +191,116 @@ def limit_persona_media_uploads(
             headers={"Retry-After": "60"},
         )
     return user
+
+
+_LOCALIZE_CONFLICT_CODES = {"localize_disabled", "localize_unassigned", "localize_in_progress"}
+_LOCALIZE_RATE_CODES = {"localize_rate_limited", "localize_budget_exceeded"}
+
+
+def persona_localize_http_error(error: PersonaLocalizeError) -> HTTPException:
+    if error.code in _LOCALIZE_CONFLICT_CODES:
+        status = 409
+    elif error.code in _LOCALIZE_RATE_CODES:
+        status = 429
+    elif error.code == "localize_provider_error":
+        status = 502
+    else:
+        status = 422
+    headers = {"Retry-After": "60"} if error.code == "localize_rate_limited" else None
+    return HTTPException(
+        status_code=status,
+        detail={"code": error.code, "message": error.message},
+        headers=headers,
+    )
+
+
+def _localize_limiter(request: Request) -> SlidingWindowLimiter:
+    limiter = getattr(request.app.state, "persona_localize_limiter", None)
+    if limiter is None:
+        limiter = SlidingWindowLimiter(
+            PERSONA_LOCALIZE_RATE_LIMIT,
+            PERSONA_LOCALIZE_RATE_WINDOW_SECONDS,
+        )
+        request.app.state.persona_localize_limiter = limiter
+    return limiter
+
+
+def run_persona_localize(
+    *,
+    request: Request,
+    session: Session,
+    actor: Principal,
+    body: PersonaLocalizeIn,
+) -> PersonaLocalizeOut:
+    """Shared user/admin localize flow: availability, rate, audit, typed errors."""
+    request_id = uuid4().hex
+    target_locales = list(body.target_locales)
+    persona_id = body.persona_id
+    try:
+        available, reason = localize_availability(session)
+        if not available:
+            code = "localize_disabled" if reason == "disabled" else "localize_unassigned"
+            raise PersonaLocalizeError(
+                code,
+                "AI persona localization is disabled by the administrator"
+                if reason == "disabled"
+                else "no model is assigned to the persona localization task",
+            )
+        if not _localize_limiter(request).allow(actor.user_id):
+            raise PersonaLocalizeError(
+                "localize_rate_limited",
+                "too many persona localization requests; try again in a minute",
+            )
+        result = localize_persona_metadata(
+            session,
+            request.app.state.gateway,
+            actor_id=actor.user_id,
+            request_id=request_id,
+            source_locale=body.source_locale,
+            source=body.source.model_dump(),
+            target_locales=target_locales,
+        )
+    except PersonaLocalizeError as error:
+        record_persona_audit(
+            session,
+            action="persona.localize",
+            resource=localize_audit_resource(
+                request_id=request_id,
+                source_locale=body.source_locale,
+                target_locales=target_locales,
+                persona_id=persona_id,
+            ),
+            outcome=error.code,
+            actor=actor.user_id,
+        )
+        session.commit()
+        raise persona_localize_http_error(error) from error
+    record_persona_audit(
+        session,
+        action="persona.localize",
+        resource=localize_audit_resource(
+            request_id=request_id,
+            source_locale=body.source_locale,
+            target_locales=target_locales,
+            persona_id=persona_id,
+            model_label=result.model_label,
+        ),
+        outcome="ok",
+        actor=actor.user_id,
+    )
+    session.commit()
+    return PersonaLocalizeOut(
+        localizations=[
+            PersonaLocalizationOut(
+                locale=item["locale"],
+                name=item["name"],
+                description=item["description"],
+                language_notes=item["language_notes"],
+                source="machine",
+            )
+            for item in result.localizations
+        ]
+    )
 
 
 def _persona_media_candidates(session: Session, persona: AiPersona) -> set[str]:
@@ -568,7 +691,11 @@ def bootstrap(
 ) -> PersonaBootstrapOut:
     user_id, profile_id = _bind(session)
     if not personas_enabled(session):
-        return PersonaBootstrapOut(enabled=False)
+        return PersonaBootstrapOut(
+            enabled=False,
+            localize_available=False,
+            localize_disabled_reason="disabled",
+        )
     personas = list_visible_personas(session, user_id=user_id, profile_id=profile_id)[
         offset : offset + limit
     ]
@@ -595,6 +722,7 @@ def bootstrap(
     # A per-session entitlement preview; without a session the catalog is
     # still selectable and only "configure one" rows are marked unavailable.
     unavailable = [entry for entry in catalog if not entry.available]
+    localize_available, localize_disabled_reason = localize_availability(session)
     return PersonaBootstrapOut(
         enabled=True,
         personas=[
@@ -634,6 +762,8 @@ def bootstrap(
         ),
         tool_catalog=catalog,
         unavailable_tools=unavailable,
+        localize_available=localize_available,
+        localize_disabled_reason=localize_disabled_reason,
     )
 
 
@@ -875,6 +1005,32 @@ def get_persona_media(
 def list_persona_tools(session: Session = Depends(get_session)) -> list[PersonaToolCatalogEntryOut]:
     _user_id, profile_id = _bind(session)
     return _catalog(session, profile_id)
+
+
+@router.post("/localize", response_model=PersonaLocalizeOut)
+def localize_persona_route(
+    body: PersonaLocalizeIn,
+    request: Request,
+    actor: Principal = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> PersonaLocalizeOut:
+    user_id, profile_id = _bind(session)
+    if body.persona_id is not None:
+        try:
+            persona_for_read(
+                session,
+                body.persona_id,
+                user_id=user_id,
+                profile_id=profile_id,
+            )
+        except PersonaError as error:
+            raise persona_http_error(error) from error
+    return run_persona_localize(
+        request=request,
+        session=session,
+        actor=actor,
+        body=body,
+    )
 
 
 @router.get("/{persona_id}", response_model=PersonaDetailOut)

@@ -56,6 +56,8 @@ from .persona_schemas import (
     PersonaDuplicateOut,
     PersonaLocaleIn,
     PersonaLocaleOut,
+    PersonaLocalizeIn,
+    PersonaLocalizeOut,
     PersonaPatch,
     PersonaPreviewIn,
     PersonaPreviewOut,
@@ -70,6 +72,7 @@ from .personas import (
     persona_http_error,
     persona_patch_args,
     preview_persona_version,
+    run_persona_localize,
 )
 
 router = APIRouter(prefix="/admin/personas", tags=["personas-admin"])
@@ -207,6 +210,27 @@ def admin_create_persona(
         session.rollback()
         raise persona_http_error(error) from error
     return _admin_detail(session, persona)
+
+
+@router.post("/localize", response_model=PersonaLocalizeOut)
+def admin_localize_persona(
+    body: PersonaLocalizeIn,
+    request: Request,
+    actor: Principal = Depends(require_admin),
+    session: Session = Depends(get_session),
+) -> PersonaLocalizeOut:
+    if body.persona_id is not None:
+        try:
+            persona_for_read(session, body.persona_id, user_id="", profile_id="", admin=True)
+        except PersonaError as error:
+            raise persona_http_error(error) from error
+    _require_persona_admin_proof(request, actor)
+    return run_persona_localize(
+        request=request,
+        session=session,
+        actor=actor,
+        body=body,
+    )
 
 
 @router.get("/{persona_id}", response_model=PersonaDetailOut)

@@ -98,6 +98,19 @@
     {
       "class": "session",
       "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "admin_localize_persona_api_v1_admin_personas_localize_post",
+      "path": "/api/v1/admin/personas/localize",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "require_admin",
+      "variant": "admin-tenant"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
       "method": "GET",
       "name": "admin_get_default_api_v1_admin_personas_default_get",
       "path": "/api/v1/admin/personas/default",
@@ -1310,6 +1323,17 @@
       "scope": "user",
       "source": "nav_user",
       "ui_route": "/settings?tab=tools",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "localize_persona_route_api_v1_personas_localize_post",
+      "path": "/api/v1/personas/localize",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
       "variant": "user"
     },
     {
@@ -2552,6 +2576,74 @@
       "method": "POST",
       "name": "test_search_provider_api_v1_tools_web_search__provider_id__test_post",
       "path": "/api/v1/tools/web-search/{provider_id}/test",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "admin_preview_persona_api_v1_admin_personas__persona_id__preview_post",
+      "path": "/api/v1/admin/personas/{persona_id}/preview",
+      "permission": "is_admin",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "require_admin",
+      "variant": "admin-tenant"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "upload_persona_media_route_api_v1_personas_media_post",
+      "path": "/api/v1/personas/media",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_persona_media_api_v1_personas_media__asset_id__get",
+      "path": "/api/v1/personas/media/{asset_id}",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_persona_media_thumb_api_v1_personas_media__asset_id__thumb_get",
+      "path": "/api/v1/personas/media/{asset_id}/thumb",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "review_locale_api_v1_personas__persona_id__locales__locale__review_post",
+      "path": "/api/v1/personas/{persona_id}/locales/{locale}/review",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "user_version_diff_api_v1_personas__persona_id__versions__version__diff_get",
+      "path": "/api/v1/personas/{persona_id}/versions/{version}/diff",
+      "permission": "authenticated",
+      "resource": "tools.personas",
+      "scope": "user",
       "variant": "user"
     }
   ],

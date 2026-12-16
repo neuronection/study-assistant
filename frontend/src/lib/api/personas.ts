@@ -23,6 +23,9 @@ export type PersonaVersion = Schemas['PersonaVersionOut']
 export type PersonaPreview = Schemas['PersonaPreviewOut']
 export type PersonaDiff = Schemas['PersonaDiffOut']
 export type SessionPersona = Schemas['SessionPersonaOut']
+export type PersonaLocalizeRequest = Schemas['PersonaLocalizeIn']
+export type PersonaLocalization = Schemas['PersonaLocalizationOut']
+export type PersonaLocalizeResponse = Schemas['PersonaLocalizeOut']
 export type PersonaCreate = Schemas['PersonaCreate']
 export type PersonaPatch = Schemas['PersonaPatch']
 export type PersonaPublish = Schemas['AdminPersonaPublishIn']
@@ -56,6 +59,27 @@ export async function getPersonaBootstrap(
       : ''
   const response = await apiFetch(`/api/v1/personas/bootstrap${query}`)
   return json<PersonaBootstrap>(response)
+}
+
+/** Stateless AI metadata localization for a persona (plan 250 / ADR-0087). */
+export async function localizePersona(
+  payload: PersonaLocalizeRequest,
+): Promise<PersonaLocalizeResponse> {
+  const response = await apiFetch(
+    '/api/v1/personas/localize',
+    body(payload as unknown as JsonBody),
+  )
+  return json<PersonaLocalizeResponse>(response)
+}
+
+export async function localizeAdminPersona(
+  payload: PersonaLocalizeRequest,
+): Promise<PersonaLocalizeResponse> {
+  const response = await apiFetch(
+    '/api/v1/admin/personas/localize',
+    body(payload as unknown as JsonBody),
+  )
+  return json<PersonaLocalizeResponse>(response)
 }
 
 export interface PersonaMediaUploadOptions {

@@ -77,6 +77,12 @@ TASK_DEFS: list[TaskDef] = [
         LanguagePolicy.PREFERENCE_FIRST,
     ),
     TaskDef(
+        "persona_localize",
+        "Translate persona metadata (name, description, language notes) into target locales",
+        "text",
+        LanguagePolicy.NONE,
+    ),
+    TaskDef(
         "editor_transform",
         "Inline AI text transforms for the rich editor (explain, compact, rewrite…)",
         "text",

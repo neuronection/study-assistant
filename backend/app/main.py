@@ -214,7 +214,17 @@ def create_app(
     async def _sanitized_validation_error(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        del request
+        path = request.url.path.rstrip("/")
+        if path in {"/api/v1/personas/localize", "/api/v1/admin/personas/localize"}:
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "detail": {
+                        "code": "localize_invalid_request",
+                        "message": "invalid persona localization request",
+                    }
+                },
+            )
         detail = [
             {key: value for key, value in error.items() if key in ("type", "loc", "msg")}
             for error in exc.errors()

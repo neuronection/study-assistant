@@ -504,19 +504,20 @@ def test_locale_immutability_provenance_and_review(client: TestClient) -> None:
     detail_v1 = client.get(f"{api}/{persona_id}").json()
     version_1_id = detail_v1["current_version"]["id"]
 
-    forged_source = client.patch(
+    forged_authored = client.patch(
         f"{api}/{persona_id}",
         json={
             "locales": [
                 {
                     "locale": "fr",
                     "name": "Tuteur",
-                    "source": "machine",
+                    "source": "authored",
                 }
             ]
         },
     )
-    assert forged_source.status_code == 422
+    assert forged_authored.status_code == 422
+    assert forged_authored.json()["detail"]["code"] == "locale_invalid"
 
     patched = client.patch(
         f"{api}/{persona_id}",
@@ -527,24 +528,13 @@ def test_locale_immutability_provenance_and_review(client: TestClient) -> None:
                     "name": "Tuteur",
                     "description": "Patient",
                     "language_notes": "Réponds en français.",
+                    "source": "machine",
                 }
             ]
         },
     )
     assert patched.status_code == 200, patched.text
-    assert patched.json()["locales"][0]["source"] == "authored"
-    # Simulate the audited server-side translation path marking the draft row
-    # machine-produced (no client write can reach this state).
-    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
-        draft_row = session.scalars(
-            select(AiPersonaLocale).where(
-                AiPersonaLocale.locale == "fr",
-                AiPersonaLocale.status == ContentLocaleStatus.DRAFT.value,
-            )
-        ).first()
-        assert draft_row is not None
-        draft_row.source = "machine"
-        session.commit()
+    assert patched.json()["locales"][0]["source"] == "machine"
     refreshed = client.get(f"{api}/{persona_id}").json()
     draft_locale = refreshed["locales"][0]
     assert draft_locale["source"] == "machine"
@@ -669,9 +659,10 @@ def test_user_locale_edit_is_new_version_and_old_rows_stay(client: TestClient) -
     version_1_id = created.json()["current_version"]["id"]
     forged = client.put(
         f"/api/v1/personas/{persona_id}/locales",
-        json=[{"locale": "de", "name": "Zwei", "source": "machine"}],
+        json=[{"locale": "de", "name": "Zwei", "source": "authored"}],
     )
     assert forged.status_code == 422
+    assert forged.json()["detail"]["code"] == "locale_invalid"
     updated = client.put(
         f"/api/v1/personas/{persona_id}/locales",
         json=[{"locale": "de", "name": "Zwei"}],

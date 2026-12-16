@@ -74,6 +74,7 @@ const TASK_ICONS: Record<string, typeof ListChecks> = {
   description: FileText,
   compose: PenLine,
   editor_transform: Sparkles,
+  persona_localize: Sparkles,
   transcribe: AudioLines,
   material_translate: Languages,
 }

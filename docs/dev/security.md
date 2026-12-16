@@ -192,11 +192,19 @@ per-product plaintext-tolerance ledger.
     remote image fetch is performed. List/bootstrap/admin list responses use
     bounded pagination (`limit`/`offset`, max 200) and compact thumbnails. Locale
     `source`/`source_hash`/`reviewed_by`/`reviewed_at` are server-controlled:
-    clients cannot submit `source` or review fields (closed DTO 422), unchanged
-    content preserves stored machine provenance, and changes require an
-    audited review action. Rollback switches: `ai.personas_enabled` gates
-    bootstrapping/pinning/turns and `ai.personas_media_enabled` hides and
-    refuses persona media.
+    clients may submit `source:"machine"` only (explicit `authored`, review
+    fields and hashes are rejected), server recomputes the source hash, clears
+    review on source/content changes and keeps unchanged provenance; changes
+    require an audited review action. Rollback switches:
+    `ai.personas_enabled` gates bootstrapping/pinning/turns,
+    `ai.personas_media_enabled` hides and refuses persona media, and
+    `ai.personas_localize_enabled` (default off, plus a per-task model
+    assignment) gates the stateless persona metadata localization endpoint.
+    `persona_localize` sends only the three source metadata fields as JSON data
+    in a code-owned prompt, validates structured output with at most one repair,
+    never writes persona/locale/version rows and keeps source/generated text out
+    of errors, logs, audit (`persona.localize` carries ids/locale codes/count/
+    model/outcome only) and metrics.
   - **Ordering:** route authorization (`require_admin`) and the hidden-404
     scope resolution run first, then the proof, then the mutation. A
     non-admin always sees the ordinary `403 admin access required`, never a

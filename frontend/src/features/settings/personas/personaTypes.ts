@@ -270,12 +270,14 @@ export function toLocaleInput(row: {
   name: string
   description: string
   language_notes: string
+  source?: string
 }): PersonaLocale {
   return {
     locale: row.locale,
     name: row.name,
     description: row.description,
     language_notes: row.language_notes,
+    ...(row.source === 'machine' ? { source: 'machine' as const } : {}),
   }
 }
 

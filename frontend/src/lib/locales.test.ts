@@ -55,6 +55,7 @@ const STABLE_CODE_KEYS: Record<string, string[]> = {
     'embeddings',
     'material_compose',
     'material_translate',
+    'persona_localize',
     'editor_transform',
     'transcribe',
     'tts',

@@ -13021,6 +13021,26 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "localize_available": {
+            "default": false,
+            "title": "Localize Available",
+            "type": "boolean"
+          },
+          "localize_disabled_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "disabled",
+                  "unassigned"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Localize Disabled Reason"
+          },
           "personas": {
             "items": {
               "$ref": "#/components/schemas/PersonaOut"
@@ -13898,6 +13918,18 @@
               }
             ],
             "title": "Prompt Template"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
           }
         },
         "required": [
@@ -14003,6 +14035,149 @@
           "content_hash"
         ],
         "title": "PersonaLocaleOut",
+        "type": "object"
+      },
+      "PersonaLocalizationOut": {
+        "$ref": "#/components/schemas/PersonaLocalizationPayload"
+      },
+      "PersonaLocalizationPayload": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "language_notes": {
+            "title": "Language Notes",
+            "type": "string"
+          },
+          "locale": {
+            "title": "Locale",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "const": "machine",
+            "title": "Source",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "locale",
+          "name",
+          "description",
+          "language_notes",
+          "source"
+        ],
+        "title": "PersonaLocalizationPayload",
+        "type": "object"
+      },
+      "PersonaLocalizeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "persona_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona Id"
+          },
+          "phi_attestation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phi Attestation"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PersonaLocalizeSourceIn"
+          },
+          "source_locale": {
+            "maxLength": 35,
+            "minLength": 2,
+            "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
+            "title": "Source Locale",
+            "type": "string"
+          },
+          "target_locales": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Target Locales",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source_locale",
+          "source",
+          "target_locales"
+        ],
+        "title": "PersonaLocalizeIn",
+        "type": "object"
+      },
+      "PersonaLocalizeOut": {
+        "properties": {
+          "localizations": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaLocalizationOut"
+            },
+            "title": "Localizations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "localizations"
+        ],
+        "title": "PersonaLocalizeOut",
+        "type": "object"
+      },
+      "PersonaLocalizeSourceIn": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 120,
+            "title": "Description",
+            "type": "string"
+          },
+          "language_notes": {
+            "maxLength": 500,
+            "title": "Language Notes",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "language_notes"
+        ],
+        "title": "PersonaLocalizeSourceIn",
         "type": "object"
       },
       "PersonaMediaAssetRead": {
@@ -27579,6 +27754,47 @@
           }
         },
         "summary": "Admin Lock Default",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/localize": {
+      "post": {
+        "operationId": "admin_localize_persona_api_v1_admin_personas_localize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaLocalizeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaLocalizeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Localize Persona",
         "tags": [
           "personas-admin"
         ]
@@ -44551,6 +44767,47 @@
           }
         },
         "summary": "Put Persona Default",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/localize": {
+      "post": {
+        "operationId": "localize_persona_route_api_v1_personas_localize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaLocalizeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaLocalizeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Localize Persona Route",
         "tags": [
           "personas"
         ]

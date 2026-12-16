@@ -59,6 +59,9 @@ const getAdminPersona = vi.fn()
 const listPersonaToolCatalog = vi.fn()
 const getPersonaDefault = vi.fn()
 const getAdminPersonaDefault = vi.fn()
+const getPersonaBootstrap = vi.fn()
+const localizePersona = vi.fn()
+const localizeAdminPersona = vi.fn()
 const updatePersona = vi.fn()
 const updateAdminPersona = vi.fn()
 const createPersona = vi.fn()
@@ -90,6 +93,11 @@ vi.mock('@/lib/api', async (importOriginal) => {
     listPersonaToolCatalog: () => listPersonaToolCatalog(),
     getPersonaDefault: () => getPersonaDefault(),
     getAdminPersonaDefault: () => getAdminPersonaDefault(),
+    getPersonaBootstrap: (...args: unknown[]) => getPersonaBootstrap(...args),
+    localizePersona: (...args: unknown[]) =>
+      localizePersona(...(args as [object])),
+    localizeAdminPersona: (...args: unknown[]) =>
+      localizeAdminPersona(...(args as [object])),
     updatePersona: (...args: unknown[]) => updatePersona(...(args as [string, object])),
     updateAdminPersona: (...args: unknown[]) =>
       updateAdminPersona(...(args as [string, object])),
@@ -293,6 +301,18 @@ describe('persona editor', () => {
       persona_id: null,
       locked: false,
     })
+    getPersonaBootstrap.mockResolvedValue({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: [],
+      unavailable_tools: [],
+      localize_available: false,
+      localize_disabled_reason: 'disabled',
+    })
+    localizePersona.mockResolvedValue({ localizations: [] })
+    localizeAdminPersona.mockResolvedValue({ localizations: [] })
     updatePersona.mockResolvedValue(detail({ name: 'Study tutor 2' }))
     updateAdminPersona.mockResolvedValue(detail({ scope: 'system' }))
     createPersona.mockResolvedValue(detail({ id: 'p-new', name: 'New persona' }))
@@ -1022,7 +1042,7 @@ describe('persona editor', () => {
     )
     renderEditor()
     await waitForEditor()
-    expect(screen.getAllByText('Machine').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('AI-generated — review').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'Mark reviewed' }))
     await waitFor(() => expect(reviewPersonaLocale).toHaveBeenCalledWith('p-1', 'de'))
     expect(await screen.findByText('Deutsch reviewed.')).toBeInTheDocument()
@@ -1738,5 +1758,290 @@ describe('persona editor', () => {
     await waitForEditor()
     expect(container.querySelector(`img[src="${avatarUrl}"]`)).toBeInTheDocument()
     expect(container.querySelector(`img[src="${tagUrl}"]`)).toBeInTheDocument()
+  })
+
+  test('AI localization generates machine draft rows without saving or publishing', async () => {
+    getPersonaBootstrap.mockResolvedValue({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: [],
+      unavailable_tools: [],
+      localize_available: true,
+      localize_disabled_reason: null,
+    })
+    getPersonaDetail.mockResolvedValue(
+      detail({
+        locales: [
+          {
+            id: 'l-de',
+            locale: 'de',
+            revision: 1,
+            name: 'Bestehend',
+            description: '',
+            language_notes: '',
+            status: 'published',
+            source: 'authored',
+            source_hash: null,
+            reviewed_by: null,
+            reviewed_at: null,
+            stale: false,
+            content_hash: 'h',
+          },
+        ],
+      }),
+    )
+    localizePersona.mockImplementation(async (payload: unknown) => {
+      const body = payload as { target_locales: string[] }
+      return {
+        localizations: body.target_locales.map((locale) => ({
+          locale,
+          name: `Name ${locale}`,
+          description: `Desc ${locale}`,
+          language_notes: `Notes ${locale}`,
+          source: 'machine' as const,
+        })),
+      }
+    })
+    renderEditor()
+    await waitForEditor()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Generate from English' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    // The active existing locale is preselected; switch the target to fr.
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', { name: /Deutsch \(de\)/ }),
+    )
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', { name: /français \(fr\)/i }),
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Generate$/ }))
+    await waitFor(() => expect(localizePersona).toHaveBeenCalledTimes(1))
+    expect(localizePersona).toHaveBeenCalledWith({
+      source_locale: 'en',
+      source: {
+        name: 'Study tutor',
+        description: 'Hints over answers',
+        language_notes: '',
+      },
+      target_locales: ['fr'],
+      persona_id: 'p-1',
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('persona-save-footer')).toHaveTextContent(
+        'Unsaved changes',
+      ),
+    )
+    expect(updatePersona).not.toHaveBeenCalled()
+    expect(publishAdminPersona).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // Source row stays untouched; the generated row is machine + needs review.
+    expect(screen.getByLabelText('Name')).toHaveValue('Study tutor')
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Locale: / }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /français/i }))
+    expect(screen.getAllByText('AI-generated — review').length).toBeGreaterThan(0)
+    expect(screen.getByLabelText('Localized name')).toHaveValue('Name fr')
+  })
+
+  test('AI localization disabled state explains flag and unassigned reasons', async () => {
+    getPersonaBootstrap.mockResolvedValueOnce({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: [],
+      unavailable_tools: [],
+      localize_available: false,
+      localize_disabled_reason: 'unassigned',
+    })
+    renderEditor()
+    await waitForEditor()
+    const button = screen.getByRole('button', { name: 'Generate from English' })
+    expect(button).toBeDisabled()
+    expect(
+      await screen.findByText(/until an administrator assigns a model/),
+    ).toBeInTheDocument()
+  })
+
+  test('AI localization errors map per locale and retry works', async () => {
+    getPersonaBootstrap.mockResolvedValue({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: [],
+      unavailable_tools: [],
+      localize_available: true,
+      localize_disabled_reason: null,
+    })
+    getPersonaDetail.mockResolvedValue(
+      detail({
+        locales: [
+          {
+            id: 'l-fr',
+            locale: 'fr',
+            revision: 1,
+            name: '',
+            description: '',
+            language_notes: '',
+            status: 'draft',
+            source: 'authored',
+            source_hash: null,
+            reviewed_by: null,
+            reviewed_at: null,
+            stale: false,
+            content_hash: 'h',
+          },
+        ],
+      }),
+    )
+    localizePersona
+      .mockRejectedValueOnce(
+        new ApiError('rate limited', 429, {
+          code: 'localize_rate_limited',
+          message: 'slow down',
+        }),
+      )
+      .mockResolvedValueOnce({
+        localizations: [
+          {
+            locale: 'fr',
+            name: 'Coach',
+            description: '',
+            language_notes: '',
+            source: 'machine',
+          },
+        ],
+      })
+    renderEditor()
+    await waitForEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Generate from English' }))
+    const dialog = await screen.findByRole('dialog')
+    // Active locale fr is preselected.
+    expect(
+      within(dialog).getByRole('checkbox', { name: /français \(fr\)/i }),
+    ).toBeChecked()
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Generate$/ }))
+    expect(
+      await screen.findByText(/Too many requests — wait a minute/),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Generate localization for/ }))
+    const retryDialog = await screen.findByRole('dialog')
+    fireEvent.click(
+      within(retryDialog).getByRole('button', { name: /^Generate$/ }),
+    )
+    await waitFor(() =>
+      expect(screen.getByLabelText('Localized name')).toHaveValue('Coach'),
+    )
+  })
+
+  test('AI localization requires overwrite confirmation for existing localized rows', async () => {
+    getPersonaBootstrap.mockResolvedValue({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: [],
+      unavailable_tools: [],
+      localize_available: true,
+      localize_disabled_reason: null,
+    })
+    getPersonaDetail.mockResolvedValue(
+      detail({
+        locales: [
+          {
+            id: 'l-fr',
+            locale: 'fr',
+            revision: 1,
+            name: 'Existant',
+            description: 'Ancien',
+            language_notes: '',
+            status: 'published',
+            source: 'authored',
+            source_hash: null,
+            reviewed_by: null,
+            reviewed_at: null,
+            stale: false,
+            content_hash: 'h',
+          },
+        ],
+      }),
+    )
+    localizePersona.mockResolvedValue({
+      localizations: [
+        {
+          locale: 'fr',
+          name: 'Nouveau',
+          description: '',
+          language_notes: '',
+          source: 'machine',
+        },
+      ],
+    })
+    renderEditor()
+    await waitForEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Generate from English' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Will overwrite')).toBeInTheDocument()
+    const confirm = within(dialog).getByRole('button', { name: /^Generate$/ })
+    expect(confirm).toBeDisabled()
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', {
+        name: /Overwrite the existing localized content/,
+      }),
+    )
+    expect(confirm).toBeEnabled()
+    fireEvent.click(confirm)
+    await waitFor(() => expect(localizePersona).toHaveBeenCalled())
+  })
+
+  test('publishing unreviewed machine locales requires acknowledgement', async () => {
+    getAdminPersona.mockResolvedValue(
+      detail({
+        scope: 'system',
+        status: 'draft',
+        locales: [
+          {
+            id: 'l-fr',
+            locale: 'fr',
+            revision: 1,
+            name: 'Coach',
+            description: '',
+            language_notes: '',
+            status: 'draft',
+            source: 'machine',
+            source_hash: 'src',
+            reviewed_by: null,
+            reviewed_at: null,
+            stale: false,
+            content_hash: 'h',
+          },
+        ],
+      }),
+    )
+    renderEditor('system')
+    await waitForEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(/unreviewed AI-generated locales/),
+    ).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Change note'), {
+      target: { value: 'Release v2' },
+    })
+    const publishButton = within(dialog).getByRole('button', {
+      name: 'Publish version',
+    })
+    expect(publishButton).toBeDisabled()
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', {
+        name: /I reviewed the AI-generated locales/,
+      }),
+    )
+    expect(publishButton).toBeEnabled()
+    fireEvent.click(publishButton)
+    await waitFor(() => expect(publishAdminPersona).toHaveBeenCalled())
   })
 })
