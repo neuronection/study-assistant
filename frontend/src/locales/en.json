@@ -2465,7 +2465,7 @@
         "uploadTooLarge": "Image exceeds the 5 MiB upload limit; use a smaller image.",
         "uploadRateLimited": "Too many uploads. Try again shortly.",
         "uploadInvalid": "That image could not be uploaded.",
-        "uploadUnavailable": "Upload is unavailable. The image was stored locally instead.",
+        "uploadUnavailable": "Upload is unavailable.",
         "uploadFailed": "Could not upload that image. Try again or choose a different image."
       },
       "iconName": {

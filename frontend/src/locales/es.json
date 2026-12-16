@@ -2476,7 +2476,7 @@
         "uploadTooLarge": "La imagen supera el límite de subida de 5 MiB; elige una imagen más pequeña.",
         "uploadRateLimited": "Demasiadas subidas. Inténtalo de nuevo en breve.",
         "uploadInvalid": "No se pudo subir esa imagen.",
-        "uploadUnavailable": "La subida no está disponible. La imagen se guardó localmente.",
+        "uploadUnavailable": "La subida no está disponible.",
         "uploadFailed": "No se pudo subir esa imagen. Inténtalo de nuevo o elige otra imagen."
       },
       "iconName": {

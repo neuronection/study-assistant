@@ -80,6 +80,33 @@ test('persona editor uploads/crops/removes media, previews persona-pack JSON and
   } finally {
     await page.unroute('**/api/v1/personas/media*')
   }
+
+  await page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(preview).toHaveCount(0)
+  const rateLimited = async (route: import('@playwright/test').Route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({
+        status: 429,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          detail: {
+            code: 'media_upload_rate_limited',
+            message: 'too many uploads',
+          },
+        }),
+      })
+    } else {
+      await route.continue()
+    }
+  }
+  await page.route('**/api/v1/personas/media*', rateLimited)
+  try {
+    await uploadAvatar(page)
+    await expect(page.getByText('Too many uploads. Try again shortly.')).toBeVisible()
+    await expect(preview).toHaveCount(0)
+  } finally {
+    await page.unroute('**/api/v1/personas/media*', rateLimited)
+  }
 })
 
 test('persona editor renders at 320px in light and dark themes', async ({ page }) => {

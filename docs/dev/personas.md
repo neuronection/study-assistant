@@ -24,15 +24,18 @@ onProgress, signal })`:
   `{asset_id, url}` avatar and tag `asset_id`/`url` references on detail (full
   URL) and list/bootstrap (`/thumb` URL).
 - Only deliberate degradation falls back to the client `data_url` encode path:
-  network/offline status 0, endpoint 404/405/501, or a 503 upload-disabled /
-  unavailable response (`media_upload_disabled` / `media_disabled`, including
-  the operator flags `ai.personas_media_upload_enabled` / `ai.personas_media_enabled`).
-  Validation (403/413/415/422), rate-limit (429) and other server (5xx) errors
-  are surfaced with a typed notice from `personaMediaUploadErrorKey` and a
-  non-upload `PersonaImageError`, so the shared `PersonaAvatarPicker` /
-  `PersonaTagEditor` show the error without replacing the draft with a local
-  data URL or bypassing server limits. Existing `data_url` / `image_url` rows
-  continue to save as before; uploads are a preference, not a requirement.
+  network/offline status 0, endpoint 404/405/501, or a 503 carrying the typed
+  detail code `media_upload_disabled` / `media_disabled` (the operator flags
+  `ai.personas_media_upload_enabled` / `ai.personas_media_enabled`). A generic
+  503 (including storage unavailability, which has no typed detail code), a
+  non-`ApiError` failure, validation (403/413/415/422), rate-limit (429) and
+  other server failures are surfaced with a typed notice from
+  `personaMediaUploadErrorKey` (`uploadUnavailable` for generic/non-API
+  failures) and a non-upload `PersonaImageError`, so the shared
+  `PersonaAvatarPicker` / `PersonaTagEditor` show the error without replacing
+  the draft with a local data URL or bypassing server limits. Existing
+  `data_url` / `image_url` rows continue to save as before; uploads are a
+  preference, not a requirement.
 
 `frontend/src/lib/personaCatalog.ts` owns the contract adapters:
 
@@ -85,13 +88,26 @@ inherit/allow/deny handling) and adds:
   `scope_ref`/`forked_from`/`created_by`, current user/tenant refs for those
   scopes, draft default status, server-assigned `restricted` template engine,
   template-derived allowlist `variables_schema`, contract generation defaults
-  for omitted bounds, canonical locale `source_hash` + backend-matching
-  `content_hash`, contract-shaped tool keys and sorted tool/skill/locale
-  arrays. Shown/copied JSON is
-  validated against the vendored `contracts/personas/persona.schema.json` in
-  tests; Show/Hide, Copy and live copy announcement; no ids/versions/secrets or
-  internal fields. Create/update requests still send the separate
-  `PersonaCreate`/`PersonaPatch` payloads.
+  for omitted bounds, canonical locale `source_hash`, sorted tool/skill/locale
+  arrays and a `content_hash` computed with the backend's canonical JSON /
+  SHA-256 algorithm and field shape over the exact displayed contract-projected
+  payload. Study runtime tool keys are uppercase (`CALC`, `SEARCH`, …) while
+  the vendored family schema requires lowercase `toolKey`s; the preview
+  deterministically projects them to lowercase (`CALC` -> `calc`, first ASCII
+  sort wins on a case-fold collision) instead of dropping real rules, so the
+  schema validation covers real tool rules. Because of that projection, the
+  preview `content_hash` is over the contract-projected payload and may differ
+  from the stored runtime version hash when tool rules exist; reconciling
+  study's uppercase runtime tool keys with the family tool-key contract is
+  future contract work. `variables_schema` is derived from allowlisted
+  variables in the prompt template for the preview, whereas the backend
+  persists only the submitted schema (the current save payload omits
+  `variables_schema` and backend validation does not derive it from the
+  template), so templated prompts can also differ until save/schema alignment.
+  Shown/copied JSON is validated against the vendored
+  `contracts/personas/persona.schema.json` in tests; Show/Hide, Copy and live
+  copy announcement; no ids/versions/secrets or internal fields. Create/update
+  requests still send the separate `PersonaCreate`/`PersonaPatch` payloads.
 - **Sticky footer** — mode-aware primary action (`Save & Create` on create,
   `Save` on edit, `Publish` for admin), reset-with-confirmation, retry/reload
   conflict feedback, saved/error/unsaved states and an accessible disabled

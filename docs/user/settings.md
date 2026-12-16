@@ -111,8 +111,10 @@ The Tools tab gathers every web-facing and indexing surface:
   uploads are validated and re-encoded by the server (PNG/JPEG/WebP, 5 MiB raw
   limit, server-capped sizes) and stored as content-addressed media, while
   older inline data URLs keep working; only when uploads are unavailable
-  (offline/missing endpoint or the `ai.personas_media_upload_enabled` rollback
-  flag) does the editor fall back to local encoding, while validation,
+  (offline/missing endpoint) or explicitly disabled by the
+  `ai.personas_media_upload_enabled` / `ai.personas_media_enabled` flags (typed
+  503 `media_upload_disabled` / `media_disabled`) does the editor fall back to
+  local encoding, while generic server failures, non-API failures, validation,
   permission and rate-limit errors are shown instead of bypassing the server.
   The single-page editor keeps a focused identity block (avatar tile, name,
   read-only key/ID, description counter and source indicator, inline tag chips),
@@ -123,7 +125,9 @@ The Tools tab gathers every web-facing and indexing surface:
   Skills / Generation** rows with current-value summaries, `+N` overflow and
   `#persona-section-…` hash deep links that scroll/open, a collapsed **Preview
   JSON** row showing the schema v1 `persona-pack` contract preview with
-  placeholders for server-assigned fields and Copy, and a sticky footer with
+  placeholders for server-assigned fields and Copy (uppercase runtime tool keys
+  are lowercased for the closed schema, so the preview hash covers that
+  contract projection), and a sticky footer with
   **Save & Create** / **Save** / **Publish** (admin), reset confirmation and
   clear unsaved/saved/error/conflict states. The editor uses the shared
   avatar/tag/icon/accent pickers, the full icon vocabulary, an accessible

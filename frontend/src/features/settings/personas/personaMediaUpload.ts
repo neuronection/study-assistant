@@ -37,13 +37,19 @@ export function personaMediaUploadErrorKey(error: unknown): PersonaMediaUploadEr
 
 /**
  * Only deliberate degradation falls back to local data-URL encoding: offline /
- * missing endpoint and the operator upload kill-switches. Validation,
- * permission, rate-limit and other server failures must surface instead of
- * bypassing the server.
+ * missing endpoint (status 0/404/405/501) or the typed operator kill-switches
+ * (`503` with `media_upload_disabled` / `media_disabled`). Generic 503s,
+ * non-ApiError failures, validation, permission, rate-limit and other server
+ * errors surface instead of bypassing the server.
  */
 export function personaMediaUploadFallbackEligible(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return true
-  return error.status === 0 || [404, 405, 501, 503].includes(error.status)
+  if (!(error instanceof ApiError)) return false
+  if (error.status === 0 || [404, 405, 501].includes(error.status)) return true
+  if (error.status === 503) {
+    const code = errorCode(error.detail)
+    return code === 'media_upload_disabled' || code === 'media_disabled'
+  }
+  return false
 }
 
 /**

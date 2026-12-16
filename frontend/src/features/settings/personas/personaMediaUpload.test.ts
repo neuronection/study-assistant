@@ -43,11 +43,12 @@ describe('persona media upload client', () => {
       new ApiError('method', 405),
       new ApiError('not implemented', 501),
       new ApiError('disabled', 503, { code: 'media_upload_disabled' }),
-      new Error('network'),
+      new ApiError('disabled', 503, { code: 'media_disabled' }),
     ]) {
       expect(personaMediaUploadFallbackEligible(error)).toBe(true)
     }
     for (const error of [
+      new Error('network'),
       new ApiError('forbidden', 403),
       new ApiError('too large', 413, { code: 'payload_too_large' }),
       new ApiError('unsupported', 415, { code: 'unsupported_media_type' }),
@@ -55,6 +56,9 @@ describe('persona media upload client', () => {
       new ApiError('slow', 429, { code: 'media_upload_rate_limited' }),
       new ApiError('server', 500),
       new ApiError('gateway', 502),
+      new ApiError('unavailable', 503),
+      new ApiError('unavailable', 503, { code: 'other' }),
+      new ApiError('unavailable', 503, { code: 'storage_unavailable' }),
     ]) {
       expect(personaMediaUploadFallbackEligible(error)).toBe(false)
     }

@@ -379,10 +379,18 @@ function normalizedGeneration(raw: Record<string, unknown>): {
  * slug key derived from the name, `scope_ref`/`forked_from`/`created_by` are
  * null, user/tenant refs use the caller/current placeholder, `status` defaults
  * to draft, `template_engine` is the server-assigned `restricted`, omitted
- * generation bounds display contract defaults, contract-shaped tool keys are
- * kept (non-conforming legacy keys are omitted from the closed schema), and
- * `content_hash` mirrors the backend version hash. Save requests still use the
- * separate PersonaCreate / PersonaPatch payloads.
+ * generation bounds display contract defaults, study runtime tool keys are
+ * deterministically projected to contract-valid lowercase (`CALC` -> `calc`,
+ * first wins on a case-fold collision) because the closed vendored schema only
+ * accepts lowercase `toolKey`s. `content_hash` uses the same canonical JSON /
+ * SHA-256 algorithm and field shape as the backend `_version_content_hash`
+ * over the exact displayed contract-projected payload; when tool rules exist
+ * the preview hash may therefore differ from the stored runtime version hash
+ * until the family contract reconciles study's uppercase runtime tool keys.
+ * `variables_schema` is derived from the prompt template for the preview while
+ * the backend persists only the submitted schema (the current save payload
+ * omits it), so templated prompts can also differ until that is aligned.
+ * Save requests still use the separate PersonaCreate / PersonaPatch payloads.
  */
 export function buildPersonaPack({
   draft,
@@ -492,15 +500,29 @@ export function buildPersonaPack({
     (row) => row.skill_key,
   )
 
-  const toolRules = sortedBy(
-    draft.toolRules
-      .filter((rule) => TOOL_KEY_RE.test(rule.tool_key))
-      .map((rule) => ({
-        tool_key: rule.tool_key,
+  const toolRuleCandidates = draft.toolRules
+    .map((rule) => {
+      const original = rule.tool_key.trim()
+      return {
+        original,
+        tool_key: original.toLowerCase(),
         mode: ['inherit', 'allow', 'deny'].includes(rule.mode) ? rule.mode : 'inherit',
-      })),
-    (row) => row.tool_key,
-  )
+      }
+    })
+    .filter((rule) => TOOL_KEY_RE.test(rule.tool_key))
+    .sort((left, right) => {
+      if (left.original !== right.original) return left.original < right.original ? -1 : 1
+      if (left.mode !== right.mode) return left.mode < right.mode ? -1 : 1
+      return 0
+    })
+  const seenToolKeys = new Set<string>()
+  const projectedToolRules: { tool_key: string; mode: string }[] = []
+  for (const rule of toolRuleCandidates) {
+    if (seenToolKeys.has(rule.tool_key)) continue
+    seenToolKeys.add(rule.tool_key)
+    projectedToolRules.push({ tool_key: rule.tool_key, mode: rule.mode })
+  }
+  const toolRules = sortedBy(projectedToolRules, (row) => row.tool_key)
 
   const rawGeneration =
     generationConfig ??

@@ -2834,7 +2834,7 @@
         "uploadTooLarge": "L’image dépasse la limite d’envoi de 5 MiB ; choisis une image plus petite.",
         "uploadRateLimited": "Trop d’envois. Réessaie bientôt.",
         "uploadInvalid": "Cette image n’a pas pu être envoyée.",
-        "uploadUnavailable": "L’envoi est indisponible. L’image a été enregistrée localement.",
+        "uploadUnavailable": "L’envoi est indisponible.",
         "uploadFailed": "Impossible d’envoyer cette image. Réessaie ou choisis une autre image."
       },
       "iconName": {

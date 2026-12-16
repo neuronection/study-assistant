@@ -2696,7 +2696,7 @@
         "uploadTooLarge": "图片超过 5 MiB 上传上限；请选择更小的图片。",
         "uploadRateLimited": "上传次数过多。请稍后重试。",
         "uploadInvalid": "无法上传该图片。",
-        "uploadUnavailable": "上传不可用。图片已改为本地存储。",
+        "uploadUnavailable": "上传不可用。",
         "uploadFailed": "无法上传该图片。请重试或选择其他图片。"
       },
       "iconName": {

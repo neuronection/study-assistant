@@ -1390,7 +1390,7 @@ describe('persona editor', () => {
       template_engine: 'restricted',
       response_language: 'auto',
       language_notes: '',
-      tool_rules: [],
+      tool_rules: [{ tool_key: 'calc', mode: 'allow' }],
       change_note: '',
     })
     expect(parsed.version.content_hash).toMatch(/^[0-9a-f]{64}$/)
@@ -1621,6 +1621,17 @@ describe('persona editor', () => {
       new ApiError('server', 500, { code: 'other' }),
       /Could not upload that image/,
     ],
+    [
+      '503 generic code',
+      new ApiError('unavailable', 503, { code: 'other' }),
+      /Upload is unavailable/,
+    ],
+    [
+      '503 no code',
+      new ApiError('unavailable', 503),
+      /Upload is unavailable/,
+    ],
+    ['non-ApiError failure', new Error('network'), /Upload is unavailable/],
   ])(
     'upload error %s surfaces without falling back to a data URL',
     async (_label, error, notice) => {
@@ -1664,6 +1675,34 @@ describe('persona editor', () => {
     await acceptCrop()
     await waitFor(() => expect(uploadPersonaMedia).toHaveBeenCalled())
     expect(await screen.findByText(/Upload is unavailable/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        container.querySelector('img[src="data:image/webp;base64,AAAA"]'),
+      ).toBeInTheDocument(),
+    )
+  })
+
+  test('media_disabled 503 still falls back to local data URL encoding', async () => {
+    stubCanvasEncoding()
+    uploadPersonaMedia.mockRejectedValueOnce(
+      new ApiError('media disabled', 503, {
+        code: 'media_disabled',
+        message: 'persona media is disabled',
+      }),
+    )
+    const { container } = renderEditor()
+    await waitForEditor()
+    const input = container.querySelector(
+      '[data-as="persona-avatar-picker"] input[type="file"]',
+    ) as HTMLInputElement
+    fireEvent.change(input, {
+      target: {
+        files: [new File(['avatar'], 'avatar.png', { type: 'image/png' })],
+      },
+    })
+    await acceptCrop()
+    await waitFor(() => expect(uploadPersonaMedia).toHaveBeenCalled())
+    expect(await screen.findByText(/Persona media is disabled/)).toBeInTheDocument()
     await waitFor(() =>
       expect(
         container.querySelector('img[src="data:image/webp;base64,AAAA"]'),

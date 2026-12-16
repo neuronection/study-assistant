@@ -2408,7 +2408,7 @@
         "uploadTooLarge": "Bild überschreitet das Upload-Limit von 5 MiB; wähle ein kleineres Bild.",
         "uploadRateLimited": "Zu viele Uploads. Versuche es gleich noch einmal.",
         "uploadInvalid": "Dieses Bild konnte nicht hochgeladen werden.",
-        "uploadUnavailable": "Upload ist nicht verfügbar. Das Bild wurde stattdessen lokal gespeichert.",
+        "uploadUnavailable": "Upload ist nicht verfügbar.",
         "uploadFailed": "Das Bild konnte nicht hochgeladen werden. Versuche es erneut oder wähle ein anderes Bild."
       },
       "iconName": {

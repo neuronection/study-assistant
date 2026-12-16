@@ -83,7 +83,10 @@ describe('persona editor real payload contract fixture', () => {
         max_tokens: 2048,
         stop: [],
       },
-      tool_rules: [],
+      tool_rules: [
+        { tool_key: 'calc', mode: 'inherit' },
+        { tool_key: 'search', mode: 'allow' },
+      ],
       skill_defaults: fixture.create_payload.skills,
       published_at: null,
       change_note: '',
@@ -104,10 +107,11 @@ describe('persona editor real payload contract fixture', () => {
       }),
     ])
     expect(preview.version.variables_schema).toEqual({})
-    // Mirrors backend `_version_content_hash` byte-for-byte, including
-    // Python's ensure_ascii=True canonical JSON escaping.
+    // Mirrors the backend canonical JSON algorithm over the displayed
+    // contract-projected payload (uppercase study runtime tool keys CALC /
+    // SEARCH lowercased to calc / search), including ensure_ascii=True.
     expect(preview.version.content_hash).toBe(
-      '832f74c9b927468c4a69f77c40b383f0a46ae8adaa8f0057bf7a452b564f80cd',
+      '7706da205bcc3db95ea5f184b44e95aa5fd7c6ec0c977c524621f66334cb0451',
     )
     expect(JSON.stringify(preview)).not.toContain('avatarUrl')
     expect(JSON.stringify(preview)).not.toContain('imageUrl')
@@ -125,18 +129,32 @@ describe('persona editor real payload contract fixture', () => {
     expect(personaPackSchemaErrors(preview)).toEqual([])
   })
 
-  test('contract-shaped tool rules survive and update the canonical hash', () => {
-    const rules = [
-      { tool_key: 'calc', mode: 'inherit' as const },
-      { tool_key: 'search', mode: 'allow' as const },
-    ]
-    const withRules = buildPersonaContractPreview(form, rules)
-    const withoutRules = buildPersonaContractPreview(form, [])
-    expect(personaPackSchemaErrors(withRules)).toEqual([])
-    expect(withRules.version.tool_rules).toEqual(rules)
-    expect(withRules.version.content_hash).not.toBe(
-      withoutRules.version.content_hash,
-    )
+  test('tool rules project deterministically to lowercase contract keys', () => {
+    const uppercase = buildPersonaContractPreview(form, [
+      { tool_key: 'CALC', mode: 'inherit' },
+      { tool_key: 'SEARCH', mode: 'allow' },
+    ])
+    const lowercase = buildPersonaContractPreview(form, [
+      { tool_key: 'calc', mode: 'inherit' },
+      { tool_key: 'search', mode: 'allow' },
+    ])
+    expect(personaPackSchemaErrors(uppercase)).toEqual([])
+    expect(uppercase.version.tool_rules).toEqual([
+      { tool_key: 'calc', mode: 'inherit' },
+      { tool_key: 'search', mode: 'allow' },
+    ])
+    expect(uppercase.version.content_hash).toBe(lowercase.version.content_hash)
+
+    const collision = buildPersonaContractPreview(form, [
+      { tool_key: 'calc', mode: 'deny' },
+      { tool_key: 'CALC', mode: 'inherit' },
+    ])
+    expect(personaPackSchemaErrors(collision)).toEqual([])
+    // Deterministic ASCII sort picks CALC (uppercase sorts first) when two
+    // source keys case-fold to the same contract key.
+    expect(collision.version.tool_rules).toEqual([
+      { tool_key: 'calc', mode: 'inherit' },
+    ])
   })
 
   test('dirty draft prompt derives the allowlist variables_schema', () => {
