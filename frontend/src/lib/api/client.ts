@@ -270,70 +270,88 @@ export async function apiUploadJson<T>(
     })
     return json<T>(response)
   }
-  return new Promise<T>((resolve, reject) => {
-    if (options.signal?.aborted) {
-      reject(new DOMException('Upload aborted', 'AbortError'))
-      return
-    }
-    const xhr = new XMLHttpRequest()
-    xhr.open('POST', url)
-    const headers = requestHeaders()
-    headers.forEach((value, key) => xhr.setRequestHeader(key, value))
-    const onProgress = (event: ProgressEvent) => {
-      if (!options.onProgress) return
-      if (event.lengthComputable && event.total > 0) {
-        options.onProgress(Math.round((event.loaded / event.total) * 100))
-      } else {
-        options.onProgress(null)
-      }
-    }
-    if (xhr.upload) {
-      xhr.upload.onprogress = onProgress
-    } else {
-      xhr.onprogress = onProgress
-    }
-    const onAbort = () => {
-      xhr.abort()
-    }
-    options.signal?.addEventListener('abort', onAbort, { once: true })
-    const cleanup = () => options.signal?.removeEventListener('abort', onAbort)
-    xhr.onload = () => {
-      cleanup()
-      let body: unknown
-      try {
-        body = xhr.responseText ? JSON.parse(xhr.responseText) : null
-      } catch {
-        body = null
-      }
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(body as T)
+  const send = (): Promise<{ status: number; body: unknown }> =>
+    new Promise((resolve, reject) => {
+      if (options.signal?.aborted) {
+        reject(new DOMException('Upload aborted', 'AbortError'))
         return
       }
-      if (xhr.status === 401) {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', url)
+      const headers = requestHeaders()
+      headers.forEach((value, key) => xhr.setRequestHeader(key, value))
+      const onProgress = (event: ProgressEvent) => {
+        if (!options.onProgress) return
+        if (event.lengthComputable && event.total > 0) {
+          options.onProgress(Math.round((event.loaded / event.total) * 100))
+        } else {
+          options.onProgress(null)
+        }
+      }
+      if (xhr.upload) {
+        xhr.upload.onprogress = onProgress
+      } else {
+        xhr.onprogress = onProgress
+      }
+      const onAbort = () => {
+        xhr.abort()
+      }
+      options.signal?.addEventListener('abort', onAbort, { once: true })
+      const cleanup = () => options.signal?.removeEventListener('abort', onAbort)
+      xhr.onload = () => {
+        cleanup()
+        let body: unknown
+        try {
+          body = xhr.responseText ? JSON.parse(xhr.responseText) : null
+        } catch {
+          body = null
+        }
+        resolve({ status: xhr.status, body })
+      }
+      xhr.onerror = () => {
+        cleanup()
+        reject(new ApiError('upload failed', 0))
+      }
+      xhr.onabort = () => {
+        cleanup()
+        reject(new DOMException('Upload aborted', 'AbortError'))
+      }
+      xhr.send(form)
+    })
+
+  const errorOf = (result: { status: number; body: unknown }): ApiError => {
+    const detail =
+      result.body !== null &&
+      typeof result.body === 'object' &&
+      'detail' in result.body
+        ? (result.body as { detail: unknown }).detail
+        : undefined
+    return new ApiError(
+      apiDetailMessage(detail) ?? `request failed: ${result.status}`,
+      result.status,
+      detail,
+    )
+  }
+
+  let result = await send()
+  if (result.status === 401 && !url.startsWith('/api/v1/auth/')) {
+    if (await tryRefreshSession()) {
+      result = await send()
+      if (result.status !== 401 && result.status >= 200 && result.status < 300) {
+        return result.body as T
+      }
+      if (result.status === 401) {
         window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT))
       }
-      const detail =
-        body !== null && typeof body === 'object' && 'detail' in body
-          ? (body as { detail: unknown }).detail
-          : undefined
-      reject(
-        new ApiError(
-          apiDetailMessage(detail) ?? `request failed: ${xhr.status}`,
-          xhr.status,
-          detail,
-        ),
-      )
+      throw errorOf(result)
     }
-    xhr.onerror = () => {
-      cleanup()
-      reject(new ApiError('upload failed', 0))
-    }
-    xhr.onabort = () => {
-      cleanup()
-      reject(new DOMException('Upload aborted', 'AbortError'))
-    }
-    xhr.send(form)
-  })
+    window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT))
+    throw errorOf(result)
+  }
+  if (result.status >= 200 && result.status < 300) {
+    return result.body as T
+  }
+  throw errorOf(result)
 }
 
 export function blobUrl(sha: string): string {

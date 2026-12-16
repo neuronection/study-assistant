@@ -2438,8 +2438,8 @@
         "copy": "Copy",
         "copied": "Preview JSON copied.",
         "copyFailed": "Couldn't copy JSON.",
-        "hint": "Contract fields for the current draft. Preview only — edit the fields above.",
-        "regionLabel": "Persona contract payload"
+        "hint": "Schema v1 persona-pack preview for the current draft. Draft key and server-assigned fields are placeholders; server validation still applies. Preview only — edit the fields above.",
+        "regionLabel": "Persona pack contract preview"
       },
       "imageCrop": {
         "title": "Crop image",
@@ -2465,8 +2465,8 @@
         "uploadTooLarge": "Image exceeds the 5 MiB upload limit; use a smaller image.",
         "uploadRateLimited": "Too many uploads. Try again shortly.",
         "uploadInvalid": "That image could not be uploaded.",
-        "uploadUnavailable": "Upload is unavailable. The image was stored locally instead.",
-        "uploadFailed": "Could not upload that image. The image was stored locally instead."
+        "uploadUnavailable": "Upload is unavailable.",
+        "uploadFailed": "Could not upload that image. Try again or choose a different image."
       },
       "iconName": {
         "sparkles": "Sparkles",

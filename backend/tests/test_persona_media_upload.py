@@ -5,18 +5,25 @@ from __future__ import annotations
 import base64
 import io
 import zipfile
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-from conftest import AnonymousTestClient, mint_session
+import pytest
+from conftest import AnonymousTestClient, grant_step_up, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from persona_helpers import enable_personas
 from PIL import Image
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from app.domain.models import AiPersonaMediaAsset, Blob, InstanceSetting
+from app.domain.models import AiPersonaMediaAsset, Blob, InstanceSetting, Profile
 from app.services.platform.backup import read_archive
+from app.services.platform.persona_media import (
+    reclaim_persona_assets,
+    sweep_unreferenced_persona_assets,
+)
 
 
 def _image(
@@ -61,6 +68,25 @@ def _peer(client: TestClient, email: str | None = None) -> tuple[TestClient, str
     cookie, csrf, profile = mint_session(
         app, email=email or f"media-peer-{uuid4().hex[:8]}@study.local", is_admin=False
     )
+    return (
+        TestClient(
+            app,
+            headers={"Cookie": cookie, "X-CSRF-Token": csrf, "X-Profile-Id": profile},
+        ),
+        profile,
+    )
+
+
+def _admin_peer(client: TestClient, email: str | None = None) -> tuple[TestClient, str]:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    cookie, csrf, profile = mint_session(
+        app,
+        email=email or f"media-admin-{uuid4().hex[:8]}@study.local",
+        is_admin=True,
+        family=True,
+    )
+    grant_step_up(app, cookie, ("persona_admin",))
     return (
         TestClient(
             app,
@@ -542,3 +568,238 @@ def test_account_erasure_reclaims_persona_media(client: TestClient) -> None:
     assert not app.state.blobs.has(uploaded["asset_id"])
     with app.state.session_factory() as session:
         assert session.get(Blob, uploaded["asset_id"]) is None
+
+
+def test_media_get_skips_profile_header_but_writes_stay_profile_bound(
+    client: TestClient,
+) -> None:
+    _enable(client)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    uploaded = _upload(client, _image("png", color=(31, 64, 97))).json()
+    asset_url = uploaded["url"]
+    thumb_url = uploaded["thumb_url"]
+
+    # Browser <img> subresources carry only the session cookie.
+    owner_cookie = client.headers["Cookie"]
+    owner_nav = AnonymousTestClient(app, headers={"Cookie": owner_cookie})
+    assert owner_nav.get(asset_url).status_code == 200
+    assert owner_nav.get(thumb_url).status_code == 200
+
+    peer, peer_profile = _peer(client)
+    peer_nav = AnonymousTestClient(app, headers={"Cookie": peer.headers["Cookie"]})
+    assert peer_nav.get(asset_url).status_code == 404
+    assert peer_nav.get(thumb_url).status_code == 404
+
+    # Reading after removing the header still works.
+    client.headers.pop("X-Profile-Id", None)
+    assert client.get(asset_url).status_code == 200
+    assert client.get(thumb_url).status_code == 200
+
+    # Upload writes stay profile-bound: header-less POST is 400 in web mode and
+    # a foreign profile header is 403 (never silently bound to a default).
+    blocked = _upload(client, _image("png", color=(41, 74, 107)))
+    assert blocked.status_code == 400, blocked.text
+    assert blocked.json()["detail"] == "X-Profile-Id required"
+
+    client.headers["X-Profile-Id"] = peer_profile
+    foreign = _upload(client, _image("png", color=(51, 84, 117)))
+    assert foreign.status_code == 403, foreign.text
+    assert foreign.json()["detail"] == "profile not allowed"
+
+
+def test_desktop_shell_token_still_required_for_upload_but_not_media_get(
+    desktop_client: TestClient,
+) -> None:
+    _enable(desktop_client)
+    app = desktop_client.app
+    assert isinstance(app, FastAPI)
+    uploaded = _upload(desktop_client, _image("png", color=(61, 94, 127))).json()
+
+    cookie = desktop_client.headers["Cookie"]
+    profile = desktop_client.headers["X-Profile-Id"]
+    csrf = desktop_client.headers["X-CSRF-Token"]
+    nav = AnonymousTestClient(app, headers={"Cookie": cookie})
+    assert nav.get(uploaded["url"]).status_code == 200
+    assert nav.get(uploaded["thumb_url"]).status_code == 200
+
+    no_shell = AnonymousTestClient(
+        app, headers={"Cookie": cookie, "X-Profile-Id": profile, "X-CSRF-Token": csrf}
+    )
+    blocked = _upload(no_shell, _image("png", color=(71, 104, 137)))
+    assert blocked.status_code == 403, blocked.text
+    assert blocked.json()["detail"] == "invalid shell token"
+
+
+def test_second_admin_reads_and_saves_draft_only_asset(client: TestClient) -> None:
+    _enable(client)
+    api = "/api/v1/admin/personas"
+    asset = _upload(client, _image("png", color=(81, 114, 147))).json()
+    created = client.post(api, json={"name": "Shared draft media", "prompt_template": "Hi"})
+    assert created.status_code == 201, created.text
+    persona_id = created.json()["id"]
+    staged = client.patch(
+        f"{api}/{persona_id}",
+        json={
+            "avatar": {"asset_id": asset["asset_id"], "url": asset["url"]},
+            "expected_revision": 0,
+        },
+    )
+    assert staged.status_code == 200, staged.text
+
+    admin_b, _profile = _admin_peer(client)
+    assert admin_b.get(asset["url"]).status_code == 200
+    assert admin_b.get(asset["thumb_url"]).status_code == 200
+    seen = admin_b.get(f"{api}/{persona_id}")
+    assert seen.status_code == 200, seen.text
+    assert seen.json()["avatar"]["asset_id"] == asset["asset_id"]
+    saved = admin_b.patch(
+        f"{api}/{persona_id}",
+        json={
+            "name": "Shared draft media B",
+            "avatar": {"asset_id": asset["asset_id"], "url": asset["url"]},
+            "expected_revision": 1,
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["avatar"]["asset_id"] == asset["asset_id"]
+
+    non_admin, _profile = _peer(client)
+    assert non_admin.get(asset["url"]).status_code == 404
+    assert non_admin.get(asset["thumb_url"]).status_code == 404
+
+
+def test_upload_rolls_back_created_blobs_on_audit_failure(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _enable(client)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    from app.api import personas
+
+    def boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("audit sink down")
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(personas, "record_persona_audit", boom)
+        with pytest.raises(RuntimeError, match="audit sink down"):
+            _upload(client, _image("png", color=(91, 124, 157)))
+    with app.state.session_factory() as session:
+        assert session.scalars(select(AiPersonaMediaAsset)).all() == []
+        assert session.scalars(select(Blob)).all() == []
+        assert app.state.blobs.known_shas(session) == set()
+
+
+def test_upload_rolls_back_created_blobs_on_commit_failure(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _enable(client)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    real_commit = Session.commit
+    failed = False
+
+    def fail_media_commit(self: Session) -> None:
+        nonlocal failed
+        if not failed and any(
+            isinstance(obj, AiPersonaMediaAsset) for obj in self.identity_map.values()
+        ):
+            failed = True
+            raise RuntimeError("commit down")
+        real_commit(self)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(Session, "commit", fail_media_commit)
+        with pytest.raises(RuntimeError, match="commit down"):
+            _upload(client, _image("png", color=(101, 134, 167)))
+    with app.state.session_factory() as session:
+        assert session.scalars(select(AiPersonaMediaAsset)).all() == []
+        assert session.scalars(select(Blob)).all() == []
+        assert app.state.blobs.known_shas(session) == set()
+
+
+def test_unreferenced_persona_assets_sweep_after_ttl(client: TestClient) -> None:
+    _enable(client)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    old = _upload(client, _image("png", color=(111, 144, 177))).json()
+    fresh = _upload(client, _image("png", color=(121, 154, 187))).json()
+    referenced = _upload(client, _image("png", color=(131, 164, 197))).json()
+    persona = client.post(
+        "/api/v1/personas",
+        json={
+            "name": "Sweep keeper",
+            "prompt_template": "Hi",
+            "avatar": {"asset_id": referenced["asset_id"]},
+        },
+    )
+    assert persona.status_code == 201, persona.text
+    now = datetime.now(UTC)
+    with app.state.session_factory() as session:
+        for row in session.scalars(select(AiPersonaMediaAsset)):
+            if row.asset_id == old["asset_id"]:
+                row.created_at = now - timedelta(days=8)
+            elif row.asset_id == fresh["asset_id"]:
+                row.created_at = now - timedelta(hours=1)
+            elif row.asset_id == referenced["asset_id"]:
+                row.created_at = now - timedelta(days=8)
+        session.commit()
+    with app.state.session_factory() as session:
+        removed = sweep_unreferenced_persona_assets(session, app.state.blobs)
+    assert removed == 1
+    assert client.get(old["url"]).status_code == 404
+    assert not app.state.blobs.has(old["asset_id"])
+    assert client.get(fresh["url"]).status_code == 200
+    assert client.get(referenced["url"]).status_code == 200
+
+
+def test_reclaim_with_owner_filter_never_deletes_another_owners_row(
+    client: TestClient,
+) -> None:
+    _enable(client)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    image = _image("png", color=(141, 174, 207))
+    owner_asset = _upload(client, image).json()
+    peer, peer_profile = _peer(client)
+    peer_asset = _upload(peer, image).json()
+    assert owner_asset["asset_id"] == peer_asset["asset_id"]
+    with app.state.session_factory() as session:
+        peer_profile_row = session.get(Profile, peer_profile)
+        assert peer_profile_row is not None
+        peer_user_id = str(peer_profile_row.user_id)
+        # An unrelated owner filter must not fall back to deleting all rows.
+        removed = reclaim_persona_assets(
+            session,
+            app.state.blobs,
+            {owner_asset["asset_id"]},
+            owner_user_id=str(uuid4()),
+        )
+        assert removed == 0
+        rows = list(
+            session.scalars(
+                select(AiPersonaMediaAsset).where(
+                    AiPersonaMediaAsset.asset_id == owner_asset["asset_id"]
+                )
+            )
+        )
+        assert len(rows) == 2
+        # The matching owner filter removes only that owner's row.
+        removed = reclaim_persona_assets(
+            session,
+            app.state.blobs,
+            {owner_asset["asset_id"]},
+            owner_user_id=peer_user_id,
+        )
+        assert removed == 1
+        remaining = list(
+            session.scalars(
+                select(AiPersonaMediaAsset).where(
+                    AiPersonaMediaAsset.asset_id == owner_asset["asset_id"]
+                )
+            )
+        )
+        assert [str(row.owner_user_id) for row in remaining] != [peer_user_id]
+        assert len(remaining) == 1
+    assert client.get(owner_asset["url"]).status_code == 200
+    assert peer.get(peer_asset["url"]).status_code == 404

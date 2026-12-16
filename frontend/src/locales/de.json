@@ -2381,8 +2381,8 @@
         "copy": "Kopieren",
         "copied": "JSON-Vorschau kopiert.",
         "copyFailed": "JSON konnte nicht kopiert werden.",
-        "hint": "Vertragsfelder für den aktuellen Entwurf. Nur Vorschau — bearbeite die Felder oben.",
-        "regionLabel": "Persona-Vertragsnutzlast"
+        "hint": "Persona-Pack-Vorschau (Schema v1) für den aktuellen Entwurf. Entwurfsschlüssel und serververgebene Felder sind Platzhalter; die Servervalidierung gilt weiterhin. Nur Vorschau — bearbeite die Felder oben.",
+        "regionLabel": "Persona-Pack-Vertragsvorschau"
       },
       "imageCrop": {
         "title": "Bild zuschneiden",
@@ -2408,8 +2408,8 @@
         "uploadTooLarge": "Bild überschreitet das Upload-Limit von 5 MiB; wähle ein kleineres Bild.",
         "uploadRateLimited": "Zu viele Uploads. Versuche es gleich noch einmal.",
         "uploadInvalid": "Dieses Bild konnte nicht hochgeladen werden.",
-        "uploadUnavailable": "Upload ist nicht verfügbar. Das Bild wurde stattdessen lokal gespeichert.",
-        "uploadFailed": "Das Bild konnte nicht hochgeladen werden. Es wurde stattdessen lokal gespeichert."
+        "uploadUnavailable": "Upload ist nicht verfügbar.",
+        "uploadFailed": "Das Bild konnte nicht hochgeladen werden. Versuche es erneut oder wähle ein anderes Bild."
       },
       "iconName": {
         "sparkles": "Funkeln",

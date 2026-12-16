@@ -39,15 +39,21 @@ bytes plus bounded thumbnails in `ai_persona_media_assets` (migration
 GET routes with hidden-404 cross-user scope, carries asset references through
 persona create/update/admin draft/publish/duplicate flows and list/bootstrap
 thumbnail URLs, and reclaims unreferenced assets on replace/delete/archive/
-draft-discard/profile-account erasure. `ai.personas_media_upload_enabled`
-defaults true and is the operator rollback switch; existing `data_url` rows and
-writes keep working. The frontend uses `@neuronection/assistant-ui` 0.99.3
-async upload pickers (drag/drop/paste/crop/remove/progress), maps contract asset
-references through lists/picker/editor/detail and falls back to local
-`data_url` encoding when uploads are disabled/unavailable; the single-page
-editor adds the identity block with immutable key/ID, read-only model info,
-**Compare revision** inline diff, compact expandable summary rows, contract
-**Preview JSON** with Copy, and a sticky footer with reset/conflict/saved states.
+draft-discard/profile-account erasure, plus post-rollback blob cleanup and a
+7-day unreferenced-asset boot sweep; media GETs are profile-binding exempt for
+GET/HEAD only (upload writes stay bound/shell-gated) and admins share
+draft-only asset visibility while non-admins keep hidden 404s.
+`ai.personas_media_upload_enabled` defaults true and is the operator rollback
+switch; existing `data_url` rows and writes keep working. The frontend uses
+`@neuronection/assistant-ui` 0.99.3 async upload pickers
+(drag/drop/paste/crop/remove/progress), maps contract asset references through
+lists/picker/editor/detail and falls back to local `data_url` encoding only
+when uploads are unavailable/disabled (validation/permission/rate-limit/server
+errors surface); the single-page editor adds the identity block with immutable
+key/ID, read-only model info, **Compare revision** inline diff, compact
+expandable summary rows with scroll/hashchange section deep links, schema-v1
+persona-pack **Preview JSON** with Copy, and a sticky footer with
+reset/conflict/saved states.
 
 **Language coverage & AI output language (COMPLETE first wave
 2026-11-24; family adoption 2026-12-01):** the shell, settings and onboarding

@@ -249,14 +249,18 @@ The law in practice (0074):
   `/thumb` (list/bootstrap), asset existence and kind are checked in the
   caller's scope, and unknown/foreign/kind-mismatched references are typed 422
   errors. `GET /api/v1/personas/media/{asset_id}` and `/thumb` authenticate the
-  session user, enforce owner or referenced-visible-persona scope (foreign
-  assets are hidden 404), and serve with `Cache-Control: private, max-age=31536000,
-  immutable`, ETag/304, `nosniff` and the stored image Content-Type. Replace,
-  delete, archive, draft discard/publish, version restore/move-to-draft and
-  profile/account erasure reclaim unreferenced asset rows and then
-  reference-aware blob bytes; duplicate shares the asset safely. Assets and
-  thumbnails remain in the local blob tree and database snapshot, so
-  backup/export/restore include them unchanged.
+  session user, enforce owner or referenced-visible-persona/draft scope
+  (admin callers may read assets referenced only by a staged system draft;
+  non-admin draft-only assets and foreign assets are hidden 404), are
+  profile-binding exempt for GET/HEAD only (writes stay bound), and serve with
+  `Cache-Control: private, max-age=31536000, immutable`, ETag/304, `nosniff`
+  and the stored image Content-Type. Replace, delete, archive, draft
+  discard/publish, version restore/move-to-draft and profile/account erasure
+  reclaim unreferenced asset rows and then reference-aware blob bytes; failed
+  upload transactions reclaim blobs created by that attempt, a boot sweep
+  removes unreferenced abandoned uploads older than 7 days, and duplicate
+  shares the asset safely. Assets and thumbnails remain in the local blob tree
+  and database snapshot, so backup/export/restore include them unchanged.
 - **Defaults.** Precedence is PersonaDefault row → config/local default
   (`instance_settings.ai.persona_default_key`, then `SA_PERSONA_DEFAULT_KEY`)
   → built-in `study-tutor`; archived/deleted/tombstoned targets fall through.

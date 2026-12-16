@@ -184,13 +184,15 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         shell_secret=shell_secret,
         # Navigation-served content (PDF iframes, <img>) cannot carry
         # X-Shell-Token — the blobs route skips the shell gate but stays
-        # session-authenticated + owner-scoped (ADR-0024). Health is a
-        # public liveness probe (Docker HEALTHCHECK, release smoke): it
-        # exposes only status/version, never owner data.
+        # session-authenticated + owner-scoped (ADR-0024). Persona media GET
+        # subresources are exempt only under the trailing slash, so the
+        # upload POST stays behind the shell token. Health is a public liveness
+        # probe (Docker HEALTHCHECK, release smoke): it exposes only
+        # status/version, never owner data.
         shell_exempt_prefixes=(
             "/api/v1/blobs",
             "/api/v1/health",
-            "/api/v1/personas/media",
+            "/api/v1/personas/media/",
         ),
         owner_email="owner@local",
     )

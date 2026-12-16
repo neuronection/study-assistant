@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -8,6 +8,7 @@ import * as matchers from 'vitest-axe/matchers'
 import { ApiError, type PersonaDetail, type PersonaToolCatalogEntry } from '@/lib/api'
 
 import { PersonaEditor } from './personas/PersonaEditor'
+import { personaPackSchemaErrors } from './personas/personaSchema'
 
 expect.extend(matchers)
 
@@ -383,7 +384,9 @@ describe('persona editor', () => {
     await waitForEditor()
 
     expect(screen.getByDisplayValue('Study tutor')).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toHaveAttribute('dir', 'auto')
     expect(screen.getByDisplayValue('Hints over answers')).toBeInTheDocument()
+    expect(screen.getByLabelText('Description')).toHaveAttribute('dir', 'auto')
     expect(screen.getByLabelText('Instructions')).toHaveValue('You are a tutor.')
     expect(screen.getByRole('combobox', { name: 'Reply language' })).toHaveTextContent('Auto')
     expect(screen.getByText('A persona can narrow the tools you already have. It can\'t unlock new ones.')).toBeInTheDocument()
@@ -1271,18 +1274,76 @@ describe('persona editor', () => {
     expect(screen.queryByText('Skill activation')).not.toBeInTheDocument()
   })
 
-  test('summary hash deep link opens the target row', async () => {
-    window.history.replaceState(null, '', '#persona-section-generation')
-    renderEditor()
-    await waitForEditor()
-    expect(screen.getByRole('button', { name: /Generation/ })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
-    expect(screen.getByText(/Personas never choose the model/)).toBeInTheDocument()
+  test('summary hash deep link opens, exposes ids and scrolls into view', async () => {
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    try {
+      window.history.replaceState(null, '', '#persona-section-generation')
+      renderEditor()
+      await waitForEditor()
+      const section = document.getElementById('persona-section-generation')
+      expect(section).not.toBeNull()
+      expect(section).toHaveAttribute('id', 'persona-section-generation')
+      expect(screen.getByRole('button', { name: /Generation/ })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      )
+      expect(screen.getByText(/Personas never choose the model/)).toBeInTheDocument()
+      await waitFor(() => expect(scrollSpy).toHaveBeenCalledWith({ block: 'start' }))
+      expect(scrollSpy.mock.contexts).toContain(section)
+    } finally {
+      scrollSpy.mockRestore()
+    }
   })
 
-  test('Preview JSON shows a contract-only payload and copies with announcement', async () => {
+  test('hashchange opens and scrolls to the target section', async () => {
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    try {
+      renderEditor()
+      await waitForEditor()
+      const skills = screen.getByRole('button', { name: /Skills/ })
+      expect(skills).toHaveAttribute('aria-expanded', 'false')
+      act(() => {
+        window.location.hash = '#persona-section-skills'
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+      })
+      await waitFor(() => expect(skills).toHaveAttribute('aria-expanded', 'true'))
+      await waitFor(() => expect(scrollSpy).toHaveBeenCalled())
+      expect(scrollSpy.mock.contexts).toContain(
+        document.getElementById('persona-section-skills'),
+      )
+      act(() => {
+        window.history.replaceState(null, '', window.location.pathname)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      })
+      await waitFor(() => expect(skills).toHaveAttribute('aria-expanded', 'false'))
+    } finally {
+      scrollSpy.mockRestore()
+    }
+  })
+
+  test('toggling a section syncs the URL hash without dropping path or search', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/settings?tab=tools&section=personas&persona=new',
+    )
+    renderEditor()
+    await waitForEditor()
+    const toggle = screen.getByRole('button', { name: /Tool rules/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(window.location.pathname).toBe('/settings')
+    expect(window.location.search).toBe('?tab=tools&section=personas&persona=new')
+    expect(window.location.hash).toBe('#persona-section-tool-rules')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(window.location.pathname).toBe('/settings')
+    expect(window.location.search).toBe('?tab=tools&section=personas&persona=new')
+    expect(window.location.hash).toBe('')
+  })
+
+  test('Preview JSON shows the schema-valid persona-pack and copies with announcement', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -1293,24 +1354,52 @@ describe('persona editor', () => {
     const toggle = screen.getByRole('button', { name: /Preview JSON/ })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(toggle)
-    const region = screen.getByRole('region', { name: 'Persona contract payload' })
-    const parsed = JSON.parse(region.textContent ?? '{}') as Record<string, unknown>
-    expect(parsed).toMatchObject({
+    const region = screen.getByRole('region', { name: 'Persona pack contract preview' })
+    const parsed = JSON.parse(region.textContent ?? '{}') as {
+      schema_version: number
+      kind: string
+      persona: Record<string, unknown>
+      version: Record<string, unknown>
+    }
+    expect(personaPackSchemaErrors(parsed)).toEqual([])
+    expect(parsed.schema_version).toBe(1)
+    expect(parsed.kind).toBe('persona-pack')
+    expect(parsed).not.toHaveProperty('prompt_template')
+    expect(parsed).not.toHaveProperty('name')
+    expect(parsed.persona).toMatchObject({
+      key: 'study-tutor',
       name: 'Study tutor',
       description: 'Hints over answers',
       icon: 'sparkles',
-      prompt_template: 'You are a tutor.',
-      response_language: 'auto',
-      default_locale: 'en',
+      accent: 'neutral',
+      scope: 'user',
+      tenant_ref: null,
+      user_ref: 'current-user',
+      scope_ref: null,
+      forked_from: null,
+      copyable: true,
     })
-    expect(parsed).toHaveProperty('avatar')
-    expect(parsed).toHaveProperty('tags')
-    expect(parsed).toHaveProperty('tools')
-    expect(parsed).not.toHaveProperty('id')
-    expect(parsed).not.toHaveProperty('key')
-    expect(parsed).not.toHaveProperty('scope')
-    expect(parsed).not.toHaveProperty('versions')
-    expect(parsed).not.toHaveProperty('content_hash')
+    for (const forbidden of ['id', 'versions', 'is_default', 'expected_revision', 'secret']) {
+      expect(parsed.persona).not.toHaveProperty(forbidden)
+      expect(parsed.version).not.toHaveProperty(forbidden)
+    }
+    expect(parsed.version).toMatchObject({
+      version: 1,
+      default_locale: 'en',
+      prompt_template: 'You are a tutor.',
+      template_engine: 'restricted',
+      response_language: 'auto',
+      language_notes: '',
+      tool_rules: [{ tool_key: 'calc', mode: 'allow' }],
+      change_note: '',
+    })
+    expect(parsed.version.content_hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(parsed.version.generation).toEqual({
+      temperature: 0.7,
+      top_p: 1,
+      max_tokens: 2048,
+      stop: [],
+    })
     expect(region.textContent).not.toMatch(/avatarUrl|imageUrl/)
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
@@ -1504,6 +1593,121 @@ describe('persona editor', () => {
     await waitFor(() => expect(updatePersona).toHaveBeenCalled())
     const payload = updatePersona.mock.calls[0][1] as { avatar?: unknown }
     expect(payload.avatar).toEqual({ data_url: 'data:image/webp;base64,AAAA' })
+  })
+
+  test.each([
+    [
+      '413 too large',
+      new ApiError('too large', 413, { code: 'payload_too_large' }),
+      /5 MiB/,
+    ],
+    [
+      '422 invalid media',
+      new ApiError('invalid', 422, { code: 'invalid_media' }),
+      /That image could not be uploaded/,
+    ],
+    [
+      '429 rate limited',
+      new ApiError('slow', 429, { code: 'media_upload_rate_limited' }),
+      /Too many uploads/,
+    ],
+    [
+      '403 forbidden',
+      new ApiError('forbidden', 403, { code: 'forbidden' }),
+      /Could not upload that image/,
+    ],
+    [
+      '500 server error',
+      new ApiError('server', 500, { code: 'other' }),
+      /Could not upload that image/,
+    ],
+    [
+      '503 generic code',
+      new ApiError('unavailable', 503, { code: 'other' }),
+      /Upload is unavailable/,
+    ],
+    [
+      '503 no code',
+      new ApiError('unavailable', 503),
+      /Upload is unavailable/,
+    ],
+    ['non-ApiError failure', new Error('network'), /Upload is unavailable/],
+  ])(
+    'upload error %s surfaces without falling back to a data URL',
+    async (_label, error, notice) => {
+      stubCanvasEncoding()
+      uploadPersonaMedia.mockRejectedValueOnce(error)
+      const { container } = renderEditor()
+      await waitForEditor()
+      const input = container.querySelector(
+        '[data-as="persona-avatar-picker"] input[type="file"]',
+      ) as HTMLInputElement
+      fireEvent.change(input, {
+        target: {
+          files: [new File(['avatar'], 'avatar.png', { type: 'image/png' })],
+        },
+      })
+      await acceptCrop()
+      await waitFor(() => expect(uploadPersonaMedia).toHaveBeenCalled())
+      expect(await screen.findByText(notice)).toBeInTheDocument()
+      await waitFor(() =>
+        expect(
+          container.querySelector('[data-as="persona-avatar-picker"] img'),
+        ).not.toBeInTheDocument(),
+      )
+      expect(container.innerHTML).not.toContain('data:image/webp;base64,AAAA')
+    },
+  )
+
+  test('media upload failure 404 still falls back to local data URL encoding', async () => {
+    stubCanvasEncoding()
+    uploadPersonaMedia.mockRejectedValueOnce(new ApiError('missing', 404))
+    const { container } = renderEditor()
+    await waitForEditor()
+    const input = container.querySelector(
+      '[data-as="persona-avatar-picker"] input[type="file"]',
+    ) as HTMLInputElement
+    fireEvent.change(input, {
+      target: {
+        files: [new File(['avatar'], 'avatar.png', { type: 'image/png' })],
+      },
+    })
+    await acceptCrop()
+    await waitFor(() => expect(uploadPersonaMedia).toHaveBeenCalled())
+    expect(await screen.findByText(/Upload is unavailable/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        container.querySelector('img[src="data:image/webp;base64,AAAA"]'),
+      ).toBeInTheDocument(),
+    )
+  })
+
+  test('media_disabled 503 still falls back to local data URL encoding', async () => {
+    stubCanvasEncoding()
+    uploadPersonaMedia.mockRejectedValueOnce(
+      new ApiError('media disabled', 503, {
+        code: 'media_disabled',
+        message: 'persona media is disabled',
+      }),
+    )
+    const { container } = renderEditor()
+    await waitForEditor()
+    const input = container.querySelector(
+      '[data-as="persona-avatar-picker"] input[type="file"]',
+    ) as HTMLInputElement
+    fireEvent.change(input, {
+      target: {
+        files: [new File(['avatar'], 'avatar.png', { type: 'image/png' })],
+      },
+    })
+    await acceptCrop()
+    await waitFor(() => expect(uploadPersonaMedia).toHaveBeenCalled())
+    expect(await screen.findByText(/Persona media is disabled/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        container.querySelector('img[src="data:image/webp;base64,AAAA"]'),
+      ).toBeInTheDocument(),
+    )
   })
 
   test('oversize images are rejected before upload', async () => {

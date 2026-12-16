@@ -59,9 +59,13 @@ by canonical re-encode, downscales to the contract caps, stores canonical bytes
 plus a thumbnail, and returns `PersonaMediaAssetRead` (`asset_id`, `kind`,
 `url`, `thumb_url`, `width`, `height`, `bytes`, `content_type`, `sha256`).
 `GET /api/v1/personas/media/{asset_id}` and `/thumb` serve the image only to
-the session user who owns the asset or can see a persona that references it,
-with `Cache-Control: private, max-age=31536000, immutable`, ETag/304 and
-`X-Content-Type-Options: nosniff`; a foreign or unknown asset is a hidden 404.
+the session user who owns the asset or can see a persona/draft that references
+it (admins also see assets referenced only by a staged system draft), with
+`Cache-Control: private, max-age=31536000, immutable`, ETag/304 and
+`X-Content-Type-Options: nosniff`; a foreign, non-admin draft-only or unknown
+asset is a hidden 404. Media GETs are profile-binding exempt for GET/HEAD only
+so browser `<img>` loads work, while the upload POST stays profile-bound and
+desktop shell-token gated.
 Persona create/update/admin/draft DTOs accept avatar `{asset_id, url?}` and
 tags `asset_id`/`url` alongside `data_url`/`image_url`; unknown, foreign or
 kind-mismatched references are typed 422s, and list/bootstrap responses expose

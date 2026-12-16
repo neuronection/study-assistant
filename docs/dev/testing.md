@@ -95,7 +95,8 @@ real backend booted by the suite:
   the app; `mock_provider.py` stands in for an AI provider so no external call
   is made; `state.ts` holds shared helpers.
 - Specs are numbered by flow (`01-boot`, `02-chat`, `03-material`, `04-quiz`,
-  `05-ask`, `06-tree-sidebar`, `07-discovery`, `08-extensions`). They exist to
+  `05-ask`, `06-tree-sidebar`, `07-discovery`, `08-extensions`,
+  `09-personas`). They exist to
   catch real-browser regressions that jsdom cannot see — for example the
   unlayered-CSS bug where a sidebar had zero computed size in a real build
   while unit tests stayed green. The MCP spec registers an inert HTTP
