@@ -8,12 +8,22 @@ gate. Version content is immutable; every save returns the new version.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
-from typing import Any, NotRequired, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 _LOCALE_PATTERN = r"^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+_LOCALE_PATTERN_RE = re.compile(_LOCALE_PATTERN)
+PERSONA_LOCALIZE_MAX_TARGETS = 5
 
 
 class _Closed(BaseModel):
@@ -115,7 +125,9 @@ class PersonaLocaleIn(_Closed):
     description: str = Field(default="", max_length=120)
     language_notes: str = Field(default="", max_length=500)
     prompt_template: str | None = None
-    # `source` is server-controlled provenance; clients cannot set it.
+    # `source` accepts only the machine provenance marker; authored/review
+    # provenance stays server-controlled (ADR-0087).
+    source: str | None = Field(default=None, max_length=32)
 
 
 class PersonaLocaleOut(BaseModel):
@@ -306,6 +318,70 @@ class PersonaBootstrapOut(BaseModel):
     pinned: PersonaOut | None = None
     tool_catalog: list[PersonaToolCatalogEntryOut] = Field(default_factory=list)
     unavailable_tools: list[PersonaToolCatalogEntryOut] = Field(default_factory=list)
+    localize_available: bool = False
+    localize_disabled_reason: Literal["disabled", "unassigned"] | None = None
+
+
+class PersonaLocalizeSourceIn(_Closed):
+    name: str = Field(min_length=1, max_length=40)
+    description: str = Field(max_length=120)
+    language_notes: str = Field(max_length=500)
+
+
+class PersonaLocalizeIn(_Closed):
+    source_locale: str = Field(min_length=2, max_length=35, pattern=_LOCALE_PATTERN)
+    source: PersonaLocalizeSourceIn
+    target_locales: list[str] = Field(min_length=1, max_length=PERSONA_LOCALIZE_MAX_TARGETS)
+    phi_attestation: bool | None = None
+    persona_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @field_validator("target_locales")
+    @classmethod
+    def _validate_target_codes(cls, value: list[str]) -> list[str]:
+        for code in value:
+            if (
+                not isinstance(code, str)
+                or len(code) < 2
+                or len(code) > 35
+                or _LOCALE_PATTERN_RE.match(code) is None
+            ):
+                raise ValueError("target locales must be valid locale tags")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_target_set(self) -> PersonaLocalizeIn:
+        if len(set(self.target_locales)) != len(self.target_locales):
+            raise ValueError("target locales must be distinct")
+        if self.source_locale in self.target_locales:
+            raise ValueError("target locales must differ from the source locale")
+        return self
+
+
+class PersonaLocalizationPayload(TypedDict):
+    locale: str
+    name: str
+    description: str
+    language_notes: str
+    source: Literal["machine"]
+    warnings: NotRequired[list[str]]
+
+
+class PersonaLocalizationOut(BaseModel):
+    locale: str
+    name: str
+    description: str
+    language_notes: str
+    source: Literal["machine"] = "machine"
+    warnings: list[str] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_none(self, handler: Any) -> PersonaLocalizationPayload:
+        data = handler(self)
+        return {key: value for key, value in data.items() if value is not None}  # type: ignore[return-value]
+
+
+class PersonaLocalizeOut(BaseModel):
+    localizations: list[PersonaLocalizationOut]
 
 
 class AdminPersonaPublishIn(_Closed):

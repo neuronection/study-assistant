@@ -21,7 +21,6 @@ from app.domain.models import (
     AiPersona,
     AiPersonaDefault,
     AiPersonaDraft,
-    AiPersonaLocale,
     AiPersonaVersion,
     InstanceSetting,
     Skill,
@@ -298,24 +297,28 @@ def test_locale_source_cannot_be_forged_and_unchanged_machine_is_preserved(
     persona_id = created["id"]
     forged = client.patch(
         f"/api/v1/personas/{persona_id}",
-        json={"locales": [{"locale": "de", "name": "Deutsch", "source": "machine"}]},
+        json={"locales": [{"locale": "de", "name": "Deutsch", "source": "authored"}]},
     )
     assert forged.status_code == 422
-    ok = client.patch(
+    assert forged.json()["detail"]["code"] == "locale_invalid"
+    machine = client.patch(
         f"/api/v1/personas/{persona_id}",
-        json={"locales": [{"locale": "de", "name": "Deutsch", "description": "Text"}]},
+        json={
+            "locales": [
+                {
+                    "locale": "de",
+                    "name": "Deutsch",
+                    "description": "Text",
+                    "source": "machine",
+                }
+            ]
+        },
     )
-    assert ok.status_code == 200, ok.text
-    assert ok.json()["locales"][0]["source"] == "authored"
+    assert machine.status_code == 200, machine.text
+    assert machine.json()["locales"][0]["source"] == "machine"
 
-    # Server-side translation marks the row machine; an unchanged write (no
-    # source field, same content) preserves it, while changing content reverts
-    # provenance to authored.
-    with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
-        row = session.scalars(select(AiPersonaLocale).where(AiPersonaLocale.locale == "de")).first()
-        assert row is not None
-        row.source = "machine"
-        session.commit()
+    # An unchanged write (no source field, same content) preserves machine
+    # provenance, while changing content reverts provenance to authored.
     unchanged = client.patch(
         f"/api/v1/personas/{persona_id}",
         json={"locales": [{"locale": "de", "name": "Deutsch", "description": "Text"}]},

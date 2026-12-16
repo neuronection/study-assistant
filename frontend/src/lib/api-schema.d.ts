@@ -223,6 +223,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/personas/localize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Localize Persona */
+        post: operations["admin_localize_persona_api_v1_admin_personas_localize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/personas/{persona_id}": {
         parameters: {
             query?: never;
@@ -5735,6 +5752,23 @@ export interface paths {
         /** Put Persona Default */
         put: operations["put_persona_default_api_v1_personas_default_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personas/localize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Localize Persona Route */
+        post: operations["localize_persona_route_api_v1_personas_localize_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12218,6 +12252,13 @@ export interface components {
             default?: components["schemas"]["PersonaOut"] | null;
             /** Enabled */
             enabled: boolean;
+            /**
+             * Localize Available
+             * @default false
+             */
+            localize_available: boolean;
+            /** Localize Disabled Reason */
+            localize_disabled_reason?: ("disabled" | "unassigned") | null;
             /** Personas */
             personas?: components["schemas"]["PersonaOut"][];
             pinned?: components["schemas"]["PersonaOut"] | null;
@@ -12507,6 +12548,8 @@ export interface components {
             name: string;
             /** Prompt Template */
             prompt_template?: string | null;
+            /** Source */
+            source?: string | null;
         };
         /** PersonaLocaleOut */
         PersonaLocaleOut: {
@@ -12542,6 +12585,51 @@ export interface components {
             stale?: boolean | null;
             /** Status */
             status: string;
+        };
+        PersonaLocalizationOut: components["schemas"]["PersonaLocalizationPayload"];
+        /** PersonaLocalizationPayload */
+        PersonaLocalizationPayload: {
+            /** Description */
+            description: string;
+            /** Language Notes */
+            language_notes: string;
+            /** Locale */
+            locale: string;
+            /** Name */
+            name: string;
+            /**
+             * Source
+             * @constant
+             */
+            source: "machine";
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** PersonaLocalizeIn */
+        PersonaLocalizeIn: {
+            /** Persona Id */
+            persona_id?: string | null;
+            /** Phi Attestation */
+            phi_attestation?: boolean | null;
+            source: components["schemas"]["PersonaLocalizeSourceIn"];
+            /** Source Locale */
+            source_locale: string;
+            /** Target Locales */
+            target_locales: string[];
+        };
+        /** PersonaLocalizeOut */
+        PersonaLocalizeOut: {
+            /** Localizations */
+            localizations: components["schemas"]["PersonaLocalizationOut"][];
+        };
+        /** PersonaLocalizeSourceIn */
+        PersonaLocalizeSourceIn: {
+            /** Description */
+            description: string;
+            /** Language Notes */
+            language_notes: string;
+            /** Name */
+            name: string;
         };
         /** PersonaMediaAssetRead */
         PersonaMediaAssetRead: {
@@ -17269,6 +17357,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonaDefaultOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_localize_persona_api_v1_admin_personas_localize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaLocalizeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaLocalizeOut"];
                 };
             };
             /** @description Validation Error */
@@ -29044,6 +29165,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonaDefaultOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    localize_persona_route_api_v1_personas_localize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaLocalizeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaLocalizeOut"];
                 };
             };
             /** @description Validation Error */

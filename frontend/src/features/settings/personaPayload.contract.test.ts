@@ -232,4 +232,31 @@ describe('persona editor real payload contract fixture', () => {
     expect(payload.default_locale).toBe('fr-CA')
     expect(payload.locales?.[0]?.locale).toBe('fr-CA')
   })
+
+  test('machine locale provenance maps to the API and authored rows omit it', () => {
+    const payload = buildPersonaSavePayload({
+      ...form,
+      locales: [
+        {
+          locale: 'fr',
+          name: 'Coach',
+          description: '',
+          language_notes: '',
+          source: 'machine',
+        },
+        {
+          locale: 'de',
+          name: 'Coach',
+          description: '',
+          language_notes: '',
+          source: 'authored',
+        },
+      ],
+    })
+    expect(payload.locales?.[0]).toMatchObject({
+      locale: 'fr',
+      source: 'machine',
+    })
+    expect(payload.locales?.[1]).not.toHaveProperty('source')
+  })
 })

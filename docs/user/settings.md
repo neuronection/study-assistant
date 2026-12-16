@@ -136,7 +136,17 @@ The Tools tab gathers every web-facing and indexing surface:
   language** and add/remove locale controls. Machine-translated rows keep
   their provenance and can be marked reviewed; the **Skills** row is a
   disclosure that says skills are not configurable in this release and lists
-  any preserved saved skill keys (it is not an editable section). User-authored
+  any preserved saved skill keys (it is not an editable section). When the
+  operator enables the `persona_localize` task (`ai.personas_localize_enabled`,
+  off by default), **Generate from `<source language>`** opens a target-locale
+  selector (up to five, excluding the source), sends only the source name,
+  description and language notes to the configured provider, and fills the
+  chosen rows as unsaved `machine` drafts marked **AI-generated — review**.
+  The source row is never overwritten, existing localized rows require an
+  explicit overwrite confirmation, errors appear per locale with retry, and
+  generation never saves or publishes; publishing unreviewed machine locales
+  requires the acknowledgement checkbox in the publish dialog. Disabled or
+  unassigned states explain why generation is unavailable. User-authored
   fields use automatic text direction and mixed-direction strings are isolated
   with `bdi`. See [Chat with your tutor](chat.md).
 

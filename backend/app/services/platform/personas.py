@@ -2255,11 +2255,15 @@ def validate_locales(
         if len(notes) > PERSONA_NOTES_MAX:
             raise PersonaError("locale_invalid", "localized language notes are too long")
         supplied_source = entry.get("source")
-        if supplied_source is not None and not allow_source:
-            raise PersonaError("locale_invalid", "locale source is server-controlled")
-        source = str(supplied_source or ContentLocaleSource.AUTHORED.value)
-        if source not in {item.value for item in ContentLocaleSource}:
-            raise PersonaError("locale_invalid", "locale source must be authored or machine")
+        source = ContentLocaleSource.AUTHORED.value
+        if supplied_source is not None:
+            if not isinstance(supplied_source, str) or supplied_source not in {
+                item.value for item in ContentLocaleSource
+            }:
+                raise PersonaError("locale_invalid", "locale source must be authored or machine")
+            if not allow_source and supplied_source != ContentLocaleSource.MACHINE.value:
+                raise PersonaError("locale_invalid", "locale source is server-controlled")
+            source = supplied_source
         cleaned.append(
             {
                 "locale": locale,
@@ -3092,9 +3096,11 @@ def update_persona(
     )
     if locales is not None:
         clean_locales = validate_locales(list(locales))
-        # Locale provenance is server-controlled: an ordinary write never
-        # supplies `source`, so it is authored unless the unchanged content
-        # carries forward previously stored machine provenance.
+        # Locale provenance is server-controlled: a client may mark a row as
+        # machine-generated, never authored/reviewed. Unchanged content
+        # carries forward stored provenance; new or changed authored rows are
+        # authored. Reviews are cleared in _write_locales when content or the
+        # source-locale hash changes.
         source_hash = _locale_source_hash(
             default_locale=resolved_default_locale,
             name=resolved_name,
@@ -3103,7 +3109,9 @@ def update_persona(
         )
         for entry in clean_locales:
             previous_row = previous_locales.get(entry["locale"])
-            if (
+            if entry["source"] == ContentLocaleSource.MACHINE.value:
+                entry["source"] = ContentLocaleSource.MACHINE.value
+            elif (
                 previous_row is not None
                 and previous_row.content_hash == _locale_content_hash(entry)
                 and previous_row.source_hash == source_hash

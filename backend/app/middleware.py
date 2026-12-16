@@ -66,6 +66,8 @@ def api_bucket_for(scope: dict[str, Any]) -> str | None:
     path: str = scope.get("path", "")
     if not path.startswith("/api/"):
         return None
+    if path in {"/api/v1/personas/localize", "/api/v1/admin/personas/localize"}:
+        return "AI"
     if path.endswith(_AUTH_BUCKET_SUFFIXES):
         return "AUTH"
     if path.startswith(_AI_BUCKET_PREFIXES):

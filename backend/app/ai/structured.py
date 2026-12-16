@@ -75,6 +75,17 @@ class ItemsOut(LooseObject):
     items: list[DiscoveredItem] | None = None
 
 
+class PersonaLocalizationOut(LooseObject):
+    locale: str | None = None
+    name: str | None = None
+    description: str | None = None
+    language_notes: str | None = None
+
+
+class PersonaLocalizeOut(LooseObject):
+    localizations: list[PersonaLocalizationOut] | None = None
+
+
 def dump_structured(result: Any) -> dict[str, Any]:
     if hasattr(result, "model_dump"):
         return dict(result.model_dump())
