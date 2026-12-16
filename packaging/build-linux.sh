@@ -46,7 +46,7 @@ if [[ "$TARGET" == "deb" || "$TARGET" == "all" ]]; then
   echo "==> Assembling .deb tree"
   rm -rf "$STAGE"
   mkdir -p "$STAGE/usr/lib/$APP" "$STAGE/usr/bin" \
-    "$STAGE/usr/share/applications" "$STAGE/usr/share/icons/hicolor/scalable/apps" \
+    "$STAGE/usr/share/applications" "$STAGE/usr/share/icons/hicolor/512x512/apps" \
     "$STAGE/DEBIAN"
   install_bundle "$STAGE/usr/lib/$APP"
 
@@ -100,7 +100,7 @@ Keywords=study;notes;flashcards;quiz;tutor;
 StartupWMClass=$APP
 EOF
 
-  cp "$ROOT/assets/icon.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/$APP.svg"
+  cp "$ROOT/assets/icon-512.png" "$STAGE/usr/share/icons/hicolor/512x512/apps/$APP.png"
 
   cat > "$STAGE/DEBIAN/control" <<EOF
 Package: $APP
@@ -126,7 +126,7 @@ if [[ "$TARGET" == "appimage" || "$TARGET" == "all" ]]; then
   echo "==> Assembling AppDir"
   rm -rf "$APPDIR"
   mkdir -p "$APPDIR/usr/lib" "$APPDIR/usr/share/applications" \
-    "$APPDIR/usr/share/icons/hicolor/scalable/apps"
+    "$APPDIR/usr/share/icons/hicolor/512x512/apps"
   install_bundle "$APPDIR/usr/lib/$APP"
 
   collect_libs() {
@@ -183,8 +183,8 @@ if [[ "$TARGET" == "appimage" || "$TARGET" == "all" ]]; then
       | sed "s|$EXTRA|@APPDIR@/usr/lib/sa-extra|g" > "$EXTRA/pixbuf/loaders.cache.in"
   fi
 
-  cp "$ROOT/assets/icon.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP.svg"
-  cp "$ROOT/assets/icon.svg" "$APPDIR/$APP.svg"
+  cp "$ROOT/assets/icon-512.png" "$APPDIR/usr/share/icons/hicolor/512x512/apps/$APP.png"
+  cp "$ROOT/assets/icon-512.png" "$APPDIR/$APP.png"
   cat > "$APPDIR/$APP.desktop" <<EOF
 [Desktop Entry]
 Type=Application
