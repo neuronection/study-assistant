@@ -1,5 +1,5 @@
 const CACHE = 'sa-shell-v1'
-const SHELL = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest']
+const SHELL = ['/', '/index.html', '/icon-512.png', '/manifest.webmanifest']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)))

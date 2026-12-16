@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Sync canonical brand assets (assets/*, vendored exact copies from the approved
-# Neuronection brand kit) to derived runtime copies in frontend/public/.
+# Sync canonical brand assets (assets/*, vendored exact copies of the approved
+# Neuronection brand kit's matte 3D PNG renders and web rasters) to derived
+# runtime copies in frontend/public/.
 #
 # Usage:
 #   bash scripts/sync-brand.sh          # copy canonical files + derive PWA icons
@@ -21,10 +22,12 @@ elif [[ $# -gt 0 ]]; then
 fi
 
 COPIES=(
-  "icon.svg"
+  "icon-512.png"
+  "icon-192.png"
+  "icon-32.png"
+  "icon-16.png"
   "favicon.ico"
   "apple-touch-icon.png"
-  "icon-512.png"
 )
 
 PYTHON="$ROOT/.venv/bin/python"
@@ -34,6 +37,9 @@ fi
 
 if [[ "$CHECK" == "1" ]]; then
   status=0
+  if ! "$PYTHON" "$ROOT/scripts/gen-brand-pwa.py" --check; then
+    status=1
+  fi
   for name in "${COPIES[@]}"; do
     src="$ROOT/assets/$name"
     dst="$ROOT/frontend/public/$name"
@@ -50,14 +56,12 @@ if [[ "$CHECK" == "1" ]]; then
       echo "sync-brand: OK frontend/public/$name"
     fi
   done
-  if ! "$PYTHON" "$ROOT/scripts/gen-brand-pwa.py" --check; then
-    status=1
-  fi
   exit "$status"
 fi
+
+"$PYTHON" "$ROOT/scripts/gen-brand-pwa.py"
 
 for name in "${COPIES[@]}"; do
   cp "$ROOT/assets/$name" "$ROOT/frontend/public/$name"
   echo "sync-brand: assets/$name -> frontend/public/$name"
 done
-"$PYTHON" "$ROOT/scripts/gen-brand-pwa.py"
