@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icon.svg" width="120" height="120" alt="Study Assistant logo">
+<img src="assets/icon-512.png" width="120" height="120" alt="Study Assistant logo">
 
 # Study Assistant
 ### Local-first, AI-powered study workbench
@@ -474,7 +474,7 @@ its reasoning, and you in control of your information.
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="https://neuronection.com/logos/study.svg?v=3" height="34" alt="Study Assistant">
+      <img src="https://neuronection.com/logos/study.png?v=4" height="34" alt="Study Assistant">
       <br>
       <a href="https://neuronection.com/en/study/"><strong>Study Assistant</strong> <sub>· this repo</sub></a>
       <br><sub>A local-first study workbench, in browser or on desktop — AI-powered course library, handwriting, chat and practice; math-first, subject-agnostic.</sub>

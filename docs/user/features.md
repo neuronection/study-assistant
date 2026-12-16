@@ -181,7 +181,7 @@ P0/P1/P2 refer to the product plan (vision tiers). "—" means not started; see
   levels as `skipped_folders`; NodeWorkspace materials-tab folder menu
   "Mirror folder structure into nodes" shows created/reused + skipped counts
 - ✅ Course workspace selector in the nav rail (**2026-08-26 consolidation**): one
-  **course hub** under a logo header (mark + wordmark, links home) — a
+  **course hub** under a logo header (approved matte PNG mark + wordmark, links home) — a
   popover switcher ("Select a course" placeholder when nothing is picked; rows with
   color-letter tile, subject + material count; fuzzy search box when >5 courses;
   All-courses row inside the listbox; Courses footer link) whose entries set the

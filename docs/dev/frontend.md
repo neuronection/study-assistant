@@ -27,20 +27,27 @@ mirrors the root release version.
 
 ## Brand assets
 
-Canonical brand files are vendored byte-identically in `assets/` from the
-approved Neuronection brand kit (`study-assistant/logos/symbol-flat.svg` →
-`assets/icon.svg`, plus `favicon.ico`, `apple-touch-icon.png`, `icon-512.png`
-and `study-1280.png`). Never hand-edit derived files: `bash scripts/sync-brand.sh`
-copies the mapped files to `frontend/public/` and derives `icon-192.png`
-(LANCZOS resize from the approved 512) and `icon-maskable-512.png` (approved
-mark scaled to 0.64 on the approved study navy `#172f44`, opaque RGB) via
-`scripts/gen-brand-pwa.py`. The script requires Python 3 with Pillow (the repo
-`.venv` or the system interpreter). `bash scripts/sync-brand.sh --check`
-verifies copied bytes and regenerated PWA output without rewriting. The PWA and
-browser palette uses the approved study teal `#2f8d84` for `theme-color` and
-manifest `theme_color`, and `#172f44` for manifest `background_color`.
+Public brand exposure uses the approved Neuronection matte 3D PNG renders and
+raster derivatives only: no SVG logo or favicon files ship in `assets/` or
+`frontend/public/` (SVG sources stay in the private dev kit). Canonical
+`assets/` files are vendored byte-identically from the approved brand kit:
+`icon-512.png` (`study-512.png`), `study-1280.png`, `icon-32.png`,
+`icon-16.png`, `favicon.ico` and `apple-touch-icon.png`, plus deterministic
+`icon-192.png` (LANCZOS resize from the approved 512). Never hand-edit derived
+files: `bash scripts/sync-brand.sh` copies `icon-512.png`, `icon-192.png`,
+`icon-32.png`, `icon-16.png`, `favicon.ico` and `apple-touch-icon.png` to
+`frontend/public/`, and derives `assets/icon-192.png` plus
+`frontend/public/icon-maskable-512.png` (approved mark scaled to 0.64 on the
+approved study navy `#172f44`, opaque RGB) via `scripts/gen-brand-pwa.py`. The
+script requires Python 3 with Pillow (the repo `.venv` or the system
+interpreter). `bash scripts/sync-brand.sh --check` verifies copied bytes and
+regenerated output without rewriting. The PWA and browser palette uses the
+approved study teal `#2f8d84` for `theme-color` and manifest `theme_color`, and
+`#172f44` for manifest `background_color`; `frontend/index.html` links the 32
+and 16 px PNG favicons, `/favicon.ico` and `/apple-touch-icon.png`.
 `frontend/src/brand-assets.test.ts` pins the canonical/derived hashes,
-dimensions, modes, manifest icon links and SVG self-containment.
+dimensions, modes, byte-equality, manifest/HTML links and the absence of SVG
+logo files.
 
 ## Routing
 

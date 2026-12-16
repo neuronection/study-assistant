@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Derive deterministic PWA icons from the approved canonical 512 px render.
+"""Derive deterministic brand raster icons from the approved canonical 512 px render.
 
 Canonical source: assets/icon-512.png (approved study-assistant study-512.png).
 Outputs:
-  frontend/public/icon-192.png          LANCZOS resize to 192x192
-  frontend/public/icon-maskable-512.png 512x512 opaque RGB, approved mark
-                                        scaled to 0.64 and centered on the
-                                        approved study navy #172f44
+  assets/icon-192.png                    LANCZOS resize to 192x192
+  frontend/public/icon-maskable-512.png  512x512 opaque RGB, approved mark
+                                         scaled to 0.64 and centered on the
+                                         approved study navy #172f44
 
 Requires Python 3 and Pillow (install with `pip install Pillow`; the repo
 `.venv` or the system interpreter both work). Run via scripts/sync-brand.sh,
@@ -28,7 +28,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "assets" / "icon-512.png"
 OUT_DIR = ROOT / "frontend" / "public"
-ICON_192 = OUT_DIR / "icon-192.png"
+ICON_192 = ROOT / "assets" / "icon-192.png"
 ICON_MASKABLE_512 = OUT_DIR / "icon-maskable-512.png"
 
 # Approved study palette / PWA maskable recipe.
@@ -107,8 +107,8 @@ def _check_outputs() -> int:
 
 
 def _write_outputs() -> int:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
     for path, (data, _size, _mode) in expected_outputs().items():
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         print(f"sync-brand: assets/icon-512.png -> {path.relative_to(ROOT)} (derived)")
     return 0
