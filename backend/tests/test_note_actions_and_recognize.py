@@ -248,11 +248,23 @@ def test_chat_includes_latest_notes_context() -> None:
             },
         )
         material_file = ("sub.txt", b"u-substitution replaces the inner function.", "text/plain")
-        client.post(
+        uploaded = client.post(
             "/api/v1/materials",
             params={"course_id": course.json()["id"]},
             files={"file": material_file},
         )
+        material_id = uploaded.json()["material"]["id"]
+        deadline = time.monotonic() + 7.5
+        while time.monotonic() < deadline:
+            job_summary = client.get("/api/v1/jobs/summary").json()
+            material_state = client.get(f"/api/v1/materials/{material_id}").json()
+            if (
+                int(job_summary.get("queued", 0)) == 0
+                and int(job_summary.get("running", 0)) == 0
+                and material_state["material"]["status"] in {"ready", "failed"}
+            ):
+                break
+            time.sleep(0.05)
         session = client.post("/api/v1/chat/sessions", json={}).json()
         client.post(
             f"/api/v1/chat/sessions/{session['id']}/messages",

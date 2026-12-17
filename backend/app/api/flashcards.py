@@ -1,13 +1,15 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..ai.gateway import ProviderError, TaskUnassigned
-from ..core.vocab import FlashcardKind, WsTopic
+from ..core.vocab import FlashcardKind, OperationResultKind, OperationStatus, WsTopic
 from ..domain.models import (
     Exercise,
     Extraction,
@@ -15,6 +17,7 @@ from ..domain.models import (
     Material,
     Mistake,
     Note,
+    OperationLedger,
     Question,
     ReviewLog,
     utcnow,
@@ -24,6 +27,17 @@ from ..pipelines.flashcards import FlashcardsError, FlashcardsService, validate_
 from ..scheduling import fsrs
 from ..services.knowledge.context import ContextError, ContextParams, ContextResolver
 from ..services.knowledge.tree import TreeError, TreeService
+from ..services.platform import evidence as evidence_service
+from ..services.platform.evidence import (
+    CARD_CREATE_ACTION,
+    EvidenceConflict,
+    EvidenceError,
+    EvidenceNotFound,
+    EvidenceOperationUnavailable,
+    EvidenceUnavailable,
+    link_card_evidence,
+    load_owner_evidence_links,
+)
 from ..services.platform.generation_language import language_for_generation
 from ..services.platform.profiles import ensure_default_profile
 from ..services.study import fsrs_settings
@@ -33,7 +47,9 @@ from ..services.study.cards import (
     create_card_exercise,
 )
 from ..services.study.exercise_kinds import CARD_KINDS
+from .api_errors import raise_api_error
 from .deps import get_session
+from .evidence import EvidenceLinksOut, evidence_link_out
 
 router = APIRouter(prefix="/flashcards", tags=["flashcards"])
 
@@ -58,6 +74,8 @@ class CardIn(BaseModel):
     back_md: str = Field(min_length=1, max_length=2000)
     course_id: str
     node_id: str | None = None
+    evidence_ids: list[str] | None = Field(default=None, max_length=10)
+    client_operation_id: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 class CardOut(BaseModel):
@@ -238,29 +256,227 @@ def generate_cards(
     ]
 
 
+def _replay_card_ledger(
+    session: Session,
+    *,
+    existing: Any,
+    digest: str,
+    version: str,
+    profile_id: str,
+) -> CardOut:
+    result_id = evidence_service.verify_operation_ledger_replay(
+        existing=existing,
+        digest=digest,
+        version=version,
+        result_kind=OperationResultKind.CARD,
+    )
+    card = session.scalar(
+        select(Exercise)
+        .options(selectinload(Exercise.steps))
+        .where(
+            Exercise.id == result_id,
+            Exercise.profile_id == profile_id,
+            Exercise.kind.in_(CARD_KINDS),
+        )
+    )
+    if card is None:
+        raise EvidenceOperationUnavailable("operation result is unavailable")
+    state = session.scalar(select(FsrsState).where(FsrsState.card_id == card.id))
+    return card_out(card, state)
+
+
+def _replay_card_response(
+    request: Request,
+    session: Session,
+    *,
+    existing: Any,
+    digest: str,
+    version: str,
+    profile_id: str,
+) -> CardOut:
+    try:
+        return _replay_card_ledger(
+            session,
+            existing=existing,
+            digest=digest,
+            version=version,
+            profile_id=profile_id,
+        )
+    except EvidenceUnavailable as error:
+        raise_api_error(request, 503, "evidence_unavailable", str(error))
+    except EvidenceOperationUnavailable as error:
+        raise_api_error(request, 409, "operation_unavailable", str(error))
+    except EvidenceConflict as error:
+        raise_api_error(request, 409, "operation_conflict", str(error))
+
+
 @router.post("", response_model=CardOut, status_code=201)
-def create_card(body: CardIn, session: Session = Depends(get_session)) -> CardOut:
+def create_card(
+    body: CardIn,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> CardOut:
     profile = ensure_default_profile(session)
     draft = {"kind": body.kind, "front_md": body.front_md, "back_md": body.back_md}
     problems = validate_card(draft, 0)
     if problems:
         raise HTTPException(status_code=422, detail="; ".join(problems))
+    digest: str | None = None
+    version: str | None = None
+    if body.client_operation_id is not None:
+        canonical = evidence_service.canonical_card_create_bytes(
+            kind=body.kind.value,
+            front_md=body.front_md,
+            back_md=body.back_md,
+            course_id=body.course_id,
+            node_id=body.node_id,
+            evidence_ids=body.evidence_ids or [],
+        )
+        try:
+            digest, version = evidence_service.request_mac_for_payload(canonical)
+        except EvidenceUnavailable as error:
+            raise_api_error(request, 503, "evidence_unavailable", str(error))
+        existing = evidence_service.find_operation_ledger(
+            session,
+            profile_id=profile.id,
+            action=CARD_CREATE_ACTION,
+            client_operation_id=body.client_operation_id,
+        )
+        if existing is not None:
+            return _replay_card_response(
+                request,
+                session,
+                existing=existing,
+                digest=digest,
+                version=version,
+                profile_id=profile.id,
+            )
     try:
         node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-    card = create_card_exercise(
-        session,
-        profile_id=profile.id,
-        course_id=body.course_id,
-        node_id=node_id,
-        kind=body.kind,
-        front=[{"type": "text", "md": body.front_md}],
-        back=[{"type": "text", "md": body.back_md}],
-        source="manual",
-    )
+    if body.client_operation_id is None:
+        card = create_card_exercise(
+            session,
+            profile_id=profile.id,
+            course_id=body.course_id,
+            node_id=node_id,
+            kind=body.kind,
+            front=[{"type": "text", "md": body.front_md}],
+            back=[{"type": "text", "md": body.back_md}],
+            source="manual",
+        )
+        if body.evidence_ids:
+            try:
+                link_card_evidence(
+                    session,
+                    profile_id=profile.id,
+                    card_id=card.id,
+                    evidence_ids=body.evidence_ids,
+                )
+            except EvidenceNotFound as error:
+                raise HTTPException(status_code=404, detail="evidence not found") from error
+            except EvidenceError as error:
+                raise HTTPException(status_code=422, detail=str(error)) from error
+        session.commit()
+        return card_out(card, None)
+    assert digest is not None and version is not None
+    try:
+        with session.begin_nested():
+            card = create_card_exercise(
+                session,
+                profile_id=profile.id,
+                course_id=body.course_id,
+                node_id=node_id,
+                kind=body.kind,
+                front=[{"type": "text", "md": body.front_md}],
+                back=[{"type": "text", "md": body.back_md}],
+                source="manual",
+            )
+            if body.evidence_ids:
+                try:
+                    link_card_evidence(
+                        session,
+                        profile_id=profile.id,
+                        card_id=card.id,
+                        evidence_ids=body.evidence_ids,
+                    )
+                except EvidenceNotFound as error:
+                    raise HTTPException(status_code=404, detail="evidence not found") from error
+                except EvidenceError as error:
+                    raise HTTPException(status_code=422, detail=str(error)) from error
+            session.add(
+                OperationLedger(
+                    profile_id=profile.id,
+                    action=CARD_CREATE_ACTION,
+                    client_operation_id=body.client_operation_id,
+                    request_digest=digest,
+                    request_mac_version=version,
+                    status=OperationStatus.COMPLETED.value,
+                    result_kind=OperationResultKind.CARD.value,
+                    result_id=card.id,
+                )
+            )
+            session.flush()
+    except HTTPException:
+        raise
+    except IntegrityError:
+        session.rollback()
+        existing = evidence_service.find_operation_ledger(
+            session,
+            profile_id=profile.id,
+            action=CARD_CREATE_ACTION,
+            client_operation_id=body.client_operation_id,
+        )
+        if existing is None:
+            raise_api_error(
+                request,
+                503,
+                "evidence_unavailable",
+                "idempotent operation could not be completed",
+            )
+        return _replay_card_response(
+            request,
+            session,
+            existing=existing,
+            digest=digest,
+            version=version,
+            profile_id=profile.id,
+        )
     session.commit()
     return card_out(card, None)
+
+
+@router.get("/{card_id}/evidence", response_model=EvidenceLinksOut)
+def get_card_evidence(
+    card_id: str,
+    request: Request,
+    response: Response,
+    session: Session = Depends(get_session),
+) -> EvidenceLinksOut:
+    profile = ensure_default_profile(session)
+    try:
+        canonical_id = str(UUID(card_id))
+    except (AttributeError, TypeError, ValueError):
+        raise_api_error(request, 404, "card_not_found", "card not found")
+    card = session.scalar(
+        select(Exercise).where(
+            Exercise.id == canonical_id,
+            Exercise.profile_id == profile.id,
+            Exercise.kind.in_(CARD_KINDS),
+        )
+    )
+    if card is None:
+        raise_api_error(request, 404, "card_not_found", "card not found")
+    rows = load_owner_evidence_links(
+        session,
+        link_table="card_evidence",
+        owner_id=card.id,
+        profile_id=profile.id,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return EvidenceLinksOut(links=[evidence_link_out(link, evidence) for link, evidence in rows])
 
 
 @router.get("", response_model=list[CardOut])

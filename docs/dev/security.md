@@ -327,6 +327,152 @@ python3 "$DEV/scripts/generate-admin-routes.py" --repo-root . \
 python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
 ```
 
+## Evidence selection approvals (plan 115 S1 W2)
+
+- **Volatile only.** `POST /api/v1/evidence/preview` returns a one-time
+  `secrets.token_urlsafe(32)` approval token in a `Cache-Control: no-store`
+  body; the server keeps only its SHA-256 hash in the per-app in-memory
+  `EvidenceApprovalStore` (`app.state.evidence_approvals`). Pending entries
+  expire after 300 s, clear selection/passage payload and leave a 300 s
+  tombstone (unknown ⇒ 409 `approval_invalid`, expired ⇒ 410
+  `approval_expired`, consumed ⇒ 409 `approval_consumed`). A bounded periodic
+  sweeper (1 s interval, started/stopped with the app lifespan) and every
+  store operation purge all expired records, so payloads are cleared within
+  the TTL even without a request for that token. Caps (128 pending global /
+  16 per profile / 8 MiB / 256 entries) refuse new tokens with 429
+  `approval_capacity` without evicting unexpired entries; a per-profile
+  preview limiter (20 per 60 s, 2 concurrent) returns 429
+  `preview_rate_limited`. There is no approval table, no DB/backup/log/URL
+  exposure (sentinel-tested), and no durability or erasure claim for memory.
+- **Single-process topology.** The store is per-process; multi-worker
+  deployments must set `SA_EVIDENCE_APPROVAL_STORE=disabled` (and
+  `evidence_selection_enabled`/`evidence_theory_enabled` gate the new flows
+  with 503 `feature_disabled` while legacy continue and manual
+  `/evidence`/notes/cards/review paths keep working). Unknown tokens fail
+  closed. `apply_restore` clears the store before the DB swap and again
+  before returning; `DELETE /api/v1/profiles/{id}` clears that profile's
+  entries after success. Logout/logout-all requests also clear the caller's
+  entries (the auth session middleware is exempt on `/auth/*`, so the
+  request-id middleware re-resolves the caller before the endpoint revokes
+  it), and the auth user store clears the user's entries on user/account
+  deletion and every token-version/admin-invalidation mutation
+  (`apply_user_mutation`, `delete`, `set_password`, `set_active`,
+  `bump_token_version`). Non-profile/auth cascades therefore retain no
+  entries beyond the 300 s TTL; swap/core/OS-level memory capture remains an
+  operator concern, and the store cannot prove erasure from swap/hibernation.
+- **Keyed verification.** Request-payload digests use the sealed
+  `evidence:request-mac:v1` key and quote verification uses the dedicated
+  sealed `evidence:quote-mac:v1` key (`quote_mac`/`mac_key_version` on
+  `study_evidence`, hidden from API responses). Secret-store/key-version
+  failures fail closed as 503 `evidence_unavailable`; keys never enter the
+  DB or backups. Key creation distinguishes a missing slot (generate) from a
+  stored-but-unreadable value (fail closed without overwriting). Preview
+  ensures the quote key is loadable before issuing a token and send ensures
+  it before consuming; remote providers require a readable credential at
+  chain resolution (`provider_unavailable` at preview/send/job), while
+  explicitly local/keyless providers may resolve without one.
+- **Binding and rechecks.** Tokens bind profile/user/session/mode/intent/
+  canonical question/input snapshot (including quote MAC, locator and
+  verification state)/retention/provider chain digest/{continue history
+  digest}/{theory passage set digest}. Validation completes before
+  consumption; changing any bound field, provider, history-window evidence or
+  theory source (chunk/material/text) returns 409 `approval_stale` without
+  consuming; provider unavailability at send returns 409
+  `provider_unavailable` without consuming; a DB failure after consume
+  requires a new preview. The job handler and regenerate recheck the
+  persisted `approved_provider_digest` and linked evidence before any model
+  call, emitting `flow_failed` `approval_stale` with no model call on
+  mismatch. The resolved provider chain is pinned from that check through
+  the turn engine/job graph into `LLMGateway.stream_events` (with legacy
+  test/fake gateways continuing to resolve), so a provider assignment change
+  between the digest comparison and the model call cannot swap the chain.
+- **Validation errors and repr.** Validation errors map Pydantic error types
+  to fixed generic messages, drop attacker-controlled extra keys from `loc`,
+  use the `{code,message,errors,request_id}` envelope with
+  `Cache-Control: no-store` on preview/send/message routes, and never echo
+  submitted values (manual `/evidence` keeps its legacy shape but is
+  sanitized too). `ApprovalRecord.__repr__` includes only state/type/expiry
+  fields, never selection/question/passage payloads or tokens.
+- **Memory hygiene.** POSIX startup calls `setrlimit(RLIMIT_CORE, (0, 0))`
+  best-effort (`app.state.core_dumps_disabled`); swap/OS-level memory capture
+  is outside the application's control and remains an operator concern.
+- **Evidence lifecycle and deletion.** Profile/user deletion cascades DB rows
+  and clears approvals. Trash snapshots for notes/exercises/chats embed the
+  `study_evidence` rows referenced by their link rows (including `quote` and
+  `quote_mac` in `deleted_items.payload`, bounded to the 7-day trash TTL and
+  cascade-deleted with the profile); restore reuses a same-profile row,
+  reinserts a missing row with its original id/fields, validates link
+  references, rejects cross-profile snapshot or existing-id mismatches, and
+  keeps legacy snapshots without embedded rows working. The bounded,
+  deterministic, profile-scoped orphan sweep (`purge_orphan_evidence`, 500-row
+  batches, caller-owned transaction, no content logs) protects every evidence
+  id referenced by active unexpired trash snapshots — both embedded
+  `evidence_rows` and legacy link-table rows — with profile-checked, bounded,
+  malformed-safe payload scanning; purge/expiry releases protection. It locks
+  candidate rows (`FOR UPDATE` on PostgreSQL; SQLite write-lock serialization),
+  re-checks the registered `NOT EXISTS` predicate under lock, and link writes
+  lock the evidence rows (`FOR KEY SHARE` on PostgreSQL; SQLite write
+  serialization), so a concurrent committed link is seen and skipped while a
+  link arriving after the lock waits and fails FK cleanly instead of a
+  cascade-deleted link. One registered link-table list
+  (`EVIDENCE_LINK_TABLES`) drives reference checks; a future link table also
+  needs a migration with a profile-scoped composite CASCADE FK and trash
+  `_spec`/`_TABLE_REGISTRY` snapshot coverage. The sweep runs on the periodic
+  scan-scheduler maintenance seam started with the app lifespan (disable by
+  omitting the callback); sweep failures log only a fixed
+  `evidence_sweep_failed error_type=<class>` warning, never ids/payload/DB
+  text. `DELETE /api/v1/evidence/{id}` is owner-only under
+  session/profile/CSRF: malformed/foreign/unknown ids return a hidden 404
+  `evidence_not_found`, errors and 204 success are `Cache-Control: no-store`,
+  and DB cascades remove typed links across registered/future cascade-FK
+  tables. Deletion removes the stored row and its links only: independent
+  copies in chat markdown, note/card text, exports, backups, unexpired
+  in-memory preview approvals, and existing `deleted_items` snapshots are not
+  erased — a later restore of a trashed owner can reinsert the embedded
+  evidence row. `operation_ledger` rows also remain after delete/sweep, so an
+  old create `client_operation_id` replay returns 409 conflict
+  (`idempotent evidence result is missing`), never a false success; the ledger
+  purge window is a follow-up. No content is logged.
+- **Evidence retention downgrade, provenance reads and note/card idempotency.**
+  `PATCH /api/v1/evidence/{id}/retention` downgrade-only (`excerpt` →
+  `reference_only` → `redacted`) clears `quote`, `quote_mac`,
+  `mac_key_version`, `verification_state` and (for redacted) the locator, keeps
+  `safe_label`/targets/typed links, rejects upgrades with 409
+  `retention_upgrade_forbidden`, and returns hidden 404 `evidence_not_found`
+  for malformed/foreign/unknown ids with `Cache-Control: no-store` and the W2
+  structured request-id envelope (including 422 validation and 512 KiB body
+  cap). Locator clearing writes an explicit SQL `NULL` update, so legacy
+  JSON-`null` locators loaded as Python `None` cannot skip the update and
+  violate `redacted_locator_null`; data-only migration
+  `0049_normalize_evidence_locator` backfills existing JSON-`null` locators to
+  SQL NULL on SQLite and PostgreSQL with no schema/DDL change. Clearing is
+  irreversible and covers active stored fields only: independent copies,
+  exports, backups, existing trash snapshots, approvals and
+  `operation_ledger` rows are not erased, so no whole-system erasure is
+  claimed. Retention updates and note/card creates accept optional
+  `client_operation_id` and record keyed HMAC-SHA256 request MACs under
+  `evidence:request-mac:v1` in `operation_ledger` (`evidence.retention.update`,
+  `note.create`, `card.create`) with the canonical request payload (ordered
+  `evidence_ids` and all create fields included), key version, result
+  kind/id, savepoint unique-race rollback and fresh re-read; exact replays
+  return the current owned resource only when the MAC matches, changed
+  request bytes return 409 `operation_conflict`, wrong result kind/missing
+  results/cross-profile results return 409 `operation_unavailable`, legacy
+  callers without an operation id write no ledger row, and unavailable key
+  storage/unknown versions fail closed 503 `evidence_unavailable`.
+  Note/card resource creation, typed evidence links and the ledger row commit
+  in one transaction and roll back together when a link fails. Note/card
+  create Pydantic validation 422 responses keep the legacy sanitized list
+  shape with a top-level `request_id`, no input echo and
+  `Cache-Control: no-store`. `GET /api/v1/notes/{id}/evidence` and
+  `GET /api/v1/flashcards/{id}/evidence` return owned, profile-scoped typed
+  links ordered by ordinal/handle through the shared public serializer (4 KiB
+  quote preview with truncation/byte counts, retention masking, no MAC fields;
+  full allowed quote via `GET /evidence/{id}`, hidden 404
+  `note_not_found`/`card_not_found` for malformed/foreign/unknown ids,
+  no-store success/errors). Sensitive values are never written to ledger rows
+  or logs.
+
 ## The AI trust boundary
 
 Model output is **untrusted input**. The rules:
@@ -341,6 +487,21 @@ Model output is **untrusted input**. The rules:
 - Externally fetched content (URL imports, discovery results, RSS/YouTube
   metadata) is untrusted too: HTML is stripped, URLs are http(s)-validated, and
   fetched pages are converted to markdown, never executed.
+- **Selection-only/fresh and Find-theory turns suppress implicit retrieval,
+  tools, embeddings, notes/registry/structure/exercise/quiz context and
+  proposals**; evidence/passages are rendered only inside W1 untrusted-data
+  markers with canonical `<`→`\u003c` escaping (and Cc/Cs/Cf/bidi stripping),
+  JSON-escaped headers and byte-length prefixes, fixed server rules, numbered
+  passages once, and citation validation/warnings for out-of-range or
+  zero-passage `[n]`. The same shared canonical escaping applies to non-isolated
+  continue/approval evidence, historical evidence in the window, legacy
+  evidence blocks, numbered retrieval sources, notes and attached mentions.
+  Isolated turns force `citations_in_range` and (with passages)
+  `citation_if_context` constraints even when a custom `chat.answer` skill
+  disables them, and material excerpts validate chunk/extraction/course
+  ownership and quote/verification consistency before persistence. Persona
+  overlays never re-enable tools (`bound_tool_keys=frozenset()`,
+  `native_tools=False`, executor skipped).
 - The chat's math calculator runs deterministic SymPy evaluation with guards,
   not arbitrary code execution; grading never trusts the model's verdict (see
   [math-verification.md](math-verification.md)).
@@ -381,6 +542,108 @@ object-URL revocation and the legacy cache/state deletion; the activation tests
 cover unknown/extra props, out-of-vocabulary step/surface, numeric bounds,
 profile-scoped export/clear and client first-event key cleanup. No durable
 data (blobs, database rows) is deleted by either change.
+
+## Selection composer, evidence UI and manual flows (plan 115 S1 W3-FE)
+
+- **Draft selection/question and approval tokens stay in memory only.** The
+  composer keeps draft selection/question in component/preview state and the
+  approval token in component hook refs; the provider's transient selection-send
+  retry record (max 4 records, absolute ≤300 s TTL that retry never extends, the
+  only place an exact retry payload/token/`client_operation_id` survives a
+  request failure) and the in-memory current-operation selection store for the
+  active selection text are the other memory-only holders. None of this enters
+  URLs, queries, localStorage/sessionStorage, React Query caches (saved server
+  messages/evidence remain legitimate query data), analytics, console logs,
+  hidden DOM attributes, ARIA/title/live regions or `window.title`. The token is
+  never rendered in the DOM, and target/preview invalidation aborts or bumps the
+  attempt sequence and rechecks captured target/echo identity before installing
+  a preview or lazy session. A sending record is not pruned at TTL mid-flight;
+  after the attempt settles an expired record becomes `approval_expired`, and
+  the composer clears its local retry approval when provider metadata expires or
+  disappears. Capacity rejects new sends instead of evicting a sending record;
+  re-preview, passage removal/restore, bound edits and manual fallback abandon
+  with the may-have-saved warning; retryable close/backdrop/Escape warn and keep
+  the record for explicit Retry/Abandon; records are cleared on success,
+  definitive error, Abandon, expiry (after settlement), logout/profile change
+  and never persisted or put in the chat store (`pendingTurns` carries only
+  job/message ids and timestamps, expired in the provider even when the panel is
+  closed, resetting the provider live stream for the current session). The
+  transport keeps no selection payload/token in a closure; a busy stream returns
+  a deterministic busy outcome without queuing stale intent for a later chat
+  send, and unmounted-composer notices surface busy/capacity results. Profile/
+  logout cleanup clears provider records/notices, legacy `pendingSend`/
+  `viewerAsks`/`selectionAsks`, transport intent/attachments, selection store
+  state and open composer approvals.
+- **Manual flows use plain promise state** (no mutation cache). Evidence
+  excerpts/labels/citations render as plain text; answer and print markdown keep
+  the sanitized renderer with `SafeMarkdownImage` so external images render
+  inert, and source-quote markdown escapes quote/title markup and encodes the
+  material id. Keyboard selection uses the rendered-block plain-text projection
+  (not raw markdown) with its read-only textarea cleared on close. Evidence
+  excerpts, labels and citations are untrusted input; Copy reference copies only
+  the honest safe label/title (+ extraction version for selection references) on
+  explicit user action, never selection text, and announces failure when the
+  clipboard is unavailable or rejects. The service worker cache allowlist covers
+  only the static shell and `/assets/` bundles (and skips `/api/` and `/ws`), so
+  no API/evidence responses or arbitrary same-origin routes enter the cache.
+  `exportSessionMarkdown` exports only public saved fields.
+- **Save-sheet retention controls and note/card provenance UI.** Save-sheet
+  evidence UI consumes the W3-OPS endpoints only through
+  `updateEvidenceRetention` and `getNoteEvidence`/`getCardEvidence` wrappers
+  that inherit profile/CSRF headers, send the retention body only (optional
+  crypto `client_operation_id` reused only for retryable exact retries), accept
+  an optional `AbortSignal`, and normalize structured/legacy errors to codes +
+  request ids (`retention_upgrade_forbidden`, `operation_conflict`,
+  `operation_unavailable`, `evidence_unavailable`, `unauthorized`, `forbidden`,
+  `payload_too_large`, hidden 404s). The inspector exposes explicit downgrade
+  actions only (`Keep as reference only` and `Redact source` for excerpt,
+  `Redact source` for reference-only; upgrades are never offered), behind a
+  focus-trapped `alertdialog` with target-specific copy: reference-only clears
+  the stored quote, quote MAC and verification data while keeping the source
+  label, locator and target links; redacted additionally clears the locator
+  while keeping label/target links; both state that backups, exports, trash
+  snapshots, independent copies, OS screenshots/recording and clipboard capture
+  are not erased or prevented. The redacted retention help copy also states
+  that neither the quote nor the locator is stored. Controls use plain local
+  state/promises (no React Query mutation cache), disable while pending, show a
+  localized error + request id + Retry with no fake success, and replace the
+  displayed evidence immediately with the returned masked shape (hiding excerpt
+  controls and announcing via a polite live region); definitive
+  `retention_upgrade_forbidden` is not blindly retried with the same operation
+  id but offers a Refresh evidence action (`GET /evidence/{id}`). A mounted and
+  request-generation guard aborts the PATCH on unmount and ignores late
+  state/parent callbacks. On a confirmed server response (including a late
+  resolution after unmount) the shared cache helper cancels in-flight
+  evidence/link queries, writes the masked row into `['evidence', id]`,
+  rewrites matching links in `['note-evidence']`, `['card-evidence']` and
+  `['chat-messages']` caches by evidence id, and invalidates those link families
+  so remounts or offline views cannot serve the cleared quote/locator or stale
+  full quote. Aborted or ambiguous (network/server/`evidence_unavailable`)
+  PATCH outcomes independently fetch server truth via `GET /evidence/{id}`
+  without the component abort controller; a successful truth fetch runs the
+  same masked cache sync even after unmount, and if truth cannot be confirmed
+  the client fails closed by removing `['evidence', id]` and purging matching
+  links from the note/card/chat caches (preserving unrelated transcript fields)
+  so an offline remount cannot render the old quote/locator/full quote before
+  the next online fetch. Transcript chip overrides reconcile against incoming
+  rows by retention rank so a local override cannot shadow a fresher downgrade
+  from another surface. The operation id and quote never enter URLs, storage,
+  logs or ARIA, and transcript chips share the updated row. Note/card provenance
+  chips/inspector
+  use id-scoped server-state React Query keys (`['note-evidence', id]`,
+  `['card-evidence', id]`; no draft content), the shared inspector with Make
+  card hidden (copy reference only), returned quote preview/truncation/masking,
+  full quote only through `GET /evidence/{id}`, no MAC fields, a loading
+  placeholder, hidden empty and hidden-404 fallbacks, cached masked rendering
+  on failed background refetch, and a discreet non-404 retry with no raw
+  detail; quote/link and card-creation actions invalidate the matching
+  provenance query and only the current review card is fetched.
+- **Out of app control / remaining limits:** OS screenshots/recording, clipboard
+  managers and device-level capture are outside the application's control; this
+  layer does not claim to prevent them. Retention clearing applies to active
+  stored fields only: backups, exports, trash snapshots and independent copies
+  are not erased. The `operation_ledger` purge window and remote MCP remain
+  open follow-ups.
 
 ## Network surface & access roots
 

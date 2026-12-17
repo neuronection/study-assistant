@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -38,6 +38,7 @@ from .middleware import (
     PersonaBodyCapMiddleware,
     ProfileBindingMiddleware,
     RegistrationWindowMiddleware,
+    RequestIdMiddleware,
     SpaStaticFiles,
     mount_rate_limiting,
 )
@@ -50,6 +51,8 @@ from .services.platform.backup import (
     boot_integrity_check,
     load_effective_settings,
 )
+from .services.platform.evidence import run_orphan_evidence_sweep
+from .services.platform.evidence_approvals import EvidenceApprovalStore
 from .services.platform.external_source_scheduler import ExternalSourceScheduler
 from .services.platform.scan_scheduler import ScanScheduler
 from .services.retrieval.alerts import evaluate_retrieval_alerts
@@ -62,6 +65,112 @@ from .storage.bootstrap import open_configured_store, resolve_storage_config
 from .storage.db import make_engine, make_session_factory
 from .storage.health import StorageHealthProbe
 from .storage.object_storage import BACKEND_LOCAL
+
+
+def disable_core_dumps() -> bool:
+    try:
+        import resource
+    except ImportError:
+        return False
+    try:
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _request_id(request: Request) -> str | None:
+    raw = getattr(request.state, "request_id", None)
+    if raw is None:
+        state = request.scope.get("state")
+        if isinstance(state, dict):
+            raw = state.get("request_id")
+    return str(raw) if raw is not None else None
+
+
+def _is_note_evidence_path(path: str) -> bool:
+    parts = path.strip("/").split("/")
+    return (
+        len(parts) == 5
+        and parts[0] == "api"
+        and parts[1] == "v1"
+        and parts[2] == "notes"
+        and bool(parts[3])
+        and parts[4] == "evidence"
+    )
+
+
+def _is_evidence_retention_path(path: str) -> bool:
+    parts = path.strip("/").split("/")
+    return (
+        len(parts) == 5
+        and parts[0] == "api"
+        and parts[1] == "v1"
+        and parts[2] == "evidence"
+        and bool(parts[3])
+        and parts[4] == "retention"
+    )
+
+
+def _is_note_or_card_create_path(method: str, path: str) -> bool:
+    return method.upper() == "POST" and path in {"/api/v1/notes", "/api/v1/flashcards"}
+
+
+_VALIDATION_MESSAGES = {
+    "missing": "Field required",
+    "extra_forbidden": "Extra inputs are not permitted",
+    "string_too_long": "Input exceeds the maximum allowed length",
+    "string_too_short": "Input is too short",
+    "string_type": "Input should be a valid string",
+    "int_parsing": "Input should be a valid integer",
+    "int_type": "Input should be a valid integer",
+    "float_parsing": "Input should be a valid number",
+    "float_type": "Input should be a valid number",
+    "bool_parsing": "Input should be a valid boolean",
+    "bool_type": "Input should be a valid boolean",
+    "literal_error": "Value is not allowed",
+    "enum": "Value is not allowed",
+    "union_tag_invalid": "Input does not match an allowed variant",
+    "union_tag_not_found": "Input variant is required",
+    "value_error": "Input is invalid",
+    "json_invalid": "Request body is not valid JSON",
+    "list_type": "Input should be a valid list",
+    "list_too_long": "Input list exceeds the maximum allowed items",
+    "dict_type": "Input should be a valid object",
+    "model_type": "Input should be a valid object",
+    "model_attributes_type": "Input should be a valid object",
+    "too_long": "Input is too long",
+    "too_short": "Input is too short",
+    "greater_than_equal": "Input is below the allowed minimum",
+    "less_than_equal": "Input exceeds the allowed maximum",
+    "greater_than": "Input is below the allowed minimum",
+    "less_than": "Input exceeds the allowed maximum",
+}
+
+
+def _sanitized_validation_detail(errors: Sequence[Any]) -> list[dict[str, Any]]:
+    sanitized: list[dict[str, Any]] = []
+    for error in errors:
+        error_type = str(error.get("type") or "value_error")
+        loc = list(error.get("loc") or ())
+        if error_type in {"extra_forbidden", "union_tag_invalid"} and loc:
+            loc = loc[:-1]
+        safe_loc: list[str | int] = []
+        for segment in loc:
+            if isinstance(segment, int):
+                safe_loc.append(segment)
+            else:
+                text = str(segment)
+                if len(text) <= 64:
+                    safe_loc.append(text)
+        sanitized.append(
+            {
+                "type": error_type,
+                "loc": safe_loc,
+                "msg": _VALIDATION_MESSAGES.get(error_type, "Input is invalid"),
+            }
+        )
+    return sanitized
 
 
 def _find_spa_dist(settings: Settings) -> Path | None:
@@ -128,10 +237,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             backups.start()
         telemetry: QueryRollupRecorder = app.state.retrieval_telemetry
         telemetry.start()
+        app.state.evidence_approvals.start_sweeper()
         # /ready flips green only after boot completed (plan 64 §1.4):
         # sessions, sweeps, schedulers and the checkpointer are all up.
         app.state.boot_complete = True
         yield
+        app.state.evidence_approvals.stop_sweeper()
         telemetry.stop()
         if backups is not None:
             backups.stop()
@@ -159,6 +270,7 @@ def create_app(
     settings = settings or get_settings()
     settings.ensure_dirs()
     setup_logging(settings.log_level)
+    core_dumps_disabled = disable_core_dumps()
     storage_config = resolve_storage_config(settings)
 
     # Production boot guards (ADR-0028): fail fast on unsafe config —
@@ -214,22 +326,94 @@ def create_app(
     async def _sanitized_validation_error(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        errors = exc.errors()
+        request_id = _request_id(request)
         path = request.url.path.rstrip("/")
         if path in {"/api/v1/personas/localize", "/api/v1/admin/personas/localize"}:
-            return JSONResponse(
-                status_code=422,
-                content={
-                    "detail": {
-                        "code": "localize_invalid_request",
-                        "message": "invalid persona localization request",
+            content: dict[str, Any] = {
+                "detail": {
+                    "code": "localize_invalid_request",
+                    "message": "invalid persona localization request",
+                }
+            }
+            if request_id is not None:
+                content["request_id"] = request_id
+            return JSONResponse(status_code=422, content=content)
+        is_retention_update = _is_evidence_retention_path(path)
+        new_surface = (
+            path == "/api/v1/evidence/preview"
+            or (path.startswith("/api/v1/chat/sessions/") and path.endswith("/messages"))
+            or _is_note_evidence_path(path)
+            or is_retention_update
+        )
+        if path == "/api/v1/evidence":
+            for error in errors:
+                loc = tuple(error.get("loc") or ())
+                if (
+                    error.get("type") == "string_too_long"
+                    and "body" in loc
+                    and loc
+                    and loc[-1] == "text"
+                ):
+                    content = {"detail": "text exceeds 65536 UTF-8 bytes"}
+                    if request_id is not None:
+                        content["request_id"] = request_id
+                    return JSONResponse(status_code=413, content=content)
+        if new_surface:
+            no_store = {"Cache-Control": "no-store"}
+            for error in errors:
+                loc = tuple(error.get("loc") or ())
+                if (
+                    not is_retention_update
+                    and error.get("type") in {"literal_error", "string_too_long"}
+                    and "body" in loc
+                    and loc
+                    and loc[-1] == "retention"
+                ):
+                    retention_detail: dict[str, Any] = {
+                        "code": "retention_requires_excerpt",
+                        "message": "only excerpt retention can be used for inference",
                     }
-                },
-            )
-        detail = [
-            {key: value for key, value in error.items() if key in ("type", "loc", "msg")}
-            for error in exc.errors()
-        ]
-        return JSONResponse(status_code=422, content={"detail": detail})
+                    content = {"detail": retention_detail}
+                    if request_id is not None:
+                        retention_detail["request_id"] = request_id
+                        content["request_id"] = request_id
+                    return JSONResponse(status_code=422, content=content, headers=no_store)
+                if (
+                    error.get("type") == "string_too_long"
+                    and "body" in loc
+                    and loc
+                    and loc[-1] == "text"
+                ):
+                    too_large_detail: dict[str, Any] = {
+                        "code": "evidence_too_large",
+                        "message": "text exceeds 65536 UTF-8 bytes",
+                    }
+                    content = {"detail": too_large_detail}
+                    if request_id is not None:
+                        too_large_detail["request_id"] = request_id
+                        content["request_id"] = request_id
+                    return JSONResponse(status_code=413, content=content, headers=no_store)
+            validation_detail: dict[str, Any] = {
+                "code": "validation_error",
+                "message": "request validation failed",
+                "errors": _sanitized_validation_detail(errors),
+            }
+            content = {"detail": validation_detail}
+            if request_id is not None:
+                validation_detail["request_id"] = request_id
+                content["request_id"] = request_id
+            return JSONResponse(status_code=422, content=content, headers=no_store)
+        sanitized = _sanitized_validation_detail(errors)
+        content = {"detail": sanitized}
+        if request_id is not None:
+            content["request_id"] = request_id
+        headers = (
+            {"Cache-Control": "no-store"}
+            if _is_note_or_card_create_path(request.method, path)
+            else None
+        )
+        return JSONResponse(status_code=422, content=content, headers=headers)
 
     cors = [raw.strip().rstrip("/") for raw in settings.cors_origins.split(",") if raw.strip()]
     if cors:
@@ -240,13 +424,14 @@ def create_app(
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["content-type", "x-profile-id", "x-csrf-token"],
         )
-    # Kit limiter + security headers (plan 21, new coverage): registered
-    # before profile binding so session enforcement stays the outermost
-    # middleware — headers wrap the limiter, so a 429 still carries the
-    # hardened header set.
-    mount_rate_limiting(app, settings)
+    # Route-scoped body cap is added before the kit limiter/security headers
+    # so those wrap its 413 responses while identity/profile middleware stays
+    # outermost (headers wrap the limiter, so 429/413 carry the hardened set).
     app.add_middleware(PersonaBodyCapMiddleware)
+    mount_rate_limiting(app, settings)
     app.state.settings = settings
+    app.state.core_dumps_disabled = core_dumps_disabled
+    app.state.evidence_approvals = EvidenceApprovalStore()
     app.state.bus = EventBus()
     app.state.engine = make_engine(settings.db_url)
     app.state.session_factory = make_session_factory(app.state.engine)
@@ -304,11 +489,17 @@ def create_app(
     # versioned API on purpose (no /api prefix, no session enforcement:
     # both middleware only ever touch /api/* paths).
     app.include_router(readiness_router)
+    # Request-id wraps every other middleware (rate limits, body caps, auth
+    # and handlers) so every HTTP response carries X-Request-ID.
+    app.add_middleware(RequestIdMiddleware)
     app.state.boot_complete = False
 
     def _retrieval_alert_pass() -> dict[str, Any]:
         with app.state.session_factory() as session:
             return evaluate_retrieval_alerts(session)
+
+    def _evidence_sweep_pass() -> int:
+        return run_orphan_evidence_sweep(app.state.session_factory)
 
     app.state.scans = ScanScheduler(
         app.state.session_factory,
@@ -319,6 +510,7 @@ def create_app(
         inbox_dir=settings.inbox_dir,
         retrieval_alerts=_retrieval_alert_pass,
         daily_briefs=lambda: run_daily_briefs(app.state.session_factory),
+        evidence_sweep=_evidence_sweep_pass,
     )
     app.state.external_scans = ExternalSourceScheduler(
         app.state.session_factory,

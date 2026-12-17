@@ -15,6 +15,7 @@ from . import (
     config,
     courses,
     discovery,
+    evidence,
     exams,
     exercises,
     extensions,
@@ -96,6 +97,7 @@ api_router.include_router(studio.router)
 api_router.include_router(artifacts.router)
 api_router.include_router(review.router)
 api_router.include_router(exercises.router)
+api_router.include_router(evidence.router)
 api_router.include_router(notes.router)
 api_router.include_router(flashcards.router)
 api_router.include_router(analytics.router)

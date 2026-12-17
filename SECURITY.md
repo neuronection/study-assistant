@@ -47,6 +47,20 @@ matching `SA_TRUSTED_PROXY_COUNT`, plain-HTTP internet exposure, and so on).
   family baseline's "DB-config via admin UI" web alternative is **not**
   implemented in study — both modes use the keyring; see known gaps.)
 - AI model output is untrusted input: schema-validated, allowlisted tools.
+- Evidence selection approvals (plan 115 S1 W2) are volatile per-process
+  in-memory tokens (hash only, 300 s TTL + tombstone purged by a bounded
+  lifespan sweeper and every store operation, no DB/backup/log/URL exposure);
+  multi-worker deployments set `SA_EVIDENCE_APPROVAL_STORE=disabled`, and
+  restore, profile deletion, logout/logout-all, user/account deletion and
+  admin/user token invalidation clear the relevant entries; POSIX core dumps
+  are disabled best-effort (swap/OS capture remains an operator concern).
+  Selection-only/fresh and Find-theory turns suppress implicit retrieval,
+  tools, embeddings and proposals, and render evidence in escaped
+  untrusted-data markers with fixed rules and citation validation; the same
+  canonical escaping covers legacy/continue evidence, history evidence,
+  numbered sources, notes and mentions. Remote provider credentials and MAC
+  keys fail closed before issuing/consuming approvals, and the resolved
+  provider chain is pinned into the job model call.
 - CSP single-sourced in the serving config; no external origins.
 - Dependencies: Dependabot + pip-audit; lockfiles committed.
 

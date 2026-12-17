@@ -139,6 +139,7 @@ def _fts_chunk_rows(
     material_ids: list[str] | None = None,
     table: str = "material_fts",
     verify_query: str | None = None,
+    diagnostics: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     if match.is_empty:
         return []
@@ -175,8 +176,11 @@ def _fts_chunk_rows(
         statement = statement.bindparams(bindparam("material_ids", expanding=True))
     try:
         fts_rows = session.execute(statement, params).mappings()
-    except Exception:
-        logger.warning("chunk FTS query failed; returning no rows", exc_info=True)
+    except Exception as error:
+        if diagnostics is not None:
+            diagnostics["fts_failed"] = True
+            diagnostics["fts_error_class"] = type(error).__name__
+        logger.warning("chunk FTS query failed; returning no rows (%s)", type(error).__name__)
         return []
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -210,9 +214,12 @@ def retrieve_chunks_hybrid(
     limit: int = 8,
     use_embeddings: bool = True,
     embedding_warning: Callable[[str], None] | None = None,
+    diagnostics: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     started = time.monotonic()
     space_id = _active_space_id(session)
+    if diagnostics is not None:
+        diagnostics["embeddings_requested"] = bool(use_embeddings)
     fts_rows = retrieve_chunks(
         session,
         query,
@@ -220,6 +227,7 @@ def retrieve_chunks_hybrid(
         course_id=course_id,
         material_ids=material_ids,
         limit=limit * 2,
+        diagnostics=diagnostics,
     )
     if not use_embeddings:
         record_query(
@@ -239,8 +247,11 @@ def retrieve_chunks_hybrid(
         course_id=course_id,
         material_ids=material_ids,
     )
-    if warning is not None and embedding_warning is not None:
-        embedding_warning(warning)
+    if warning is not None:
+        if diagnostics is not None:
+            diagnostics["embedding_warning"] = warning
+        if embedding_warning is not None:
+            embedding_warning(warning)
     if not vector_rows:
         hits = fts_rows[:limit]
         record_query(
@@ -280,6 +291,7 @@ def retrieve_chunks(
     course_id: str | None = None,
     material_ids: list[str] | None = None,
     limit: int = 8,
+    diagnostics: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     rows = _fts_chunk_rows(
         session,
@@ -287,6 +299,7 @@ def retrieve_chunks(
         limit,
         course_id=course_id,
         material_ids=material_ids,
+        diagnostics=diagnostics,
     )
     if len(rows) < limit:
         fuzzy_rows = _fts_chunk_rows(
@@ -297,6 +310,7 @@ def retrieve_chunks(
             material_ids=material_ids,
             table="material_fts_trigram",
             verify_query=query,
+            diagnostics=diagnostics,
         )
         seen = {row["chunk_id"] for row in rows}
         rows.extend(row for row in fuzzy_rows if row["chunk_id"] not in seen)

@@ -377,6 +377,11 @@ export const HAND_TYPE_REGISTER = [
   { name: 'PersonaMediaKind', source: 'client upload kind vocabulary validated by the media endpoint' },
   { name: 'PersonaMediaUploadOptions', source: 'client-only persona media upload progress/abort options' },
   { name: 'MessageTurnFailureView', source: 'narrowed view of MessageOut.state.turn_failed (open widget state)' },
+  { name: 'ApiErrorMeta', source: 'client-only error metadata parsed from structured details and response headers' },
+  { name: 'EvidenceErrorSurface', source: 'client-side wrapper error-normalization surface' },
+  { name: 'SelectionSendOptions', source: 'client request composition over MessageIn selection fields' },
+  { name: 'SelectionTurnPayload', source: 'client selection-turn request payload forwarded by transport' },
+  { name: 'SelectionTurnAccepted', source: 'accepted selection-turn response shape' },
 ] as const
 
 export function toolCallQuiz(quiz: Record<string, unknown> | null | undefined): ToolCallQuizView | null {

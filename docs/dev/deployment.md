@@ -313,6 +313,73 @@ deployment. Existing profiles are never changed, desktop ignores it, and it is
 not a forced runtime override. Invalid, unsupported or RTL values fail the
 boot; changing it requires a restart and affects only profiles created after.
 
+### Evidence selection and Find-theory gates
+
+Plan 115 S1 W2 backs selection-only turns and explicit Find-theory with a
+**volatile in-memory approval store** (`evidence_approvals` on `app.state`):
+tokens live for 300 s (plus a 300 s tombstone), only token hashes are held,
+and nothing is written to the DB, backups, logs or URLs. Pending payloads are
+cleared at expiry by a bounded 1 s sweeper started/stopped with the app
+lifespan and by every store operation (so idle processes still purge after
+the TTL). It is deliberately **single-process**. The current topology (one
+uvicorn process per instance) is supported; multi-worker deployments must
+disable it:
+
+```bash
+SA_EVIDENCE_APPROVAL_STORE=disabled   # volatile (default) | disabled
+SA_EVIDENCE_SELECTION_ENABLED=true    # false gates preview/fresh/approval sends
+SA_EVIDENCE_THEORY_ENABLED=true       # false gates Find-theory
+```
+
+When a gate is off, `POST /api/v1/evidence/preview` and fresh/theory/approval
+sends answer 503 `feature_disabled`; legacy `continue` chat and manual
+`/api/v1/evidence`, notes, cards and review stay fully functional. Backups
+never contain approvals; restore clears the store before the DB swap and
+again before returning, profile deletion clears that profile's entries, and
+logout/logout-all plus user/account deletion or admin/user token invalidation
+clear the user's entries. POSIX startup disables core dumps best-effort;
+swap/OS-level capture (including hibernation/VM snapshots) remains an
+operator concern and no erasure from swap is claimed. The bounded,
+profile-scoped orphan-evidence sweep runs on the existing periodic source
+scan-scheduler maintenance cycle (same seam as retrieval alerts, started and
+stopped with the app lifespan; it is idempotent and deletes only unreferenced
+`study_evidence` rows in 500-row batches per transaction, logging a fixed
+content-free `evidence_sweep_failed` warning on failure). Active unexpired
+trash snapshots protect their referenced evidence (embedded rows and legacy
+link rows) until purge/expiry; trash snapshots retain embedded evidence rows
+including quote/MAC for the 7-day TTL, and restore reuses or re-inserts them,
+so sweep plus restore leaves no dangling links. `DELETE /api/v1/evidence/{id}`
+removes one owned evidence row and its typed links (hidden 404 for malformed,
+foreign or unknown ids; `Cache-Control: no-store`) but does not scrub existing
+`deleted_items` snapshots (restoring a trashed owner can reinsert the embedded
+evidence row), backups, unexpired in-memory approvals, independent copies in
+chat markdown/note/card text/exports, or `operation_ledger` rows — replaying an
+old create `client_operation_id` after delete/sweep returns 409 conflict, not a
+false success. No erasure claim is made beyond the deleted evidence row and
+links. `PATCH /api/v1/evidence/{id}/retention` downgrades one owned evidence
+row (`excerpt` → `reference_only` → `redacted`) by clearing the stored quote,
+quote MAC/key version and verification state (plus an explicit SQL `NULL`
+locator for redacted, including legacy JSON-`null` rows) in place; upgrades
+are 409 `retention_upgrade_forbidden`. Data-only migration
+`0049_normalize_evidence_locator` backfills pre-existing JSON-`null` locators
+to SQL NULL (no schema/DDL change). The clear applies only to active stored
+fields, is irreversible by design, and does not erase independent copies,
+exports, backups, existing trash snapshots or `operation_ledger` rows (no
+broader erasure is claimed). Retention updates and note/card creates with
+`client_operation_id` record keyed request MACs in `operation_ledger`
+(`evidence.retention.update`, `note.create`, `card.create`) in the same
+transaction as the resource/links, replay only on matching MAC to the current
+owned result, return 409 `operation_conflict` on changed request bytes and
+409 `operation_unavailable` on wrong result kind/missing/cross-profile
+results, and fail closed 503 `evidence_unavailable` when key
+storage/version is unavailable; legacy note/card creates without an operation
+id write no ledger row. Note/card create validation 422 responses remain
+legacy sanitized lists with request id, no echo and `Cache-Control: no-store`.
+`GET /notes/{id}/evidence` and `GET /flashcards/{id}/evidence` are
+profile-scoped, no-store provenance reads (hidden 404 for
+malformed/foreign/unknown owners) sharing the 4 KiB quote-preview public link
+shape and never exposing MAC fields.
+
 ## TLS
 
 The default `nginx.conf` is HTTP-only — use it only on loopback or behind a

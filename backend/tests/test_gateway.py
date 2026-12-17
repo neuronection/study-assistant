@@ -13,6 +13,7 @@ from app.ai.gateway import (
     ImagePart,
     LLMGateway,
     Message,
+    ProviderCredentialUnavailable,
     ProviderError,
     ResolvedModel,
     TaskUnassigned,
@@ -175,7 +176,10 @@ def test_resolve_follows_assignment_and_fallback(tmp_path: object) -> None:
 
     with factory() as session:
         provider = Provider(
-            name="p", type="openai_compatible", base_url="http://x/v1", keyring_ref="provider:1"
+            name="p",
+            type="openai_compatible",
+            base_url="http://localhost/v1",
+            keyring_ref="provider:1",
         )
         session.add(provider)
         session.flush()
@@ -220,7 +224,10 @@ def test_resolve_falls_back_to_capability_default(tmp_path: object) -> None:
 
     with factory() as session:
         provider = Provider(
-            name="p", type="openai_compatible", base_url="http://x/v1", keyring_ref="provider:1"
+            name="p",
+            type="openai_compatible",
+            base_url="http://localhost/v1",
+            keyring_ref="provider:1",
         )
         session.add(provider)
         session.flush()
@@ -393,7 +400,10 @@ def test_fallback_model_answers_and_is_billed(tmp_path: object) -> None:
 
     with factory() as session:
         provider = Provider(
-            name="p", type="openai_compatible", base_url="http://x/v1", keyring_ref="provider:1"
+            name="p",
+            type="openai_compatible",
+            base_url="http://localhost/v1",
+            keyring_ref="provider:1",
         )
         session.add(provider)
         session.flush()
@@ -771,7 +781,10 @@ def test_structured_generation_bills_real_usage(tmp_path: object) -> None:
     factory = _migrated_factory(tmp_path)
     with factory() as session:
         provider = Provider(
-            name="p", type="openai_compatible", base_url="http://x/v1", keyring_ref="provider:1"
+            name="p",
+            type="openai_compatible",
+            base_url="http://localhost/v1",
+            keyring_ref="provider:1",
         )
         session.add(provider)
         session.flush()
@@ -866,7 +879,10 @@ def test_embedder_records_embeddings_in_ledger(tmp_path: object) -> None:
     factory = _migrated_factory(tmp_path)
     with factory() as session:
         provider = Provider(
-            name="p", type="openai_compatible", base_url="http://x/v1", keyring_ref="provider:1"
+            name="p",
+            type="openai_compatible",
+            base_url="http://localhost/v1",
+            keyring_ref="provider:1",
         )
         session.add(provider)
         session.flush()
@@ -908,3 +924,104 @@ def test_embedder_records_embeddings_in_ledger(tmp_path: object) -> None:
         assert row.metadata_json == tags
         assert row.metadata_schema_version == 1
         assert "derivative chain rule" not in str(row.metadata_json)
+
+
+def test_resolve_requires_remote_credential_and_allows_local_keyless(
+    tmp_path: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.ai.gateway.secrets.get_secret", lambda ref: None)
+    factory = _migrated_factory(tmp_path)
+    from app.domain.models import AiModel, Provider, TaskAssignment
+
+    with factory() as session:
+        remote = Provider(
+            name="remote",
+            type="openai_compatible",
+            base_url="https://api.example.test/v1",
+            keyring_ref="provider:remote",
+        )
+        session.add(remote)
+        session.flush()
+        remote_model = AiModel(
+            provider_id=remote.id,
+            external_id="remote-model",
+            label="remote-model",
+            caps=["text"],
+            enabled=True,
+        )
+        session.add(remote_model)
+        session.flush()
+        session.add(TaskAssignment(task="chat", model_id=remote_model.id))
+        session.commit()
+        local = Provider(
+            name="local",
+            type="openai_compatible",
+            base_url="http://localhost/v1",
+            keyring_ref="provider:local",
+            is_local=True,
+        )
+        session.add(local)
+        session.flush()
+        local_model = AiModel(
+            provider_id=local.id,
+            external_id="local-model",
+            label="local-model",
+            caps=["text"],
+            enabled=True,
+        )
+        session.add(local_model)
+        session.flush()
+        local_model_id = local_model.id
+        session.commit()
+
+    gateway = LLMGateway(factory)
+    with pytest.raises(ProviderCredentialUnavailable):
+        gateway.resolve_chain("chat")
+    with factory() as session:
+        assignment = session.get(TaskAssignment, "chat")
+        assert assignment is not None
+        assignment.model_id = local_model_id
+        session.commit()
+    chain = gateway.resolve_chain("chat")
+    assert len(chain) == 1
+    assert chain[0].external_id == "local-model"
+    assert chain[0].api_key is None
+    assert chain[0].is_local is True
+
+
+def test_stream_events_uses_pinned_chain_without_resolving_again() -> None:
+    from app.ai.language import effective_selection
+
+    captured: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=b'data: {"choices":[{"delta":{"content":"pinned-ok"}}]}\n\ndata: [DONE]\n\n',
+        )
+
+    gateway = LLMGateway(session_factory=None, transport=httpx.MockTransport(handler))
+    model = ResolvedModel(
+        provider_id="1",
+        provider_type="openai_compatible",
+        base_url="http://localhost/v1",
+        external_id="PINNED-MODEL",
+        label="pinned-label",
+        caps=["text"],
+        api_key=None,
+        is_local=True,
+    )
+    messages = [Message(role="user", content="hi")]
+    chunks = list(gateway.stream_events_with_chain("chat", messages, resolved_chain=[model]))
+    assert "".join(chunk.text for chunk in chunks if chunk.kind == "text") == "pinned-ok"
+    assert captured[-1]["model"] == "PINNED-MODEL"
+    language = effective_selection("chat", None)
+    chunks = list(
+        gateway.stream_events_with_language_and_chain(
+            "chat", messages, language=language, resolved_chain=[model]
+        )
+    )
+    assert "".join(chunk.text for chunk in chunks if chunk.kind == "text") == "pinned-ok"
+    assert captured[-1]["model"] == "PINNED-MODEL"

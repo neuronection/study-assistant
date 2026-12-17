@@ -33,7 +33,7 @@ import { localeOptions } from '@neuronection/assistant-ui/languages'
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { CommandPalette, useCommandPaletteOpen } from './CommandPalette'
+import { useCommandPaletteOpen } from './useCommandPaletteOpen'
 import { fileDockOpen } from '@/lib/file-dock-open'
 import { FocusTimer } from './FocusTimer'
 import { RouteFade } from './RouteFade'
@@ -54,11 +54,26 @@ import { useThemePreference } from '@/components/theme/use-theme-preference'
 import { SettingsReturnContext } from '@/features/settings/settingsReturn'
 
 const FileDock = lazy(() =>
-  import('./FileDock').then((module) => ({ default: module.FileDock }))
+  import('./FileDock').then((module) => ({ default: module.FileDock })),
 )
 const LectureRecorderDialog = lazy(() =>
   import('@/features/lectures/LectureRecorderDialog').then((module) => ({
     default: module.LectureRecorderDialog,
+  })),
+)
+const SelectionSendNotices = lazy(() =>
+  import('@/features/chat/selection/SelectionSendNotices').then((module) => ({
+    default: module.SelectionSendNotices,
+  })),
+)
+const CommandPalette = lazy(() =>
+  import('./CommandPalette').then((module) => ({
+    default: module.CommandPalette,
+  })),
+)
+const StudyChatPanel = lazy(() =>
+  import('@/features/chat/StudyChatPanel').then((module) => ({
+    default: module.StudyChatPanel,
   })),
 )
 import { UserMenu } from '@/components/ui/user-menu'
@@ -70,12 +85,8 @@ import { resolveSessionScope } from '@/lib/session-scope'
 import { SidebarNav } from '@/components/ui/sidebar-nav'
 import { Button } from '@/components/ui/button'
 import { loadLectureDraft, type LectureDraft } from '@/features/lectures/lectureDraft'
-const StudyChatPanel = lazy(() =>
-  import('@/features/chat/StudyChatPanel').then((module) => ({
-    default: module.StudyChatPanel,
-  })),
-)
-import { StudyChatProvider } from '@/features/chat/useStudyChat'
+import { StudyChatProvider, PROFILE_CHANGED_EVENT } from '@/features/chat/useStudyChat'
+import { useSelectionStore } from '@/features/library/selectionStore'
 import { useActiveChatSession } from '@/features/chat/useChatSession'
 import { useDueCount } from '@/features/review/useDueCount'
 import { usePendingProposalCount } from '@/features/chat/usePendingProposalCount'
@@ -671,7 +682,17 @@ function AppShellInner() {
     }
   }, [chatOpen, location.pathname, setOpen])
 
+  useEffect(() => {
+    useSelectionStore.getState().clearActive()
+  }, [location.pathname])
+
+  const logout = () => {
+    window.dispatchEvent(new Event(PROFILE_CHANGED_EVENT))
+    void logoutSession()
+  }
+
   const switchProfile = async (profileId: string | null) => {
+    window.dispatchEvent(new Event(PROFILE_CHANGED_EVENT))
     setSelected(profileId)
     setActiveProfile(profileId)
     try {
@@ -746,13 +767,14 @@ function AppShellInner() {
           window.open(updateCheck.release_url, '_blank', 'noreferrer')
         }
       }}
-      onLogout={() => void logoutSession()}
+      onLogout={logout}
       logoutLabel={t('auth.signOut')}
     />
   )
 
   return (
     <SettingsReturnContext.Provider value={{ previousHref: lastNonSettingsHref }}>
+    <StudyChatProvider sessionId={sessionId ?? chatSession?.id ?? null}>
     <div className="bg-surface text-foreground flex h-[100dvh] overflow-hidden">
       {settingsActive ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -957,20 +979,25 @@ function AppShellInner() {
         </Suspense>
       ) : null}
       {!settingsActive && chatOpen && !rail.chatDeferred ? (
-        <StudyChatProvider sessionId={sessionId ?? chatSession?.id ?? null}>
-          <Suspense fallback={null}>
-            <StudyChatPanel
-              layoutWidth={rail.chatWidth ?? undefined}
-              onSessionCreated={adoptSidebarSession}
-              onSelectSession={adoptSidebarSession}
-              onNewChat={onNewChat}
-              onClose={closeChat}
-              onExpand={expandChat}
-            />
-          </Suspense>
-        </StudyChatProvider>
+        <Suspense fallback={null}>
+          <StudyChatPanel
+            layoutWidth={rail.chatWidth ?? undefined}
+            onSessionCreated={adoptSidebarSession}
+            onSelectSession={adoptSidebarSession}
+            onNewChat={onNewChat}
+            onClose={closeChat}
+            onExpand={expandChat}
+          />
+        </Suspense>
       ) : null}
-      <CommandPalette open={palette.open} onClose={palette.close} />
+      <Suspense fallback={null}>
+        <SelectionSendNotices />
+      </Suspense>
+      {palette.open ? (
+        <Suspense fallback={null}>
+          <CommandPalette open onClose={palette.close} />
+        </Suspense>
+      ) : null}
       {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
       <FocusTimer />
       <QuickCapture />
@@ -1002,6 +1029,7 @@ function AppShellInner() {
         <OnboardingWizard />
       )}
     </div>
+    </StudyChatProvider>
     </SettingsReturnContext.Provider>
   )
 }

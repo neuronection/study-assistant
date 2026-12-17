@@ -2798,9 +2798,37 @@
             "title": "Back Md",
             "type": "string"
           },
+          "client_operation_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Operation Id"
+          },
           "course_id": {
             "title": "Course Id",
             "type": "string"
+          },
+          "evidence_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Ids"
           },
           "front_md": {
             "maxLength": 2000,
@@ -3155,6 +3183,28 @@
           "chunk_id": {
             "title": "Chunk Id",
             "type": "string"
+          },
+          "evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Id"
+          },
+          "handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handle"
           },
           "index": {
             "title": "Index",
@@ -5702,6 +5752,710 @@
           "last_seen_at"
         ],
         "title": "ErrorTagStatOut",
+        "type": "object"
+      },
+      "EvidenceCreate": {
+        "properties": {
+          "client_operation_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Operation Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "retention": {
+            "$ref": "#/components/schemas/EvidenceRetention",
+            "default": "excerpt"
+          },
+          "text": {
+            "maxLength": 65536,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "EvidenceCreate",
+        "type": "object"
+      },
+      "EvidenceIdInput": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_id": {
+            "minLength": 1,
+            "title": "Evidence Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "evidence_id",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "evidence_id"
+        ],
+        "title": "EvidenceIdInput",
+        "type": "object"
+      },
+      "EvidenceLinkOut": {
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceOut"
+          },
+          "handle": {
+            "title": "Handle",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "handle",
+          "ordinal",
+          "evidence"
+        ],
+        "title": "EvidenceLinkOut",
+        "type": "object"
+      },
+      "EvidenceLinksOut": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceLinkOut"
+            },
+            "title": "Links",
+            "type": "array"
+          }
+        },
+        "required": [
+          "links"
+        ],
+        "title": "EvidenceLinksOut",
+        "type": "object"
+      },
+      "EvidenceLocator": {
+        "properties": {
+          "cell": {
+            "title": "Cell",
+            "type": "string"
+          },
+          "char_end": {
+            "title": "Char End",
+            "type": "integer"
+          },
+          "char_start": {
+            "title": "Char Start",
+            "type": "integer"
+          },
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "coordinate_space": {
+            "title": "Coordinate Space",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "unit_key": {
+            "title": "Unit Key",
+            "type": "string"
+          }
+        },
+        "title": "EvidenceLocator",
+        "type": "object"
+      },
+      "EvidenceOut": {
+        "properties": {
+          "anchor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_via": {
+            "title": "Created Via",
+            "type": "string"
+          },
+          "evidence_kind": {
+            "title": "Evidence Kind",
+            "type": "string"
+          },
+          "format_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "locator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceLocator"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "locator_schema_version": {
+            "title": "Locator Schema Version",
+            "type": "integer"
+          },
+          "material_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Id"
+          },
+          "note_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Id"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "quote_bytes": {
+            "default": 0,
+            "title": "Quote Bytes",
+            "type": "integer"
+          },
+          "quote_truncated": {
+            "default": false,
+            "title": "Quote Truncated",
+            "type": "boolean"
+          },
+          "retention": {
+            "title": "Retention",
+            "type": "string"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "safe_label": {
+            "title": "Safe Label",
+            "type": "string"
+          },
+          "verification_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification State"
+          }
+        },
+        "required": [
+          "id",
+          "evidence_kind",
+          "safe_label",
+          "retention",
+          "locator_schema_version",
+          "created_via",
+          "created_at"
+        ],
+        "title": "EvidenceOut",
+        "type": "object"
+      },
+      "EvidencePreviewBudgetOut": {
+        "properties": {
+          "max_text_bytes": {
+            "title": "Max Text Bytes",
+            "type": "integer"
+          },
+          "prompt_aggregate_max_bytes": {
+            "title": "Prompt Aggregate Max Bytes",
+            "type": "integer"
+          },
+          "prompt_allocated_bytes": {
+            "title": "Prompt Allocated Bytes",
+            "type": "integer"
+          },
+          "prompt_item_max_bytes": {
+            "title": "Prompt Item Max Bytes",
+            "type": "integer"
+          },
+          "prompt_omitted": {
+            "title": "Prompt Omitted",
+            "type": "boolean"
+          },
+          "prompt_omitted_count": {
+            "title": "Prompt Omitted Count",
+            "type": "integer"
+          },
+          "selection_prompt_bytes": {
+            "title": "Selection Prompt Bytes",
+            "type": "integer"
+          },
+          "truncated_selection": {
+            "title": "Truncated Selection",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "max_text_bytes",
+          "prompt_item_max_bytes",
+          "prompt_aggregate_max_bytes",
+          "prompt_allocated_bytes",
+          "prompt_omitted",
+          "prompt_omitted_count",
+          "truncated_selection",
+          "selection_prompt_bytes"
+        ],
+        "title": "EvidencePreviewBudgetOut",
+        "type": "object"
+      },
+      "EvidencePreviewEvidenceOut": {
+        "properties": {
+          "existing_evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Evidence Id"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "quote_bytes": {
+            "title": "Quote Bytes",
+            "type": "integer"
+          },
+          "retention": {
+            "title": "Retention",
+            "type": "string"
+          },
+          "safe_label": {
+            "title": "Safe Label",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "text",
+              "evidence_id"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "safe_label",
+          "retention",
+          "quote_bytes"
+        ],
+        "title": "EvidencePreviewEvidenceOut",
+        "type": "object"
+      },
+      "EvidencePreviewHistoryOut": {
+        "properties": {
+          "disclosure_code": {
+            "title": "Disclosure Code",
+            "type": "string"
+          },
+          "inherited_evidence_count": {
+            "title": "Inherited Evidence Count",
+            "type": "integer"
+          },
+          "inherited_turns": {
+            "title": "Inherited Turns",
+            "type": "integer"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "inherited_turns",
+          "inherited_evidence_count",
+          "disclosure_code"
+        ],
+        "title": "EvidencePreviewHistoryOut",
+        "type": "object"
+      },
+      "EvidencePreviewIn": {
+        "additionalProperties": false,
+        "properties": {
+          "chat_session_id": {
+            "minLength": 1,
+            "title": "Chat Session Id",
+            "type": "string"
+          },
+          "exclude_chunk_ids": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Exclude Chunk Ids",
+            "type": "array"
+          },
+          "input": {
+            "discriminator": {
+              "mapping": {
+                "evidence_id": "#/components/schemas/EvidenceIdInput",
+                "text": "#/components/schemas/EvidenceTextInput"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceTextInput"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceIdInput"
+              }
+            ],
+            "title": "Input"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/TurnIntent"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/TurnMode"
+          },
+          "question": {
+            "default": "",
+            "maxLength": 8000,
+            "title": "Question",
+            "type": "string"
+          },
+          "retention": {
+            "const": "excerpt",
+            "title": "Retention",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat_session_id",
+          "mode",
+          "intent",
+          "input",
+          "retention"
+        ],
+        "title": "EvidencePreviewIn",
+        "type": "object"
+      },
+      "EvidencePreviewOut": {
+        "properties": {
+          "approval_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Token"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/EvidencePreviewBudgetOut"
+          },
+          "chat_session_id": {
+            "title": "Chat Session Id",
+            "type": "string"
+          },
+          "course_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Id"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvidencePreviewEvidenceOut"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "history": {
+            "$ref": "#/components/schemas/EvidencePreviewHistoryOut"
+          },
+          "intent": {
+            "title": "Intent",
+            "type": "string"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/EvidencePreviewProviderOut"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "retention": {
+            "title": "Retention",
+            "type": "string"
+          },
+          "theory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TheoryPreviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "approval_token",
+          "expires_at",
+          "intent",
+          "mode",
+          "chat_session_id",
+          "course_id",
+          "node_id",
+          "question",
+          "retention",
+          "evidence",
+          "budget",
+          "provider",
+          "history"
+        ],
+        "title": "EvidencePreviewOut",
+        "type": "object"
+      },
+      "EvidencePreviewProviderOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "provider_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Key"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "EvidencePreviewProviderOut",
+        "type": "object"
+      },
+      "EvidenceRetention": {
+        "enum": [
+          "excerpt",
+          "reference_only",
+          "redacted"
+        ],
+        "title": "EvidenceRetention",
+        "type": "string"
+      },
+      "EvidenceRetentionUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "client_operation_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Operation Id"
+          },
+          "retention": {
+            "$ref": "#/components/schemas/EvidenceRetention"
+          }
+        },
+        "required": [
+          "retention"
+        ],
+        "title": "EvidenceRetentionUpdateIn",
+        "type": "object"
+      },
+      "EvidenceTextInput": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "text",
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "text": {
+            "maxLength": 65536,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "EvidenceTextInput",
         "type": "object"
       },
       "ExamEntryOut": {
@@ -10063,6 +10817,18 @@
       },
       "MessageIn": {
         "properties": {
+          "approval_token": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Token"
+          },
           "attachments": {
             "anyOf": [
               {
@@ -10078,16 +10844,86 @@
             ],
             "title": "Attachments"
           },
+          "client_operation_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Operation Id"
+          },
           "content": {
+            "default": "",
             "maxLength": 8000,
-            "minLength": 1,
             "title": "Content",
             "type": "string"
+          },
+          "evidence_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Ids"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "evidence_id": "#/components/schemas/EvidenceIdInput",
+                    "text": "#/components/schemas/EvidenceTextInput"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EvidenceTextInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceIdInput"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/TurnIntent",
+            "default": "ask"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/TurnMode",
+            "default": "continue"
+          },
+          "retention": {
+            "anyOf": [
+              {
+                "const": "excerpt",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention"
           }
         },
-        "required": [
-          "content"
-        ],
         "title": "MessageIn",
         "type": "object"
       },
@@ -10106,6 +10942,13 @@
               "$ref": "#/components/schemas/CitationOut"
             },
             "title": "Citations",
+            "type": "array"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceLinkOut"
+            },
+            "title": "Evidence",
             "type": "array"
           },
           "grounded": {
@@ -11402,9 +12245,37 @@
             "title": "Body Md",
             "type": "string"
           },
+          "client_operation_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Operation Id"
+          },
           "course_id": {
             "title": "Course Id",
             "type": "string"
+          },
+          "evidence_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Ids"
           },
           "node_id": {
             "anyOf": [
@@ -11561,6 +12432,76 @@
           "drawings"
         ],
         "title": "NoteDetail",
+        "type": "object"
+      },
+      "NoteEvidenceIn": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_ids": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Evidence Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "evidence_ids"
+        ],
+        "title": "NoteEvidenceIn",
+        "type": "object"
+      },
+      "NoteEvidenceLinkOut": {
+        "properties": {
+          "evidence_id": {
+            "title": "Evidence Id",
+            "type": "string"
+          },
+          "handle": {
+            "title": "Handle",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evidence_id",
+          "handle",
+          "ordinal"
+        ],
+        "title": "NoteEvidenceLinkOut",
+        "type": "object"
+      },
+      "NoteEvidenceLinksOut": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEvidenceLinkOut"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "note_id": {
+            "title": "Note Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_id",
+          "created",
+          "links"
+        ],
+        "title": "NoteEvidenceLinksOut",
         "type": "object"
       },
       "NoteLinkOut": {
@@ -24384,6 +25325,162 @@
         "title": "TextFileIn",
         "type": "object"
       },
+      "TheoryConceptOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TheoryConceptOut",
+        "type": "object"
+      },
+      "TheoryNodeOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "TheoryNodeOut",
+        "type": "object"
+      },
+      "TheoryPassageOut": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "handle": {
+            "title": "Handle",
+            "type": "string"
+          },
+          "linked_concepts": {
+            "items": {
+              "$ref": "#/components/schemas/TheoryConceptOut"
+            },
+            "title": "Linked Concepts",
+            "type": "array"
+          },
+          "linked_nodes": {
+            "items": {
+              "$ref": "#/components/schemas/TheoryNodeOut"
+            },
+            "title": "Linked Nodes",
+            "type": "array"
+          },
+          "locator": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locator"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "safe_label": {
+            "title": "Safe Label",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "verification_state": {
+            "title": "Verification State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle",
+          "chunk_id",
+          "material_id",
+          "title",
+          "safe_label",
+          "excerpt",
+          "truncated",
+          "verification_state"
+        ],
+        "title": "TheoryPassageOut",
+        "type": "object"
+      },
+      "TheoryPreviewOut": {
+        "properties": {
+          "degraded_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded Reason"
+          },
+          "excluded_count": {
+            "title": "Excluded Count",
+            "type": "integer"
+          },
+          "omitted_due_to_budget": {
+            "title": "Omitted Due To Budget",
+            "type": "integer"
+          },
+          "passages": {
+            "items": {
+              "$ref": "#/components/schemas/TheoryPassageOut"
+            },
+            "title": "Passages",
+            "type": "array"
+          },
+          "retrieval_status": {
+            "enum": [
+              "ok",
+              "empty",
+              "unavailable"
+            ],
+            "title": "Retrieval Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "retrieval_status",
+          "excluded_count",
+          "omitted_due_to_budget"
+        ],
+        "title": "TheoryPreviewOut",
+        "type": "object"
+      },
       "ToolArgumentOut": {
         "properties": {
           "description": {
@@ -24932,6 +26029,24 @@
         ],
         "title": "TreeNodeOut",
         "type": "object"
+      },
+      "TurnIntent": {
+        "enum": [
+          "ask",
+          "explain",
+          "quiz",
+          "theory"
+        ],
+        "title": "TurnIntent",
+        "type": "string"
+      },
+      "TurnMode": {
+        "enum": [
+          "continue",
+          "fresh"
+        ],
+        "title": "TurnMode",
+        "type": "string"
       },
       "TurnQueued": {
         "properties": {
@@ -36284,6 +37399,215 @@
         ]
       }
     },
+    "/api/v1/evidence": {
+      "post": {
+        "operationId": "create_evidence_api_v1_evidence_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Evidence",
+        "tags": [
+          "evidence"
+        ]
+      }
+    },
+    "/api/v1/evidence/preview": {
+      "post": {
+        "operationId": "preview_evidence_api_v1_evidence_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidencePreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidencePreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Evidence",
+        "tags": [
+          "evidence"
+        ]
+      }
+    },
+    "/api/v1/evidence/{evidence_id}": {
+      "delete": {
+        "operationId": "delete_evidence_api_v1_evidence__evidence_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evidence_id",
+            "required": true,
+            "schema": {
+              "title": "Evidence Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Evidence",
+        "tags": [
+          "evidence"
+        ]
+      },
+      "get": {
+        "operationId": "get_evidence_api_v1_evidence__evidence_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evidence_id",
+            "required": true,
+            "schema": {
+              "title": "Evidence Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Evidence",
+        "tags": [
+          "evidence"
+        ]
+      }
+    },
+    "/api/v1/evidence/{evidence_id}/retention": {
+      "patch": {
+        "operationId": "update_evidence_retention_route_api_v1_evidence__evidence_id__retention_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evidence_id",
+            "required": true,
+            "schema": {
+              "title": "Evidence Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceRetentionUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Evidence Retention Route",
+        "tags": [
+          "evidence"
+        ]
+      }
+    },
     "/api/v1/exercises": {
       "get": {
         "operationId": "list_exercises_api_v1_exercises_get",
@@ -38448,6 +39772,48 @@
           }
         },
         "summary": "Delete Card",
+        "tags": [
+          "flashcards"
+        ]
+      }
+    },
+    "/api/v1/flashcards/{card_id}/evidence": {
+      "get": {
+        "operationId": "get_card_evidence_api_v1_flashcards__card_id__evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceLinksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Card Evidence",
         "tags": [
           "flashcards"
         ]
@@ -43975,6 +45341,108 @@
           }
         },
         "summary": "Reocr Drawing",
+        "tags": [
+          "notes"
+        ]
+      }
+    },
+    "/api/v1/notes/{note_id}/evidence": {
+      "get": {
+        "operationId": "get_note_evidence_api_v1_notes__note_id__evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceLinksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Note Evidence",
+        "tags": [
+          "notes"
+        ]
+      },
+      "post": {
+        "operationId": "add_note_evidence_api_v1_notes__note_id__evidence_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteEvidenceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteEvidenceLinksOut"
+                }
+              }
+            },
+            "description": "All requested evidence links already existed"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteEvidenceLinksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Note Evidence",
         "tags": [
           "notes"
         ]

@@ -1,7 +1,9 @@
+import hashlib
+import inspect
 import json
 import re
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
 from typing import Any, cast
 from urllib.parse import urlparse
@@ -66,6 +68,24 @@ from .types import (
 from .types import Usage, UsageHolder
 
 logger = structlog.get_logger(__name__)
+
+
+class ProviderCredentialUnavailable(RuntimeError):
+    """A provider that requires a credential has no usable credential."""
+
+
+def accepts_keyword(callable_obj: Any, name: str) -> bool:
+    try:
+        parameters = inspect.signature(callable_obj).parameters
+    except (TypeError, ValueError):
+        return False
+    parameter = parameters.get(name)
+    if parameter is not None and parameter.kind in (
+        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        inspect.Parameter.KEYWORD_ONLY,
+    ):
+        return True
+    return any(item.kind is inspect.Parameter.VAR_KEYWORD for item in parameters.values())
 
 
 class TaskUnassigned(RuntimeError):
@@ -381,6 +401,14 @@ class LLMGateway:
                     db_model, provider = _resolve_model(session, model_id)
                 except TaskUnassigned:
                     continue
+                is_local = (
+                    bool(provider.is_local)
+                    if provider.is_local is not None
+                    else _is_local_url(provider.base_url)
+                )
+                api_key = secrets.get_secret(provider.keyring_ref)
+                if api_key is None and not is_local:
+                    raise ProviderCredentialUnavailable("provider credential is unavailable")
                 chain.append(
                     ResolvedModel(
                         provider_id=provider.id,
@@ -389,13 +417,9 @@ class LLMGateway:
                         external_id=db_model.external_id,
                         label=db_model.label,
                         caps=list(db_model.caps or []),
-                        api_key=secrets.get_secret(provider.keyring_ref),
+                        api_key=api_key,
                         provider_key=provider.preset_key,
-                        is_local=(
-                            bool(provider.is_local)
-                            if provider.is_local is not None
-                            else _is_local_url(provider.base_url)
-                        ),
+                        is_local=is_local,
                         reasoning_effort=db_model.reasoning_effort,
                         temperature=db_model.temperature,
                         max_tokens=db_model.max_tokens,
@@ -408,6 +432,15 @@ class LLMGateway:
 
     def resolve(self, task: str, course_id: str | None = None) -> ResolvedModel:
         return self._resolve_chain(task, None, course_id)[0]
+
+    def resolve_chain(self, task: str, course_id: str | None = None) -> list[ResolvedModel]:
+        try:
+            return self._resolve_chain(task, None, course_id)
+        except TaskUnassigned:
+            resolved = self.resolve(task, course_id)
+            if resolved is None:
+                raise TaskUnassigned(task) from None
+            return [resolved]
 
     def record_usage(
         self,
@@ -598,6 +631,46 @@ class LLMGateway:
             bound_tool_keys=bound_tool_keys,
         )
 
+    def stream_events_with_language_and_chain(
+        self,
+        task: str,
+        messages: list[Message],
+        *,
+        language: LanguageSelection,
+        resolved_chain: Sequence[ResolvedModel],
+        model: ResolvedModel | None = None,
+        course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
+    ) -> Iterator[StreamChunk]:
+        prepared = _prepared_messages(messages, task, language)
+        return self._stream_events(
+            task,
+            prepared,
+            model,
+            course_id,
+            bound_tool_keys=bound_tool_keys,
+            resolved_chain=resolved_chain,
+        )
+
+    def stream_events_with_chain(
+        self,
+        task: str,
+        messages: list[Message],
+        *,
+        resolved_chain: Sequence[ResolvedModel],
+        model: ResolvedModel | None = None,
+        course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
+    ) -> Iterator[StreamChunk]:
+        return self._stream_events(
+            task,
+            messages,
+            model,
+            course_id,
+            bound_tool_keys=bound_tool_keys,
+            resolved_chain=resolved_chain,
+        )
+
     def transcribe(
         self,
         data: bytes,
@@ -722,7 +795,7 @@ class LLMGateway:
         bound_tool_keys: frozenset[str] | None = None,
     ) -> Iterator[StreamChunk]:
         chat_model = build_chat_model(resolved, self._transport, self._timeout)
-        if "tools" in resolved.caps:
+        if "tools" in resolved.caps and (bound_tool_keys is None or bound_tool_keys):
             streamable = chat_model.bind_tools(chat_native_schemas(bound_tool_keys))
         else:
             streamable = chat_model
@@ -771,9 +844,33 @@ class LLMGateway:
         *,
         bound_tool_keys: frozenset[str] | None = None,
     ) -> Iterator[StreamChunk]:
+        return self._stream_events(
+            task,
+            messages,
+            model,
+            course_id,
+            bound_tool_keys=bound_tool_keys,
+        )
+
+    def _stream_events(
+        self,
+        task: str,
+        messages: list[Message],
+        model: ResolvedModel | None = None,
+        course_id: str | None = None,
+        *,
+        bound_tool_keys: frozenset[str] | None = None,
+        resolved_chain: Sequence[ResolvedModel] | None = None,
+    ) -> Iterator[StreamChunk]:
         selection, effective_messages = self._prepare_language(task, messages)
         self._check_budget(task)
-        chain = self._resolve_chain(task, model, course_id)
+        chain = (
+            list(resolved_chain)
+            if resolved_chain is not None
+            else self._resolve_chain(task, model, course_id)
+        )
+        if not chain:
+            raise TaskUnassigned(task)
         started = time.monotonic()
         buffer: list[str] = []
         last_error: ProviderError | None = None
@@ -820,6 +917,33 @@ class LLMGateway:
             )
         if last_error is not None:
             raise last_error
+
+
+def provider_chain_digest(chain: Sequence[ResolvedModel]) -> str:
+    payload: list[dict[str, Any]] = []
+    for resolved in chain:
+        payload.append(
+            {
+                "provider_id": resolved.provider_id,
+                "provider_type": resolved.provider_type,
+                "provider_key": resolved.provider_key,
+                "base_url_sha256": hashlib.sha256(
+                    (resolved.base_url or "").encode("utf-8")
+                ).hexdigest(),
+                "external_id": resolved.external_id,
+                "label": resolved.label,
+                "caps": list(resolved.caps or []),
+                "is_local": bool(resolved.is_local),
+                "reasoning_effort": resolved.reasoning_effort,
+                "temperature": resolved.temperature,
+                "max_tokens": resolved.max_tokens,
+                "chat_transport": resolved.chat_transport,
+            }
+        )
+    canonical = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
 
 
 def _is_schema_unsupported(error: ProviderError) -> bool:

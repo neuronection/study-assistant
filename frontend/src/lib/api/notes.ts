@@ -1,6 +1,7 @@
 import type { components } from '@/lib/api-schema'
 
-import { json, apiFetch } from './client'
+import { json, apiFetch, apiErrorFromResponse } from './client'
+import { normalizeEvidenceError } from './evidence'
 import type { BlockDto } from './hand-types'
 
 type Schemas = components['schemas']
@@ -17,6 +18,8 @@ export type NoteVersionInfo = Schemas['NoteVersionOut']
 export type NoteVersionDetailInfo = Schemas['NoteVersionDetail']
 export type NoteActionResult = Schemas['ActionOut']
 export type NoteVersionDiffInfo = Schemas['NoteVersionDiffOut']
+export type NoteEvidenceLinksInfo = Schemas['NoteEvidenceLinksOut']
+export type NoteEvidenceLinkInfo = Schemas['NoteEvidenceLinkOut']
 
 export async function saveSessionSummaryNote(
   sessionId: string
@@ -70,6 +73,7 @@ export async function createNote(body: {
   owner_type?: string
   owner_id?: string | null
   tags?: string[]
+  evidence_ids?: string[] | null
 }): Promise<NoteDetailInfo> {
   const response = await apiFetch('/api/v1/notes', {
     method: 'POST',
@@ -240,6 +244,26 @@ export type NoteLinksInfo = Schemas['NoteLinksOut']
 export async function listNoteLinks(noteId: string): Promise<NoteLinksInfo> {
   const response = await apiFetch(`/api/v1/notes/${noteId}/links`)
   return json<NoteLinksInfo>(response)
+}
+
+export async function linkNoteEvidence(
+  noteId: string,
+  evidenceIds: string[],
+): Promise<NoteEvidenceLinksInfo> {
+  let response: Response
+  try {
+    response = await apiFetch(`/api/v1/notes/${encodeURIComponent(noteId)}/evidence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ evidence_ids: evidenceIds }),
+    })
+  } catch (error) {
+    throw normalizeEvidenceError(error, 'note-evidence')
+  }
+  if (!response.ok) {
+    throw normalizeEvidenceError(await apiErrorFromResponse(response), 'note-evidence')
+  }
+  return (await response.json()) as NoteEvidenceLinksInfo
 }
 
 export function vaultExportUrl(courseId: string): string {

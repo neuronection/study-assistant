@@ -81,6 +81,8 @@ export function MaterialDetailBody({
   showTitle = true,
   onTakeNotes,
   onQuoteSelection,
+  quotePending = false,
+  noteId,
   onClose,
   closeLabel,
 }: {
@@ -89,7 +91,11 @@ export function MaterialDetailBody({
   onTabChange: (tab: DetailTab) => void
   showTitle?: boolean
   onTakeNotes?: () => void
-  onQuoteSelection?: (text: string) => void
+  onQuoteSelection?: (
+    text: string,
+  ) => boolean | void | Promise<boolean | void>
+  quotePending?: boolean
+  noteId?: string | null
   onClose?: () => void
   closeLabel?: string
 }) {
@@ -704,7 +710,9 @@ export function MaterialDetailBody({
           <ExtractionView
             materialId={materialId}
             scopeNodeId={scopeNodeId}
+            noteId={noteId}
             onQuoteSelection={onQuoteSelection}
+            quotePending={quotePending}
           />
         ) : null}
         {active === 'original' ? <OriginalView materialId={materialId} /> : null}
@@ -727,7 +735,9 @@ export function MaterialDetailBody({
                 <ExtractionView
                   materialId={materialId}
                   scopeNodeId={scopeNodeId}
+                  noteId={noteId}
                   onQuoteSelection={onQuoteSelection}
+                  quotePending={quotePending}
                 />
               </CardContent>
             </Card>

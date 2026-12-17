@@ -43,6 +43,7 @@ import { ChatWelcome } from '@/components/ui/chat-welcome'
 import { ChatToolCard } from '@/components/ui/chat-tool-card'
 import { ChatTurnStatus } from '@/components/ui/chat-turn-status'
 import { MarkdownSurface } from '@/components/ui/chat-markdown'
+import { SafeMarkdownImage } from '@/components/blocks/BlockRenderer'
 import { normalizeMathFences } from '@/components/editor/markdownFidelity'
 import { ChatMessage } from '@/components/ui/chat-message'
 import { ContextPanel } from '@/features/ai/ContextPanel'
@@ -217,7 +218,14 @@ export function StudyChatPanel({
       void queryClient.invalidateQueries({ queryKey: ['chat-messages', activeSession] })
     },
   })
-  const sending = stream.status === 'pending' || stream.status === 'streaming'
+  const pendingTurn = useChatStore((state) =>
+    activeSession !== null ? (state.pendingTurns?.[activeSession] ?? null) : null,
+  )
+  const clearPendingTurn = useChatStore((state) => state.clearPendingTurn)
+  const sending =
+    stream.status === 'pending' ||
+    stream.status === 'streaming' ||
+    pendingTurn !== null
 
   const messages = useQuery({
     queryKey: ['chat-messages', activeSession],
@@ -225,6 +233,49 @@ export function StudyChatPanel({
     enabled: activeSession !== null,
     refetchInterval: sending ? 2000 : false,
   })
+
+  const resetStream = stream.reset
+  useEffect(() => {
+    if (activeSession === null || pendingTurn === null) {
+      return undefined
+    }
+    const list = messages.data
+    if (list !== undefined) {
+      const userIndex = list.findIndex(
+        (message) => String(message.id) === pendingTurn.userMessageId,
+      )
+      if (userIndex >= 0) {
+        const after = list.slice(userIndex + 1)
+        const terminal = after.some(
+          (message) =>
+            message.role === 'assistant' ||
+            (message.role === 'system' && message.id !== undefined),
+        )
+        if (terminal) {
+          clearPendingTurn(activeSession)
+          resetStream()
+          return undefined
+        }
+      }
+    }
+    const remaining = 120000 - (Date.now() - pendingTurn.startedAt)
+    if (remaining <= 0) {
+      clearPendingTurn(activeSession)
+      resetStream()
+      return undefined
+    }
+    const timer = window.setTimeout(() => {
+      clearPendingTurn(activeSession)
+      resetStream()
+    }, remaining)
+    return () => window.clearTimeout(timer)
+  }, [
+    activeSession,
+    pendingTurn,
+    messages.data,
+    clearPendingTurn,
+    resetStream,
+  ])
 
   const persona = usePersonaSwitcher({
     sessionId: activeSession,
@@ -903,7 +954,15 @@ export function StudyChatPanel({
                       status="streaming"
                       content={
                         <>
-                          <MarkdownSurface value={normalizeMathFences(stream.text)} streaming />
+                          <MarkdownSurface
+                            value={normalizeMathFences(stream.text)}
+                            streaming
+                            components={{
+                              img: ({ src, alt }) => (
+                                <SafeMarkdownImage src={src} alt={alt} />
+                              ),
+                            }}
+                          />
                           <span className="chat-caret text-xs" aria-hidden />
                         </>
                       }

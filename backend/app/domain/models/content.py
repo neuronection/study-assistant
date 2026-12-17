@@ -89,6 +89,9 @@ from .core import (
     Text as Text,
 )
 from .core import (
+    UniqueConstraint as UniqueConstraint,
+)
+from .core import (
     datetime as datetime,
 )
 from .core import (
@@ -494,6 +497,7 @@ class Note(Base):
     __table_args__ = (
         Index("ix_notes_owner", "owner_type", "owner_id"),
         Index("ix_notes_node_id", "node_id"),
+        UniqueConstraint("id", "profile_id", name="uq_notes_id_profile"),
         ForeignKeyConstraint(
             ["node_id", "course_id"],
             ["tree_nodes.id", "tree_nodes.course_id"],

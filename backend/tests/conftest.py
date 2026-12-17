@@ -26,8 +26,12 @@ os.environ.setdefault("SA_RATELIMIT_AI", "0")
 # through `get_settings()`, so without an explicit config dir the suite
 # would read (or first-run generate!) `auth_keys.json` in the real user
 # config dir. Every Settings-built-from-env points here instead;
-# fixtures that pass an explicit tmp config_dir override it.
+# fixtures that pass an explicit tmp config_dir override it. Pair it with an
+# isolated data dir: MAC keys are fail-closed when an existing sealed value
+# cannot be opened under the current runtime key, so a previous run's real
+# `~/.local/share/StudyAssistant/secrets.json` must never leak into a test.
 os.environ.setdefault("SA_CONFIG_DIR", tempfile.mkdtemp(prefix="sa-test-config-"))
+os.environ.setdefault("SA_DATA_DIR", tempfile.mkdtemp(prefix="sa-test-data-"))
 # T3 stdio launches are allowlisted (plan 37 6.3); tests use common
 # interpreter names so the hermetic MCP fixtures can spawn.
 os.environ.setdefault("SA_MCP_STDIO_ALLOWED_COMMANDS", "python,python3,node,uvx,npx")
@@ -106,12 +110,15 @@ def _fresh_atrest_key_material() -> Iterator[None]:
     shared per process, so untouched tests see one stable key)."""
     from app.core import keys
     from app.core import secrets as app_secrets
+    from app.services.platform import evidence as evidence_service
 
     keys.reset_keyring_cache()
     app_secrets.reset_secret_caches()
+    evidence_service.reset_request_mac_key_cache()
     yield
     keys.reset_keyring_cache()
     app_secrets.reset_secret_caches()
+    evidence_service.reset_request_mac_key_cache()
 
 
 def uid(n: int) -> str:

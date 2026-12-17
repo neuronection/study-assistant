@@ -61,7 +61,8 @@ def _citations_in_range(
     output: str, params: dict[str, Any], context: dict[str, Any]
 ) -> list[Violation]:
     chunks = context.get("chunks") or []
-    if not chunks:
+    selection_only = bool(context.get("selection_only"))
+    if not chunks and not selection_only:
         return []
     limit = len(chunks)
     out_of_range = [

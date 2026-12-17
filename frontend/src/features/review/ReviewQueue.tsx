@@ -8,6 +8,7 @@ import { BlockRenderer } from '@/components/blocks/BlockRenderer'
 import type { Block } from '@/components/blocks/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { CardEvidenceChips } from '@/features/evidence/ProvenanceEvidence'
 import { cn } from '@/lib/utils'
 import type { FlashcardInfo } from '@/lib/api'
 
@@ -162,6 +163,7 @@ export function ReviewQueue({
                     </motion.div>
                   ) : null}
                 </AnimatePresence>
+                <CardEvidenceChips cardId={card.id} />
                 <div className="flex flex-wrap justify-between gap-2">
                   <Button
                     variant="outline"

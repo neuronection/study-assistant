@@ -22,7 +22,7 @@ export interface StudyQuoteSource {
 }
 
 export type StudyInsertApi = {
-  insertQuote: (text: string, source: StudyQuoteSource | null) => void
+  insertQuote: (text: string, source: StudyQuoteSource | null) => boolean
 }
 
 const MIN_PCT = 30
@@ -131,8 +131,15 @@ export function SplitStudyPane({
     },
   })
 
+  const createAttemptedRef = useRef(false)
   useEffect(() => {
-    if (study === 'new' && noteId === null && detail.data !== undefined && !create.isPending) {
+    if (
+      study === 'new' &&
+      noteId === null &&
+      detail.data !== undefined &&
+      !createAttemptedRef.current
+    ) {
+      createAttemptedRef.current = true
       create.mutate()
     }
   }, [study, noteId, detail.data, create])
@@ -218,11 +225,18 @@ export function SplitStudyPane({
     return <MaterialDetailDrawer materialId={materialId} onClose={onClose} />
   }
 
-  const quoteIntoNote = (text: string) => {
-    insertRef.current?.insertQuote(text, {
-      title: detail.data?.material.title ?? '',
-      materialId,
-    })
+  const notePending = noteId === null && study === 'new' && !create.isError
+  const quoteIntoNote = (text: string): boolean => {
+    const api = insertRef.current
+    if (api === null) {
+      return false
+    }
+    return (
+      api.insertQuote(text, {
+        title: detail.data?.material.title ?? '',
+        materialId,
+      }) === true
+    )
   }
 
   return (
@@ -249,7 +263,9 @@ export function SplitStudyPane({
               onTabChange={setTab}
               onClose={onClose}
               closeLabel={t('common.close')}
+              noteId={noteId}
               onQuoteSelection={quoteIntoNote}
+              quotePending={notePending}
             />
           </div>
 
@@ -289,7 +305,16 @@ export function SplitStudyPane({
                     {t('study.creatingNote')}
                   </>
                 ) : create.isError ? (
-                  <span className="text-danger">{create.error.message}</span>
+                  <div role="alert" className="text-danger flex flex-wrap items-center gap-2">
+                    <span>{t('study.noteCreateFailed')}</span>
+                    <button
+                      type="button"
+                      className="focus-visible:outline-ring underline focus-visible:outline-2"
+                      onClick={() => create.mutate()}
+                    >
+                      {t('study.retryCreateNote')}
+                    </button>
+                  </div>
                 ) : null}
               </div>
             ) : (

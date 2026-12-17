@@ -16,6 +16,7 @@ const deleteNote = vi.fn()
 const addDrawing = vi.fn()
 const updateDrawing = vi.fn()
 const deleteDrawing = vi.fn()
+const getNoteEvidence = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -32,6 +33,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     deleteDrawing: (noteId: string, drawingId: string) =>
       deleteDrawing(noteId, drawingId),
     listNoteLinks: () => Promise.resolve({ outbound: [], backlinks: [] }),
+    getNoteEvidence: (id: string) => getNoteEvidence(id),
   }
 })
 
@@ -216,6 +218,8 @@ describe('NoteEditor', () => {
     deleteNote.mockReset()
     addDrawing.mockReset()
     deleteDrawing.mockReset()
+    getNoteEvidence.mockReset()
+    getNoteEvidence.mockResolvedValue({ links: [] })
     getNote.mockResolvedValue(NOTE())
     updateNote.mockImplementation(async (_id: string, body: { body_md?: string }) =>
       NOTE({
@@ -742,7 +746,7 @@ describe('NoteEditor', () => {
     expect(screen.getByRole('button', { name: 'Remove tag' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save now' })).not.toBeInTheDocument()
 
-    const body = screen.getByRole('textbox', { name: /note body/i })
+    const body = await screen.findByRole('textbox', { name: /note body/i })
     fireEvent.change(body, { target: { value: 'Chip draft' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save now' }))
     await waitFor(() =>
@@ -754,5 +758,39 @@ describe('NoteEditor', () => {
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent('Saved')
     )
+  })
+
+  test('shows note provenance chips in the editor and opens the shared inspector without Make card', async () => {
+    getNoteEvidence.mockResolvedValue({
+      links: [
+        {
+          handle: 'e0',
+          ordinal: 0,
+          evidence: {
+            id: 'ev-note',
+            evidence_kind: 'paste',
+            safe_label: 'Limits chapter',
+            retention: 'excerpt',
+            quote: 'A limit describes behavior near a point.',
+            quote_truncated: false,
+            quote_bytes: 41,
+            locator_schema_version: 1,
+            locator: null,
+            verification_state: 'exact',
+            created_via: 'study_ui',
+            created_at: '2026-12-17T00:00:00Z',
+          },
+        },
+      ],
+    })
+    renderEditor()
+    const chip = await screen.findByRole('button', { name: /Evidence e0: Limits chapter/ })
+    expect(getNoteEvidence).toHaveBeenCalledWith('3')
+    expect(screen.getByRole('group', { name: 'Source evidence' })).toBeInTheDocument()
+    fireEvent.click(chip)
+    const dialog = await screen.findByRole('dialog', { name: 'Evidence e0' })
+    expect(dialog).toHaveTextContent('A limit describes behavior near a point.')
+    expect(screen.queryByRole('button', { name: 'Make card' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy reference' })).toBeInTheDocument()
   })
 })

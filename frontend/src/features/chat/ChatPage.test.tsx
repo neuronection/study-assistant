@@ -40,6 +40,13 @@ vi.mock('./StudyChatSessionList', () => ({
   StudyChatSessionList: () => null,
 }))
 
+vi.mock('./useStudyChat', () => ({
+  useStudyChatContext: () => ({}),
+  StudyChatProvider: () => {
+    throw new Error('ChatPage must not mount a nested StudyChatProvider')
+  },
+}))
+
 function defaultSession(): void {
   activeSession.value = {
     chatId: 'uuid-9',

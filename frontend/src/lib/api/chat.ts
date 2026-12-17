@@ -1,6 +1,7 @@
 import type { components } from '@/lib/api-schema'
 
 import { json, apiFetch } from './client'
+import type { EvidenceInput } from './evidence'
 
 type Schemas = components['schemas']
 
@@ -16,11 +17,39 @@ export type ChatContextData = Schemas['SessionContextOut']
 export type ChatProposal = Schemas['ProposalOut']
 export type ChatProposalList = Schemas['ProposalListOut']
 export type ChatMessage = Schemas['MessageOut']
+export type ChatEvidenceLink = Schemas['EvidenceLinkOut']
 export type QuizAnswerResult = Schemas['QuizAnswerOut']
 export type ChatBranchNode = Schemas['BranchNodeOut']
 export type ChatBranchTree = Schemas['BranchTreeOut']
 export type ChatAttachmentKind = Schemas['AttachmentIn']['kind']
 export type ChatAttachmentInput = Schemas['AttachmentIn']
+export type TurnMode = Schemas['TurnMode']
+export type TurnIntent = Schemas['TurnIntent']
+
+export interface SelectionSendOptions {
+  mode?: TurnMode
+  intent?: TurnIntent
+  input?: EvidenceInput | null
+  retention?: 'excerpt' | null
+  approval_token?: string | null
+  client_operation_id?: string | null
+}
+
+export interface SelectionTurnPayload {
+  sessionId: string
+  content: string
+  mode: TurnMode
+  intent: TurnIntent
+  input: EvidenceInput
+  retention: 'excerpt'
+  approval_token: string
+  client_operation_id: string
+}
+
+export interface SelectionTurnAccepted {
+  user_message: ChatMessage
+  job_id: string
+}
 
 export async function listChatProposals(
   status?: ChatProposal['status']
@@ -118,6 +147,8 @@ export async function listChatMessages(sessionId: string): Promise<ChatMessage[]
     reads: message.reads ?? [],
     tool_calls: message.tool_calls ?? [],
     proposals: message.proposals ?? [],
+    evidence: message.evidence ?? [],
+    warnings: message.warnings ?? [],
   }))
 }
 
@@ -182,17 +213,40 @@ export async function dismissChatProposal(proposalId: string): Promise<ChatPropo
 export async function sendChatMessage(
   sessionId: string,
   content: string,
-  attachments?: ChatAttachmentInput[]
+  attachments?: ChatAttachmentInput[],
+  options?: SelectionSendOptions,
 ): Promise<{ user_message: ChatMessage; job_id: string }> {
+  const body: Record<string, unknown> = {
+    content,
+    ...(attachments !== undefined && attachments.length > 0 ? { attachments } : {}),
+  }
+  if (options?.mode !== undefined) body.mode = options.mode
+  if (options?.intent !== undefined) body.intent = options.intent
+  if (options?.input !== undefined) body.input = options.input
+  if (options?.retention !== undefined) body.retention = options.retention
+  if (options?.approval_token !== undefined) body.approval_token = options.approval_token
+  if (options?.client_operation_id !== undefined) {
+    body.client_operation_id = options.client_operation_id
+  }
   const response = await apiFetch(`/api/v1/chat/sessions/${sessionId}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      content,
-      ...(attachments !== undefined && attachments.length > 0 ? { attachments } : {}),
-    }),
+    body: JSON.stringify(body),
   })
   return json<{ user_message: ChatMessage; job_id: string }>(response)
+}
+
+export async function sendSelectionTurn(
+  payload: SelectionTurnPayload,
+): Promise<SelectionTurnAccepted> {
+  return sendChatMessage(payload.sessionId, payload.content, undefined, {
+    mode: payload.mode,
+    intent: payload.intent,
+    input: payload.input,
+    retention: payload.retention,
+    approval_token: payload.approval_token,
+    client_operation_id: payload.client_operation_id,
+  })
 }
 
 export async function patchChatMessageState(

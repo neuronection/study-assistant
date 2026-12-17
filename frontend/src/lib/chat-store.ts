@@ -16,6 +16,12 @@ export interface PendingAsk {
   mode: 'prefill' | 'send'
 }
 
+export interface PendingTurn {
+  jobId: string
+  userMessageId: string
+  startedAt: number
+}
+
 export const CHAT_WIDTH_BOUNDS = {
   min: 320,
   max: 720,
@@ -62,12 +68,17 @@ interface ChatState {
   open: boolean
   session: ChatSessionRef | null
   pendingSend: PendingAsk | null
+  pendingTurns: Record<string, PendingTurn>
   viewerAsks: Record<string, ChatSessionRef>
   selectionAsks: Record<string, ChatSessionRef>
   width: number
   setOpen: (open: boolean) => void
   openSession: (session: ChatSessionRef) => void
+  adoptSession: (session: ChatSessionRef) => void
   setSession: (session: ChatSessionRef | null) => void
+  setPendingTurn: (sessionId: string, turn: PendingTurn) => void
+  clearPendingTurn: (sessionId: string) => void
+  clearPendingTurns: () => void
   queueSend: (ask: PendingAsk) => void
   clearPendingSend: () => void
   setViewerAsk: (materialId: string, session: ChatSessionRef) => void
@@ -82,12 +93,29 @@ export const useChatStore = create<ChatState>((set, get) => ({
   open: false,
   session: null,
   pendingSend: null,
+  pendingTurns: {},
   viewerAsks: {},
   selectionAsks: {},
   width: readChatWidth(),
   setOpen: (open) => set(open ? { open } : { open: false, session: null }),
   openSession: (session) => set({ open: true, session }),
+  adoptSession: (session) => set({ session }),
   setSession: (session) => set({ session }),
+  setPendingTurn: (sessionId, turn) =>
+    set((state) => ({
+      pendingTurns: { ...(state.pendingTurns ?? {}), [sessionId]: turn },
+    })),
+  clearPendingTurn: (sessionId) =>
+    set((state) => {
+      const current = state.pendingTurns ?? {}
+      if (!(sessionId in current)) {
+        return {}
+      }
+      const next = { ...current }
+      delete next[sessionId]
+      return { pendingTurns: next }
+    }),
+  clearPendingTurns: () => set({ pendingTurns: {} }),
   queueSend: (ask) => set({ pendingSend: ask }),
   clearPendingSend: () => set({ pendingSend: null }),
   setViewerAsk: (materialId, session) =>

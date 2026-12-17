@@ -120,6 +120,7 @@ export type {
   ChatBranchTree,
   ChatCitation,
   ChatContextData,
+  ChatEvidenceLink,
   ChatMessage,
   ChatProposal,
   ChatRead,
@@ -129,11 +130,16 @@ export type {
   ChatTraceRound,
   MentionKind,
   MentionRef,
+  SelectionSendOptions,
+  SelectionTurnAccepted,
+  SelectionTurnPayload,
+  TurnIntent,
+  TurnMode,
 } from './chat'
 
 export {
   answerQuizQuestion,
-    approveChatProposal,
+  approveChatProposal,
   askAboutExerciseSession,
   askAboutQuestion,
   createChatSession,
@@ -149,6 +155,7 @@ export {
   renameChatSession,
   selectChatVariant,
   sendChatMessage,
+  sendSelectionTurn,
   stopChatTurn,
   updateChatSessionEmbeddings,
   updateChatSessionQuizme,
@@ -201,6 +208,7 @@ export {
 export {
   ApiError,
   apiDetailMessage,
+  apiErrorFromResponse,
   apiFetch,
   apiUploadJson,
   blobUrl,
@@ -210,6 +218,31 @@ export {
   setActiveProfile,
   unsupportedTypeDetail,
 } from './client'
+
+export type {
+  EvidenceErrorSurface,
+  EvidenceInput,
+  EvidenceLinkOut,
+  EvidenceLinksOut,
+  EvidenceOut,
+  EvidencePreviewIn,
+  EvidencePreviewOut,
+  EvidenceRetention,
+  EvidenceRetentionUpdateIn,
+  TheoryPassageOut,
+  TheoryPreviewOut,
+} from './evidence'
+
+export {
+  createEvidence,
+  getCardEvidence,
+  getEvidence,
+  getNoteEvidence,
+  isAbortError,
+  normalizeEvidenceError,
+  previewEvidence,
+  updateEvidenceRetention,
+} from './evidence'
 
 export type {
   Persona,
@@ -525,6 +558,8 @@ export {
 
 export type {
   NoteActionResult,
+  NoteEvidenceLinkInfo,
+  NoteEvidenceLinksInfo,
   NoteLinkInfo,
   NoteLinksInfo,
   NoteDetailInfo,
@@ -569,6 +604,7 @@ export {
   diffNoteVersions,
   getNote,
   getNoteVersion,
+  linkNoteEvidence,
   listNoteLinks,
   listNoteTags,
   listNoteVersions,

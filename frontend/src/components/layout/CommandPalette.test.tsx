@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CommandPalette, useCommandPaletteOpen } from './CommandPalette'
+import { useSelectionStore } from '@/features/library/selectionActions'
 import { useCaptureStore } from '@/lib/capture-store'
 import { useImportUrlStore } from '@/lib/import-url-store'
 import { useInterfacePrefsStore } from '@/lib/interface-prefs'
@@ -93,6 +94,7 @@ function renderControlled(onClose: () => void) {
 
 describe('CommandPalette', () => {
   beforeEach(() => {
+    useSelectionStore.getState().clearActive()
     listCourses.mockReset()
     listNotes.mockReset()
     listNotes.mockResolvedValue({ items: [], next_cursor: null })

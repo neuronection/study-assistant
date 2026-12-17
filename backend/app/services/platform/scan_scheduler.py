@@ -1,4 +1,5 @@
 import contextlib
+import logging
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -14,6 +15,8 @@ from ...jobs.runner import JobRunner
 from ...storage.blobs import BlobStore
 from ..content.sources import SourcesError, SourcesService
 
+_logger = logging.getLogger(__name__)
+
 
 class ScanScheduler:
     def __init__(
@@ -27,6 +30,7 @@ class ScanScheduler:
         inbox_dir: Path | None = None,
         retrieval_alerts: Callable[[], dict[str, Any]] | None = None,
         daily_briefs: Callable[[], int] | None = None,
+        evidence_sweep: Callable[[], int] | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._blobs = blobs
@@ -37,6 +41,7 @@ class ScanScheduler:
         self._inbox_dir = Path(inbox_dir) if inbox_dir is not None else None
         self._retrieval_alerts = retrieval_alerts
         self._daily_briefs = daily_briefs
+        self._evidence_sweep = evidence_sweep
         self._inbox_last_scan: datetime | None = None
         self._inbox_signature: tuple[tuple[str, int], ...] = ()
         self._stop = threading.Event()
@@ -88,6 +93,7 @@ class ScanScheduler:
         self.scan_inbox(force=force)
         self.scan_retrieval_alerts()
         self.scan_daily_briefs()
+        self.scan_evidence_sweep()
         return results
 
     def scan_retrieval_alerts(self) -> dict[str, Any] | None:
@@ -105,6 +111,18 @@ class ScanScheduler:
         try:
             return self._daily_briefs()
         except Exception:
+            return 0
+
+    def scan_evidence_sweep(self) -> int:
+        """Run the bounded orphan-evidence sweep on the periodic maintenance seam."""
+        if self._evidence_sweep is None:
+            return 0
+        try:
+            return self._evidence_sweep()
+        except Exception as error:
+            # Fixed, content-free signal: only the exception class, never ids,
+            # payload text or raw database messages.
+            _logger.warning("evidence_sweep_failed error_type=%s", type(error).__name__)
             return 0
 
     def scan_inbox(self, *, force: bool = False) -> list[dict[str, Any]]:

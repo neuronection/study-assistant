@@ -36,6 +36,7 @@ import {
   updateDrawing,
   updateNote,
 } from '@/lib/api'
+import { NoteEvidenceChips } from '@/features/evidence/ProvenanceEvidence'
 import { useCaptureStore, type SnapTarget } from '@/lib/capture-store'
 import { useConfirm } from '@/lib/use-confirm'
 import { useDrawingOcrSync } from '@/lib/useDrawingOcrSync'
@@ -47,7 +48,7 @@ import { noteBodyMd, useNoteAutosave } from './useNoteAutosave'
 const ACTIONS = ['summarize', 'cleanup', 'explain', 'expand'] as const
 
 export type NoteInsertApi = {
-  insertQuote: (text: string, source: { title: string; materialId: string } | null) => void
+  insertQuote: (text: string, source: { title: string; materialId: string } | null) => boolean
 }
 
 export function NoteEditor({
@@ -83,7 +84,8 @@ export function NoteEditor({
       return
     }
     insertRef.current = {
-      insertQuote: (text, source) => editorApi.current?.insertQuote(text, source),
+      insertQuote: (text, source) =>
+        editorApi.current?.insertQuote(text, source) === true,
     }
     return () => {
       insertRef.current = null
@@ -579,6 +581,7 @@ export function NoteEditor({
             <>
               {tagsRow}
               <NoteLinks noteId={noteId} />
+              <NoteEvidenceChips noteId={noteId} />
               {autosaveChip}
             </>
           }
@@ -738,6 +741,7 @@ export function NoteEditor({
         </div>
         {tagsRow}
         <NoteLinks noteId={noteId} />
+        <NoteEvidenceChips noteId={noteId} />
         {actionResultCard}
         {infoResultCard}
         {editorBlock}
