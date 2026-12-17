@@ -29,6 +29,8 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) {
     return
   }
+  const cacheable =
+    SHELL.includes(url.pathname) || url.pathname.startsWith('/assets/')
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached !== undefined) {
@@ -36,7 +38,7 @@ self.addEventListener('fetch', (event) => {
       }
       return fetch(request)
         .then((response) => {
-          if (response.ok && response.type === 'basic') {
+          if (cacheable && response.ok && response.type === 'basic') {
             const copy = response.clone()
             void caches.open(CACHE).then((cache) => cache.put(request, copy))
           }

@@ -234,6 +234,9 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
             raise HTTPException(status_code=422, detail="backup contains an unsafe blob path")
         destinations.append((target, blob_data))
 
+    approvals = getattr(request.app.state, "evidence_approvals", None)
+    if approvals is not None:
+        approvals.clear()
     request.app.state.engine.dispose()
     if target_pg is not None:
         # server mode: the dump goes through `pg_restore --clean --if-exists`
@@ -282,6 +285,8 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         seed_default_task_assignments(db)
         db.commit()
         count = db.execute(text("SELECT COUNT(*) FROM materials")).one()
+    if approvals is not None:
+        approvals.clear()
     return {"status": "restored", "materials": int(count[0]), "blobs": len(blobs)}
 
 

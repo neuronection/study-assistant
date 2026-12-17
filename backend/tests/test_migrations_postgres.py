@@ -8,6 +8,8 @@ inspected, and dropped again — the caller's database is never touched.
 import os
 import socket
 import tempfile
+import threading
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -17,7 +19,7 @@ import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from filelock import FileLock
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.engine import Engine, RowMapping, make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -25,12 +27,25 @@ from sqlalchemy.pool import NullPool
 
 from alembic import command
 from app.domain.models import (
+    ChatMessage,
+    ChatMessageEvidence,
+    ChatSession,
     Chunk,
+    Course,
     Extraction,
     Material,
+    Note,
+    NoteEvidence,
     Profile,
+    StudyEvidence,
     User,
     VectorSpace,
+)
+from app.services.platform.evidence import (
+    EvidenceNotFound,
+    link_note_evidence,
+    purge_orphan_evidence,
+    update_evidence_retention,
 )
 from app.storage import vectors
 from app.storage.vector_contract import content_hash, space_key
@@ -741,3 +756,438 @@ def test_persona_draft_and_limits_migration_round_trip() -> None:
         assert not _relation_exists(engine, "ai_persona_drafts")
         command.upgrade(alembic_cfg, "head")
         assert _relation_exists(engine, "ai_persona_drafts")
+
+
+def test_study_evidence_migration_round_trip() -> None:
+    """0047 adds canonical evidence, typed links and the operation ledger."""
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        for table in (
+            "study_evidence",
+            "chat_message_evidence",
+            "note_evidence",
+            "card_evidence",
+            "operation_ledger",
+        ):
+            assert _relation_exists(engine, table)
+        columns = _columns(engine, "study_evidence")
+        assert columns["locator"]["data_type"] == "jsonb"
+        assert columns["safe_label"]["is_nullable"] == "NO"
+        assert _columns(engine, "chat_messages")["profile_id"]["is_nullable"] == "YES"
+        assert _columns(engine, "operation_ledger")["request_mac_version"]["is_nullable"] == "NO"
+        for table in ("chat_message_evidence", "note_evidence", "card_evidence"):
+            assert _columns(engine, table)["handle"]["is_nullable"] == "NO"
+        with engine.connect() as conn:
+            checks = {
+                str(row[0])
+                for row in conn.execute(
+                    text(
+                        "SELECT conname FROM pg_constraint WHERE conname IN ("
+                        "'ck_study_evidence_evidence_kind_allowed', "
+                        "'ck_study_evidence_reference_only_quote_null', "
+                        "'ck_study_evidence_redacted_locator_null', "
+                        "'ck_study_evidence_redacted_quote_null', "
+                        "'ck_study_evidence_redacted_quote_mac_null', "
+                        "'ck_operation_ledger_status_allowed', "
+                        "'uq_chat_sessions_id_profile', "
+                        "'fk_chat_messages_session_profile')"
+                    )
+                )
+            }
+        assert checks == {
+            "ck_study_evidence_evidence_kind_allowed",
+            "ck_study_evidence_reference_only_quote_null",
+            "ck_study_evidence_redacted_locator_null",
+            "ck_study_evidence_redacted_quote_null",
+            "ck_study_evidence_redacted_quote_mac_null",
+            "ck_operation_ledger_status_allowed",
+            "uq_chat_sessions_id_profile",
+            "fk_chat_messages_session_profile",
+        }
+        command.downgrade(alembic_cfg, "0045_persona_drafts_and_limits")
+        for table in (
+            "study_evidence",
+            "chat_message_evidence",
+            "note_evidence",
+            "card_evidence",
+            "operation_ledger",
+        ):
+            assert not _relation_exists(engine, table)
+        assert "profile_id" not in _columns(engine, "chat_messages")
+        command.upgrade(alembic_cfg, "head")
+        assert _relation_exists(engine, "study_evidence")
+
+
+def test_turn_metadata_and_ledger_migration_round_trip() -> None:
+    """0048 adds turn metadata on chat messages and result_job_id on the ledger."""
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        message_columns = _columns(engine, "chat_messages")
+        for column in ("turn_mode", "intent", "approved_provider_digest"):
+            assert column in message_columns
+            assert message_columns[column]["is_nullable"] == "YES"
+        assert _columns(engine, "operation_ledger")["result_job_id"]["is_nullable"] == "YES"
+        with engine.connect() as conn:
+            checks = {
+                str(row[0])
+                for row in conn.execute(
+                    text(
+                        "SELECT conname FROM pg_constraint WHERE conname IN ("
+                        "'ck_chat_messages_turn_mode_allowed', "
+                        "'ck_chat_messages_intent_allowed')"
+                    )
+                )
+            }
+        assert checks == {
+            "ck_chat_messages_turn_mode_allowed",
+            "ck_chat_messages_intent_allowed",
+        }
+        command.downgrade(alembic_cfg, "0047_study_evidence")
+        downgraded = _columns(engine, "chat_messages")
+        assert "turn_mode" not in downgraded
+        assert "intent" not in downgraded
+        assert "approved_provider_digest" not in downgraded
+        assert "result_job_id" not in _columns(engine, "operation_ledger")
+        assert _relation_exists(engine, "study_evidence")
+        command.upgrade(alembic_cfg, "head")
+        assert "turn_mode" in _columns(engine, "chat_messages")
+
+
+def test_study_evidence_locator_json_null_migration_and_retention() -> None:
+    """0049 backfills JSON-null locators; retention clears runtime legacy rows to SQL NULL."""
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "0048_turn_metadata_and_ledger")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        with factory() as session:
+            user = User(
+                email=f"legacy-locator-{uuid.uuid4().hex[:8]}@test.local",
+                password_hash=None,
+            )
+            session.add(user)
+            session.flush()
+            profile = Profile(user_id=user.id, name="Legacy locator", is_default=True)
+            session.add(profile)
+            session.flush()
+            reference = StudyEvidence(
+                profile_id=profile.id,
+                evidence_kind="paste",
+                safe_label="Legacy JSON null reference",
+                retention="excerpt",
+                quote="kept",
+                locator_schema_version=1,
+                created_via="study_ui",
+            )
+            redacted = StudyEvidence(
+                profile_id=profile.id,
+                evidence_kind="paste",
+                safe_label="Legacy JSON null redacted",
+                retention="excerpt",
+                quote="kept",
+                locator_schema_version=1,
+                created_via="study_ui",
+            )
+            session.add_all([reference, redacted])
+            session.commit()
+            profile_id = profile.id
+            reference_id = reference.id
+            redacted_id = redacted.id
+        with engine.begin() as conn:
+            for evidence_id in (reference_id, redacted_id):
+                conn.execute(
+                    text("UPDATE study_evidence SET locator = 'null'::jsonb WHERE id = :id"),
+                    {"id": evidence_id},
+                )
+            assert (
+                conn.execute(
+                    text(
+                        "SELECT count(*) FROM study_evidence "
+                        "WHERE locator IS NOT NULL AND jsonb_typeof(locator) = 'null'"
+                    )
+                ).scalar()
+                == 2
+            )
+        command.upgrade(alembic_cfg, "head")
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM study_evidence WHERE id IN (:a, :b) AND locator IS NULL",
+                {"a": reference_id, "b": redacted_id},
+            )
+            == 2
+        )
+        command.downgrade(alembic_cfg, "0048_turn_metadata_and_ledger")
+        command.upgrade(alembic_cfg, "head")
+        with engine.begin() as conn:
+            for evidence_id in (reference_id, redacted_id):
+                conn.execute(
+                    text("UPDATE study_evidence SET locator = 'null'::jsonb WHERE id = :id"),
+                    {"id": evidence_id},
+                )
+        with factory() as session:
+            update_evidence_retention(
+                session,
+                profile_id=profile_id,
+                evidence_id=reference_id,
+                retention="reference_only",
+            )
+            session.commit()
+            update_evidence_retention(
+                session,
+                profile_id=profile_id,
+                evidence_id=redacted_id,
+                retention="redacted",
+                client_operation_id="pg-legacy-json-null-op",
+            )
+            session.commit()
+        with engine.connect() as conn:
+            rows = {
+                str(row[0]): (row[1], bool(row[2]))
+                for row in conn.execute(
+                    text(
+                        "SELECT id, retention, locator IS NULL FROM study_evidence "
+                        "WHERE id IN (:a, :b)"
+                    ),
+                    {"a": reference_id, "b": redacted_id},
+                )
+            }
+        assert rows[str(reference_id)] == ("reference_only", True)
+        assert rows[str(redacted_id)] == ("redacted", True)
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM operation_ledger "
+                "WHERE client_operation_id = 'pg-legacy-json-null-op' "
+                "AND action = 'evidence.retention.update' AND result_kind = 'evidence'",
+            )
+            == 1
+        )
+
+
+def test_study_evidence_links_reject_cross_profile_rows() -> None:
+    """PostgreSQL twin: composite profile-scoped FKs reject cross-profile rows."""
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        with factory() as session:
+            user = User(email="evidence-pg@test.local", password_hash=None)
+            session.add(user)
+            session.flush()
+            profile_a = Profile(user_id=user.id, name="A", is_default=True)
+            profile_b = Profile(user_id=user.id, name="B")
+            session.add_all([profile_a, profile_b])
+            session.flush()
+            chat_session = ChatSession(profile_id=profile_a.id, title="t")
+            session.add(chat_session)
+            session.flush()
+            profile_a_id = profile_a.id
+            profile_b_id = profile_b.id
+            chat_session_id = chat_session.id
+            session.commit()
+
+            with pytest.raises(IntegrityError):
+                session.add(
+                    ChatMessage(
+                        session_id=chat_session_id,
+                        profile_id=profile_b_id,
+                        role="user",
+                        blocks=[{"type": "text", "md": "wrong profile"}],
+                    )
+                )
+                session.commit()
+            session.rollback()
+
+            message = ChatMessage(
+                session_id=chat_session_id,
+                profile_id=profile_a_id,
+                role="user",
+                blocks=[{"type": "text", "md": "hi"}],
+            )
+            evidence_a = StudyEvidence(
+                profile_id=profile_a_id,
+                evidence_kind="paste",
+                safe_label="A",
+                quote="A",
+            )
+            evidence_b = StudyEvidence(
+                profile_id=profile_b_id,
+                evidence_kind="paste",
+                safe_label="B",
+                quote="B",
+            )
+            session.add_all([message, evidence_a, evidence_b])
+            session.commit()
+            message_id = message.id
+            evidence_a_id = evidence_a.id
+            evidence_b_id = evidence_b.id
+
+            with pytest.raises(IntegrityError):
+                session.add(
+                    ChatMessageEvidence(
+                        profile_id=profile_a_id,
+                        message_id=message_id,
+                        evidence_id=evidence_b_id,
+                        ordinal=0,
+                        handle="e0",
+                    )
+                )
+                session.commit()
+            session.rollback()
+            session.add(
+                ChatMessageEvidence(
+                    profile_id=profile_a_id,
+                    message_id=message_id,
+                    evidence_id=evidence_a_id,
+                    ordinal=0,
+                    handle="e0",
+                )
+            )
+            session.commit()
+            assert _scalar(engine, "SELECT count(*) FROM chat_message_evidence") == 1
+
+
+def test_evidence_sweep_lock_ordering_on_postgres() -> None:
+    """PostgreSQL twin: FOR UPDATE sweep vs FOR KEY SHARE link insert."""
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        with factory() as session:
+            user = User(
+                email=f"evidence-race-{uuid.uuid4().hex[:8]}@test.local",
+                password_hash=None,
+            )
+            session.add(user)
+            session.flush()
+            profile = Profile(user_id=user.id, name="Default", is_default=True)
+            session.add(profile)
+            session.flush()
+            course = Course(profile_id=profile.id, title="PG evidence sweep")
+            session.add(course)
+            session.flush()
+            note_one = Note(
+                profile_id=profile.id,
+                course_id=course.id,
+                title="Link first",
+                body=[{"type": "text", "md": "Body"}],
+            )
+            evidence_one = StudyEvidence(
+                profile_id=profile.id,
+                evidence_kind="paste",
+                safe_label="Link first evidence",
+                retention="excerpt",
+                quote="PG link first quote",
+                locator_schema_version=1,
+                created_via="study_ui",
+            )
+            session.add_all([note_one, evidence_one])
+            session.commit()
+            profile_id = profile.id
+            course_id = course.id
+            note_one_id = note_one.id
+            evidence_one_id = evidence_one.id
+
+        ready = threading.Event()
+        proceed = threading.Event()
+        link_errors: list[Exception] = []
+
+        def hold_link_transaction() -> None:
+            try:
+                with factory() as db:
+                    link_note_evidence(
+                        db,
+                        profile_id=profile_id,
+                        note_id=note_one_id,
+                        evidence_ids=[evidence_one_id],
+                    )
+                    ready.set()
+                    assert proceed.wait(15)
+                    db.commit()
+            except Exception as error:  # surfaced by assertion below
+                link_errors.append(error)
+                ready.set()
+
+        link_thread = threading.Thread(target=hold_link_transaction)
+        link_thread.start()
+        assert ready.wait(15)
+        sweep_result: dict[str, int] = {}
+
+        def sweep_while_link_open() -> None:
+            with factory() as db:
+                sweep_result["deleted"] = purge_orphan_evidence(db, profile_id=profile_id)
+                db.commit()
+
+        sweep_thread = threading.Thread(target=sweep_while_link_open)
+        sweep_thread.start()
+        time.sleep(0.5)
+        assert sweep_thread.is_alive()
+        proceed.set()
+        link_thread.join(timeout=20)
+        sweep_thread.join(timeout=20)
+        assert not link_thread.is_alive()
+        assert not sweep_thread.is_alive()
+        assert link_errors == []
+        assert sweep_result["deleted"] == 0
+        with factory() as db:
+            assert db.get(StudyEvidence, evidence_one_id) is not None
+            links = list(
+                db.scalars(select(NoteEvidence).where(NoteEvidence.note_id == note_one_id))
+            )
+            assert [link.evidence_id for link in links] == [evidence_one_id]
+
+        with factory() as session:
+            note_two = Note(
+                profile_id=profile_id,
+                course_id=course_id,
+                title="Sweep first",
+                body=[{"type": "text", "md": "Body"}],
+            )
+            evidence_two = StudyEvidence(
+                profile_id=profile_id,
+                evidence_kind="paste",
+                safe_label="Sweep first evidence",
+                retention="excerpt",
+                quote="PG sweep first quote",
+                locator_schema_version=1,
+                created_via="study_ui",
+            )
+            session.add_all([note_two, evidence_two])
+            session.commit()
+            note_two_id = note_two.id
+            evidence_two_id = evidence_two.id
+
+        link_result: dict[str, str] = {}
+
+        def link_after_sweep_lock() -> None:
+            with factory() as db:
+                try:
+                    link_note_evidence(
+                        db,
+                        profile_id=profile_id,
+                        note_id=note_two_id,
+                        evidence_ids=[evidence_two_id],
+                    )
+                    db.commit()
+                    link_result["status"] = "linked"
+                except EvidenceNotFound:
+                    db.rollback()
+                    link_result["status"] = "not_found"
+
+        with factory() as sweep_db:
+            locked = sweep_db.scalar(
+                select(StudyEvidence).where(StudyEvidence.id == evidence_two_id).with_for_update()
+            )
+            assert locked is not None
+            link_thread_two = threading.Thread(target=link_after_sweep_lock)
+            link_thread_two.start()
+            time.sleep(0.5)
+            assert link_thread_two.is_alive()
+            sweep_db.execute(delete(StudyEvidence).where(StudyEvidence.id == evidence_two_id))
+            sweep_db.commit()
+            link_thread_two.join(timeout=20)
+            assert not link_thread_two.is_alive()
+        assert link_result["status"] == "not_found"
+        with factory() as db:
+            assert db.get(StudyEvidence, evidence_two_id) is None
+            assert (
+                list(db.scalars(select(NoteEvidence).where(NoteEvidence.note_id == note_two_id)))
+                == []
+            )

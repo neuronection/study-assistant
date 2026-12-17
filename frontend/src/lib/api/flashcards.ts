@@ -49,6 +49,7 @@ export async function createFlashcard(body: {
   back_md: string
   course_id: string
   node_id?: string | null
+  evidence_ids?: string[] | null
 }): Promise<FlashcardInfo> {
   const response = await apiFetch('/api/v1/flashcards', {
     method: 'POST',

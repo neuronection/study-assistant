@@ -585,6 +585,7 @@ class ContextResolver:
         spec: ContextSpec,
         use_embeddings: bool = True,
         embedding_warning: Callable[[str], None] | None = None,
+        diagnostics: dict[str, Any] | None = None,
     ) -> ContextBundle:
         course = self._session.get(Course, spec.course_id)
         if course is None:
@@ -609,6 +610,7 @@ class ContextResolver:
                 limit=spec.max_chunks,
                 use_embeddings=use_embeddings,
                 embedding_warning=embedding_warning,
+                diagnostics=diagnostics,
             )
             if len(materials) >= COVERAGE_MIN_MATERIALS:
                 report = coverage_report(materials, chunks)
@@ -620,6 +622,7 @@ class ContextResolver:
                         chunks,
                         use_embeddings,
                         embedding_warning,
+                        diagnostics=diagnostics,
                     )
         return ContextBundle(
             spec,
@@ -642,6 +645,7 @@ class ContextResolver:
         chunks: list[dict[str, Any]],
         use_embeddings: bool,
         embedding_warning: Callable[[str], None] | None,
+        diagnostics: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         extra = retrieve_chunks_hybrid(
             self._session,
@@ -652,6 +656,7 @@ class ContextResolver:
             limit=spec.max_chunks * 2,
             use_embeddings=use_embeddings,
             embedding_warning=embedding_warning,
+            diagnostics=diagnostics,
         )
         seen = {str(chunk["chunk_id"]) for chunk in chunks}
         merged = list(chunks)

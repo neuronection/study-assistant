@@ -123,6 +123,21 @@ from .core import relationship as relationship
 from .core import text as text
 from .core import utcnow as utcnow
 from .core import uuid4 as uuid4
+from .evidence import (
+    CardEvidence as CardEvidence,
+)
+from .evidence import (
+    ChatMessageEvidence as ChatMessageEvidence,
+)
+from .evidence import (
+    NoteEvidence as NoteEvidence,
+)
+from .evidence import (
+    OperationLedger as OperationLedger,
+)
+from .evidence import (
+    StudyEvidence as StudyEvidence,
+)
 from .identity import (
     AuditEvent as AuditEvent,
 )

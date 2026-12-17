@@ -27,6 +27,11 @@ import { useTranslation } from 'react-i18next'
 import { CommandPalette as CommandPaletteShell } from '@/components/ui/command-palette'
 import type { CommandGroup, CommandItem } from '@/components/ui/command-list'
 import { createNote, courseTree, generateQuiz, listCourses, listExercises, listNotes, listQuizzes, search, type NodeInfo } from '@/lib/api'
+import {
+  buildSelectionActions,
+  invokeSelectionAction,
+  useSelectionStore,
+} from '@/features/library/selectionActions'
 import { useCaptureStore } from '@/lib/capture-store'
 import { useImportUrlStore } from '@/lib/import-url-store'
 import { fuzzyFilter } from '@/lib/fuzzy'
@@ -59,9 +64,31 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const courseId = useWorkspaceStore((state) => state.courseId)
   const interfacePrefs = useInterfacePrefs()
   const setCourse = useWorkspaceStore((state) => state.setCourse)
+  const activeSelection = useSelectionStore((state) => state.active)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const keepOpenRef = useRef(false)
+
+  const selectionItems = useMemo<CommandItem[]>(() => {
+    if (activeSelection === null) {
+      return []
+    }
+    return buildSelectionActions(
+      activeSelection,
+      {
+        canEdit: activeSelection.source.canEdit === true,
+        canHighlight: activeSelection.source.canHighlight !== false,
+        quoteBlockedReasonKey: activeSelection.source.quoteBlockedReasonKey ?? null,
+      },
+      () => undefined,
+    ).map((item) => ({
+      id: `selection-${item.id}`,
+      label: t(item.labelKey),
+      icon: item.icon,
+      disabled: !item.available,
+      disabledReason: item.reasonKey !== null ? t(item.reasonKey) : undefined,
+    }))
+  }, [activeSelection, t])
 
   const courses = useQuery({
     queryKey: ['courses'],
@@ -421,6 +448,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     return fuzzyFilter(actions, query, actionText)
   }, [actions, contentQuery, query])
 
+  const filteredSelectionItems = useMemo(() => {
+    if (contentQuery !== null) {
+      return []
+    }
+    return fuzzyFilter(selectionItems, query, (item) => item.label ?? '')
+  }, [contentQuery, query, selectionItems])
+
   const filteredNodes = useMemo(() => {
     if (contentQuery !== null) {
       return []
@@ -440,7 +474,11 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const hasRows =
     contentQuery !== null
       ? contentActions.length > 0
-      : recentActions.length + filteredActions.length + filteredNodes.length > 0
+      : recentActions.length +
+          filteredActions.length +
+          filteredNodes.length +
+          filteredSelectionItems.length >
+        0
 
   const groups = useMemo<CommandGroup[]>(() => {
     const result: CommandGroup[] = []
@@ -469,6 +507,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         label: t('palette.group.recent'),
         filter: 'none',
         items: recentActions.map(toCommandItem),
+      })
+    }
+    if (filteredSelectionItems.length > 0) {
+      result.push({
+        id: 'selection',
+        label: t('palette.group.selection'),
+        filter: 'none',
+        items: filteredSelectionItems,
       })
     }
     if (filteredActions.length > 0) {
@@ -501,6 +547,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     contentQuery,
     filteredActions,
     filteredNodes,
+    filteredSelectionItems,
     hasRows,
     notice,
     recentActions,
@@ -550,12 +597,20 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const handleSelect = useCallback(
     (item: CommandItem) => {
       keepOpenRef.current = false
+      if (item.id.startsWith('selection-') && activeSelection !== null) {
+        const actionId = item.id.slice('selection-'.length) as Parameters<
+          typeof invokeSelectionAction
+        >[0]
+        invokeSelectionAction(actionId, activeSelection)
+        onClose()
+        return
+      }
       const action = actionIndex.get(item.id)
       if (action !== undefined) {
         void action.run()
       }
     },
-    [actionIndex],
+    [actionIndex, activeSelection, onClose],
   )
 
   return (
@@ -578,17 +633,4 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   )
 }
 
-export function useCommandPaletteOpen() {
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        setOpen((value) => !value)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-  return { open, close: () => setOpen(false), openPalette: () => setOpen(true) }
-}
+export { useCommandPaletteOpen } from './useCommandPaletteOpen'

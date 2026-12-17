@@ -58,7 +58,12 @@ from pathlib import Path
 from typing import cast
 
 import nx_auth.secrets as kit_secrets
-from nx_auth.secrets import SecretCipher, SecretStoreUnavailable
+from nx_auth.secrets import (
+    SecretCipher,
+    SecretError,
+    SecretNotFound,
+    SecretStoreUnavailable,
+)
 
 from app.core.keys import data_key_previous
 from app.core.keys import keyring as key_ring
@@ -170,6 +175,29 @@ def get_secret(ref: str) -> str | None:
         store_path=_store_path(),
         sealer=_READ_SEALER,
     )
+
+
+def get_secret_or_missing(ref: str) -> str | None:
+    """Resolve ``ref`` for key creation: ``None`` only when no value is stored.
+
+    Unlike :func:`get_secret`, a stored envelope that exists but cannot be
+    opened raises ``RuntimeError`` instead of falling back to ``None``. Callers
+    that may generate a replacement key use this so an unreadable existing key
+    fails closed rather than being silently rotated/overwritten.
+    """
+    try:
+        return kit_secrets.get(
+            ref,
+            service=SERVICE,
+            env_prefix=None,
+            store_path=_store_path(),
+            sealer=_READ_SEALER,
+            required=True,
+        )
+    except SecretNotFound:
+        return None
+    except (SecretError, ValueError) as error:
+        raise RuntimeError(_UNAVAILABLE) from error
 
 
 def set_secret(ref: str, value: str) -> None:

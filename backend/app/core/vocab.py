@@ -727,3 +727,53 @@ class ContentLocaleStatus(StrVocab):
 class ContentLocaleSource(StrVocab):
     AUTHORED = "authored"
     MACHINE = "machine"
+
+
+class EvidenceKind(StrVocab):
+    MATERIAL = "material"
+    NOTE = "note"
+    PASTE = "paste"
+    RECEIPT = "receipt"
+    ATTACHMENT = "attachment"
+
+
+class EvidenceRetention(StrVocab):
+    EXCERPT = "excerpt"
+    REFERENCE_ONLY = "reference_only"
+    REDACTED = "redacted"
+
+
+class VerificationState(StrVocab):
+    EXACT = "exact"
+    NORMALIZED = "normalized"
+    UNVERIFIED = "unverified"
+
+
+class EvidenceCreatedVia(StrVocab):
+    STUDY_UI = "study_ui"
+    DESKTOP = "desktop"
+    EXTERNAL_HARNESS = "external_harness"
+
+
+class TurnMode(StrVocab):
+    CONTINUE = "continue"
+    FRESH = "fresh"
+
+
+class TurnIntent(StrVocab):
+    ASK = "ask"
+    EXPLAIN = "explain"
+    QUIZ = "quiz"
+    THEORY = "theory"
+
+
+class OperationStatus(StrVocab):
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class OperationResultKind(StrVocab):
+    EVIDENCE = "evidence"
+    NOTE = "note"
+    CARD = "card"
+    CHAT_MESSAGE = "chat_message"

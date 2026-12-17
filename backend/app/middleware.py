@@ -12,8 +12,10 @@ from __future__ import annotations
 import contextlib
 import hmac
 import json
+import re
 from collections.abc import Callable
 from typing import Any
+from uuid import uuid4
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -49,6 +51,7 @@ _AUTH_BUCKET_SUFFIXES = ("/auth/login", "/auth/register", "/admin/instance", "/m
 _AI_BUCKET_PREFIXES = (
     "/api/v1/ai",
     "/api/v1/chat",
+    "/api/v1/evidence/preview",
     # Plan 89-2 aliases and their canonical tool paths. The old root paths
     # must ride the same bucket as the canonical path (ADR-0084 alias
     # fingerprint equality), so both sides are listed explicitly.
@@ -188,44 +191,204 @@ async def _send_json_error(send: Any, status: int, detail: str) -> None:
 
 PERSONA_REQUEST_MAX_BYTES = 512 * 1024
 PERSONA_MEDIA_UPLOAD_BODY_MAX_BYTES = (5 * 1024 * 1024) + (64 * 1024)
+EVIDENCE_REQUEST_MAX_BYTES = 512 * 1024
+CHAT_MESSAGE_REQUEST_MAX_BYTES = 512 * 1024
+BODY_CAP_MAX_CHUNKS = 1024
+REQUEST_ID_HEADER = "X-Request-ID"
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def _is_evidence_retention_path(path: str) -> bool:
+    parts = path.strip("/").split("/")
+    return (
+        len(parts) == 5
+        and parts[0] == "api"
+        and parts[1] == "v1"
+        and parts[2] == "evidence"
+        and bool(parts[3])
+        and parts[4] == "retention"
+    )
+
+
+def _body_cap_for(method: str, path: str) -> tuple[int, str] | None:
+    if method == "POST" and path.rstrip("/") == "/api/v1/personas/media":
+        return (
+            PERSONA_MEDIA_UPLOAD_BODY_MAX_BYTES,
+            "persona media upload exceeds the 5 MiB limit",
+        )
+    if method in {"POST", "PUT", "PATCH", "DELETE"} and (
+        path == "/api/v1/personas"
+        or path.startswith("/api/v1/personas/")
+        or path == "/api/v1/admin/personas"
+        or path.startswith("/api/v1/admin/personas/")
+    ):
+        return (
+            PERSONA_REQUEST_MAX_BYTES,
+            f"persona request body exceeds {PERSONA_REQUEST_MAX_BYTES // 1024} KiB",
+        )
+    if method == "POST" and path.rstrip("/") == "/api/v1/evidence":
+        return (
+            EVIDENCE_REQUEST_MAX_BYTES,
+            f"evidence request body exceeds {EVIDENCE_REQUEST_MAX_BYTES // 1024} KiB",
+        )
+    if method == "POST" and path.rstrip("/") == "/api/v1/evidence/preview":
+        return (
+            EVIDENCE_REQUEST_MAX_BYTES,
+            f"evidence preview request body exceeds {EVIDENCE_REQUEST_MAX_BYTES // 1024} KiB",
+        )
+    if method == "PATCH" and _is_evidence_retention_path(path):
+        return (
+            EVIDENCE_REQUEST_MAX_BYTES,
+            f"evidence retention request body exceeds {EVIDENCE_REQUEST_MAX_BYTES // 1024} KiB",
+        )
+    if (
+        method == "POST"
+        and path.startswith("/api/v1/notes/")
+        and path.rstrip("/").endswith("/evidence")
+    ):
+        return (
+            EVIDENCE_REQUEST_MAX_BYTES,
+            f"note evidence request body exceeds {EVIDENCE_REQUEST_MAX_BYTES // 1024} KiB",
+        )
+    if (
+        method == "POST"
+        and path.startswith("/api/v1/chat/sessions/")
+        and path.rstrip("/").endswith("/messages")
+    ):
+        return (
+            CHAT_MESSAGE_REQUEST_MAX_BYTES,
+            f"chat message request body exceeds {CHAT_MESSAGE_REQUEST_MAX_BYTES // 1024} KiB",
+        )
+    return None
+
+
+def _request_user_id(scope: Any) -> str | None:
+    state = scope.get("state")
+    if isinstance(state, dict):
+        principal = state.get("nx_principal")
+        user_id = getattr(principal, "user_id", None)
+        if user_id is not None:
+            return str(user_id)
+    # `/api/v1/auth/*` is exempt from the kit's session middleware, so the
+    # endpoint's dependency resolves the principal itself; re-resolve it here
+    # from the request credentials before the endpoint revokes/clears them.
+    kit = getattr(getattr(scope.get("app"), "state", None), "auth", None)
+    if kit is None:
+        return None
+    try:
+        from nx_auth.cookies import cookie_names, parse_cookies
+        from nx_auth.deps import authenticate_session
+
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        token = parse_cookies(headers.get("cookie")).get(cookie_names(kit.config).access)
+        if token is None:
+            authorization = headers.get("authorization", "")
+            if authorization[:7].lower() == "bearer " and authorization[7:].strip():
+                token = authorization[7:].strip()
+        if not token:
+            return None
+        principal = authenticate_session(kit, token)
+        user_id = getattr(principal, "user_id", None)
+        return str(user_id) if user_id is not None else None
+    except Exception:
+        return None
+
+
+class RequestIdMiddleware:
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        incoming = headers.get("x-request-id", "").strip()
+        request_id = incoming if _REQUEST_ID_RE.fullmatch(incoming) else uuid4().hex
+        state = scope.get("state")
+        if not isinstance(state, dict):
+            state = {}
+            scope["state"] = state
+        state["request_id"] = request_id
+        status_code = 0
+        logout_path = str(scope.get("method", "")).upper() == "POST" and str(
+            scope.get("path", "")
+        ).rstrip("/") in ("/api/v1/auth/logout", "/api/v1/auth/logout-all")
+        logout_user_id = _request_user_id(scope) if logout_path else None
+
+        async def send_with_request_id(message: Any) -> None:
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = int(message.get("status", 0))
+                raw_headers = list(message.get("headers") or [])
+                raw_headers = [
+                    (key, value)
+                    for key, value in raw_headers
+                    if key.decode("latin-1").lower() != "x-request-id"
+                ]
+                raw_headers.append(
+                    (REQUEST_ID_HEADER.lower().encode("latin-1"), request_id.encode("latin-1"))
+                )
+                message = {**message, "headers": raw_headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_request_id)
+        if logout_path and logout_user_id is not None and status_code < 400:
+            store = getattr(getattr(scope.get("app"), "state", None), "evidence_approvals", None)
+            if store is not None:
+                store.clear_user(logout_user_id)
+
+
+def _request_id_from_scope(scope: Any) -> str | None:
+    state = scope.get("state")
+    if isinstance(state, dict):
+        raw = state.get("request_id")
+        if raw is not None:
+            return str(raw)
+    return None
+
+
+async def _send_body_too_large(send: Any, message: str, *, request_id: str | None = None) -> None:
+    detail: dict[str, str] = {
+        "code": "payload_too_large",
+        "message": message,
+    }
+    if request_id is not None:
+        detail["request_id"] = request_id
+    body = json.dumps({"detail": detail}).encode("utf-8")
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode("ascii")),
+                (b"cache-control", b"no-store"),
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
 
 
 class PersonaBodyCapMiddleware:
-    """Aggregate request body cap for persona writes and media uploads.
+    """Route-scoped request body cap before JSON/Pydantic parsing.
 
-    The decoded avatar/tag media budget is enforced in the service; this
-    middleware rejects an oversized JSON request before Pydantic/base64 work
-    and enforces the 5 MiB raw upload cap on both declared and streamed
-    (chunked) multipart bodies before parsing. It streams every persona write
-    body regardless of Content-Length (or its absence with chunked transfer
-    encoding), caps the aggregate bytes and replays the buffered body to the
-    app unchanged.
+    Covers persona writes (plan 244/246 media hardening) and ``POST
+    /api/v1/evidence``. Both declared ``Content-Length`` and the actual
+    streamed/chunked body are bounded (accumulated in a capped bytearray with
+    a chunk-event ceiling); oversized requests receive a JSON 413 without
+    echoing input. Registered inside the kit limiter/security headers so 413
+    responses are accounted and carry baseline headers.
     """
 
     def __init__(self, app: Any) -> None:
         self.app = app
-
-    @staticmethod
-    async def _send_too_large(send: Any, *, is_media_upload: bool) -> None:
-        message = (
-            "persona media upload exceeds the 5 MiB limit"
-            if is_media_upload
-            else f"persona request body exceeds {PERSONA_REQUEST_MAX_BYTES // 1024} KiB"
-        )
-        body = json.dumps({"detail": {"code": "payload_too_large", "message": message}}).encode(
-            "utf-8"
-        )
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 413,
-                "headers": [
-                    (b"content-type", b"application/json"),
-                    (b"content-length", str(len(body)).encode("ascii")),
-                ],
-            }
-        )
-        await send({"type": "http.response.body", "body": body})
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         if scope["type"] != "http":
@@ -233,19 +396,12 @@ class PersonaBodyCapMiddleware:
             return
         path: str = scope.get("path", "")
         method = str(scope.get("method", "GET")).upper()
-        is_media_upload = method == "POST" and path.rstrip("/") == "/api/v1/personas/media"
-        is_persona_write = is_media_upload or (
-            method in {"POST", "PUT", "PATCH", "DELETE"}
-            and (
-                path == "/api/v1/personas"
-                or path.startswith("/api/v1/personas/")
-                or path == "/api/v1/admin/personas"
-                or path.startswith("/api/v1/admin/personas/")
-            )
-        )
-        if not is_persona_write:
+        cap_spec = _body_cap_for(method, path)
+        if cap_spec is None:
             await self.app(scope, receive, send)
             return
+        cap, message = cap_spec
+        request_id = _request_id_from_scope(scope)
         headers = {
             key.decode("latin-1").lower(): value.decode("latin-1")
             for key, value in scope.get("headers", [])
@@ -254,36 +410,44 @@ class PersonaBodyCapMiddleware:
             declared = int(headers.get("content-length", "0"))
         except ValueError:
             declared = 0
-        limit = (
-            PERSONA_MEDIA_UPLOAD_BODY_MAX_BYTES if is_media_upload else PERSONA_REQUEST_MAX_BYTES
-        )
-        if declared > limit:
-            await self._send_too_large(send, is_media_upload=is_media_upload)
+        if declared > cap:
+            await _send_body_too_large(send, message, request_id=request_id)
             return
-        chunks: list[bytes] = []
+        buffer = bytearray()
         total = 0
+        chunk_events = 0
         while True:
             event = await receive()
-            if event.get("type") == "http.disconnect":
+            if event["type"] == "http.disconnect":
+                return
+            if event["type"] != "http.request":
+                continue
+            chunk_events += 1
+            if chunk_events > BODY_CAP_MAX_CHUNKS:
+                await _send_body_too_large(
+                    send,
+                    f"{message} (chunk limit exceeded)",
+                    request_id=request_id,
+                )
                 return
             chunk = event.get("body", b"")
-            if chunk:
-                total += len(chunk)
-                if total > limit:
-                    await self._send_too_large(send, is_media_upload=is_media_upload)
-                    return
-                chunks.append(chunk)
+            total += len(chunk)
+            if total > cap:
+                await _send_body_too_large(send, message, request_id=request_id)
+                return
+            buffer.extend(chunk)
             if not event.get("more_body", False):
                 break
-        buffered = b"".join(chunks)
-        replayed = False
+        body = bytes(buffer)
+        delivered = False
 
         async def replay_receive() -> Any:
-            nonlocal replayed
-            if not replayed:
-                replayed = True
-                return {"type": "http.request", "body": buffered, "more_body": False}
-            return await receive()
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            event: Any = await receive()
+            return event
 
         await self.app(scope, replay_receive, send)
 

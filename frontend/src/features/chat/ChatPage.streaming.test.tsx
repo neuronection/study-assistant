@@ -11,6 +11,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 
 import { ChatPage } from './ChatPage'
+import { StudyChatProvider } from './useStudyChat'
 
 const listChatSessions = vi.fn()
 const createChatSession = vi.fn()
@@ -61,7 +62,9 @@ function renderChatPage(): { getPath: () => string } {
     path: '/chat',
     component: () => (
       <QueryClientProvider client={client}>
-        <ChatPage />
+        <StudyChatProvider sessionId={null}>
+          <ChatPage />
+        </StudyChatProvider>
       </QueryClientProvider>
     ),
   })

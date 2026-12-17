@@ -1,10 +1,13 @@
 import type { ChatStreamEvent, ChatStreamTransport } from '@/components/ui/chat-core'
+import { withSelectionTimeout } from '@/features/chat/selection/selectionErrors'
 import {
   editChatMessage,
   regenerateChatMessage,
   sendChatMessage,
   stopChatTurn,
   type ChatAttachmentInput,
+  type SelectionTurnAccepted,
+  type SelectionTurnPayload,
 } from '@/lib/api'
 
 /**
@@ -123,6 +126,21 @@ export interface StudyChatTransport extends ChatStreamTransport {
   beginEdit: (messageId: string) => void
   /** Route the next `send` through the regenerate endpoint. */
   beginRegenerate: (messageId: string) => void
+  /**
+   * Arm the WS receive epoch/run id and await the selection-turn endpoint
+   * directly. The payload (including approval token) is only held in this
+   * call's stack frame — never in the transport closure.
+   */
+  sendSelectionTurn: (payload: SelectionTurnPayload) => Promise<SelectionTurnAccepted>
+  /**
+   * Mark the next `stream.send` as UI-only: it arms the pending UI turn
+   * without posting a second request (the selection payload is posted by
+   * `sendSelectionTurn` directly).
+   */
+  beginPendingStreamTurn: () => void
+  cancelPendingStreamTurn: () => void
+  /** Drop one-shot intent/attachments/stream flags (profile/logout). */
+  clearTransientState: () => void
 }
 
 type SendIntent =
@@ -149,6 +167,7 @@ export function createStudyChatTransport(
   let armed = false
   let attachments: ChatAttachmentInput[] = []
   let intent: SendIntent = { kind: 'send' }
+  let pendingUiOnly = false
 
   const runId = () => `turn-${epoch}`
 
@@ -156,6 +175,12 @@ export function createStudyChatTransport(
     if (event !== null) {
       onEvent?.(event)
     }
+  }
+
+  const consumePendingUiOnly = () => {
+    const value = pendingUiOnly
+    pendingUiOnly = false
+    return value
   }
 
   return {
@@ -189,17 +214,46 @@ export function createStudyChatTransport(
     beginRegenerate: (messageId) => {
       intent = { kind: 'regenerate', messageId }
     },
+    beginPendingStreamTurn: () => {
+      pendingUiOnly = true
+    },
+    cancelPendingStreamTurn: () => {
+      pendingUiOnly = false
+    },
+    clearTransientState: () => {
+      pendingUiOnly = false
+      attachments = []
+      intent = { kind: 'send' }
+      armed = false
+    },
+    sendSelectionTurn: async (payload) => {
+      epoch += 1
+      armed = true
+      return withSelectionTimeout(
+        sendChatMessage(payload.sessionId, payload.content, undefined, {
+          mode: payload.mode,
+          intent: payload.intent,
+          input: payload.input,
+          retention: payload.retention,
+          approval_token: payload.approval_token,
+          client_operation_id: payload.client_operation_id,
+        }),
+      )
+    },
     send: async ({ text }) => {
+      const current = intent
+      intent = { kind: 'send' }
+      if (consumePendingUiOnly()) {
+        return
+      }
+      const payload = attachments
+      attachments = []
       const sessionId = deps.getSessionId()
       if (sessionId === null) {
         throw new Error('No active chat session')
       }
       epoch += 1
       armed = true
-      const payload = attachments
-      attachments = []
-      const current = intent
-      intent = { kind: 'send' }
       if (current.kind === 'edit') {
         await editChatMessage(current.messageId, text)
         return

@@ -42,6 +42,8 @@ blobs :: operational
 calendar_event_links :: record
 capture_staging :: transient
 capture_tokens :: operational
+card_evidence :: record
+chat_message_evidence :: record
 document_anchors :: record
 exam_papers :: record
 fsrs_settings :: record
@@ -93,11 +95,13 @@ mistakes :: record
 models :: record
 node_concepts :: record
 note_drawings :: record
+note_evidence :: record
 note_links :: record
 note_versions :: record
 notes :: record
 notification_kinds :: record
 notifications :: operational
+operation_ledger :: record
 plan_items :: record
 profiles :: record
 providers :: record
@@ -114,6 +118,7 @@ skill_versions :: record
 skill_version_locales :: record
 skills :: record
 step_attempts :: record
+study_evidence :: record
 study_goals :: record
 solve_entries :: record
 studio_artifacts :: record

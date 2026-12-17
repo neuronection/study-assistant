@@ -66,6 +66,11 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         StudyUserStore,
     )
 
+    def _clear_evidence_approvals(user_id: str) -> None:
+        store = getattr(application.state, "evidence_approvals", None)
+        if store is not None:
+            store.clear_user(user_id)
+
     instance_store = StudyInstanceStore(session_factory)
     # §4 init-only rules (ADR-0028): one family implementation — §4.4
     # open-on-server coercion, unknown values fail closed, post-init env
@@ -166,6 +171,7 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
             session_factory,
             language_seed=settings.content_language_seed,
             on_media_erased=_reclaim_erased_persona_media,
+            on_user_invalidated=_clear_evidence_approvals,
         ),
         sessions=StudySessionStore(session_factory),
         instance=instance_store,

@@ -2,14 +2,17 @@ import base64
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import DateTime, delete, select
+from sqlalchemy import DateTime, delete, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...domain.models import (
     Activity,
     Answer,
     Attempt,
+    CardEvidence,
     ChatMessage,
+    ChatMessageEvidence,
     ChatProposal,
     ChatProposalAnchor,
     ChatSession,
@@ -30,16 +33,19 @@ from ...domain.models import (
     Mistake,
     Note,
     NoteDrawing,
+    NoteEvidence,
     NoteVersion,
     Question,
     QuizHelpEvent,
     ReviewLog,
     StepAttempt,
+    StudyEvidence,
     TreeNode,
     utcnow,
 )
 from ...services.retrieval.chunk_profile import chunk_texts_for_space
 from ...storage.fts import sync_material_fts
+from .evidence import EVIDENCE_LINK_TABLES, evidence_link_table_for
 
 TRASH_TTL_DAYS = 7
 
@@ -55,6 +61,7 @@ def _spec(entity_type: str) -> dict[str, Any] | None:
                 (Note.__table__, "id", None),
                 (NoteDrawing.__table__, "note_id", None),
                 (NoteVersion.__table__, "note_id", None),
+                (NoteEvidence.__table__, "note_id", None),
             ],
             "root": Note.__table__,
         },
@@ -78,6 +85,7 @@ def _spec(entity_type: str) -> dict[str, Any] | None:
                 (StepAttempt.__table__, "session_id", "exercise_sessions"),
                 (FsrsState.__table__, "card_id", None),
                 (ReviewLog.__table__, "card_id", None),
+                (CardEvidence.__table__, "card_id", None),
             ],
             "root": Exercise.__table__,
         },
@@ -85,6 +93,7 @@ def _spec(entity_type: str) -> dict[str, Any] | None:
             "tables": [
                 (ChatSession.__table__, "id", None),
                 (ChatMessage.__table__, "session_id", None),
+                (ChatMessageEvidence.__table__, "message_id", "chat_messages"),
                 (ChatProposal.__table__, "message_id", "chat_messages"),
                 (ChatProposalAnchor.__table__, "proposal_id", "chat_proposals"),
             ],
@@ -115,22 +124,63 @@ def _jsonify(value: Any) -> Any:
     return value
 
 
-def _serialize(session: Session, entity_type: str, root_id: str) -> dict[str, Any]:
+def _serialize(session: Session, entity_type: str, root_id: str, profile_id: str) -> dict[str, Any]:
     spec = _spec(entity_type)
     if spec is None:
         raise TrashError(f"unknown entity type {entity_type}")
+    root_table = spec["root"]
+    if "profile_id" in root_table.c:
+        root_profile = session.scalar(
+            select(root_table.c.profile_id).where(root_table.c.id == root_id)
+        )
+        if root_profile is not None and root_profile != profile_id:
+            raise TrashError("snapshot entity does not belong to profile")
     payload: dict[str, Any] = {"tables": {}, "blobs": {}}
     for table, column, parent in spec["tables"]:
         if parent is None:
-            statement = select(table).where(table.c[column] == root_id)
+            conditions = [table.c[column] == root_id]
         else:
             parent_ids = [row["id"] for row in payload["tables"].get(parent, [])]
-            statement = select(table).where(table.c[column].in_(parent_ids))
-        rows = list(session.execute(statement).mappings())
+            conditions = [table.c[column].in_(parent_ids)]
+        if "profile_id" in table.c:
+            profile_column = table.c.profile_id
+            conditions.append(or_(profile_column == profile_id, profile_column.is_(None)))
+        rows = list(session.execute(select(table).where(*conditions)).mappings())
         payload["tables"][table.name] = [
             {key: _jsonify(value) for key, value in row.items()} for row in rows
         ]
+    _collect_evidence_rows(session, payload, profile_id)
     return payload
+
+
+def _collect_evidence_rows(session: Session, payload: dict[str, Any], profile_id: str) -> None:
+    evidence_ids: set[str] = set()
+    for table_name, rows in payload["tables"].items():
+        entry = evidence_link_table_for(table_name)
+        if entry is None:
+            continue
+        for row in rows:
+            evidence_id = row.get(entry.evidence_column)
+            if evidence_id:
+                evidence_ids.add(evidence_id)
+    if not evidence_ids:
+        payload["evidence_rows"] = []
+        return
+    rows = list(
+        session.execute(
+            select(StudyEvidence.__table__)
+            .where(
+                StudyEvidence.id.in_(evidence_ids),
+                StudyEvidence.profile_id == profile_id,
+            )
+            .order_by(StudyEvidence.id)
+        ).mappings()
+    )
+    if len(rows) != len(evidence_ids):
+        raise TrashError("snapshot references missing or cross-profile evidence")
+    payload["evidence_rows"] = [
+        {key: _jsonify(value) for key, value in row.items()} for row in rows
+    ]
 
 
 def _collect_note_blobs(session: Session, payload: dict[str, Any], blobs_store: Any) -> None:
@@ -171,7 +221,7 @@ def snapshot(
     profile_id: str,
     blobs_store: Any = None,
 ) -> str:
-    payload = _serialize(session, entity_type, root_id)
+    payload = _serialize(session, entity_type, root_id, profile_id)
     if blobs_store is not None and entity_type == "note":
         _collect_note_blobs(session, payload, blobs_store)
     return persist(session, entity_type, title, profile_id, payload)
@@ -184,9 +234,19 @@ def _parse_value(table: Any, column_name: str, value: Any) -> Any:
     return value
 
 
-def _restore_rows(session: Session, payload: dict[str, Any]) -> dict[str, dict[str, int]]:
+def _restore_rows(
+    session: Session,
+    payload: dict[str, Any],
+    *,
+    evidence_profile_id: str | None = None,
+) -> dict[str, dict[str, int]]:
     remapped: dict[str, dict[str, int]] = {}
+    link_table_names = {entry.name for entry in EVIDENCE_LINK_TABLES}
+    evidence_pending = evidence_profile_id is not None
     for table_name, rows in payload["tables"].items():
+        if evidence_pending and table_name in link_table_names:
+            _restore_evidence_rows(session, payload, evidence_profile_id or "")
+            evidence_pending = False
         model = _model_for(table_name)
         table = model.__table__
         for row in rows:
@@ -207,13 +267,70 @@ def _restore_rows(session: Session, payload: dict[str, Any]) -> dict[str, dict[s
             new_pk = inserted[0] if inserted else None
             if pk is not None and new_pk is not None and new_pk != pk:
                 remapped.setdefault(table_name, {})[pk] = int(new_pk)
+    if evidence_pending:
+        _restore_evidence_rows(session, payload, evidence_profile_id or "")
     return remapped
+
+
+def _restore_evidence_rows(session: Session, payload: dict[str, Any], profile_id: str) -> None:
+    table: Any = StudyEvidence.__table__
+    for row in payload.get("evidence_rows", []) or []:
+        values = dict(row)
+        evidence_id = values.get("id")
+        if not evidence_id:
+            raise TrashError("evidence snapshot row is missing an id")
+        if values.get("profile_id") != profile_id:
+            raise TrashError("snapshot contains rows from another profile")
+        existing = session.get(StudyEvidence, evidence_id)
+        if existing is not None:
+            if existing.profile_id != profile_id:
+                raise TrashError("snapshot evidence belongs to another profile")
+            continue
+        for key, value in list(values.items()):
+            values[key] = _parse_value(table, key, value)
+        try:
+            with session.begin_nested():
+                session.execute(table.insert().values(**values))
+        except IntegrityError as error:
+            existing = session.scalar(select(StudyEvidence).where(StudyEvidence.id == evidence_id))
+            if existing is None or existing.profile_id != profile_id:
+                raise TrashError("snapshot evidence could not be restored") from error
+
+
+def _validate_snapshot_evidence_links(
+    session: Session, payload: dict[str, Any], profile_id: str
+) -> None:
+    embedded_ids: set[str] = set()
+    for row in payload.get("evidence_rows", []) or []:
+        evidence_id = row.get("id")
+        if not evidence_id:
+            raise TrashError("evidence snapshot row is missing an id")
+        if row.get("profile_id") != profile_id:
+            raise TrashError("snapshot contains rows from another profile")
+        existing = session.get(StudyEvidence, evidence_id)
+        if existing is not None and existing.profile_id != profile_id:
+            raise TrashError("snapshot evidence belongs to another profile")
+        embedded_ids.add(evidence_id)
+    for table_name, rows in payload.get("tables", {}).items():
+        entry = evidence_link_table_for(table_name)
+        if entry is None:
+            continue
+        for row in rows:
+            evidence_id = row.get(entry.evidence_column)
+            if not evidence_id:
+                raise TrashError("evidence link row is missing an evidence id")
+            if evidence_id in embedded_ids:
+                continue
+            existing = session.get(StudyEvidence, evidence_id)
+            if existing is None or existing.profile_id != profile_id:
+                raise TrashError("snapshot link references missing or cross-profile evidence")
 
 
 _TABLE_REGISTRY: dict[str, Any] = {
     "notes": Note,
     "note_drawings": NoteDrawing,
     "note_versions": NoteVersion,
+    "note_evidence": NoteEvidence,
     "activities": Activity,
     "questions": Question,
     "attempts": Attempt,
@@ -227,8 +344,10 @@ _TABLE_REGISTRY: dict[str, Any] = {
     "step_attempts": StepAttempt,
     "fsrs_states": FsrsState,
     "review_log": ReviewLog,
+    "card_evidence": CardEvidence,
     "chat_sessions": ChatSession,
     "chat_messages": ChatMessage,
+    "chat_message_evidence": ChatMessageEvidence,
     "chat_proposals": ChatProposal,
     "chat_proposal_anchors": ChatProposalAnchor,
     "materials": Material,
@@ -248,8 +367,19 @@ def _model_for(table_name: str) -> Any:
     return model
 
 
+def _ensure_payload_profile(payload: dict[str, Any], profile_id: str) -> None:
+    rows_to_check = [row for rows in payload.get("tables", {}).values() for row in rows] + list(
+        payload.get("evidence_rows", []) or []
+    )
+    for row in rows_to_check:
+        value = row.get("profile_id")
+        if value is not None and value != profile_id:
+            raise TrashError("snapshot contains rows from another profile")
+
+
 def restore_material(session: Session, item: DeletedItem) -> tuple[str, str | None]:
     payload = item.payload
+    _ensure_payload_profile(payload, item.profile_id)
     material_rows = payload["tables"].get("materials", [])
     if not material_rows:
         raise TrashError("material snapshot is empty")
@@ -345,10 +475,12 @@ def restore(session: Session, item: DeletedItem, blobs_store: Any = None) -> str
     if item.entity_type not in ENTITY_TYPES:
         raise TrashError("unknown entity type")
     payload = item.payload
+    _ensure_payload_profile(payload, item.profile_id)
+    _validate_snapshot_evidence_links(session, payload, item.profile_id)
     if blobs_store is not None:
         for encoded in payload.get("blobs", {}).values():
             blobs_store.put(base64.b64decode(encoded), mime="image/png", session=session)
-    _restore_rows(session, payload)
+    _restore_rows(session, payload, evidence_profile_id=item.profile_id)
     session.delete(item)
     session.flush()
     return item.entity_type

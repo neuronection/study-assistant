@@ -400,4 +400,6 @@ def test_migration_round_trip_on_sqlite(tmp_path: Path) -> None:
 
     command.upgrade(config, "head")
     with sqlite3.connect(db_path) as raw:
-        assert raw.execute("SELECT version_num FROM alembic_version").fetchone()[0] == HEAD_REVISION
+        assert raw.execute("SELECT version_num FROM alembic_version").fetchone()[0] == (
+            HEAD_REVISION
+        )

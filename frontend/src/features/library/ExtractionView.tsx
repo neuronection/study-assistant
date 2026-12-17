@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BlockRenderer } from '@/components/blocks/BlockRenderer'
+import { extractionPlainText } from '@/components/blocks/plainText'
 import type { Block } from '@/components/blocks/types'
 import type { DrawingAdapter } from '@/components/editor/MarkdownEditor'
 import { LazyMarkdownEditor } from '@/components/editor/LazyMarkdownEditor'
@@ -23,13 +24,11 @@ import {
   setMaterialDescription,
   updateMaterialDrawing,
 } from '@/lib/api'
-import { useTextSelection } from '@/lib/useTextSelection'
 import { useDocumentHighlights } from '@/lib/useDocumentHighlights'
 import { useDrawingOcrSync } from '@/lib/useDrawingOcrSync'
-import { askMaterial } from '@/features/chat/useMaterialAsk'
 import { MindmapViewer } from './MindmapViewer'
 import { HighlightsPanel } from './HighlightsPanel'
-import { SelectionToolbar } from './SelectionToolbar'
+import { SelectionSurface } from './SelectionSurface'
 import { isTextMaterial } from './textMaterial'
 import { SegmentedControl } from '@/components/motion/SegmentedControl'
 
@@ -38,11 +37,17 @@ type EditTab = 'content' | 'description'
 export function ExtractionView({
   materialId,
   scopeNodeId,
+  noteId,
   onQuoteSelection,
+  quotePending = false,
 }: {
   materialId: string
   scopeNodeId?: string
-  onQuoteSelection?: (text: string) => void
+  noteId?: string | null
+  onQuoteSelection?: (
+    text: string,
+  ) => boolean | void | Promise<boolean | void>
+  quotePending?: boolean
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -53,7 +58,6 @@ export function ExtractionView({
   const [highlightsOpen, setHighlightsOpen] = useState(false)
   const [highlightError, setHighlightError] = useState<string | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
-  const { capture, clear } = useTextSelection(contentRef)
   const { data, isLoading } = useQuery({
     queryKey: ['material', materialId],
     queryFn: () => getMaterial(materialId),
@@ -145,6 +149,16 @@ export function ExtractionView({
     void queryClient.invalidateQueries({ queryKey: ['material', materialId] })
     void queryClient.invalidateQueries({ queryKey: ['materials'] })
   })
+  const keyboardText = useMemo(
+    () =>
+      data?.extraction
+        ? extractionPlainText(
+            data.extraction.blocks as Block[] | null | undefined,
+            data.extraction.markdown,
+          )
+        : '',
+    [data?.extraction],
+  )
 
   const save = useMutation({
     mutationFn: async () => {
@@ -272,28 +286,10 @@ export function ExtractionView({
       </div>
     )
   }
-  const askAboutSelection = () => {
-    if (capture === null || data === undefined) {
-      return
-    }
-    void askMaterial({
-      material: data.material,
-      scopeNodeId,
-      content: '',
-      selection: capture.text,
-      attachments: [{ kind: 'material', id: materialId, title: data.material.title }],
-      mode: 'prefill',
-    })
-    clear()
-  }
-
-  const quoteSelectionToNote = () => {
-    if (capture === null) {
-      return
-    }
-    onQuoteSelection?.(capture.text)
-    clear()
-  }
+  const provenanceAccepted = Boolean(
+    (data.material.provenance as { accepted?: boolean } | null | undefined)?.accepted,
+  )
+  const canEdit = textMaterial || provenanceAccepted
 
   return (
     <div className="space-y-3">
@@ -333,13 +329,30 @@ export function ExtractionView({
             {data.index_card.summary}
           </p>
         ) : null}
-        <div ref={contentRef}>
+        <SelectionSurface
+          contentRef={contentRef}
+          materialId={materialId}
+          materialTitle={data.material.title}
+          courseId={data.material.course_id ?? null}
+          extractionVersion={data.extraction.version ?? null}
+          markdown={data.extraction.markdown}
+          keyboardText={keyboardText}
+          scopeNodeId={scopeNodeId ?? null}
+          noteId={noteId ?? null}
+          canEdit={canEdit}
+          onStartEditing={startEditing}
+          onQuoteSelection={onQuoteSelection}
+          quotePending={quotePending}
+          onHighlight={(quote) => {
+            createAnchor.mutate(quote)
+          }}
+        >
           <BlockRenderer
             blocks={data.extraction.blocks as Block[]}
             resolveDrawing={(id) => data.drawings.find((entry) => entry.id === id)}
             resolveImage={(id) => data.images.find((entry) => entry.id === id)}
           />
-        </div>
+        </SelectionSurface>
       </div>
       {highlightsOpen ? (
         <div className="space-y-2">
@@ -360,17 +373,6 @@ export function ExtractionView({
             onJump={jumpTo}
           />
         </div>
-      ) : null}
-      {capture !== null ? (
-        <SelectionToolbar
-          capture={capture}
-          onAsk={askAboutSelection}
-          onQuote={onQuoteSelection === undefined ? undefined : quoteSelectionToNote}
-          onHighlight={() => {
-            createAnchor.mutate(capture.text)
-            clear()
-          }}
-        />
       ) : null}
     </div>
   )

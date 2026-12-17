@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { StudyChatPanel } from './StudyChatPanel'
 import { StudyChatSessionList } from './StudyChatSessionList'
-import { StudyChatProvider } from './useStudyChat'
+import { useStudyChatContext } from './useStudyChat'
 import { useActiveChatSession } from './useChatSession'
 import { useChatStore } from '@/lib/chat-store'
 import type { ChatSession } from '@/lib/api'
@@ -14,6 +14,7 @@ export function ChatPage() {
   const setOpen = useChatStore((state) => state.setOpen)
   const setSession = useChatStore((state) => state.setSession)
   const { chatId, sessionId, session, isResolving } = useActiveChatSession()
+  useStudyChatContext()
 
   const collapse = () => {
     if (session !== null) {
@@ -34,23 +35,21 @@ export function ChatPage() {
         <StudyChatSessionList />
       </aside>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <StudyChatProvider sessionId={sessionId}>
-          {chatId !== null && isResolving ? (
-            <p className="text-muted-foreground p-8 text-center text-sm">
-              {t('library.loading')}
-            </p>
-          ) : chatId !== null && session === null && sessionId === null ? (
-            <div className="flex h-full flex-col items-center justify-center gap-2 p-8">
-              <p className="text-muted-foreground text-sm">{t('chat.notFound')}</p>
-            </div>
-          ) : (
-            <StudyChatPanel
-              onSessionCreated={openCreated}
-              variant="page"
-              onCollapse={collapse}
-            />
-          )}
-        </StudyChatProvider>
+        {chatId !== null && isResolving ? (
+          <p className="text-muted-foreground p-8 text-center text-sm">
+            {t('library.loading')}
+          </p>
+        ) : chatId !== null && session === null && sessionId === null ? (
+          <div className="flex h-full flex-col items-center justify-center gap-2 p-8">
+            <p className="text-muted-foreground text-sm">{t('chat.notFound')}</p>
+          </div>
+        ) : (
+          <StudyChatPanel
+            onSessionCreated={openCreated}
+            variant="page"
+            onCollapse={collapse}
+          />
+        )}
         <Outlet />
       </div>
     </div>

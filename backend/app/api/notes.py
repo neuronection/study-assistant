@@ -3,12 +3,13 @@ import io
 import re
 import zipfile
 from datetime import datetime
-from typing import Any, cast
+from typing import Annotated, Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..ai.contracts.contracts import Constraint, validate
@@ -16,6 +17,7 @@ from ..ai.gateway import LLMGateway, Message, ProviderError, TaskUnassigned
 from ..ai.language import repair_reminder
 from ..ai.skills import NOTE_ACTION_SYSTEM, NOTE_COMPOSE_SYSTEM
 from ..ai.tokenizers import embedding_accounting, token_count
+from ..core.vocab import OperationResultKind, OperationStatus
 from ..domain.models import (
     AiInteraction,
     Course,
@@ -23,6 +25,7 @@ from ..domain.models import (
     NoteDrawing,
     NoteLink,
     NoteVersion,
+    OperationLedger,
     utcnow,
 )
 from ..domain.payloads import StrokeList
@@ -46,11 +49,30 @@ from ..services.content.notes import (
     validate_note_drawing_blocks,
 )
 from ..services.knowledge.tree import TreeError, TreeService
+from ..services.platform import evidence as evidence_service
+from ..services.platform.evidence import (
+    EVIDENCE_MAX_ID_CHARS,
+    EVIDENCE_MAX_LINK_IDS,
+    NOTE_CREATE_ACTION,
+    EvidenceConflict,
+    EvidenceError,
+    EvidenceNotFound,
+    EvidenceOperationUnavailable,
+    EvidenceUnavailable,
+    NoteEvidenceAppendResult,
+    NoteEvidenceLimit,
+    NoteNotFound,
+    append_note_evidence_links,
+    link_note_evidence,
+    load_owner_evidence_links,
+)
 from ..services.platform.generation_language import language_for_generation
 from ..services.platform.profiles import ensure_default_profile
 from ..services.platform.skills import SkillService
 from ..services.search import fuzzy_text_match
+from .api_errors import raise_api_error
 from .deps import get_session
+from .evidence import EvidenceLinksOut, evidence_link_out
 from .schemas import ViewBox
 
 router = APIRouter(prefix="/notes", tags=["notes"])
@@ -78,6 +100,8 @@ class NoteCreate(BaseModel):
     owner_type: str = "standalone"
     owner_id: str | None = None
     tags: list[str] = Field(default_factory=list, max_length=20)
+    evidence_ids: list[str] | None = Field(default=None, max_length=10)
+    client_operation_id: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 class NoteUpdate(BaseModel):
@@ -196,11 +220,92 @@ def _load_note(db: Session, note_id: str, profile_id: str) -> Note:
     return note
 
 
+def _replay_note_ledger(
+    session: Session,
+    *,
+    existing: Any,
+    digest: str,
+    version: str,
+    profile_id: str,
+) -> NoteDetail:
+    result_id = evidence_service.verify_operation_ledger_replay(
+        existing=existing,
+        digest=digest,
+        version=version,
+        result_kind=OperationResultKind.NOTE,
+    )
+    note = session.get(Note, result_id)
+    if note is None or note.profile_id != profile_id:
+        raise EvidenceOperationUnavailable("operation result is unavailable")
+    return _note_detail(session, note)
+
+
+def _replay_note_response(
+    request: Request,
+    session: Session,
+    *,
+    existing: Any,
+    digest: str,
+    version: str,
+    profile_id: str,
+) -> NoteDetail:
+    try:
+        return _replay_note_ledger(
+            session,
+            existing=existing,
+            digest=digest,
+            version=version,
+            profile_id=profile_id,
+        )
+    except EvidenceUnavailable as error:
+        raise_api_error(request, 503, "evidence_unavailable", str(error))
+    except EvidenceOperationUnavailable as error:
+        raise_api_error(request, 409, "operation_unavailable", str(error))
+    except EvidenceConflict as error:
+        raise_api_error(request, 409, "operation_conflict", str(error))
+
+
 @router.post("", response_model=NoteDetail, status_code=201)
-def create_note(body: NoteCreate, session: Session = Depends(get_session)) -> NoteDetail:
+def create_note(
+    body: NoteCreate,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> NoteDetail:
     profile = ensure_default_profile(session)
     if body.owner_type not in OWNER_TYPES:
         raise HTTPException(status_code=422, detail="unknown owner_type")
+    digest: str | None = None
+    version: str | None = None
+    if body.client_operation_id is not None:
+        canonical = evidence_service.canonical_note_create_bytes(
+            title=body.title,
+            body_md=body.body_md,
+            course_id=body.course_id,
+            node_id=body.node_id,
+            owner_type=body.owner_type,
+            owner_id=body.owner_id,
+            tags=body.tags,
+            evidence_ids=body.evidence_ids or [],
+        )
+        try:
+            digest, version = evidence_service.request_mac_for_payload(canonical)
+        except EvidenceUnavailable as error:
+            raise_api_error(request, 503, "evidence_unavailable", str(error))
+        existing = evidence_service.find_operation_ledger(
+            session,
+            profile_id=profile.id,
+            action=NOTE_CREATE_ACTION,
+            client_operation_id=body.client_operation_id,
+        )
+        if existing is not None:
+            return _replay_note_response(
+                request,
+                session,
+                existing=existing,
+                digest=digest,
+                version=version,
+                profile_id=profile.id,
+            )
     try:
         node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:
@@ -216,10 +321,108 @@ def create_note(body: NoteCreate, session: Session = Depends(get_session)) -> No
         tags=normalize_tags(body.tags),
     )
     note.search_text = note_search_text(note)
-    session.add(note)
-    session.flush()
+    if body.client_operation_id is None:
+        session.add(note)
+        session.flush()
+        if body.evidence_ids:
+            try:
+                link_note_evidence(
+                    session,
+                    profile_id=profile.id,
+                    note_id=note.id,
+                    evidence_ids=body.evidence_ids,
+                )
+            except EvidenceNotFound as error:
+                raise HTTPException(status_code=404, detail="evidence not found") from error
+            except EvidenceError as error:
+                raise HTTPException(status_code=422, detail=str(error)) from error
+        session.commit()
+        return _note_detail(session, note)
+    assert digest is not None and version is not None
+    try:
+        with session.begin_nested():
+            session.add(note)
+            session.flush()
+            if body.evidence_ids:
+                try:
+                    link_note_evidence(
+                        session,
+                        profile_id=profile.id,
+                        note_id=note.id,
+                        evidence_ids=body.evidence_ids,
+                    )
+                except EvidenceNotFound as error:
+                    raise HTTPException(status_code=404, detail="evidence not found") from error
+                except EvidenceError as error:
+                    raise HTTPException(status_code=422, detail=str(error)) from error
+            session.add(
+                OperationLedger(
+                    profile_id=profile.id,
+                    action=NOTE_CREATE_ACTION,
+                    client_operation_id=body.client_operation_id,
+                    request_digest=digest,
+                    request_mac_version=version,
+                    status=OperationStatus.COMPLETED.value,
+                    result_kind=OperationResultKind.NOTE.value,
+                    result_id=note.id,
+                )
+            )
+            session.flush()
+    except HTTPException:
+        raise
+    except IntegrityError:
+        session.rollback()
+        existing = evidence_service.find_operation_ledger(
+            session,
+            profile_id=profile.id,
+            action=NOTE_CREATE_ACTION,
+            client_operation_id=body.client_operation_id,
+        )
+        if existing is None:
+            raise_api_error(
+                request,
+                503,
+                "evidence_unavailable",
+                "idempotent operation could not be completed",
+            )
+        return _replay_note_response(
+            request,
+            session,
+            existing=existing,
+            digest=digest,
+            version=version,
+            profile_id=profile.id,
+        )
     session.commit()
     return _note_detail(session, note)
+
+
+@router.get("/{note_id}/evidence", response_model=EvidenceLinksOut)
+def get_note_evidence(
+    note_id: str,
+    request: Request,
+    response: Response,
+    session: Session = Depends(get_session),
+) -> EvidenceLinksOut:
+    profile = ensure_default_profile(session)
+    try:
+        canonical_id = str(UUID(note_id))
+    except (AttributeError, TypeError, ValueError):
+        raise_api_error(request, 404, "note_not_found", "note not found")
+    note = session.scalar(
+        select(Note).where(Note.id == canonical_id, Note.profile_id == profile.id)
+    )
+    if note is None:
+        raise_api_error(request, 404, "note_not_found", "note not found")
+    rows = load_owner_evidence_links(
+        session,
+        link_table="note_evidence",
+        owner_id=note.id,
+        profile_id=profile.id,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return EvidenceLinksOut(links=[evidence_link_out(link, evidence) for link, evidence in rows])
 
 
 @router.post("/compose", response_model=NoteDetail, status_code=201)
@@ -439,6 +642,123 @@ class NoteLinkOut(BaseModel):
 class NoteLinksOut(BaseModel):
     outbound: list[NoteLinkOut]
     backlinks: list[NoteLinkOut]
+
+
+class NoteEvidenceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_ids: list[Annotated[str, Field(min_length=1, max_length=EVIDENCE_MAX_ID_CHARS)]] = (
+        Field(min_length=1, max_length=EVIDENCE_MAX_LINK_IDS)
+    )
+
+    @model_validator(mode="after")
+    def _reject_duplicate_ids(self) -> "NoteEvidenceIn":
+        seen: set[str] = set()
+        for raw in self.evidence_ids:
+            try:
+                key = str(UUID(raw))
+            except (AttributeError, TypeError, ValueError):
+                key = raw
+            if key in seen:
+                raise ValueError("duplicate evidence ids")
+            seen.add(key)
+        return self
+
+
+class NoteEvidenceLinkOut(BaseModel):
+    evidence_id: str
+    handle: str
+    ordinal: int
+
+
+class NoteEvidenceLinksOut(BaseModel):
+    note_id: str
+    created: int
+    links: list[NoteEvidenceLinkOut]
+
+
+def _append_note_evidence_with_retry(
+    session: Session,
+    *,
+    profile_id: str,
+    note_id: str,
+    evidence_ids: list[str],
+) -> NoteEvidenceAppendResult:
+    try:
+        result = append_note_evidence_links(
+            session,
+            profile_id=profile_id,
+            note_id=note_id,
+            evidence_ids=evidence_ids,
+        )
+        session.commit()
+        return result
+    except IntegrityError:
+        session.rollback()
+    try:
+        result = append_note_evidence_links(
+            session,
+            profile_id=profile_id,
+            note_id=note_id,
+            evidence_ids=evidence_ids,
+        )
+        session.commit()
+        return result
+    except IntegrityError as error:
+        session.rollback()
+        raise EvidenceConflict("note evidence link conflict") from error
+
+
+@router.post(
+    "/{note_id}/evidence",
+    response_model=NoteEvidenceLinksOut,
+    status_code=201,
+    responses={
+        200: {
+            "model": NoteEvidenceLinksOut,
+            "description": "All requested evidence links already existed",
+        }
+    },
+)
+def add_note_evidence(
+    note_id: str,
+    body: NoteEvidenceIn,
+    request: Request,
+    response: Response,
+    session: Session = Depends(get_session),
+) -> NoteEvidenceLinksOut:
+    profile = ensure_default_profile(session)
+    try:
+        result = _append_note_evidence_with_retry(
+            session,
+            profile_id=profile.id,
+            note_id=note_id,
+            evidence_ids=body.evidence_ids,
+        )
+    except NoteNotFound:
+        raise_api_error(request, 404, "note_not_found", "note not found")
+    except EvidenceNotFound:
+        raise_api_error(request, 404, "evidence_not_found", "evidence not found")
+    except NoteEvidenceLimit:
+        raise_api_error(request, 409, "note_evidence_limit", "note evidence limit exceeded")
+    except EvidenceConflict:
+        raise_api_error(request, 409, "operation_conflict", "note evidence link conflict")
+    except EvidenceError as error:
+        raise_api_error(request, 422, "validation_error", str(error))
+    response.status_code = 201 if result.created else 200
+    response.headers["Cache-Control"] = "no-store"
+    return NoteEvidenceLinksOut(
+        note_id=result.note_id,
+        created=result.created,
+        links=[
+            NoteEvidenceLinkOut(
+                evidence_id=link.evidence_id,
+                handle=link.handle,
+                ordinal=link.ordinal,
+            )
+            for link in result.links
+        ],
+    )
 
 
 @router.get("/{note_id}/links", response_model=NoteLinksOut)

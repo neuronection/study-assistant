@@ -2,14 +2,31 @@ import type { UnsupportedTypeDetail } from './hand-types'
 import { resolveStepUp } from '@/components/auth/stepUpController'
 import { stepUpChallengeOf } from '@/lib/stepUpChallenge'
 
+export interface ApiErrorMeta {
+  code?: string | null
+  requestId?: string | null
+  retryAfterSeconds?: number | null
+}
+
 export class ApiError extends Error {
   status: number
   detail: unknown
+  code: string | null
+  requestId: string | null
+  retryAfterSeconds: number | null
 
-  constructor(message: string, status: number, detail?: unknown) {
+  constructor(
+    message: string,
+    status: number,
+    detail?: unknown,
+    meta?: ApiErrorMeta,
+  ) {
     super(message)
     this.status = status
     this.detail = detail
+    this.code = meta?.code ?? null
+    this.requestId = meta?.requestId ?? null
+    this.retryAfterSeconds = meta?.retryAfterSeconds ?? null
   }
 }
 
@@ -60,26 +77,85 @@ export function apiDetailMessage(detail: unknown): string | null {
   return null
 }
 
+function parseRetryAfter(response: Response): number | null {
+  const raw = response.headers?.get('Retry-After') ?? null
+  if (raw === null) {
+    return null
+  }
+  const trimmed = raw.trim()
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed)
+    return Number.isFinite(seconds) && seconds >= 0 ? seconds : null
+  }
+  const date = Date.parse(trimmed)
+  if (Number.isFinite(date)) {
+    const seconds = Math.max(0, Math.ceil((date - Date.now()) / 1000))
+    return seconds
+  }
+  return null
+}
+
+function errorMetaFrom(
+  response: Response,
+  body: { detail?: unknown; request_id?: unknown } | null,
+): ApiErrorMeta {
+  const detail = body?.detail
+  let code: string | null = null
+  let requestId: string | null = response.headers?.get('X-Request-ID') ?? null
+  if (
+    detail !== null &&
+    typeof detail === 'object' &&
+    !Array.isArray(detail)
+  ) {
+    const record = detail as { code?: unknown; request_id?: unknown }
+    if (typeof record.code === 'string' && record.code.trim().length > 0) {
+      code = record.code.trim()
+    }
+    if (
+      typeof record.request_id === 'string' &&
+      record.request_id.trim().length > 0
+    ) {
+      requestId = record.request_id.trim()
+    }
+  }
+  if (
+    requestId === null &&
+    typeof body?.request_id === 'string' &&
+    body.request_id.trim().length > 0
+  ) {
+    requestId = body.request_id.trim()
+  }
+  return {
+    code,
+    requestId,
+    retryAfterSeconds: parseRetryAfter(response),
+  }
+}
+
+export async function apiErrorFromResponse(response: Response): Promise<ApiError> {
+  const body = (await response.json().catch(() => null)) as {
+    detail?: unknown
+    request_id?: unknown
+  } | null
+  const meta = errorMetaFrom(response, body)
+  return new ApiError(
+    apiDetailMessage(body?.detail) ?? `request failed: ${response.status}`,
+    response.status,
+    body?.detail,
+    meta,
+  )
+}
+
 export async function json<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
-    throw new ApiError(
-      apiDetailMessage(body?.detail) ?? `request failed: ${response.status}`,
-      response.status,
-      body?.detail,
-    )
+    throw await apiErrorFromResponse(response)
   }
   return (await response.json()) as T
 }
 
 export async function expectOk(response: Response): Promise<void> {
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
-    throw new ApiError(
-      apiDetailMessage(body?.detail) ?? `request failed: ${response.status}`,
-      response.status,
-      body?.detail,
-    )
+    throw await apiErrorFromResponse(response)
   }
 }
 

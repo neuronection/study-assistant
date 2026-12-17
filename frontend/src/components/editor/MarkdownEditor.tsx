@@ -62,7 +62,7 @@ import type { AiHelperContext } from '@/features/ai/AiHelperPopover'
 export interface MarkdownEditorApi {
   insertDrawing: (id: string) => void
   removeDrawing: (id: string) => void
-  insertQuote: (text: string, source: { title: string; materialId: string } | null) => void
+  insertQuote: (text: string, source: { title: string; materialId: string } | null) => boolean
   insertMarkdown: (markdown: string, mode: InsertMarkdownMode) => void
 }
 
@@ -290,7 +290,7 @@ export function MarkdownEditor({
             .map((line) => line.trim())
             .filter((line) => line.length > 0)
           if (lines.length === 0) {
-            return
+            return false
           }
           const content: Record<string, unknown>[] = [
             {
@@ -318,9 +318,9 @@ export function MarkdownEditor({
           }
           const current = editorRef.current
           if (current === null || current.isDestroyed) {
-            return
+            return false
           }
-          current.chain().focus().insertContent(content).run()
+          return current.chain().focus().insertContent(content).run()
         },
       }
     }

@@ -5,6 +5,7 @@ import { MarkdownSurface } from '@/components/ui/chat-markdown'
 import { Button } from '@/components/ui/button'
 import { PrintDoc, useAutoPrint } from '@/components/print/PrintDoc'
 import { normalizeMathFences } from '@/components/editor/markdownFidelity'
+import { SafeMarkdownImage, mentionUrlTransform } from '@/components/blocks/BlockRenderer'
 
 export function MarkdownPrintDoc({
   title,
@@ -40,7 +41,18 @@ export function MarkdownPrintDoc({
         </div>
       }
     >
-      <MarkdownSurface value={normalizeMathFences(markdown)} />
+      <MarkdownSurface
+        value={normalizeMathFences(markdown)}
+        urlTransform={mentionUrlTransform}
+        components={{
+          img: ({ src, alt }) => (
+            <SafeMarkdownImage
+              src={typeof src === 'string' ? src : null}
+              alt={alt ?? null}
+            />
+          ),
+        }}
+      />
     </PrintDoc>
   )
 }

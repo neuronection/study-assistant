@@ -146,6 +146,9 @@ from .core import (
     Text as Text,
 )
 from .core import (
+    UniqueConstraint as UniqueConstraint,
+)
+from .core import (
     date as date,
 )
 from .core import (
@@ -310,6 +313,7 @@ class Mistake(Base):
 class Exercise(Base):
     __tablename__ = "exercises"
     __table_args__ = (
+        UniqueConstraint("id", "profile_id", name="uq_exercises_id_profile"),
         ForeignKeyConstraint(
             ["node_id", "course_id"],
             ["tree_nodes.id", "tree_nodes.course_id"],

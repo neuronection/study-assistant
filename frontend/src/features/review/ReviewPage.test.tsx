@@ -20,6 +20,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       reviewFlashcard(cardId, rating),
     previewReview: (cardId: string, rating: number) =>
       previewReview(cardId, rating),
+    getCardEvidence: () => Promise.resolve({ links: [] }),
   }
 })
 

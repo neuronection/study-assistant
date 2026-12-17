@@ -84,6 +84,28 @@ export function mentionUrlTransform(url: string) {
   return defaultUrlTransform(url)
 }
 
+export function SafeMarkdownImage({
+  src,
+  alt,
+}: {
+  src?: string | null
+  alt?: string | null
+}) {
+  const safe =
+    typeof src === 'string' &&
+    ((src.startsWith('/') && !src.startsWith('//')) || src.startsWith('blob:'))
+      ? src
+      : null
+  if (safe === null) {
+    return (
+      <span className="text-muted-foreground text-xs">
+        {alt ? `[image: ${alt}]` : '[image]'}
+      </span>
+    )
+  }
+  return <img src={safe} alt={alt ?? ''} loading="lazy" />
+}
+
 function CitationLink({ href }: { href: string }) {
   return <CitationChip materialId={href.slice('sa-cite:'.length)} />
 }
@@ -151,6 +173,7 @@ function TextBlockView({ block }: { block: TextBlock }) {
   )
   const components: Components = {
     pre: ({ children }) => <FenceAwarePre>{children}</FenceAwarePre>,
+    img: ({ src, alt }) => <SafeMarkdownImage src={src} alt={alt} />,
     a: ({ href, children }) =>
       href?.startsWith('sa-cite:') ? (
         <CitationLink href={href} />

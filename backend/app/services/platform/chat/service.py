@@ -46,16 +46,27 @@ from ....ai.tokenizers import (
     token_count as _token_count,
 )
 from ....ai.widgets import CHAT_WIDGET_DOC
-from ....core.vocab import ChatProposalStatus
+from ....core.vocab import ChatProposalStatus, TurnIntent, TurnMode
 from ....domain.models import (
     AiInteraction,
     ChatMessage,
+    ChatMessageEvidence,
     ChatProposal,
     ChatSession,
     Profile,
     TreeNode,
 )
 from ....domain.payloads import ChatSessionContext, PersonaVariableSnapshot
+from ..evidence import (
+    EVIDENCE_HISTORY_MESSAGE_WINDOW,
+    EVIDENCE_ISOLATED_RULE,
+    EVIDENCE_SYSTEM_INSTRUCTION,
+    build_isolated_evidence_prompt,
+    message_evidence_block,
+    sanitize_untrusted_prompt_label,
+    sanitize_untrusted_prompt_text,
+)
+from ..evidence_turns import intent_instruction
 from ..personas import (
     PersonaSnapshot,
     always_skill_texts,
@@ -142,6 +153,11 @@ class TurnPrep:
     bound_tool_keys: frozenset[str] | None = None
     language: LanguageSelection | None = None
     prompt_hash: str | None = None
+    evidence_present: bool = False
+    tools_enabled: bool = True
+    isolated: bool = False
+    turn_mode: str | None = None
+    intent: str | None = None
 
 
 def _count_tokens(text: str, accounting: TokenAccounting) -> int:
@@ -263,9 +279,14 @@ class ChatService(ToolsMixin, TurnContextMixin):
         trace: dict[str, Any] | None = None,
         warnings: list[str] | None = None,
         parent_id: str | None = None,
+        turn_mode: str | None = None,
+        intent: str | None = None,
+        approved_provider_digest: str | None = None,
     ) -> ChatMessage:
+        chat_session = self._session.get(ChatSession, chat_session_id)
         message = ChatMessage(
             session_id=chat_session_id,
+            profile_id=chat_session.profile_id if chat_session is not None else None,
             role=role,
             blocks=blocks if blocks is not None else [{"type": "text", "md": markdown}],
             citations=citations,
@@ -276,14 +297,22 @@ class ChatService(ToolsMixin, TurnContextMixin):
             trace=trace,
             warnings=warnings,
             parent_id=parent_id,
+            turn_mode=turn_mode,
+            intent=intent,
+            approved_provider_digest=approved_provider_digest,
         )
         self._session.add(message)
         self._session.flush()
         return message
 
     def branch_message(self, source: ChatMessage, markdown: str) -> ChatMessage:
+        chat_session = self._session.get(ChatSession, source.session_id)
+        profile_id = source.profile_id or (
+            chat_session.profile_id if chat_session is not None else None
+        )
         branched = ChatMessage(
             session_id=source.session_id,
+            profile_id=profile_id,
             role=source.role,
             blocks=[{"type": "text", "md": markdown}],
             mentions=source.mentions,
@@ -291,8 +320,30 @@ class ChatService(ToolsMixin, TurnContextMixin):
         )
         self._session.add(branched)
         self._session.flush()
+        if profile_id is not None:
+            links = list(
+                self._session.scalars(
+                    select(ChatMessageEvidence)
+                    .where(
+                        ChatMessageEvidence.message_id == source.id,
+                        ChatMessageEvidence.profile_id == profile_id,
+                    )
+                    .order_by(ChatMessageEvidence.ordinal, ChatMessageEvidence.id)
+                )
+            )
+            for link in links:
+                self._session.add(
+                    ChatMessageEvidence(
+                        profile_id=profile_id,
+                        message_id=branched.id,
+                        evidence_id=link.evidence_id,
+                        ordinal=link.ordinal,
+                        handle=link.handle,
+                    )
+                )
+            if links:
+                self._session.flush()
         if source.parent_id is None:
-            chat_session = self._session.get(ChatSession, source.session_id)
             if chat_session is not None:
                 chat_session.active_root_id = branched.id
         else:
@@ -453,49 +504,57 @@ class ChatService(ToolsMixin, TurnContextMixin):
         persona_overlay: str = "",
         always_skill_texts: tuple[str, ...] = (),
         bound_tool_keys: frozenset[str] | None = None,
+        evidence_present: bool = False,
+        tools_enabled: bool = True,
+        question: str | None = None,
     ) -> list[Message]:
         system_base = compose_system_base(
             system_base,
             overlay=persona_overlay,
             always_skill_texts=always_skill_texts,
         )
-        quizme = chat_session is not None and chat_session.quizme
-        if native_tools:
-            system = f"{system_base}\n\n{CHAT_WIDGET_DOC}"
-            quiz_doc = quiz_doc_for(bound_tool_keys, quizme=quizme)
-            if quiz_doc:
-                system = f"{system}\n\n{quiz_doc}"
+        if tools_enabled:
+            quizme = chat_session is not None and chat_session.quizme
+            if native_tools:
+                system = f"{system_base}\n\n{CHAT_WIDGET_DOC}"
+                quiz_doc = quiz_doc_for(bound_tool_keys, quizme=quizme)
+                if quiz_doc:
+                    system = f"{system}\n\n{quiz_doc}"
+            else:
+                surface = tool_surface(bound_tool_keys)
+                system = (
+                    f"{system_base}\n\n{surface.tool_doc}\n\n{CHAT_WIDGET_DOC}"
+                    f"\n\n{surface.resource_doc}"
+                )
+            if chat_session is not None and chat_session.quizme:
+                system = f"{system}\n\n{QUIZME_SYSTEM}"
+                pending = pending_state(chat_session.quiz_pending_row)
+                if isinstance(pending, dict):
+                    if pending.get("verdict") is not None:
+                        system = (
+                            f"{system}\n\nQUIZ RESULT (server-graded; the expected "
+                            f"answer is withheld from you): the student answered "
+                            f"{pending.get('student_answer')!r} — verdict: "
+                            f"{pending.get('verdict')} ({pending.get('verdict_detail')}). "
+                            "Respond to their answer, then continue quiz-me."
+                        )
+                    elif pending.get("verdict") is None and pending.get("awaiting_answer"):
+                        system = (
+                            f"{system}\n\nA quiz question is pending — the student has "
+                            "not answered yet. Do not ask another question."
+                        )
+            if proposals_enabled:
+                system = f"{system}\n\n{PROPOSAL_DOC}"
+                if proposal_feedback:
+                    system = f"{system}\n\n{proposal_feedback}"
+                if dismissal_note:
+                    system = f"{system}\n\n{DISMISSAL_NOTE}"
+            if guard_rule_text is not None:
+                system = f"{system}\n\n{guard_rule_text}"
         else:
-            surface = tool_surface(bound_tool_keys)
-            system = (
-                f"{system_base}\n\n{surface.tool_doc}\n\n{CHAT_WIDGET_DOC}"
-                f"\n\n{surface.resource_doc}"
-            )
-        if chat_session is not None and chat_session.quizme:
-            system = f"{system}\n\n{QUIZME_SYSTEM}"
-            pending = pending_state(chat_session.quiz_pending_row)
-            if isinstance(pending, dict):
-                if pending.get("verdict") is not None:
-                    system = (
-                        f"{system}\n\nQUIZ RESULT (server-graded; the expected "
-                        f"answer is withheld from you): the student answered "
-                        f"{pending.get('student_answer')!r} — verdict: "
-                        f"{pending.get('verdict')} ({pending.get('verdict_detail')}). "
-                        "Respond to their answer, then continue quiz-me."
-                    )
-                elif pending.get("verdict") is None and pending.get("awaiting_answer"):
-                    system = (
-                        f"{system}\n\nA quiz question is pending — the student has "
-                        "not answered yet. Do not ask another question."
-                    )
-        if proposals_enabled:
-            system = f"{system}\n\n{PROPOSAL_DOC}"
-            if proposal_feedback:
-                system = f"{system}\n\n{proposal_feedback}"
-            if dismissal_note:
-                system = f"{system}\n\n{DISMISSAL_NOTE}"
-        if guard_rule_text is not None:
-            system = f"{system}\n\n{guard_rule_text}"
+            system = system_base
+        if evidence_present:
+            system = f"{system}\n\n{EVIDENCE_SYSTEM_INSTRUCTION}"
         messages = [Message(role="system", content=system)]
         if feedback:
             messages.append(
@@ -518,8 +577,15 @@ class ChatService(ToolsMixin, TurnContextMixin):
                     content=_blocks_to_md(entry.blocks),
                 )
             )
-        current = f"Question: {user_message.blocks[0]['md']}"
-        attached = [f"[{entry['ref']}] {entry['title']}" for entry in (user_message.mentions or [])]
+        question_text = (
+            question if question is not None else str(user_message.blocks[0].get("md", ""))
+        )
+        current = f"Question: {question_text}"
+        attached = [
+            f"[{sanitize_untrusted_prompt_label(str(entry['ref']))}] "
+            f"{sanitize_untrusted_prompt_label(str(entry['title']))}"
+            for entry in (user_message.mentions or [])
+        ]
         if attached:
             current += (
                 "\n\nThe student attached these items to the message "
@@ -547,6 +613,9 @@ class ChatService(ToolsMixin, TurnContextMixin):
         persona_override_version: str | None = None,
         persona_override_snapshot: dict[str, Any] | None = None,
     ) -> TurnPrep:
+        mode = user_message.turn_mode or TurnMode.CONTINUE.value
+        intent = user_message.intent or TurnIntent.ASK.value
+        isolated = mode == TurnMode.FRESH.value or intent == TurnIntent.THEORY.value
         path = self.messages(chat_session.id)
         target_index = next(
             (index for index, row in enumerate(path) if row.id == user_message.id),
@@ -554,62 +623,108 @@ class ChatService(ToolsMixin, TurnContextMixin):
         )
         if target_index is None:
             raise ValueError("target message is not on the session's active path")
-        history = list(path[:target_index])[-HISTORY_TURNS:]
-        chunks, manifest_materials, turn_warning = self._turn_context(
-            chat_session, user_message.blocks[0]["md"]
-        )
-        sources_block = ""
-        if chunks:
-            lines = []
-            for index, chunk in enumerate(chunks, start=1):
-                excerpt = chunk["text"][:1200]
-                lines.append(f"[{index}] ({chunk['title']}) {excerpt}")
-            sources_block = "Sources from the user's material:\n" + "\n\n".join(lines)
-        notes = self._latest_notes(chat_session)
-        notes_block = self._latest_notes_block(chat_session)
-        if notes_block:
-            sources_block = f"{sources_block}\n\n{notes_block}".strip()
-        registry = self._turn_registry(chat_session, manifest_materials, notes)
-        structure_block = self._structure_block(chat_session, registry)
-        registry_block = registry.prompt_section()
-        sources_parts = [part for part in (structure_block, registry_block) if part]
-        sources_parts.append(sources_block)
-        sources_block = "\n\n".join(part for part in sources_parts if part)
-
-        exercise_binding = self._exercise_binding(chat_session)
-        if exercise_binding is not None:
-            exercise_session, exercise_step = exercise_binding
-            pending = (chat_session.context or {}).get("pending_answer")
-            exercise_block = self._exercise_context_block(exercise_session, exercise_step, pending)
-            sources_block = f"{sources_block}\n\n{exercise_block}".strip()
-
-        guard = self._quiz_guard(chat_session)
-        exercise_guard = (
-            self._exercise_guard(exercise_session, exercise_step)
-            if exercise_binding is not None
-            else None
-        )
+        history = [] if mode == TurnMode.FRESH.value else list(path[:target_index])[-HISTORY_TURNS:]
+        raw_question = str(user_message.blocks[0].get("md", "")) if user_message.blocks else ""
+        question_text = raw_question
+        if isolated and not question_text.strip():
+            question_text = intent_instruction(intent)
         guard_rule_text: str | None = None
-        if guard is not None or exercise_guard is not None:
-            guard_rule_text = QUIZ_GUARD_RULE if guard is not None else EXERCISE_GUARD_RULE
-        proposals_enabled = chat_session.course_id is not None
-        dismissal_note = proposals_enabled and self._dismissal_count(chat_session) >= 2
-        proposal_feedback = self._proposal_feedback(chat_session) if proposals_enabled else None
-        context: dict[str, Any] = {
-            "chunks": chunks,
-            "mention_refs": registry.refs(),
-            "proposals_enabled": proposals_enabled,
-        }
-        if chat_session.course_id is not None:
-            context["course_node_ids"] = set(
-                self._session.scalars(
-                    select(TreeNode.id).where(TreeNode.course_id == chat_session.course_id)
-                )
+        if isolated:
+            evidence_context = build_isolated_evidence_prompt(
+                self._session,
+                message_id=user_message.id,
+                profile_id=chat_session.profile_id,
             )
-        if guard is not None:
-            context.update(guard)
-        if exercise_guard is not None:
-            context.update(exercise_guard)
+            chunks = evidence_context.chunks
+            evidence_present = evidence_context.evidence_present
+            sources_block = evidence_context.block
+            registry = MentionRegistry()
+            guard_rule_text = None
+            proposals_enabled = False
+            dismissal_note = False
+            proposal_feedback = None
+            context: dict[str, Any] = {
+                "chunks": chunks,
+                "mention_refs": [],
+                "proposals_enabled": False,
+                "selection_only": True,
+                "approved_chunks": len(chunks),
+            }
+            turn_warning = None
+        else:
+            chunks, manifest_materials, turn_warning = self._turn_context(
+                chat_session, raw_question
+            )
+            sources_block = ""
+            if chunks:
+                lines = []
+                for index, chunk in enumerate(chunks, start=1):
+                    excerpt = sanitize_untrusted_prompt_text(str(chunk["text"])[:1200])
+                    title = sanitize_untrusted_prompt_label(str(chunk["title"]))
+                    lines.append(f"[{index}] ({title}) {excerpt}")
+                sources_block = "Sources from the user's material:\n" + "\n\n".join(lines)
+            notes = self._latest_notes(chat_session)
+            notes_block = self._latest_notes_block(chat_session)
+            if notes_block:
+                notes_block = sanitize_untrusted_prompt_text(notes_block)
+                sources_block = f"{sources_block}\n\n{notes_block}".strip()
+            earlier_user_message_ids = [
+                row.id for row in reversed(path[:target_index]) if row.role == "user"
+            ][: max(0, EVIDENCE_HISTORY_MESSAGE_WINDOW - 1)]
+            evidence_block = message_evidence_block(
+                self._session,
+                message_id=user_message.id,
+                profile_id=chat_session.profile_id,
+                history_message_ids=earlier_user_message_ids,
+            )
+            evidence_present = bool(evidence_block)
+            registry = self._turn_registry(chat_session, manifest_materials, notes)
+            structure_block = sanitize_untrusted_prompt_text(
+                self._structure_block(chat_session, registry)
+            )
+            registry_block = sanitize_untrusted_prompt_text(registry.prompt_section())
+            sources_parts = [
+                part for part in (structure_block, registry_block, evidence_block) if part
+            ]
+            sources_parts.append(sources_block)
+            sources_block = "\n\n".join(part for part in sources_parts if part)
+
+            exercise_binding = self._exercise_binding(chat_session)
+            if exercise_binding is not None:
+                exercise_session, exercise_step = exercise_binding
+                pending = (chat_session.context or {}).get("pending_answer")
+                exercise_block = self._exercise_context_block(
+                    exercise_session, exercise_step, pending
+                )
+                sources_block = f"{sources_block}\n\n{exercise_block}".strip()
+
+            guard = self._quiz_guard(chat_session)
+            exercise_guard = (
+                self._exercise_guard(exercise_session, exercise_step)
+                if exercise_binding is not None
+                else None
+            )
+            if guard is not None or exercise_guard is not None:
+                guard_rule_text = QUIZ_GUARD_RULE if guard is not None else EXERCISE_GUARD_RULE
+            proposals_enabled = chat_session.course_id is not None
+            dismissal_note = proposals_enabled and self._dismissal_count(chat_session) >= 2
+            proposal_feedback = self._proposal_feedback(chat_session) if proposals_enabled else None
+            context = {
+                "chunks": chunks,
+                "mention_refs": registry.refs(),
+                "proposals_enabled": proposals_enabled,
+                "selection_only": False,
+            }
+            if chat_session.course_id is not None:
+                context["course_node_ids"] = set(
+                    self._session.scalars(
+                        select(TreeNode.id).where(TreeNode.course_id == chat_session.course_id)
+                    )
+                )
+            if guard is not None:
+                context.update(guard)
+            if exercise_guard is not None:
+                context.update(exercise_guard)
         snapshot: PersonaSnapshot | None = None
         language: LanguageSelection | None = None
         if personas_enabled(self._session):
@@ -634,6 +749,11 @@ class ChatService(ToolsMixin, TurnContextMixin):
             )
             if snapshot is not None and snapshot.response_language:
                 language = persona_language(None, snapshot)
+        bound_tool_keys = (
+            frozenset()
+            if isolated
+            else (snapshot.bound_tool_keys if snapshot is not None else None)
+        )
         return TurnPrep(
             history=history,
             chunks=chunks,
@@ -644,11 +764,16 @@ class ChatService(ToolsMixin, TurnContextMixin):
             dismissal_note=dismissal_note,
             proposal_feedback=proposal_feedback,
             context=context,
-            question=user_message.blocks[0]["md"],
+            question=question_text,
             turn_warning=turn_warning,
             persona=snapshot,
-            bound_tool_keys=snapshot.bound_tool_keys if snapshot is not None else None,
+            bound_tool_keys=bound_tool_keys,
             language=language,
+            evidence_present=evidence_present,
+            tools_enabled=not isolated,
+            isolated=isolated,
+            turn_mode=mode,
+            intent=intent,
         )
 
     def prepare_turn_contract(self, chat_session: ChatSession, prep: TurnPrep) -> None:
@@ -662,8 +787,19 @@ class ChatService(ToolsMixin, TurnContextMixin):
         else:
             system_base = CHAT_ANSWER_SYSTEM
             contract = list(CHAT_ANSWER_CONTRACT)
-        if prep.guard_rule_text is not None:
+        if prep.guard_rule_text is not None and not prep.isolated:
             contract.append(Constraint("no_answer_reveal"))
+        if prep.isolated:
+            if not any(
+                constraint.kind == "citations_in_range" and not constraint.advisory
+                for constraint in contract
+            ):
+                contract.append(Constraint("citations_in_range"))
+            if prep.chunks and not any(
+                constraint.kind == "citation_if_context" and not constraint.advisory
+                for constraint in contract
+            ):
+                contract.append(Constraint("citation_if_context"))
         if prep.persona is not None:
             overlay = render_persona_overlay(prep.persona, context=prep.persona.variable_snapshot)
             always = always_skill_texts(
@@ -695,7 +831,16 @@ class ChatService(ToolsMixin, TurnContextMixin):
                     outcome=overlay.fallback_to or "base",
                     actor=actor,
                 )
-        prep.system_base = system_base
+        if prep.isolated:
+            prep.system_base = (
+                f"{system_base}\n\n{intent_instruction(prep.intent or TurnIntent.ASK.value)}"
+            )
+            if prep.evidence_present:
+                prep.system_base = f"{prep.system_base}\n\n{EVIDENCE_ISOLATED_RULE}"
+            prep.bound_tool_keys = frozenset()
+            prep.tools_enabled = False
+        else:
+            prep.system_base = system_base
         prep.contract = contract
         prep.skill_version_id = skill_version_id
         self._session.commit()
@@ -814,6 +959,20 @@ class ChatService(ToolsMixin, TurnContextMixin):
                     continue
             prepared_proposals.append((action, stored_payload))
         turn_warnings = [prep.turn_warning] if prep.turn_warning is not None else []
+        if prep.context.get("selection_only"):
+            unsupported = sorted(
+                {
+                    int(match)
+                    for match in CITATION_RE.findall(final_output)
+                    if not 1 <= int(match) <= len(chunks)
+                }
+            )
+            if unsupported:
+                rendered = ", ".join(f"[{index}]" for index in unsupported)
+                turn_warnings.append(
+                    f"Unsupported citation(s) {rendered} were not among the supplied "
+                    "passages and were ignored."
+                )
         if proposal_drops:
             counts = Counter(proposal_drops)
             summary = ", ".join(f"{code}: {count}" for code, count in sorted(counts.items()))
@@ -915,6 +1074,8 @@ def _extract_citations(output: str, chunks: list[dict[str, Any]]) -> list[dict[s
                 "material_id": chunk["material_id"],
                 "title": chunk["title"],
                 "quote": chunk["text"][:280],
+                "handle": chunk.get("handle"),
+                "evidence_id": chunk.get("evidence_id"),
             }
         )
     return cited

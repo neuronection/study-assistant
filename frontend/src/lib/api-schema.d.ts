@@ -3078,6 +3078,75 @@ export interface paths {
         patch: operations["patch_suggestion_api_v1_discovery_suggestions__suggestion_id__patch"];
         trace?: never;
     };
+    "/api/v1/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Evidence */
+        post: operations["create_evidence_api_v1_evidence_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evidence/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Evidence */
+        post: operations["preview_evidence_api_v1_evidence_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evidence/{evidence_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Evidence */
+        get: operations["get_evidence_api_v1_evidence__evidence_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Evidence */
+        delete: operations["delete_evidence_api_v1_evidence__evidence_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evidence/{evidence_id}/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Evidence Retention Route */
+        patch: operations["update_evidence_retention_route_api_v1_evidence__evidence_id__retention_patch"];
+        trace?: never;
+    };
     "/api/v1/exercises": {
         parameters: {
             query?: never;
@@ -3753,6 +3822,23 @@ export interface paths {
         post?: never;
         /** Delete Card */
         delete: operations["delete_card_api_v1_flashcards__card_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/flashcards/{card_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Card Evidence */
+        get: operations["get_card_evidence_api_v1_flashcards__card_id__evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5487,6 +5573,24 @@ export interface paths {
         put?: never;
         /** Reocr Drawing */
         post: operations["reocr_drawing_api_v1_notes__note_id__drawings__drawing_id__reocr_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notes/{note_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Note Evidence */
+        get: operations["get_note_evidence_api_v1_notes__note_id__evidence_get"];
+        put?: never;
+        /** Add Note Evidence */
+        post: operations["add_note_evidence_api_v1_notes__note_id__evidence_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9007,8 +9111,12 @@ export interface components {
         CardIn: {
             /** Back Md */
             back_md: string;
+            /** Client Operation Id */
+            client_operation_id?: string | null;
             /** Course Id */
             course_id: string;
+            /** Evidence Ids */
+            evidence_ids?: string[] | null;
             /** Front Md */
             front_md: string;
             /** @default card_basic */
@@ -9127,6 +9235,10 @@ export interface components {
         CitationOut: {
             /** Chunk Id */
             chunk_id: string;
+            /** Evidence Id */
+            evidence_id?: string | null;
+            /** Handle */
+            handle?: string | null;
             /** Index */
             index: number;
             /** Material Id */
@@ -9939,6 +10051,237 @@ export interface components {
             total: number;
             /** Trend */
             trend: number;
+        };
+        /** EvidenceCreate */
+        EvidenceCreate: {
+            /** Client Operation Id */
+            client_operation_id?: string | null;
+            /** Label */
+            label?: string | null;
+            /** @default excerpt */
+            retention: components["schemas"]["EvidenceRetention"];
+            /** Text */
+            text: string;
+        };
+        /** EvidenceIdInput */
+        EvidenceIdInput: {
+            /** Evidence Id */
+            evidence_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "evidence_id";
+        };
+        /** EvidenceLinkOut */
+        EvidenceLinkOut: {
+            evidence: components["schemas"]["EvidenceOut"];
+            /** Handle */
+            handle: string;
+            /** Ordinal */
+            ordinal: number;
+        };
+        /** EvidenceLinksOut */
+        EvidenceLinksOut: {
+            /** Links */
+            links: components["schemas"]["EvidenceLinkOut"][];
+        };
+        /** EvidenceLocator */
+        EvidenceLocator: {
+            /** Cell */
+            cell?: string;
+            /** Char End */
+            char_end?: number;
+            /** Char Start */
+            char_start?: number;
+            /** Chunk Id */
+            chunk_id?: string;
+            /** Coordinate Space */
+            coordinate_space?: string;
+            /** End */
+            end?: number;
+            /** Line */
+            line?: number;
+            /** Page */
+            page?: number;
+            /** Start */
+            start?: number;
+            /** Unit Key */
+            unit_key?: string;
+        };
+        /** EvidenceOut */
+        EvidenceOut: {
+            /** Anchor Id */
+            anchor_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created Via */
+            created_via: string;
+            /** Evidence Kind */
+            evidence_kind: string;
+            /** Format Id */
+            format_id?: string | null;
+            /** Id */
+            id: string;
+            locator?: components["schemas"]["EvidenceLocator"] | null;
+            /** Locator Schema Version */
+            locator_schema_version: number;
+            /** Material Id */
+            material_id?: string | null;
+            /** Note Id */
+            note_id?: string | null;
+            /** Quote */
+            quote?: string | null;
+            /**
+             * Quote Bytes
+             * @default 0
+             */
+            quote_bytes: number;
+            /**
+             * Quote Truncated
+             * @default false
+             */
+            quote_truncated: boolean;
+            /** Retention */
+            retention: string;
+            /** Revision Id */
+            revision_id?: string | null;
+            /** Safe Label */
+            safe_label: string;
+            /** Verification State */
+            verification_state?: string | null;
+        };
+        /** EvidencePreviewBudgetOut */
+        EvidencePreviewBudgetOut: {
+            /** Max Text Bytes */
+            max_text_bytes: number;
+            /** Prompt Aggregate Max Bytes */
+            prompt_aggregate_max_bytes: number;
+            /** Prompt Allocated Bytes */
+            prompt_allocated_bytes: number;
+            /** Prompt Item Max Bytes */
+            prompt_item_max_bytes: number;
+            /** Prompt Omitted */
+            prompt_omitted: boolean;
+            /** Prompt Omitted Count */
+            prompt_omitted_count: number;
+            /** Selection Prompt Bytes */
+            selection_prompt_bytes: number;
+            /** Truncated Selection */
+            truncated_selection: boolean;
+        };
+        /** EvidencePreviewEvidenceOut */
+        EvidencePreviewEvidenceOut: {
+            /** Existing Evidence Id */
+            existing_evidence_id?: string | null;
+            /** Quote */
+            quote?: string | null;
+            /** Quote Bytes */
+            quote_bytes: number;
+            /** Retention */
+            retention: string;
+            /** Safe Label */
+            safe_label: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "text" | "evidence_id";
+        };
+        /** EvidencePreviewHistoryOut */
+        EvidencePreviewHistoryOut: {
+            /** Disclosure Code */
+            disclosure_code: string;
+            /** Inherited Evidence Count */
+            inherited_evidence_count: number;
+            /** Inherited Turns */
+            inherited_turns: number;
+            /** Mode */
+            mode: string;
+        };
+        /** EvidencePreviewIn */
+        EvidencePreviewIn: {
+            /** Chat Session Id */
+            chat_session_id: string;
+            /** Exclude Chunk Ids */
+            exclude_chunk_ids?: string[];
+            /** Input */
+            input: components["schemas"]["EvidenceTextInput"] | components["schemas"]["EvidenceIdInput"];
+            intent: components["schemas"]["TurnIntent"];
+            mode: components["schemas"]["TurnMode"];
+            /**
+             * Question
+             * @default
+             */
+            question: string;
+            /**
+             * Retention
+             * @constant
+             */
+            retention: "excerpt";
+        };
+        /** EvidencePreviewOut */
+        EvidencePreviewOut: {
+            /** Approval Token */
+            approval_token: string | null;
+            budget: components["schemas"]["EvidencePreviewBudgetOut"];
+            /** Chat Session Id */
+            chat_session_id: string;
+            /** Course Id */
+            course_id: string | null;
+            evidence: components["schemas"]["EvidencePreviewEvidenceOut"];
+            /** Expires At */
+            expires_at: string | null;
+            history: components["schemas"]["EvidencePreviewHistoryOut"];
+            /** Intent */
+            intent: string;
+            /** Mode */
+            mode: string;
+            /** Node Id */
+            node_id: string | null;
+            provider: components["schemas"]["EvidencePreviewProviderOut"];
+            /** Question */
+            question: string;
+            /** Retention */
+            retention: string;
+            theory?: components["schemas"]["TheoryPreviewOut"] | null;
+        };
+        /** EvidencePreviewProviderOut */
+        EvidencePreviewProviderOut: {
+            /** Available */
+            available: boolean;
+            /** Label */
+            label?: string | null;
+            /** Provider Key */
+            provider_key?: string | null;
+            /** Reason Code */
+            reason_code?: string | null;
+        };
+        /**
+         * EvidenceRetention
+         * @enum {string}
+         */
+        EvidenceRetention: "excerpt" | "reference_only" | "redacted";
+        /** EvidenceRetentionUpdateIn */
+        EvidenceRetentionUpdateIn: {
+            /** Client Operation Id */
+            client_operation_id?: string | null;
+            retention: components["schemas"]["EvidenceRetention"];
+        };
+        /** EvidenceTextInput */
+        EvidenceTextInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "text";
+            /** Label */
+            label?: string | null;
+            /** Text */
+            text: string;
         };
         /** ExamEntryOut */
         ExamEntryOut: {
@@ -11336,10 +11679,27 @@ export interface components {
         };
         /** MessageIn */
         MessageIn: {
+            /** Approval Token */
+            approval_token?: string | null;
             /** Attachments */
             attachments?: components["schemas"]["AttachmentIn"][] | null;
-            /** Content */
+            /** Client Operation Id */
+            client_operation_id?: string | null;
+            /**
+             * Content
+             * @default
+             */
             content: string;
+            /** Evidence Ids */
+            evidence_ids?: string[] | null;
+            /** Input */
+            input?: (components["schemas"]["EvidenceTextInput"] | components["schemas"]["EvidenceIdInput"]) | null;
+            /** @default ask */
+            intent: components["schemas"]["TurnIntent"];
+            /** @default continue */
+            mode: components["schemas"]["TurnMode"];
+            /** Retention */
+            retention?: "excerpt" | null;
         };
         /** MessageOut */
         MessageOut: {
@@ -11349,6 +11709,8 @@ export interface components {
             }[];
             /** Citations */
             citations: components["schemas"]["CitationOut"][];
+            /** Evidence */
+            evidence?: components["schemas"]["EvidenceLinkOut"][];
             /** Grounded */
             grounded: boolean | null;
             /** Id */
@@ -11735,8 +12097,12 @@ export interface components {
              * @default
              */
             body_md: string;
+            /** Client Operation Id */
+            client_operation_id?: string | null;
             /** Course Id */
             course_id: string;
+            /** Evidence Ids */
+            evidence_ids?: string[] | null;
             /** Node Id */
             node_id?: string | null;
             /** Owner Id */
@@ -11784,6 +12150,29 @@ export interface components {
             title: string;
             /** Updated At */
             updated_at: string;
+        };
+        /** NoteEvidenceIn */
+        NoteEvidenceIn: {
+            /** Evidence Ids */
+            evidence_ids: string[];
+        };
+        /** NoteEvidenceLinkOut */
+        NoteEvidenceLinkOut: {
+            /** Evidence Id */
+            evidence_id: string;
+            /** Handle */
+            handle: string;
+            /** Ordinal */
+            ordinal: number;
+        };
+        /** NoteEvidenceLinksOut */
+        NoteEvidenceLinksOut: {
+            /** Created */
+            created: number;
+            /** Links */
+            links: components["schemas"]["NoteEvidenceLinkOut"][];
+            /** Note Id */
+            note_id: string;
         };
         /** NoteLinkOut */
         NoteLinkOut: {
@@ -16062,6 +16451,63 @@ export interface components {
             /** Folder Id */
             folder_id?: string | null;
         };
+        /** TheoryConceptOut */
+        TheoryConceptOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** TheoryNodeOut */
+        TheoryNodeOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /** TheoryPassageOut */
+        TheoryPassageOut: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Excerpt */
+            excerpt: string;
+            /** Handle */
+            handle: string;
+            /** Linked Concepts */
+            linked_concepts?: components["schemas"]["TheoryConceptOut"][];
+            /** Linked Nodes */
+            linked_nodes?: components["schemas"]["TheoryNodeOut"][];
+            /** Locator */
+            locator?: {
+                [key: string]: unknown;
+            } | null;
+            /** Material Id */
+            material_id: string;
+            /** Safe Label */
+            safe_label: string;
+            /** Title */
+            title: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Verification State */
+            verification_state: string;
+        };
+        /** TheoryPreviewOut */
+        TheoryPreviewOut: {
+            /** Degraded Reason */
+            degraded_reason?: string | null;
+            /** Excluded Count */
+            excluded_count: number;
+            /** Omitted Due To Budget */
+            omitted_due_to_budget: number;
+            /** Passages */
+            passages?: components["schemas"]["TheoryPassageOut"][];
+            /**
+             * Retrieval Status
+             * @enum {string}
+             */
+            retrieval_status: "ok" | "empty" | "unavailable";
+        };
         /** ToolArgumentOut */
         ToolArgumentOut: {
             /** Description */
@@ -16245,6 +16691,16 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * TurnIntent
+         * @enum {string}
+         */
+        TurnIntent: "ask" | "explain" | "quiz" | "theory";
+        /**
+         * TurnMode
+         * @enum {string}
+         */
+        TurnMode: "continue" | "fresh";
         /** TurnQueued */
         TurnQueued: {
             /** Job Id */
@@ -23332,6 +23788,167 @@ export interface operations {
             };
         };
     };
+    create_evidence_api_v1_evidence_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvidenceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_evidence_api_v1_evidence_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvidencePreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_evidence_api_v1_evidence__evidence_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_evidence_api_v1_evidence__evidence_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_evidence_retention_route_api_v1_evidence__evidence_id__retention_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvidenceRetentionUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_exercises_api_v1_exercises_get: {
         parameters: {
             query?: {
@@ -24796,6 +25413,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_card_evidence_api_v1_flashcards__card_id__evidence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceLinksOut"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -28610,6 +29258,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_note_evidence_api_v1_notes__note_id__evidence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceLinksOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_note_evidence_api_v1_notes__note_id__evidence_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteEvidenceIn"];
+            };
+        };
+        responses: {
+            /** @description All requested evidence links already existed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteEvidenceLinksOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteEvidenceLinksOut"];
                 };
             };
             /** @description Validation Error */

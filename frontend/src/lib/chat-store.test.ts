@@ -7,6 +7,7 @@ function resetStore() {
     open: false,
     session: null,
     pendingSend: null,
+    pendingTurns: {},
     viewerAsks: {},
     selectionAsks: {},
     width: 384,
@@ -58,6 +59,27 @@ describe('chat-store', () => {
     useChatStore.getState().setOpen(false)
     expect(useChatStore.getState().open).toBe(false)
     expect(useChatStore.getState().session).toBeNull()
+  })
+
+  test('pending turns stay in memory per session and clear independently', () => {
+    useChatStore
+      .getState()
+      .setPendingTurn('4', { jobId: 'j1', userMessageId: 'm1', startedAt: 10 })
+    expect(Object.keys(useChatStore.getState().pendingTurns)).toEqual(['4'])
+    expect(JSON.stringify(useChatStore.getState().pendingTurns)).not.toContain('selection')
+    useChatStore.getState().clearPendingTurn('4')
+    expect(useChatStore.getState().pendingTurns['4']).toBeUndefined()
+    useChatStore
+      .getState()
+      .setPendingTurn('5', { jobId: 'j2', userMessageId: 'm2', startedAt: 11 })
+    useChatStore.getState().clearPendingTurns()
+    expect(useChatStore.getState().pendingTurns).toEqual({})
+  })
+
+  test('adoptSession keeps the panel state synchronized without opening it', () => {
+    useChatStore.getState().adoptSession({ id: '8', publicId: 'uuid-8' })
+    expect(useChatStore.getState().session).toEqual({ id: '8', publicId: 'uuid-8' })
+    expect(useChatStore.getState().open).toBe(false)
   })
 
   test('setChatWidth clamps into bounds and persistChatWidth writes storage', () => {

@@ -608,6 +608,19 @@ class CaptureMeta(TypedDict, total=False):
     note: str
 
 
+class EvidenceLocator(TypedDict, total=False):
+    coordinate_space: str
+    page: int
+    chunk_id: str
+    char_start: int
+    char_end: int
+    start: int
+    end: int
+    line: int
+    unit_key: str
+    cell: str
+
+
 class SuggestionMeta(TypedDict, total=False):
     site: str
     mcp: bool
@@ -949,6 +962,7 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "chat_sessions.context": "ChatSessionContext",
     "chat_sessions.mention_registry": "MentionRegistryList",
     "capture_staging.meta": "CaptureMeta",
+    "study_evidence.locator": "EvidenceLocator",
     "document_anchors.payload": "AnchorPayload",
     "review_filters.kinds": "StringList",
     "calendar_links.options": "CalendarLinkOptions",
@@ -1088,6 +1102,7 @@ PAYLOAD_TYPES: dict[str, object] = {
     "BundleCourseMap": BundleCourseMap,
     "BundleHistoryMap": BundleHistoryMap,
     "CaptureMeta": CaptureMeta,
+    "EvidenceLocator": EvidenceLocator,
     "AnchorPayload": AnchorPayload,
     "SolveResult": SolveResult,
     "PaperDocument": PaperDocument,

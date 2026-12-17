@@ -11,6 +11,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
   return {
     ...actual,
     getNote: (id: string) => getNote(id),
+    getNoteEvidence: () => Promise.resolve({ links: [] }),
+    listNoteLinks: () => Promise.resolve({ outbound: [], backlinks: [] }),
   }
 })
 

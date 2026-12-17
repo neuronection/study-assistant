@@ -7,6 +7,10 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { AppShell } from './AppShell'
 import { clearDemoModeCache } from './DemoBanner'
 import { getActiveProfile } from '@/lib/api'
+import {
+  makeActiveSelection,
+  useSelectionStore,
+} from '@/features/library/selectionActions'
 import { useChatStore } from '@/lib/chat-store'
 import { storageKeys } from '@/lib/constants'
 import { useDockStore } from '@/lib/dock-store'
@@ -86,6 +90,9 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('./CommandPalette', () => ({
   CommandPalette: () => null,
+}))
+
+vi.mock('./useCommandPaletteOpen', () => ({
   useCommandPaletteOpen: () => ({ open: false, close: vi.fn(), openPalette: vi.fn() }),
 }))
 
@@ -97,6 +104,7 @@ vi.mock('@/features/chat/StudyChatPanel', () => ({
 }))
 
 vi.mock('@/features/chat/useStudyChat', () => ({
+  PROFILE_CHANGED_EVENT: 'sa:profile-changed',
   StudyChatProvider: ({
     sessionId,
     children,
@@ -107,6 +115,13 @@ vi.mock('@/features/chat/useStudyChat', () => ({
     chatPanelState.sessionProps = { sessionId }
     return children
   },
+  useStudyChatContext: () => ({
+    pendingSelectionSends: [],
+    selectionNotices: [],
+    dismissSelectionNotice: vi.fn(),
+    retrySelectionSend: vi.fn(),
+    abandonSelectionSend: vi.fn(),
+  }),
 }))
 
 const COURSES = [
@@ -376,11 +391,32 @@ describe('AppShell rail', () => {
     expect(screen.queryByRole('button', { name: 'Current course' })).not.toBeInTheDocument()
   })
 
+  test('the single global StudyChatProvider wraps the shell even when chat is closed', async () => {
+    renderShell()
+    await screen.findByRole('navigation', { name: 'Main navigation' })
+    expect(chatPanelState.sessionProps).not.toBeNull()
+    expect(chatPanelState.props).toBeNull()
+  })
+
+  test('route entry clears the last captured selection surface', async () => {
+    useSelectionStore.getState().setActive(
+      makeActiveSelection('secret selection', {
+        materialId: '7',
+        title: 'Notes',
+        courseId: '3',
+        nodeId: null,
+      }),
+    )
+    renderShell()
+    await waitFor(() => expect(useSelectionStore.getState().active).toBeNull())
+  })
+
   test('sidebar chat stays open and adopts a session created on first send', async () => {
     renderShell()
     fireEvent.click(await screen.findByTitle('Open chat'))
     await waitFor(() => expect(chatPanelState.sessionProps).not.toBeNull())
     expect(chatPanelState.sessionProps?.sessionId).toBeNull()
+    await waitFor(() => expect(chatPanelState.props).not.toBeNull())
 
     const onSessionCreated = chatPanelState.props?.onSessionCreated as (
       session: unknown,

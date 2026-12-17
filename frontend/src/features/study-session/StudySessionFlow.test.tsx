@@ -21,6 +21,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       reviewFlashcard(cardId, rating),
     updatePlanItem: (...args: unknown[]) =>
       updatePlanItem(...(args as [number, number, { done?: boolean }])),
+    getCardEvidence: () => Promise.resolve({ links: [] }),
   }
 })
 

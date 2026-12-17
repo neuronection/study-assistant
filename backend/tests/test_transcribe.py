@@ -146,7 +146,10 @@ def test_server_error_falls_back_to_fallback_model(tmp_path: object) -> None:
     factory = _migrated_factory(tmp_path, "st-fallback")
     with factory() as session:
         provider = Provider(
-            name="p", type="openai_compatible", base_url="http://x/v1", keyring_ref="provider:1"
+            name="p",
+            type="openai_compatible",
+            base_url="http://localhost/v1",
+            keyring_ref="provider:1",
         )
         session.add(provider)
         session.flush()

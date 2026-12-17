@@ -12,6 +12,8 @@ const createNote = vi.fn()
 
 let capturedInsertRef: { current: StudyInsertApi | null } | undefined
 let capturedRequestClose: (() => void) | undefined
+let capturedQuotePending: boolean | undefined
+let lastQuoteResult: unknown
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -57,24 +59,31 @@ vi.mock('./MaterialDetailBody', () => ({
     materialId,
     onQuoteSelection,
     onClose,
+    quotePending,
   }: {
     materialId: string
-    onQuoteSelection?: (text: string) => void
+    onQuoteSelection?: (text: string) => boolean | void | Promise<boolean | void>
     onClose?: () => void
-  }) => (
-    <div data-testid="study-material-body">
-      <p data-testid="extracted-line">The chain rule states that $(fg)' = f'g + fg'$ holds.</p>
-      material:{materialId}
-      {onClose ? <span data-testid="pane-close-threaded" /> : null}
-      <button
-        type="button"
-        data-testid="quote-wiring-probe"
-        onClick={() => onQuoteSelection?.("$(fg)' = f'g + fg'$")}
-      >
-        quote-wiring-probe
-      </button>
-    </div>
-  ),
+    quotePending?: boolean
+  }) => {
+    capturedQuotePending = quotePending
+    return (
+      <div data-testid="study-material-body" data-quote-pending={String(quotePending === true)}>
+        <p data-testid="extracted-line">The chain rule states that $(fg)' = f'g + fg'$ holds.</p>
+        material:{materialId}
+        {onClose ? <span data-testid="pane-close-threaded" /> : null}
+        <button
+          type="button"
+          data-testid="quote-wiring-probe"
+          onClick={() => {
+            lastQuoteResult = onQuoteSelection?.("$(fg)' = f'g + fg'$")
+          }}
+        >
+          quote-wiring-probe
+        </button>
+      </div>
+    )
+  },
 }))
 
 vi.mock('./MaterialDetailDrawer', () => ({
@@ -113,6 +122,8 @@ describe('SplitStudyPane', () => {
     localStorage.clear()
     capturedInsertRef = undefined
     capturedRequestClose = undefined
+    capturedQuotePending = undefined
+    lastQuoteResult = undefined
     getMaterial.mockReset()
     getMaterialLinks.mockReset()
     courseTree.mockReset()
@@ -157,7 +168,7 @@ describe('SplitStudyPane', () => {
     renderPane()
     await screen.findByTestId('study-material-body')
 
-    const insert = vi.fn()
+    const insert = vi.fn(() => true)
     expect(capturedInsertRef).toBeDefined()
     capturedInsertRef!.current = { insertQuote: insert }
 
@@ -168,6 +179,60 @@ describe('SplitStudyPane', () => {
         expect.objectContaining({ materialId: '5', title: 'Chain rule worksheet' })
       )
     })
+  })
+
+  test('quote into note stays pending while the study note is being created and no-ops honestly without an editor api', async () => {
+    let resolveCreate: ((value: { id: string; title: string }) => void) | undefined
+    createNote.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve
+        }),
+    )
+    renderPane({ study: 'new' })
+    await screen.findByTestId('study-material-body')
+    await waitFor(() => expect(createNote).toHaveBeenCalled())
+    expect(capturedQuotePending).toBe(true)
+    expect(screen.getByTestId('study-material-body')).toHaveAttribute(
+      'data-quote-pending',
+      'true',
+    )
+    fireEvent.click(screen.getByTestId('quote-wiring-probe'))
+    expect(lastQuoteResult).toBe(false)
+
+    resolveCreate?.({ id: '77', title: 'Notes' })
+    expect(await screen.findByTestId('study-note-editor')).toHaveTextContent('note:77')
+    expect(capturedQuotePending).toBe(false)
+    fireEvent.click(screen.getByTestId('quote-wiring-probe'))
+    expect(lastQuoteResult).toBe(false)
+    const insert = vi.fn(() => true)
+    capturedInsertRef!.current = { insertQuote: insert }
+    fireEvent.click(screen.getByTestId('quote-wiring-probe'))
+    expect(lastQuoteResult).toBe(true)
+    expect(insert).toHaveBeenCalledTimes(1)
+    capturedInsertRef!.current = { insertQuote: vi.fn(() => false) }
+    fireEvent.click(screen.getByTestId('quote-wiring-probe'))
+    expect(lastQuoteResult).toBe(false)
+  })
+
+  test('auto-create failure offers an honest retry without looping and allows standalone quoting', async () => {
+    createNote
+      .mockRejectedValueOnce(new Error('create failed'))
+      .mockResolvedValueOnce({ id: '77', title: 'Notes' })
+    renderPane({ study: 'new' })
+    expect(
+      await screen.findByText(
+        'Could not create the study note. Retry, or quote into a separate note.',
+      ),
+    ).toBeInTheDocument()
+    expect(createNote).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('study-material-body')).toHaveAttribute(
+      'data-quote-pending',
+      'false',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Retry creating note' }))
+    await waitFor(() => expect(createNote).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('study-note-editor')).toHaveTextContent('note:77')
   })
 
   test('dragging the divider resizes and persists the split', async () => {

@@ -1,4 +1,11 @@
-from ...core.vocab import ChatProposalStatus, ProposalAnchorOp, ProposalTargetKind, QuizVerdict
+from ...core.vocab import (
+    ChatProposalStatus,
+    ProposalAnchorOp,
+    ProposalTargetKind,
+    QuizVerdict,
+    TurnIntent,
+    TurnMode,
+)
 from ..documents import DOCUMENT_SCHEMA_VERSION as DOCUMENT_SCHEMA_VERSION
 from ..documents import validate_document as validate_document
 from ..payloads import (
@@ -69,6 +76,9 @@ from .core import (
     Text as Text,
 )
 from .core import (
+    UniqueConstraint as UniqueConstraint,
+)
+from .core import (
     datetime as datetime,
 )
 from .core import (
@@ -102,6 +112,7 @@ class ChatSession(Base):
 
     __tablename__ = "chat_sessions"
     __table_args__ = (
+        UniqueConstraint("id", "profile_id", name="uq_chat_sessions_id_profile"),
         ForeignKeyConstraint(
             ["node_id", "course_id"],
             ["tree_nodes.id", "tree_nodes.course_id"],
@@ -165,10 +176,24 @@ class ChatQuizPending(Base):
 
 class ChatMessage(Base):
     __tablename__ = "chat_messages"
+    __table_args__ = (
+        UniqueConstraint("id", "profile_id", name="uq_chat_messages_id_profile"),
+        ForeignKeyConstraint(
+            ["session_id", "profile_id"],
+            ["chat_sessions.id", "chat_sessions.profile_id"],
+            ondelete="CASCADE",
+            name="fk_chat_messages_session_profile",
+        ),
+        vocab_check("turn_mode", TurnMode, nullable=True),
+        vocab_check("intent", TurnIntent, nullable=True),
+    )
 
     id: Mapped[str] = mapped_column(_UUID, primary_key=True, default=new_uuid)
     session_id: Mapped[str] = mapped_column(
         _UUID, ForeignKey("chat_sessions.id", ondelete="CASCADE"), index=True
+    )
+    profile_id: Mapped[str | None] = mapped_column(
+        _UUID, ForeignKey("profiles.id", ondelete="CASCADE"), index=True, nullable=True
     )
     parent_id: Mapped[str | None] = mapped_column(_UUID, index=True)
     active_child_id: Mapped[str | None] = mapped_column(_UUID)
@@ -183,6 +208,9 @@ class ChatMessage(Base):
     state: Mapped[WidgetStateMap | None] = mapped_column(JSON)
     warnings: Mapped[StringList | None] = mapped_column(JSON)
     trace: Mapped[ChatTrace | None] = mapped_column(JSON)
+    turn_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    intent: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    approved_provider_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     @validates("blocks")

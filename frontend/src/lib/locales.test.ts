@@ -170,6 +170,45 @@ describe('locale manifest', () => {
     }
   })
 
+  test('save-sheet confirmation, retention help and error keys are complete across all six locales', () => {
+    const keys = [
+      'chat.evidence.confirmReferenceOnlyIrreversible',
+      'chat.evidence.confirmRedactedIrreversible',
+      'chat.evidence.refreshEvidence',
+      'chat.evidence.refreshingEvidence',
+      'chat.evidence.evidenceRefreshed',
+      'chat.evidence.retentionErrors.unauthorized',
+      'chat.evidence.retentionErrors.forbidden',
+      'chat.evidence.retentionErrors.payload_too_large',
+      'chat.selection.retentionHelp.redacted',
+    ]
+    for (const locale of ['en', 'de', 'el', 'es', 'fr', 'zh-Hans']) {
+      for (const key of keys) {
+        const value = lookup(catalogsForTest[locale], key)
+        expect(
+          typeof value === 'string' && value.trim().length > 0,
+          `${locale}.${key}`,
+        ).toBe(true)
+      }
+      expect(
+        lookup(catalogsForTest[locale], 'chat.evidence.confirmRetentionIrreversible'),
+      ).toBeUndefined()
+    }
+    expect(lookup(en, 'chat.selection.retentionHelp.redacted')).toBe(
+      'Saves only the source reference; neither the quote text nor the source locator is stored.',
+    )
+    const referenceOnly = String(
+      lookup(en, 'chat.evidence.confirmReferenceOnlyIrreversible'),
+    )
+    const redacted = String(lookup(en, 'chat.evidence.confirmRedactedIrreversible'))
+    expect(referenceOnly).toContain('locator and target links are kept')
+    expect(referenceOnly).not.toContain('source locator are cleared')
+    expect(referenceOnly).toContain('OS screenshots/recording and clipboard capture')
+    expect(redacted).toContain('source locator are cleared')
+    expect(redacted).toContain('target links are kept')
+    expect(redacted).toContain('OS screenshots/recording and clipboard capture')
+  })
+
   test('shipped catalogs stay within their size budgets', () => {
     const sourceSize = JSON.stringify(en).length
     const budgets: Record<string, number> = { de: 1.25, el: 1.75, es: 1.25, fr: 1.3, 'zh-Hans': 1.0 }

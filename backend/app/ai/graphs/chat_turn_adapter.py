@@ -36,7 +36,7 @@ from ...services.platform.chat.errors import ChatError
 from ...services.platform.chat.service import ChatService, Emitter
 from ..chat_models import reasoning_from_message, text_from_content
 from ..flow_events_chat import delta_event
-from ..gateway import LLMGateway
+from ..gateway import LLMGateway, ResolvedModel
 from ..tools import TOOL_LINE_RE
 from .chat_turn import ChatTurnDeps, build_chat_turn_graph
 
@@ -144,6 +144,7 @@ class ChatTurnEngine:
         persona_override_locale: str | None = None,
         persona_override_version: str | None = None,
         persona_override_snapshot: dict[str, Any] | None = None,
+        resolved_provider_chain: list[ResolvedModel] | None = None,
     ) -> ChatMessage:
         loop = self._bus.loop
         if loop is None or loop.is_closed():
@@ -161,6 +162,7 @@ class ChatTurnEngine:
                 persona_override_locale=persona_override_locale,
                 persona_override_version=persona_override_version,
                 persona_override_snapshot=persona_override_snapshot,
+                resolved_provider_chain=resolved_provider_chain,
             ),
             loop,
         )
@@ -180,6 +182,7 @@ class ChatTurnEngine:
         persona_override_locale: str | None = None,
         persona_override_version: str | None = None,
         persona_override_snapshot: dict[str, Any] | None = None,
+        resolved_provider_chain: list[ResolvedModel] | None = None,
     ) -> ChatMessage:
         deps = ChatTurnDeps(
             service,
@@ -192,6 +195,7 @@ class ChatTurnEngine:
             persona_override_locale=persona_override_locale,
             persona_override_version=persona_override_version,
             persona_override_snapshot=persona_override_snapshot,
+            resolved_provider_chain=resolved_provider_chain,
         )
         graph = build_chat_turn_graph(deps, self._checkpointer)
         config: dict[str, Any] = {

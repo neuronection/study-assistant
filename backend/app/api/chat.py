@@ -1,32 +1,53 @@
 import copy
+import hmac
 import json
 import threading
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Literal, cast
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..ai.flow_events_chat import flow_failed_event
-from ..ai.gateway import ProviderError, TaskUnassigned
+from ..ai.gateway import (
+    ProviderError,
+    ResolvedModel,
+    TaskUnassigned,
+    accepts_keyword,
+    provider_chain_digest,
+)
 from ..ai.mentions import registry_from_json
 from ..ai.proposals import GENERATE_ACTIONS
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..core.errors import sanitize_error_detail
 from ..core.events import EventBus
 from ..core.jsonpatch import apply_patch
-from ..core.vocab import ChatProposalStatus, WsTopic
+from ..core.vocab import (
+    ChatProposalStatus,
+    EvidenceRetention,
+    JobStatus,
+    OperationResultKind,
+    OperationStatus,
+    TurnIntent,
+    TurnMode,
+    WsTopic,
+)
 from ..domain.models import (
     AiInteraction,
     AiPersona,
     ChatMessage,
+    ChatMessageEvidence,
     ChatProposal,
     ChatSession,
+    Job,
     Note,
+    OperationLedger,
     QuizmeAnswer,
+    StudyEvidence,
     TreeNode,
     utcnow,
 )
@@ -36,7 +57,34 @@ from ..jobs.payloads import ChatTurnPayload
 from ..jobs.runner import JobError, JobHandler, JobRunner
 from ..services.knowledge.tree import TreeError, TreeService
 from ..services.platform.chat.errors import ChatError
-from ..services.platform.chat.service import ChatService, proposal_out
+from ..services.platform.chat.service import CHAT_TASK, ChatService, proposal_out
+from ..services.platform.evidence import (
+    EvidenceConflict,
+    EvidenceError,
+    EvidenceNotFound,
+    EvidenceTooLarge,
+    EvidenceUnavailable,
+    create_material_excerpt_evidence,
+    create_paste_evidence,
+    ensure_quote_mac_key,
+    get_owned_evidence,
+    link_chat_message_evidence,
+    link_chat_message_evidence_rows,
+    request_mac_for_payload,
+    sanitize_safe_label,
+)
+from ..services.platform.evidence_approvals import ApprovalStale, ApprovalStoreError
+from ..services.platform.evidence_turns import (
+    CHAT_TURN_ACTION,
+    EvidenceFlowError,
+    canonical_chat_operation_bytes,
+    compute_history_disclosure,
+    resolve_send_provider_digest,
+    validate_approval_input,
+    validate_theory_passages_at_send,
+    validate_turn_evidence,
+    validated_uuid_str,
+)
 from ..services.platform.personas import (
     PersonaError,
     PersonaUnavailable,
@@ -60,7 +108,9 @@ from ..services.platform.quizme import (
     quiz_public_state,
     store_pending,
 )
+from .api_errors import raise_api_error
 from .deps import get_session
+from .evidence import EvidenceInput, EvidenceLinkOut, evidence_link_out
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -108,6 +158,8 @@ class CitationOut(BaseModel):
     material_id: str
     title: str
     quote: str
+    handle: str | None = None
+    evidence_id: str | None = None
 
 
 class MentionOut(BaseModel):
@@ -173,6 +225,7 @@ class MessageOut(BaseModel):
     variant_index: int = 1
     variant_count: int = 1
     sibling_ids: list[str] = Field(default_factory=list)
+    evidence: list[EvidenceLinkOut] = Field(default_factory=list)
 
 
 AttachKind = Literal["material", "note", "quiz", "exercise", "node", "course"]
@@ -184,8 +237,15 @@ class AttachmentIn(BaseModel):
 
 
 class MessageIn(BaseModel):
-    content: str = Field(min_length=1, max_length=8000)
+    content: str = Field(default="", max_length=8000)
     attachments: list[AttachmentIn] | None = Field(default=None, max_length=10)
+    evidence_ids: list[str] | None = Field(default=None, max_length=10)
+    mode: TurnMode = TurnMode.CONTINUE
+    intent: TurnIntent = TurnIntent.ASK
+    input: EvidenceInput | None = None
+    retention: Literal["excerpt"] | None = None
+    approval_token: str | None = Field(default=None, max_length=256)
+    client_operation_id: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 class TurnQueued(BaseModel):
@@ -314,12 +374,47 @@ def _load_proposals(session: Session, message_ids: list[str]) -> dict[str, list[
     return grouped
 
 
+def _load_message_evidence_map(
+    session: Session,
+    *,
+    message_ids: list[str],
+    profile_id: str,
+) -> dict[str, list[EvidenceLinkOut]]:
+    if not message_ids:
+        return {}
+    rows = session.execute(
+        select(ChatMessageEvidence, StudyEvidence)
+        .join(
+            StudyEvidence,
+            and_(
+                StudyEvidence.id == ChatMessageEvidence.evidence_id,
+                StudyEvidence.profile_id == ChatMessageEvidence.profile_id,
+            ),
+        )
+        .where(
+            ChatMessageEvidence.message_id.in_(message_ids),
+            ChatMessageEvidence.profile_id == profile_id,
+            StudyEvidence.profile_id == profile_id,
+        )
+        .order_by(
+            ChatMessageEvidence.message_id,
+            ChatMessageEvidence.ordinal,
+            ChatMessageEvidence.handle,
+        )
+    ).all()
+    grouped: dict[str, list[EvidenceLinkOut]] = {}
+    for link, evidence in rows:
+        grouped.setdefault(link.message_id, []).append(evidence_link_out(link, evidence))
+    return grouped
+
+
 def _message_out(
     message: Any,
     proposals: list[Any] | None = None,
     variant_index: int = 1,
     variant_count: int = 1,
     sibling_ids: list[str] | None = None,
+    evidence: list[EvidenceLinkOut] | None = None,
 ) -> MessageOut:
     blocks: list[dict[str, Any]] = []
     for block in message.blocks or []:
@@ -337,6 +432,8 @@ def _message_out(
             material_id=c["material_id"],
             title=c["title"],
             quote=c["quote"],
+            handle=c.get("handle"),
+            evidence_id=c.get("evidence_id"),
         )
         for c in (message.citations or [])
     ]
@@ -394,6 +491,7 @@ def _message_out(
         variant_index=variant_index,
         variant_count=variant_count,
         sibling_ids=sibling_ids or [],
+        evidence=evidence or [],
     )
 
 
@@ -556,18 +654,15 @@ def delete_session(
     return {"deleted_item_id": deleted_item_id}
 
 
-@router.get("/sessions/{session_id}/messages", response_model=list[MessageOut])
-def list_messages(
-    session_id: str, request: Request, session: Session = Depends(get_session)
+def _messages_for_session(
+    service: ChatService, session: Session, session_id: str, profile_id: str
 ) -> list[MessageOut]:
-    profile = ensure_default_profile(session)
-    service = _chat_service(request, session)
-    chat_session = service.get_session(session_id, profile.id)
-    if chat_session is None:
-        raise HTTPException(status_code=404, detail="chat session not found")
     messages = service.messages(session_id)
     proposals = _load_proposals(session, [message.id for message in messages])
     siblings = service.child_index(session_id)
+    evidence_by_message = _load_message_evidence_map(
+        session, message_ids=[message.id for message in messages], profile_id=profile_id
+    )
     outputs: list[MessageOut] = []
     for message in messages:
         group = siblings.get(message.parent_id, [message.id])
@@ -579,9 +674,26 @@ def list_messages(
                 variant_index=index + 1,
                 variant_count=len(group),
                 sibling_ids=group,
+                evidence=evidence_by_message.get(message.id),
             )
         )
     return outputs
+
+
+@router.get("/sessions/{session_id}/messages", response_model=list[MessageOut])
+def list_messages(
+    session_id: str,
+    request: Request,
+    response: Response,
+    session: Session = Depends(get_session),
+) -> list[MessageOut]:
+    profile = ensure_default_profile(session)
+    service = _chat_service(request, session)
+    chat_session = service.get_session(session_id, profile.id)
+    if chat_session is None:
+        raise HTTPException(status_code=404, detail="chat session not found")
+    response.headers["Cache-Control"] = "no-store"
+    return _messages_for_session(service, session, session_id, profile.id)
 
 
 MAX_STATE_BYTES = 100_000
@@ -991,18 +1103,95 @@ def session_branch_tree(
     }
 
 
+def _require_evidence_selection_gates(
+    request: Request, *, intent: TurnIntent | None = None
+) -> None:
+    settings = request.app.state.settings
+    if not settings.evidence_selection_enabled or settings.evidence_approval_store != "volatile":
+        raise_api_error(request, 503, "feature_disabled", "evidence selection is disabled")
+    if intent is TurnIntent.THEORY and not settings.evidence_theory_enabled:
+        raise_api_error(request, 503, "feature_disabled", "Find-theory is disabled")
+
+
+def _find_chat_ledger(
+    session: Session, *, profile_id: str, client_operation_id: str
+) -> OperationLedger | None:
+    return session.scalar(
+        select(OperationLedger).where(
+            OperationLedger.profile_id == profile_id,
+            OperationLedger.action == CHAT_TURN_ACTION,
+            OperationLedger.client_operation_id == client_operation_id,
+        )
+    )
+
+
+def _replay_chat_ledger(
+    session: Session,
+    request: Request,
+    *,
+    existing: OperationLedger,
+    digest: str | None,
+    version: str | None,
+    profile_id: str,
+    chat_session: ChatSession,
+) -> TurnQueued:
+    if version is None or existing.request_mac_version != version:
+        raise_api_error(request, 503, "evidence_unavailable", "request key version is unavailable")
+    if digest is None or not hmac.compare_digest(existing.request_digest, digest):
+        raise_api_error(
+            request,
+            409,
+            "operation_conflict",
+            "client_operation_id was reused with different request bytes",
+        )
+    if existing.result_kind != OperationResultKind.CHAT_MESSAGE.value:
+        raise_api_error(request, 409, "operation_unavailable", "operation result is unavailable")
+    message = session.get(ChatMessage, existing.result_id)
+    if (
+        message is None
+        or message.session_id != chat_session.id
+        or message.role != "user"
+        or (message.profile_id is not None and message.profile_id != profile_id)
+    ):
+        raise_api_error(request, 409, "operation_unavailable", "operation result is unavailable")
+    job = session.get(Job, existing.result_job_id) if existing.result_job_id else None
+    if job is None:
+        raise_api_error(request, 409, "operation_unavailable", "operation result is unavailable")
+    evidence = _load_message_evidence_map(session, message_ids=[message.id], profile_id=profile_id)
+    return TurnQueued(
+        user_message=_message_out(message, evidence=evidence.get(message.id)),
+        job_id=job.id,
+    )
+
+
+def _turn_queued(
+    session: Session, *, message: ChatMessage, job_id: str, profile_id: str
+) -> TurnQueued:
+    evidence = _load_message_evidence_map(session, message_ids=[message.id], profile_id=profile_id)
+    return TurnQueued(
+        user_message=_message_out(message, evidence=evidence.get(message.id)),
+        job_id=job_id,
+    )
+
+
 @router.post("/sessions/{session_id}/messages", response_model=TurnQueued)
 def send_message(
     session_id: str,
     body: MessageIn,
     request: Request,
+    response: Response,
     session: Session = Depends(get_session),
 ) -> TurnQueued:
+    response.headers["Cache-Control"] = "no-store"
     profile = ensure_default_profile(session)
     service = _chat_service(request, session)
-    chat_session = service.get_session(session_id, profile.id)
+    normalised_session_id = validated_uuid_str(session_id)
+    chat_session = (
+        service.get_session(normalised_session_id, profile.id) if normalised_session_id else None
+    )
     if chat_session is None:
-        raise HTTPException(status_code=404, detail="chat session not found")
+        raise_api_error(request, 404, "session_not_found", "chat session not found")
+    session_id = chat_session.id
     if personas_enabled(session) and chat_session.persona_id is not None:
         try:
             check_pinned_persona(
@@ -1016,30 +1205,313 @@ def send_message(
                 status_code=409,
                 detail={"code": "persona_unavailable", "message": "persona is unavailable"},
             ) from error
+    approval_used = body.approval_token is not None
+    is_fresh = body.mode is TurnMode.FRESH
+    is_theory = body.intent is TurnIntent.THEORY
+    if (
+        is_fresh
+        or is_theory
+        or approval_used
+        or body.input is not None
+        or body.retention is not None
+    ):
+        _require_evidence_selection_gates(request, intent=body.intent if is_theory else None)
+    attachments = list(body.attachments or [])
+    evidence_ids = list(body.evidence_ids or [])
+    content_canonical = body.content.strip()
+    if approval_used:
+        if attachments:
+            raise_api_error(request, 422, "attachments_not_allowed", "attachments are not allowed")
+        if evidence_ids:
+            raise_api_error(
+                request, 422, "evidence_ids_not_allowed", "evidence_ids are not allowed"
+            )
+        if body.input is None:
+            raise_api_error(
+                request, 422, "validation_error", "input is required with approval_token"
+            )
+        if body.retention != EvidenceRetention.EXCERPT.value:
+            raise_api_error(
+                request,
+                422,
+                "retention_requires_excerpt",
+                "only excerpt retention can be used for inference",
+            )
+    else:
+        if attachments and (is_fresh or is_theory):
+            raise_api_error(request, 422, "attachments_not_allowed", "attachments are not allowed")
+        if evidence_ids and (is_fresh or is_theory):
+            raise_api_error(
+                request, 422, "evidence_ids_not_allowed", "evidence_ids are not allowed"
+            )
+        if body.input is not None or body.retention is not None:
+            raise_api_error(
+                request,
+                422,
+                "validation_error",
+                "input and retention require approval_token",
+            )
+        if is_fresh or is_theory or not content_canonical:
+            raise_api_error(
+                request,
+                409,
+                "approval_required",
+                "preview approval is required for this turn",
+            )
+    input_payload = body.input.model_dump() if body.input is not None else None
+    digest: str | None = None
+    version: str | None = None
+    if body.client_operation_id is not None:
+        canonical_bytes = canonical_chat_operation_bytes(
+            session_id=session_id,
+            mode=body.mode.value,
+            intent=body.intent.value,
+            content=content_canonical,
+            input_payload=input_payload,
+            retention=body.retention,
+            approval_token=body.approval_token,
+            evidence_ids=evidence_ids,
+            attachments=[item.model_dump() for item in attachments],
+        )
+        try:
+            digest, version = request_mac_for_payload(canonical_bytes)
+        except EvidenceUnavailable as error:
+            raise_api_error(request, 503, "evidence_unavailable", str(error))
     try:
-        stored_mentions = service.attach(
-            chat_session,
-            [item.model_dump() for item in body.attachments or []],
-        )
-    except ChatError as error:
-        status = 404 if "not found" in str(error) else 422
-        raise HTTPException(status_code=status, detail=str(error)) from error
-    with request.app.state.turn_locks.get(session_id):
-        user_message = service.add_message(
-            session_id,
-            "user",
-            body.content.strip(),
-            mentions=stored_mentions or None,
-            parent_id=service.active_tip(session_id),
-        )
-        job = JobRunner.enqueue(
-            session,
-            "chat_turn",
-            {"chat_session_id": session_id, "user_message_id": user_message.id},
-        )
-    session.commit()
-    request.app.state.jobs.wake()
-    return TurnQueued(user_message=_message_out(user_message), job_id=job.id)
+        with request.app.state.turn_locks.get(session_id):
+            if body.client_operation_id is not None:
+                existing = _find_chat_ledger(
+                    session,
+                    profile_id=profile.id,
+                    client_operation_id=body.client_operation_id,
+                )
+                if existing is not None:
+                    return _replay_chat_ledger(
+                        session,
+                        request,
+                        existing=existing,
+                        digest=digest,
+                        version=version,
+                        profile_id=profile.id,
+                        chat_session=chat_session,
+                    )
+            if approval_used:
+                assert body.approval_token is not None
+                approvals = request.app.state.evidence_approvals
+                record = approvals.peek(body.approval_token)
+                if (
+                    record.profile_id != profile.id
+                    or record.user_id != profile.user_id
+                    or record.chat_session_id != chat_session.id
+                    or record.intent != body.intent.value
+                    or record.mode != body.mode.value
+                    or record.retention != "excerpt"
+                    or record.question_canonical != content_canonical
+                ):
+                    raise ApprovalStale("approval binding does not match this request")
+                assert body.input is not None
+                input_payload = body.input.model_dump()
+                resolved_input = validate_approval_input(
+                    session,
+                    profile_id=profile.id,
+                    input_snapshot=record.input_snapshot,
+                    kind=str(input_payload["kind"]),
+                    text=input_payload.get("text"),
+                    label=input_payload.get("label"),
+                    evidence_id=input_payload.get("evidence_id"),
+                )
+                current_digest = resolve_send_provider_digest(
+                    request.app.state.gateway, CHAT_TASK, chat_session.course_id
+                )
+                if current_digest != record.provider_config_digest:
+                    raise ApprovalStale("approved provider configuration changed")
+                if record.mode == TurnMode.CONTINUE.value:
+                    history = compute_history_disclosure(
+                        session, chat_session, mode=TurnMode.CONTINUE.value
+                    )
+                    if history.history_digest != record.history_digest:
+                        raise ApprovalStale("approved conversation history changed")
+                if record.intent == TurnIntent.THEORY.value:
+                    validate_theory_passages_at_send(
+                        session,
+                        profile_id=profile.id,
+                        course_id=chat_session.course_id or "",
+                        passages=record.theory_passages,
+                        approved_digest=record.theory_set_digest,
+                    )
+                ensure_quote_mac_key()
+                approvals.consume(body.approval_token)
+                with session.begin_nested():
+                    user_message = service.add_message(
+                        session_id,
+                        "user",
+                        content_canonical,
+                        parent_id=service.active_tip(session_id),
+                        turn_mode=body.mode.value,
+                        intent=body.intent.value,
+                        approved_provider_digest=record.provider_config_digest,
+                    )
+                    evidence_rows: list[StudyEvidence] = []
+                    handles: list[str] = []
+                    if record.input_snapshot.get("kind") == "text":
+                        selection_row: StudyEvidence | None = create_paste_evidence(
+                            session,
+                            profile_id=profile.id,
+                            text=str(resolved_input.input_snapshot["text"]),
+                            label=str(resolved_input.input_snapshot["label"]),
+                            retention=EvidenceRetention.EXCERPT,
+                        )
+                    else:
+                        selection_row = resolved_input.existing_evidence
+                        if selection_row is None:
+                            selection_row = get_owned_evidence(
+                                session,
+                                evidence_id=str(record.input_snapshot["evidence_id"]),
+                                profile_id=profile.id,
+                            )
+                    if selection_row is None:
+                        raise ApprovalStale("approved selection evidence is missing")
+                    evidence_rows.append(selection_row)
+                    handles.append("sel")
+                    if record.intent == TurnIntent.THEORY.value:
+                        for index, passage in enumerate(record.theory_passages, start=1):
+                            passage_locator = passage.get("locator")
+                            if not isinstance(passage_locator, dict):
+                                raise ApprovalStale("approved passage evidence is invalid")
+                            passage_row = create_material_excerpt_evidence(
+                                session,
+                                profile_id=profile.id,
+                                material_id=str(passage["material_id"]),
+                                quote=str(passage["text"]),
+                                label=sanitize_safe_label(
+                                    str(passage.get("title") or ""),
+                                    fallback="Course passage",
+                                ),
+                                locator=passage_locator,
+                                verification_state=str(passage["verification_state"]),
+                                course_id=chat_session.course_id,
+                            )
+                            evidence_rows.append(passage_row)
+                            handles.append(str(passage.get("handle") or f"p{index}"))
+                    link_chat_message_evidence_rows(
+                        session,
+                        profile_id=profile.id,
+                        message_id=user_message.id,
+                        evidences=evidence_rows,
+                        handles=handles,
+                    )
+                    job = JobRunner.enqueue(
+                        session,
+                        "chat_turn",
+                        {"chat_session_id": session_id, "user_message_id": user_message.id},
+                    )
+                    if body.client_operation_id is not None:
+                        assert digest is not None and version is not None
+                        session.add(
+                            OperationLedger(
+                                profile_id=profile.id,
+                                action=CHAT_TURN_ACTION,
+                                client_operation_id=body.client_operation_id,
+                                request_digest=digest,
+                                request_mac_version=version,
+                                status=OperationStatus.COMPLETED.value,
+                                result_kind=OperationResultKind.CHAT_MESSAGE.value,
+                                result_id=user_message.id,
+                                result_job_id=job.id,
+                            )
+                        )
+                    session.flush()
+                session.commit()
+                request.app.state.jobs.wake()
+                return _turn_queued(
+                    session,
+                    message=user_message,
+                    job_id=job.id,
+                    profile_id=profile.id,
+                )
+            stored_mentions: list[dict[str, Any]] = []
+            if attachments:
+                try:
+                    stored_mentions = service.attach(
+                        chat_session, [item.model_dump() for item in attachments]
+                    )
+                except ChatError as error:
+                    status = 404 if "not found" in str(error) else 422
+                    raise HTTPException(status_code=status, detail=str(error)) from error
+            with session.begin_nested():
+                user_message = service.add_message(
+                    session_id,
+                    "user",
+                    content_canonical,
+                    mentions=stored_mentions or None,
+                    parent_id=service.active_tip(session_id),
+                )
+                if evidence_ids:
+                    link_chat_message_evidence(
+                        session,
+                        profile_id=profile.id,
+                        message_id=user_message.id,
+                        evidence_ids=evidence_ids,
+                    )
+                job = JobRunner.enqueue(
+                    session,
+                    "chat_turn",
+                    {"chat_session_id": session_id, "user_message_id": user_message.id},
+                )
+                if body.client_operation_id is not None:
+                    assert digest is not None and version is not None
+                    session.add(
+                        OperationLedger(
+                            profile_id=profile.id,
+                            action=CHAT_TURN_ACTION,
+                            client_operation_id=body.client_operation_id,
+                            request_digest=digest,
+                            request_mac_version=version,
+                            status=OperationStatus.COMPLETED.value,
+                            result_kind=OperationResultKind.CHAT_MESSAGE.value,
+                            result_id=user_message.id,
+                            result_job_id=job.id,
+                        )
+                    )
+                session.flush()
+            session.commit()
+            request.app.state.jobs.wake()
+            return _turn_queued(session, message=user_message, job_id=job.id, profile_id=profile.id)
+    except IntegrityError:
+        session.rollback()
+        if body.client_operation_id is not None:
+            existing = _find_chat_ledger(
+                session,
+                profile_id=profile.id,
+                client_operation_id=body.client_operation_id,
+            )
+            if existing is not None:
+                return _replay_chat_ledger(
+                    session,
+                    request,
+                    existing=existing,
+                    digest=digest,
+                    version=version,
+                    profile_id=profile.id,
+                    chat_session=chat_session,
+                )
+        raise_api_error(request, 409, "operation_unavailable", "operation could not be completed")
+    except HTTPException:
+        raise
+    except ApprovalStoreError as error:
+        raise_api_error(request, error.status_code, error.code, error.message)
+    except EvidenceFlowError as error:
+        raise_api_error(request, error.status_code, error.code, error.message)
+    except EvidenceTooLarge as error:
+        raise_api_error(request, 413, "evidence_too_large", str(error))
+    except EvidenceConflict as error:
+        raise_api_error(request, 409, "operation_conflict", str(error))
+    except EvidenceUnavailable as error:
+        raise_api_error(request, 503, "evidence_unavailable", str(error))
+    except EvidenceNotFound:
+        raise_api_error(request, 404, "evidence_not_found", "evidence not found")
+    except EvidenceError as error:
+        raise_api_error(request, 422, "validation_error", str(error))
 
 
 def _load_message_for_profile(
@@ -1167,13 +1639,26 @@ def edit_message(
     message_id: str,
     body: EditIn,
     request: Request,
+    response: Response,
     session: Session = Depends(get_session),
 ) -> TurnQueued:
+    response.headers["Cache-Control"] = "no-store"
     profile = ensure_default_profile(session)
     service = _chat_service(request, session)
     message, chat_session = _load_message_for_profile(session, message_id, profile.id)
     if message.role != "user":
         raise HTTPException(status_code=422, detail="only user messages can be edited")
+    if (
+        message.approved_provider_digest is not None
+        or message.turn_mode == TurnMode.FRESH.value
+        or message.intent == TurnIntent.THEORY.value
+    ):
+        raise_api_error(
+            request,
+            409,
+            "approval_required",
+            "preview approval is required for this turn",
+        )
     with request.app.state.turn_locks.get(chat_session.id):
         branched = service.branch_message(message, body.content.strip())
         job = JobRunner.enqueue(
@@ -1183,20 +1668,31 @@ def edit_message(
         )
     session.commit()
     request.app.state.jobs.wake()
-    return TurnQueued(user_message=_message_out(branched), job_id=job.id)
+    return _turn_queued(session, message=branched, job_id=job.id, profile_id=profile.id)
 
 
 @router.post("/messages/{message_id}/regenerate", response_model=TurnQueued)
 def regenerate_message(
     message_id: str,
     request: Request,
+    response: Response,
     session: Session = Depends(get_session),
 ) -> TurnQueued:
+    response.headers["Cache-Control"] = "no-store"
     profile = ensure_default_profile(session)
     service = _chat_service(request, session)
     message, chat_session = _load_message_for_profile(session, message_id, profile.id)
     if message.role != "user":
         raise HTTPException(status_code=422, detail="only assistant answers can be regenerated")
+    if (
+        message.turn_mode == TurnMode.FRESH.value
+        or message.intent == TurnIntent.THEORY.value
+        or message.approved_provider_digest is not None
+    ):
+        intent = (
+            TurnIntent(message.intent) if message.intent in TurnIntent.values() else TurnIntent.ASK
+        )
+        _require_evidence_selection_gates(request, intent=intent)
     answer = session.get(ChatMessage, message.active_child_id) if message.active_child_id else None
     persona = ((answer.trace or {}).get("persona") if answer is not None else None) or {}
     replay_payload: dict[str, Any] = {
@@ -1212,13 +1708,14 @@ def regenerate_message(
         job = JobRunner.enqueue(session, "chat_turn", cast(ChatTurnPayload, replay_payload))
     session.commit()
     request.app.state.jobs.wake()
-    return TurnQueued(user_message=_message_out(message), job_id=job.id)
+    return _turn_queued(session, message=message, job_id=job.id, profile_id=profile.id)
 
 
 @router.post("/messages/{message_id}/select", response_model=list[MessageOut])
 def select_message(
     message_id: str,
     request: Request,
+    response: Response,
     session: Session = Depends(get_session),
 ) -> list[MessageOut]:
     profile = ensure_default_profile(session)
@@ -1226,7 +1723,8 @@ def select_message(
     message, chat_session = _load_message_for_profile(session, message_id, profile.id)
     service.select_message(message)
     session.commit()
-    return list_messages(session_id=chat_session.id, request=request, session=session)
+    response.headers["Cache-Control"] = "no-store"
+    return _messages_for_session(service, session, chat_session.id, profile.id)
 
 
 class SessionTurnLocks:
@@ -1336,10 +1834,36 @@ def make_chat_turn_handler(
                 bus.publish_threadsafe(WsTopic.chat(chat_session.id), event)
 
             stop_event = _register_stop_event(chat_session.id)
+            pinned_provider_chain: list[ResolvedModel] | None = None
             try:
+                if pending.approved_provider_digest is not None:
+                    try:
+                        chain = gateway.resolve_chain(CHAT_TASK, chat_session.course_id)
+                        current_digest = provider_chain_digest(chain) if chain else None
+                    except Exception as error:
+                        raise ApprovalStale("approved provider is unavailable") from error
+                    if not chain or current_digest != pending.approved_provider_digest:
+                        raise ApprovalStale("approved provider configuration changed")
+                    pinned_provider_chain = list(chain)
+                if (
+                    pending.turn_mode == TurnMode.FRESH.value
+                    or pending.intent == TurnIntent.THEORY.value
+                    or pending.approved_provider_digest is not None
+                ):
+                    validate_turn_evidence(session, message=pending, chat_session=chat_session)
                 turn_engine = turn_engine_provider() if turn_engine_provider is not None else None
                 if turn_engine is None:
                     raise JobError("chat turn engine is not available")
+                run_kwargs: dict[str, Any] = {
+                    "persona_override": payload.get("persona_override"),
+                    "persona_override_locale": payload.get("persona_override_locale"),
+                    "persona_override_version": payload.get("persona_override_version"),
+                    "persona_override_snapshot": payload.get("persona_override_snapshot"),
+                }
+                if pinned_provider_chain is not None and accepts_keyword(
+                    turn_engine.run, "resolved_provider_chain"
+                ):
+                    run_kwargs["resolved_provider_chain"] = pinned_provider_chain
                 turn_engine.run(
                     session,
                     service,
@@ -1348,14 +1872,17 @@ def make_chat_turn_handler(
                     pending,
                     emit,
                     stop_event,
-                    persona_override=payload.get("persona_override"),
-                    persona_override_locale=payload.get("persona_override_locale"),
-                    persona_override_version=payload.get("persona_override_version"),
-                    persona_override_snapshot=payload.get("persona_override_snapshot"),
+                    **run_kwargs,
                 )
             except Exception as error:
                 detail = sanitize_error_detail(str(error)) or error.__class__.__name__
-                code = "ai_not_configured" if isinstance(error, TaskUnassigned) else "turn_error"
+                if isinstance(error, ApprovalStale):
+                    detail = sanitize_error_detail(str(error)) or "approval_stale"
+                    code = "approval_stale"
+                elif isinstance(error, TaskUnassigned):
+                    code = "ai_not_configured"
+                else:
+                    code = "turn_error"
                 emit(flow_failed_event(code, detail))
                 # Persist the failure on the turn (uniform chat error
                 # display): the transcript keeps rendering it after a
@@ -1364,8 +1891,30 @@ def make_chat_turn_handler(
                     chat_session.id, "assistant", "", parent_id=pending.id
                 )
                 failure.state = {"turn_failed": TurnFailure(code=code, detail=detail)}
+                pending.active_child_id = failure.id
                 session.commit()
-                raise
+                job.status = JobStatus.FAILED
+                job.error = detail[:4000]
+                job.finished_at = utcnow()
+                session.commit()
+                bus.publish_threadsafe(
+                    WsTopic.jobs(job.id),
+                    {
+                        "progress": job.progress or 0,
+                        "stage": "failed",
+                        "status": JobStatus.FAILED,
+                        "error": detail[:500],
+                    },
+                )
+            else:
+                job.status = JobStatus.DONE
+                job.progress = 100
+                job.finished_at = utcnow()
+                session.commit()
+                bus.publish_threadsafe(
+                    WsTopic.jobs(job.id),
+                    {"progress": 100, "stage": job.stage or "", "status": "done"},
+                )
             finally:
                 _release_stop_event(chat_session.id, stop_event)
             session.commit()

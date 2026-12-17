@@ -6,6 +6,7 @@ import { mapStudyEvent, createStudyChatTransport } from './chatTransport'
 import { StudyChatProvider, useStudyChatContext } from './useStudyChat'
 
 const sendChatMessage = vi.fn()
+const editChatMessage = vi.fn()
 const stopChatTurn = vi.fn()
 let chatHandler: ((payload: unknown) => void) | null = null
 
@@ -15,6 +16,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...actual,
     sendChatMessage: (...args: unknown[]) =>
       sendChatMessage(...(args as [number, string, unknown[] | undefined])),
+    editChatMessage: (...args: unknown[]) =>
+      editChatMessage(...(args as [string, string])),
     stopChatTurn: (...args: unknown[]) => stopChatTurn(...(args as [number])),
   }
 })
@@ -172,6 +175,42 @@ describe('createStudyChatTransport', () => {
     const transport = makeTransport()
     await transport.stop?.()
     expect(stopChatTurn).toHaveBeenCalledWith('4')
+  })
+
+  test('clearTransientState drops edit intent, attachments and pending UI-only turns', async () => {
+    sendChatMessage.mockResolvedValue({ user_message: {}, job_id: '2' })
+    const transport = makeTransport()
+    transport.setAttachments([{ kind: 'note', id: '7' }])
+    transport.beginEdit('m-1')
+    transport.beginPendingStreamTurn()
+    transport.clearTransientState()
+    await transport.send({ text: 'plain' })
+    expect(editChatMessage).not.toHaveBeenCalled()
+    expect(sendChatMessage).toHaveBeenCalledWith('4', 'plain', [])
+  })
+
+  test('a failed selection call never leaves the selection payload for a later normal send', async () => {
+    sendChatMessage.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce({
+      user_message: {},
+      job_id: '3',
+    })
+    const transport = makeTransport()
+    await expect(
+      transport.sendSelectionTurn({
+        sessionId: '9',
+        content: 'why?',
+        mode: 'fresh',
+        intent: 'ask',
+        input: { kind: 'text', text: 'secret selection', label: 'Notes' },
+        retention: 'excerpt',
+        approval_token: 'tok-secret',
+        client_operation_id: 'sel-op',
+      }),
+    ).rejects.toThrow()
+    await transport.send({ text: 'ordinary' })
+    expect(sendChatMessage).toHaveBeenLastCalledWith('4', 'ordinary', [])
+    expect(JSON.stringify(sendChatMessage.mock.calls[1])).not.toContain('tok-secret')
+    expect(JSON.stringify(sendChatMessage.mock.calls[1])).not.toContain('secret selection')
   })
 
   test('stragglers from a previous turn are gated until the new stream starts', async () => {

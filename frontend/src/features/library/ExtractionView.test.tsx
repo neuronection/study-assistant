@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { ExtractionView } from './ExtractionView'
+import { StudyChatProvider } from '@/features/chat/useStudyChat'
 import { useChatStore } from '@/lib/chat-store'
 
 const getMaterial = vi.fn()
@@ -12,9 +13,15 @@ const setMaterialDescription = vi.fn()
 const addMaterialDrawing = vi.fn()
 const mindmapViewer = vi.fn()
 const createChatSession = vi.fn()
+const listCourses = vi.fn()
+const listChatSessions = vi.fn()
+const createEvidence = vi.fn()
+const linkNoteEvidence = vi.fn()
 
 beforeEach(() => {
   vi.clearAllMocks()
+  listCourses.mockResolvedValue([])
+  listChatSessions.mockResolvedValue([])
   useChatStore.setState({
     open: false,
     session: null,
@@ -35,6 +42,11 @@ vi.mock('@/lib/api', async (importOriginal) => {
     addMaterialDrawing: (...args: unknown[]) =>
       addMaterialDrawing(...(args as [number, unknown[], string])),
     createChatSession: (...args: unknown[]) => createChatSession(...(args as [])),
+    listCourses: () => listCourses(),
+    listChatSessions: () => listChatSessions(),
+    createEvidence: (body: unknown) => createEvidence(body),
+    linkNoteEvidence: (noteId: string, ids: string[]) =>
+      linkNoteEvidence(noteId, ids),
   }
 })
 
@@ -91,7 +103,8 @@ vi.mock('./MindmapViewer', () => ({
 function renderView(
   scopeNodeId?: string,
   probes?: React.ReactNode,
-  onQuoteSelection?: (text: string) => void
+  onQuoteSelection?: (text: string) => void,
+  noteId?: string | null
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const rootRoute = createRootRoute()
@@ -100,12 +113,15 @@ function renderView(
     path: '/',
     component: () => (
       <QueryClientProvider client={client}>
-        <ExtractionView
-          materialId="7"
-          scopeNodeId={scopeNodeId}
-          onQuoteSelection={onQuoteSelection}
-        />
-        {probes}
+        <StudyChatProvider sessionId={null}>
+          <ExtractionView
+            materialId="7"
+            scopeNodeId={scopeNodeId}
+            noteId={noteId}
+            onQuoteSelection={onQuoteSelection}
+          />
+          {probes}
+        </StudyChatProvider>
       </QueryClientProvider>
     ),
   })
@@ -200,13 +216,7 @@ describe('ExtractionView', () => {
     expect(screen.queryByRole('menuitem', { name: 'History' })).not.toBeInTheDocument()
   })
 
-  test('selecting a passage offers Ask AI about this which prefills the pinned chat (plan 61-D)', async () => {
-    createChatSession.mockResolvedValue({
-      id: '21',
-      public_id: 'uuid-21',
-      course_id: '3',
-      title: 'Notes',
-    })
+  test('selecting a passage offers the selection composer with a pinned excerpt', async () => {
     getMaterial.mockResolvedValue(ordinaryMaterial)
     renderView('8')
     expect(await screen.findByText('hello')).toBeInTheDocument()
@@ -219,23 +229,33 @@ describe('ExtractionView', () => {
     selection?.addRange(range)
     fireEvent.mouseUp(target.closest("div")!)
 
-    const ask = await screen.findByRole('button', { name: 'Ask AI about this' })
+    const ask = await screen.findByRole('button', { name: 'Ask about this' })
     fireEvent.click(ask)
 
-    await waitFor(() =>
-      expect(useChatStore.getState().pendingSend).toEqual({
-        content: '> hello\n\n',
-        attachments: [{ kind: 'material', id: '7', title: 'Notes' }],
-        mode: 'prefill',
-      }),
-    )
-    expect(createChatSession).toHaveBeenCalledWith('3', '8', 'Notes')
+    expect(
+      await screen.findByRole('dialog', { name: 'Ask about this selection' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Selected excerpt')).toBeInTheDocument()
+    expect(screen.getAllByText('hello').length).toBeGreaterThan(0)
+    expect(useChatStore.getState().pendingSend).toBeNull()
+    expect(createChatSession).not.toHaveBeenCalled()
   })
 
-  test('the selection toolbar quotes into the note when a handler is provided (plan 61-D)', async () => {
+  test('the selection toolbar quotes into the open note with saved evidence', async () => {
+    createEvidence.mockResolvedValue({
+      id: 'ev-1',
+      safe_label: 'Notes',
+      retention: 'excerpt',
+      quote: 'hello',
+    })
+    linkNoteEvidence.mockResolvedValue({
+      note_id: '42',
+      created: 1,
+      links: [{ evidence_id: 'ev-1', handle: 'e0', ordinal: 0 }],
+    })
     getMaterial.mockResolvedValue(ordinaryMaterial)
-    const onQuoteSelection = vi.fn()
-    renderView(undefined, undefined, onQuoteSelection)
+    const onQuoteSelection = vi.fn(() => true)
+    renderView(undefined, undefined, onQuoteSelection, '42')
     expect(await screen.findByText('hello')).toBeInTheDocument()
 
     const target = screen.getByText('hello')
@@ -246,10 +266,47 @@ describe('ExtractionView', () => {
     selection?.addRange(range)
     fireEvent.mouseUp(target.closest("div")!)
 
-    const quote = await screen.findByRole('button', { name: /quote into note/i })
-    fireEvent.click(quote)
-    expect(onQuoteSelection).toHaveBeenCalledWith('hello')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'More selection actions' }),
+    )
+    fireEvent.click(await screen.findByRole('menuitem', { name: /quote into note/i }))
+    const dialog = await screen.findByRole('dialog', { name: 'Quote into note' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Insert quote' }))
+    await waitFor(() => expect(createEvidence).toHaveBeenCalled())
+    await waitFor(() => expect(linkNoteEvidence).toHaveBeenCalledWith('42', ['ev-1']))
+    await waitFor(() => expect(onQuoteSelection).toHaveBeenCalledWith('hello'))
     expect(useChatStore.getState().pendingSend).toBeNull()
+  })
+
+  test('keyboard selection dialog uses the rendered plain-text projection, not raw markdown', async () => {
+    getMaterial.mockResolvedValue({
+      ...ordinaryMaterial,
+      extraction: {
+        ...ordinaryMaterial.extraction,
+        markdown: '# Heading\n\n**bold** and $x^2$',
+        blocks: [{ type: 'text', md: '# Heading\n\n**bold** and $x^2$' }],
+      },
+    })
+    renderView('8')
+    await screen.findByText('bold')
+    fireEvent.click(screen.getByRole('button', { name: 'Select with keyboard' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Select with keyboard' })
+    const textarea = within(dialog).getByLabelText(
+      'Extraction text (read-only)',
+    ) as HTMLTextAreaElement
+    expect(textarea).toHaveValue('Heading\n\nbold and x^2')
+    const start = textarea.value.indexOf('bold and x^2')
+    textarea.setSelectionRange(start, start + 'bold and x^2'.length)
+    fireEvent.select(textarea)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Use selected text' }))
+    const menu = await screen.findByRole('menu', { name: 'Selection actions' })
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Ask about this/ }))
+    const composer = await screen.findByRole('dialog', {
+      name: 'Ask about this selection',
+    })
+    expect(within(composer).getAllByText('bold and x^2').length).toBeGreaterThan(0)
+    expect(within(composer).queryByText(/\*\*bold\*\*/)).not.toBeInTheDocument()
+    expect(within(composer).queryByText(/\$x\^2\$/)).not.toBeInTheDocument()
   })
 
   test('edits through the rich markdown editor', async () => {

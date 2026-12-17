@@ -334,16 +334,18 @@ def remove_profile(
     """Delete an owned profile (identity-auth §12): profile-scoped rows
     cascade; deleting the last profile re-provisions Default."""
     removed_media = profile_persona_asset_ids(session, profile_id)
-    if (
-        delete_profile(
-            session,
-            user.user_id,
-            profile_id,
-            language=request.app.state.settings.content_language_seed,
-        )
-        is None
-    ):
+    removed = delete_profile(
+        session,
+        user.user_id,
+        profile_id,
+        language=request.app.state.settings.content_language_seed,
+    )
+    if removed is None:
         raise HTTPException(status_code=404, detail="profile not found")
+    approvals = getattr(request.app.state, "evidence_approvals", None)
+    if approvals is not None:
+        approvals.clear_profile(profile_id)
+        approvals.clear_profile(removed.id)
     if removed_media:
         reclaim_persona_assets(
             session,

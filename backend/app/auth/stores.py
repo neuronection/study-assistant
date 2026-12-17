@@ -114,6 +114,7 @@ class StudyUserStore:
         *,
         language_seed: str | None = None,
         on_media_erased: Callable[[set[str], set[str]], None] | None = None,
+        on_user_invalidated: Any | None = None,
     ) -> None:
         self._factory = factory
         self._create_lock = threading.Lock()
@@ -122,6 +123,16 @@ class StudyUserStore:
         self._admin_lock = threading.Lock()
         self._language_seed = language_seed
         self._on_media_erased = on_media_erased
+        self._on_user_invalidated = on_user_invalidated
+
+    def _notify_invalidated(self, user_id: str) -> None:
+        callback = self._on_user_invalidated
+        if callback is None:
+            return
+        try:
+            callback(user_id)
+        except Exception:
+            return
 
     def get(self, user_id: str) -> UserRecord | None:
         with self._factory() as session:
@@ -243,15 +254,18 @@ class StudyUserStore:
             row.token_version = updated
             row.updated_at = datetime.now(UTC)
             session.commit()
-            return updated
+        self._notify_invalidated(user_id)
+        return updated
 
     def set_password(self, user_id: str, password_hash: str) -> None:
         with self._factory() as session:
             row = session.get(UserRow, user_id)
-            if row is not None:
-                row.password_hash = password_hash
-                row.updated_at = datetime.now(UTC)
-                session.commit()
+            if row is None:
+                return
+            row.password_hash = password_hash
+            row.updated_at = datetime.now(UTC)
+            session.commit()
+        self._notify_invalidated(user_id)
 
     def list(self) -> list[UserRecord]:
         with self._factory() as session:
@@ -263,10 +277,12 @@ class StudyUserStore:
     def set_active(self, user_id: str, is_active: bool) -> None:
         with self._factory() as session:
             row = session.get(UserRow, user_id)
-            if row is not None:
-                row.is_active = is_active
-                row.updated_at = datetime.now(UTC)
-                session.commit()
+            if row is None:
+                return
+            row.is_active = is_active
+            row.updated_at = datetime.now(UTC)
+            session.commit()
+        self._notify_invalidated(user_id)
 
     def set_admin(self, user_id: str, is_admin: bool) -> None:
         with self._factory() as session:
@@ -356,10 +372,16 @@ class StudyUserStore:
                     audit.record_in_session(session, audit_event)
                 session.commit()
                 session.refresh(row)
-                return _record(row)
+                invalidated = bool(
+                    bump_token_version or changed or is_active is False or row.is_active is False
+                )
+                result = _record(row)
             except Exception:
                 session.rollback()
                 raise
+        if invalidated:
+            self._notify_invalidated(user_id)
+        return result
 
     def delete(self, user_id: str) -> None:
         # identity-auth §12 "cascade delete (DB-level ON DELETE)" — the
@@ -383,6 +405,7 @@ class StudyUserStore:
                 session.commit()
         if self._on_media_erased is not None and (asset_ids or blob_shas):
             self._on_media_erased(asset_ids, blob_shas)
+        self._notify_invalidated(user_id)
 
     def activity_counts(self) -> dict[str, int]:
         """Product-defined activity (identity-auth §12): profile-scoped

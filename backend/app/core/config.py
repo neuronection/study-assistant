@@ -3,6 +3,7 @@ from datetime import datetime
 from functools import lru_cache
 from os import environ
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlparse
 
 from nx_auth.instance import IdentityMode, parse_identity_mode
@@ -220,6 +221,9 @@ class Settings(BaseSettings):
     ratelimit_ai: int = 30
     ratelimit_mcp: int = 120
     ratelimit_default: int = 240
+    evidence_selection_enabled: bool = True
+    evidence_theory_enabled: bool = True
+    evidence_approval_store: Literal["volatile", "disabled"] = "volatile"
 
     # --- §8 key pins (optional — generated 0600 auth_keys.json when
     # unset; all three or none, resolved through KeyRing.load_for).

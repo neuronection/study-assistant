@@ -67,7 +67,13 @@ from ...services.platform.personas import prompt_hash, record_persona_tool_denia
 from ..chat_models import degrade_native_tools
 from ..contracts.contracts import ValidationResult, validate
 from ..flow_events_chat import flow_started_event, node_started_event, tool_call_event
-from ..gateway import LLMGateway, Message, ProviderError, is_tool_unsupported_error
+from ..gateway import (
+    LLMGateway,
+    Message,
+    ProviderError,
+    ResolvedModel,
+    is_tool_unsupported_error,
+)
 from ..language import apply_language
 from ..mcp_resources import RESOURCE_TOOL_BY_KEYWORD
 from ..tools import extract_tool_calls, run_tool_line, strip_tool_lines
@@ -191,6 +197,7 @@ class ChatTurnDeps:
         persona_override_locale: str | None = None,
         persona_override_version: str | None = None,
         persona_override_snapshot: dict[str, Any] | None = None,
+        resolved_provider_chain: list[ResolvedModel] | None = None,
     ) -> None:
         self.service = service
         self.gateway = gateway
@@ -206,6 +213,7 @@ class ChatTurnDeps:
         self.persona_override_locale = persona_override_locale
         self.persona_override_version = persona_override_version
         self.persona_override_snapshot = persona_override_snapshot
+        self.resolved_provider_chain = resolved_provider_chain
 
     def elapsed_ms(self) -> int:
         return int((time.monotonic() - self.started) * 1000)
@@ -245,13 +253,24 @@ def _retrieve(deps: ChatTurnDeps, _state: ChatTurnState) -> dict[str, Any]:
         persona_override_snapshot=deps.persona_override_snapshot,
     )
     deps.prep = prep
+    native_tools = False
+    if prep.tools_enabled:
+        if deps.resolved_provider_chain:
+            try:
+                from ..chat_models import use_native_tools
+
+                native_tools = use_native_tools(deps.resolved_provider_chain[0])
+            except Exception:
+                native_tools = False
+        else:
+            native_tools = deps.service.native_tools_enabled(deps.chat_session.course_id)
     return {
         "session_id": deps.chat_session.id,
         "attempt": 0,
         "run_id": uuid4().hex,
         "model_name": None,
         "prompt_snapshot": "",
-        "native_tools": deps.service.native_tools_enabled(deps.chat_session.course_id),
+        "native_tools": native_tools,
         "reasoning_parts": [],
         "trace_rounds": [],
         "degraded": False,
@@ -291,6 +310,9 @@ def _round_messages(deps: ChatTurnDeps, prep: TurnPrep, state: ChatTurnState) ->
             chat_session=deps.chat_session,
             proposal_feedback=prep.proposal_feedback,
             bound_tool_keys=getattr(prep, "bound_tool_keys", None),
+            evidence_present=prep.evidence_present,
+            tools_enabled=prep.tools_enabled,
+            question=prep.question,
         )
         native_round = [
             Message(
@@ -315,6 +337,9 @@ def _round_messages(deps: ChatTurnDeps, prep: TurnPrep, state: ChatTurnState) ->
         chat_session=deps.chat_session,
         proposal_feedback=prep.proposal_feedback,
         bound_tool_keys=getattr(prep, "bound_tool_keys", None),
+        evidence_present=prep.evidence_present,
+        tools_enabled=prep.tools_enabled,
+        question=prep.question,
     )
 
 
@@ -331,9 +356,31 @@ def _consume_stream(
         # Only pass the filter when a persona is resolved: non-persona gateways
         # (flag off and pre-persona tests) keep their exact call signature.
         stream_kwargs["bound_tool_keys"] = bound
+    pinned_chain = deps.resolved_provider_chain
+    supports_pinned = pinned_chain is not None and (
+        type(deps.gateway).stream_events is LLMGateway.stream_events
+        or type(deps.gateway).stream_events_with_chain is not LLMGateway.stream_events_with_chain
+    )
     try:
         language = getattr(prep, "language", None) if prep is not None else None
-        if language is not None:
+        if pinned_chain is not None and supports_pinned and language is not None:
+            stream = deps.gateway.stream_events_with_language_and_chain(
+                CHAT_TASK,
+                messages,
+                language=language,
+                resolved_chain=pinned_chain,
+                course_id=deps.chat_session.course_id,
+                **stream_kwargs,
+            )
+        elif pinned_chain is not None and supports_pinned:
+            stream = deps.gateway.stream_events_with_chain(
+                CHAT_TASK,
+                messages,
+                resolved_chain=pinned_chain,
+                course_id=deps.chat_session.course_id,
+                **stream_kwargs,
+            )
+        elif language is not None:
             stream = deps.gateway.stream_events_with_language(
                 CHAT_TASK,
                 messages,
@@ -361,7 +408,10 @@ def _consume_stream(
         if buffer:
             return buffer, native_raw, reasoning, str(error)[:200]
         if state["native_tools"] and is_tool_unsupported_error(error):
-            degrade_native_tools(deps.gateway.resolve(CHAT_TASK, deps.chat_session.course_id))
+            if deps.resolved_provider_chain:
+                degrade_native_tools(deps.resolved_provider_chain[0])
+            else:
+                degrade_native_tools(deps.gateway.resolve(CHAT_TASK, deps.chat_session.course_id))
             return buffer, native_raw, reasoning, DEGRADED
         raise
     if deps.on_round_stream_end is not None:
@@ -405,6 +455,8 @@ def _execute_tools(
     phase: str,
 ) -> dict[str, Any]:
     assert deps.prep is not None
+    if not getattr(deps.prep, "tools_enabled", True):
+        return {}
     registry = deps.prep.registry
     bound_tool_keys = getattr(deps.prep, "bound_tool_keys", None)
     if bound_tool_keys is None:
@@ -765,10 +817,13 @@ def _agent_round(deps: ChatTurnDeps, state: ChatTurnState) -> dict[str, Any]:
             "phase": round_phase,
         }
     )
-    try:
-        model_name: str | None = deps.gateway.resolve(CHAT_TASK, deps.chat_session.course_id).label
-    except Exception:
-        model_name = None
+    if deps.resolved_provider_chain:
+        model_name: str | None = deps.resolved_provider_chain[0].label
+    else:
+        try:
+            model_name = deps.gateway.resolve(CHAT_TASK, deps.chat_session.course_id).label
+        except Exception:
+            model_name = None
     base_updates: dict[str, Any] = {
         "output": output,
         "trace_rounds": trace_rounds,
@@ -779,6 +834,8 @@ def _agent_round(deps: ChatTurnDeps, state: ChatTurnState) -> dict[str, Any]:
     }
     if interruption is not None:
         return base_updates
+    if not prep.tools_enabled:
+        return {**base_updates, "round_had_tools": False}
     if state["native_tools"]:
         tool_calls = [
             (call["name"], _native_call_args(call["name"], call.get("arguments") or {}))

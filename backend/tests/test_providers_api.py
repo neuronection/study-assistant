@@ -281,7 +281,8 @@ def test_manual_model_add_rejects_unknown_caps(
         json={"provider_id": provider["id"], "external_id": "m", "caps": ["telepathy"]},
     )
     assert bad.status_code == 422
-    assert "telepathy" in bad.text
+    assert "telepathy" not in bad.text
+    assert bad.json()["detail"][0]["loc"] == ["body", "caps"]
 
     model = client.post(
         "/api/v1/models", json={"provider_id": provider["id"], "external_id": "m"}

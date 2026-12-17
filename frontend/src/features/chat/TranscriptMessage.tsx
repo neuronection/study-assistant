@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { Settings } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -7,6 +7,7 @@ import {
   mentionUrlTransform,
   mentionsToMarkdownLinks,
   BlockRenderer,
+  SafeMarkdownImage,
 } from '@/components/blocks/BlockRenderer'
 import type { Block, WidgetBlock } from '@/components/blocks/types'
 import { MarkdownSurface } from '@/components/ui/chat-markdown'
@@ -25,6 +26,12 @@ import { diffState } from '@/lib/state'
 import { patchChatMessageState, type ChatMessage as ChatMessageRow } from '@/lib/api'
 import { messageTurnFailure } from '@/lib/api/hand-types'
 import type { ChatMessageView } from '@/components/ui/chat-core'
+
+const EvidenceChips = lazy(() =>
+  import('@/features/chat/selection/EvidenceInspector').then((module) => ({
+    default: module.EvidenceChips,
+  })),
+)
 
 function MessageBlocks({ message }: { message: ChatMessageRow }) {
   const blocks = (message.blocks ?? [
@@ -56,10 +63,15 @@ function MessageBlocks({ message }: { message: ChatMessageRow }) {
 
 function MessageContent({ message }: { message: ChatMessageRow }) {
   const mentions = useMemo(() => message.mentions ?? [], [message])
-  const components = useMemo(
-    () => (mentions.length > 0 ? mentionComponents(mentions) : undefined),
-    [mentions],
-  )
+  const components = useMemo(() => {
+    const base = mentions.length > 0 ? mentionComponents(mentions) : {}
+    return {
+      ...base,
+      img: ({ src, alt }: { src?: string | null; alt?: string | null }) => (
+        <SafeMarkdownImage src={src} alt={alt} />
+      ),
+    }
+  }, [mentions])
   if (hasStructuredBlocks(message)) {
     return <MessageBlocks message={message} />
   }
@@ -85,9 +97,18 @@ function Citations({ message }: { message: ChatMessageRow }) {
         <span
           key={citation.index}
           className="bg-subtle text-muted-foreground rounded-full px-2 py-0.5 text-[11px]"
-          title={citation.quote}
+          title={
+            citation.evidence_id
+              ? `${citation.quote} · ${citation.evidence_id}`
+              : citation.quote
+          }
         >
           [{citation.index}] {citation.title}
+          {citation.handle ? (
+            <span className="text-muted-foreground/80"> · {citation.handle}</span>
+          ) : citation.evidence_id ? (
+            <span className="text-muted-foreground/80"> · {citation.evidence_id}</span>
+          ) : null}
         </span>
       ))}
     </div>
@@ -266,8 +287,32 @@ export function TranscriptMessage({
             <ProposalCard key={proposal.id} proposal={proposal} onOpenGenerate={onOpenGenerate} />
           ))
         : null}
+      {(message.evidence ?? []).length > 0 ? (
+        <Suspense fallback={null}>
+          <EvidenceChips links={message.evidence ?? []} />
+        </Suspense>
+      ) : null}
     </ChatMessage>
   )
+}
+
+function localizedWarning(
+  warning: string,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  const unsupported = /^Unsupported citation\(s\) (.+?) were not among/i.exec(warning)
+  if (unsupported !== null) {
+    return t('chat.warnings.unsupportedCitations', {
+      detail: unsupported[1] ?? '',
+    })
+  }
+  if (/semantic search is on/i.test(warning)) {
+    return t('chat.warnings.semanticSearchFallback')
+  }
+  if (/suggested action\(s\) dropped/i.test(warning)) {
+    return t('chat.warnings.actionsDropped')
+  }
+  return t('chat.warnings.generic')
 }
 
 export function hasMessageMeta(message: ChatMessageRow): boolean {
@@ -306,10 +351,10 @@ export function TranscriptMessageMeta({ message }: { message: ChatMessageRow }) 
         </p>
       ) : null}
       {warnings.length > 0 ? (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1" role="alert">
           {warnings.map((warning, index) => (
             <p key={index} className="text-warning flex items-start gap-1 text-[11px]">
-              {warning}
+              {localizedWarning(warning, t)}
             </p>
           ))}
         </div>
