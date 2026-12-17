@@ -12,9 +12,21 @@ export function retentionRank(retention: string): number {
   return RETENTION_RANK[retention] ?? 0
 }
 
+function hasSensitiveEvidenceFields(evidence: EvidenceOut): boolean {
+  return (
+    (evidence.quote ?? null) !== null ||
+    (evidence.locator ?? null) !== null ||
+    (evidence.verification_state ?? null) !== null ||
+    (evidence.quote_bytes ?? 0) > 0 ||
+    evidence.quote_truncated === true
+  )
+}
+
 /**
  * Keep the most downgraded evidence row visible; incoming data wins on ties so
- * a fresher server/cache update can clear a stale local override.
+ * a fresher server/cache update can clear a stale local override, except that
+ * a fail-closed (sanitized) same-rank override is never replaced by raw
+ * incoming quote/locator fields.
  */
 export function resolveEvidenceVersion(
   override: EvidenceOut | undefined,
@@ -25,10 +37,19 @@ export function resolveEvidenceVersion(
   }
   const overrideRank = retentionRank(override.retention)
   const incomingRank = retentionRank(incoming.retention)
-  if (incomingRank >= overrideRank) {
+  if (incomingRank > overrideRank) {
     return incoming
   }
-  return override
+  if (incomingRank < overrideRank) {
+    return override
+  }
+  if (
+    hasSensitiveEvidenceFields(incoming) &&
+    !hasSensitiveEvidenceFields(override)
+  ) {
+    return override
+  }
+  return incoming
 }
 
 /** Strip sensitive active fields when the server outcome cannot be confirmed. */
@@ -41,6 +62,129 @@ export function failClosedEvidence(evidence: EvidenceOut): EvidenceOut {
     locator: null,
     verification_state: null,
   }
+}
+
+type FailClosedOverrides = Map<string, EvidenceOut | null>
+
+const failClosedOverridesByClient = new WeakMap<QueryClient, FailClosedOverrides>()
+
+function failClosedOverridesFor(queryClient: QueryClient): FailClosedOverrides {
+  let overrides = failClosedOverridesByClient.get(queryClient)
+  if (overrides === undefined) {
+    overrides = new Map()
+    failClosedOverridesByClient.set(queryClient, overrides)
+  }
+  return overrides
+}
+
+function applyFailClosedOverridesToLinks<T>(
+  value: T,
+  overrides: FailClosedOverrides,
+): T {
+  if (!Array.isArray(value)) {
+    return value
+  }
+  let changed = false
+  const next = value.map((entry) => {
+    if (!isEvidenceLink(entry)) {
+      return entry
+    }
+    const evidenceId = entry.evidence.id
+    if (!overrides.has(evidenceId)) {
+      return entry
+    }
+    const override = overrides.get(evidenceId) ?? null
+    const resolved =
+      override === null
+        ? failClosedEvidence(entry.evidence)
+        : failClosedEvidence(resolveEvidenceVersion(override, entry.evidence))
+    changed = true
+    return { ...entry, evidence: resolved }
+  })
+  return (changed ? next : value) as T
+}
+
+/**
+ * Apply the per-QueryClient fail-closed overrides to a provenance link
+ * response (`{links}` or raw link array), including automatic refetch results.
+ */
+export function sanitizeFailClosedEvidenceLinks<T>(
+  queryClient: QueryClient,
+  data: T,
+): T {
+  const overrides = failClosedOverridesByClient.get(queryClient)
+  if (overrides === undefined || overrides.size === 0) {
+    return data
+  }
+  if (Array.isArray(data)) {
+    return applyFailClosedOverridesToLinks(data, overrides)
+  }
+  if (data !== null && typeof data === 'object') {
+    const record = data as { links?: unknown }
+    if (Array.isArray(record.links)) {
+      const nextLinks = applyFailClosedOverridesToLinks(record.links, overrides)
+      if (nextLinks !== record.links) {
+        return { ...record, links: nextLinks } as T
+      }
+    }
+  }
+  return data
+}
+
+/**
+ * Apply the per-QueryClient fail-closed overrides to chat message payloads
+ * (message arrays or paginated `{pages}` caches), including refetch results.
+ */
+export function sanitizeFailClosedChatMessages<T>(
+  queryClient: QueryClient,
+  data: T,
+): T {
+  const overrides = failClosedOverridesByClient.get(queryClient)
+  if (overrides === undefined || overrides.size === 0) {
+    return data
+  }
+  const sanitizeMessage = (message: unknown): unknown => {
+    if (message === null || typeof message !== 'object') {
+      return message
+    }
+    const record = message as { evidence?: unknown }
+    if (!Array.isArray(record.evidence)) {
+      return message
+    }
+    const nextEvidence = applyFailClosedOverridesToLinks(record.evidence, overrides)
+    if (nextEvidence === record.evidence) {
+      return message
+    }
+    return { ...record, evidence: nextEvidence }
+  }
+  if (Array.isArray(data)) {
+    let changed = false
+    const next = data.map((message) => {
+      const sanitized = sanitizeMessage(message)
+      if (sanitized !== message) {
+        changed = true
+      }
+      return sanitized
+    })
+    return (changed ? next : data) as T
+  }
+  if (data !== null && typeof data === 'object') {
+    const record = data as { pages?: unknown }
+    if (Array.isArray(record.pages)) {
+      let changed = false
+      const pages = record.pages.map((page) => {
+        const sanitized = sanitizeFailClosedChatMessages(queryClient, page)
+        if (sanitized !== page) {
+          changed = true
+        }
+        return sanitized
+      })
+      if (changed) {
+        return { ...record, pages } as T
+      }
+    }
+  }
+  return data
 }
 
 function isEvidenceLink(value: unknown): value is EvidenceLinkOut {
@@ -233,12 +377,32 @@ export function purgeEvidenceFromChatMessages<T>(
  * Fail closed when a retention PATCH outcome is ambiguous and server truth
  * cannot be fetched: remove the cached evidence/full quote and strip matching
  * links from provenance and chat-message caches so an offline remount cannot
- * render the old quote or locator. Next online fetch retrieves server truth.
+ * render the old quote or locator. Also register a per-QueryClient override for
+ * `evidenceId` so later automatic GET/refetch results are sanitized through
+ * `failClosedEvidence` and can never restore the target row's sensitive fields;
+ * the override clears only on confirmed truth/PATCH sync. Do not
+ * invalidate/refetch here: active link/transcript observers would immediately
+ * fetch stale pre-commit data and re-cache the old quote/locator.
  */
 export async function failClosedEvidenceCaches(
   queryClient: QueryClient,
   evidenceId: string,
+  failClosedRow?: EvidenceOut,
 ): Promise<void> {
+  const overrides = failClosedOverridesFor(queryClient)
+  const existing = overrides.get(evidenceId)
+  if (failClosedRow !== undefined) {
+    const sanitized = failClosedEvidence(failClosedRow)
+    overrides.set(
+      evidenceId,
+      existing == null
+        ? sanitized
+        : resolveEvidenceVersion(existing, sanitized),
+    )
+  } else if (!overrides.has(evidenceId)) {
+    overrides.set(evidenceId, null)
+  }
+
   await Promise.all([
     queryClient.cancelQueries({ queryKey: ['evidence', evidenceId] }),
     queryClient.cancelQueries({ queryKey: ['note-evidence'] }),
@@ -256,19 +420,14 @@ export async function failClosedEvidenceCaches(
   queryClient.setQueriesData({ queryKey: ['chat-messages'] }, (data: unknown) =>
     purgeEvidenceFromChatMessages(data, evidenceId),
   )
-
-  void Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['note-evidence'] }),
-    queryClient.invalidateQueries({ queryKey: ['card-evidence'] }),
-    queryClient.invalidateQueries({ queryKey: ['chat-messages'] }),
-  ]).catch(() => undefined)
 }
 
 /**
  * After a confirmed retention downgrade, cancel in-flight evidence/link
- * fetches, write the returned masked evidence into the full-quote and link
- * caches so an offline remount cannot serve the cleared quote/locator, then
- * invalidate the affected link families so online surfaces refresh.
+ * fetches, clear the fail-closed override for this confirmed evidence id, write
+ * the returned masked evidence into the full-quote and link caches so an
+ * offline remount cannot serve the cleared quote/locator, then invalidate the
+ * affected link families so online surfaces refresh.
  */
 export async function syncEvidenceRetentionCaches(
   queryClient: QueryClient,
@@ -281,6 +440,7 @@ export async function syncEvidenceRetentionCaches(
     queryClient.cancelQueries({ queryKey: ['chat-messages'] }),
   ]).catch(() => undefined)
 
+  failClosedOverridesByClient.get(queryClient)?.delete(updated.id)
   queryClient.setQueryData(['evidence', updated.id], updated)
   queryClient.setQueriesData({ queryKey: ['note-evidence'] }, (data: unknown) =>
     replaceEvidenceInLinkResponse(data, updated),

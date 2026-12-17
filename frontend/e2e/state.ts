@@ -35,6 +35,23 @@ function mockBaseUrl(): string {
   return runState().mockBaseUrl
 }
 
+/**
+ * Observe the keyless mock provider directly (its own request counters), so a
+ * server-side provider turn is visible even when the browser makes no direct
+ * provider call.
+ */
+export async function mockProviderStats(): Promise<{
+  chat_completions: number
+  embeddings: number
+}> {
+  const origin = new URL(runState().mockBaseUrl).origin
+  const response = await fetch(`${origin}/__e2e/stats`)
+  if (!response.ok) {
+    throw new Error(`mock provider stats failed: ${response.status} ${await response.text()}`)
+  }
+  return (await response.json()) as { chat_completions: number; embeddings: number }
+}
+
 export function apiUrl(route: string): string {
   return `${baseUrl()}/api/v1${route}`
 }

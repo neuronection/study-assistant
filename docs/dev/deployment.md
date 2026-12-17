@@ -318,7 +318,12 @@ boot; changing it requires a restart and affects only profiles created after.
 Plan 115 S1 W2 backs selection-only turns and explicit Find-theory with a
 **volatile in-memory approval store** (`evidence_approvals` on `app.state`):
 tokens live for 300 s (plus a 300 s tombstone), only token hashes are held,
-and nothing is written to the DB, backups, logs or URLs. Pending payloads are
+and there is no approval table. Synthetic sentinel tests assert the raw token
+is absent from tested SQLite DB/WAL/SHM files, backup export artifacts and app
+logs, and from decoded PostgreSQL backup dumps plus logs on the PG-gated twin;
+untested sinks (PostgreSQL on-disk/WAL internals, OS logs, swap/core, Desktop
+`.bak`, browser storage, external copies, screenshots/clipboard) are listed in
+[security.md](security.md). Pending payloads are
 cleared at expiry by a bounded 1 s sweeper started/stopped with the app
 lifespan and by every store operation (so idle processes still purge after
 the TTL). It is deliberately **single-process**. The current topology (one
@@ -379,6 +384,97 @@ legacy sanitized lists with request id, no echo and `Cache-Control: no-store`.
 profile-scoped, no-store provenance reads (hidden 404 for
 malformed/foreign/unknown owners) sharing the 4 KiB quote-preview public link
 shape and never exposing MAC fields.
+
+### Evidence ledger, MAC keys and trash operations (plan 116)
+
+- **`operation_ledger` operational policy.** `operation_ledger` is lifecycle
+  class `operational` (policy-pruned active data, not whole-system erasure):
+  `expires_at` is NOT NULL with no server default and indexed by
+  `ix_operation_ledger_expires_at`. Migration
+  `0050_operation_ledger_expires_at` adds the column nullable, keyset-backfills
+  pre-existing rows from `created_at + 7 days`, sets NOT NULL and creates the
+  index; downgrade drops the index and column. All six write sites pass the
+  configured window from `SA_EVIDENCE_LEDGER_RETENTION_DAYS` (1..90, default
+  7; bounds validated at boot). The existing periodic source scan-scheduler
+  cycle runs a bounded active-store purge (500-row batches, 20-batch cycle cap,
+  deterministic `(expires_at, id)` order, expired rows only) and logs one
+  content-free `ledger_sweep_failed error_type=<class>` warning on failure. An
+  expired row replays unchanged until purged; after purge the same
+  `client_operation_id` starts a fresh operation. Backups/exports are full
+  snapshots and can retain ledger rows past `expires_at`; restoring a backup
+  does not trigger an immediate purge, so restored expired rows replay until
+  the next scheduled sweep prunes them. Trash snapshots embed `study_evidence`
+  rows (including quote/MAC copies), not ledger rows. Upgrade/rollback:
+  deploy code and `alembic upgrade head` together (old code omits NOT NULL
+  `expires_at`); to roll back, stop the app, run
+  `alembic downgrade 0049_normalize_evidence_locator`, then start prior code.
+  Downgrade loses expiry metadata; rows already purged are not restored, and
+  restoring a backup requires matching schema/version. MAC keys are untouched.
+- **MAC key rotation and rollback.** Configure
+  `SA_EVIDENCE_MAC_ACTIVE_VERSION` (default `v1`) and
+  `SA_EVIDENCE_MAC_PREVIOUS_VERSIONS` (comma-separated). Invalid configuration
+  (malformed, duplicate, or active repeated in previous) fails boot. Keep old
+  versions readable until the three active census queries in
+  [security.md](security.md#rotating-evidence-mac-keys-plan-116) (ledger,
+  evidence and active trash payloads) all return zero **and** the trash (7-day)
+  / backup-retention / external-restore horizons have aged out, or the operator
+  explicitly accepts fail-closed replay and stale approvals for restored old
+  rows. Active trash snapshots embed `quote_mac`/`mac_key_version` until
+  7-day TTL/purge or restore, and backup snapshots can resurrect old version
+  references. Rolling configuration back to an older ring while newer-version
+  rows exist fails closed (503 `evidence_unavailable` replay, quote
+  verification false); keep the newer version in the readable previous list
+  during config rollback.
+- **Trash locks, deadline, grace and the 503 boundary.** On PostgreSQL the app
+  role is DML-only (`neuronection_study_app`); the sweep and every trash
+  snapshot/persist/restore/node-restore writer acquire the same
+  transaction-scoped advisory lock (`pg_advisory_xact_lock`, two fixed keys)
+  first — advisory xact locks need no table-owner or DDL privilege, so no new
+  grant or migration is required. Each call re-acquires the lock and applies
+  `SET LOCAL lock_timeout` unconditionally (2 s sweep wait, 5 s writer wait);
+  no session marker persists across transactions. The sweep holds the lock
+  under a 15 s elapsed deadline applied as remaining `statement_timeout` per
+  statement plus a 20-batch secondary cap (≤10,000 candidate rows/cycle);
+  lock/statement timeouts (`55P03`/`57014`) and SQLite `database is locked`
+  roll back with zero committed deletions and surface as `TrashLockTimeout`
+  (content-free `evidence_sweep_failed` warning, scheduler continues). Trash
+  writers map the same driver failures to `TrashBusyError` and the app-level
+  fixed retryable 503 `trash_busy` (`code`, `message`, optional `request_id`,
+  `Cache-Control: no-store`, no ids/db detail); restore routes roll back and
+  delete routes rely on the session-context rollback so a busy delete leaves
+  the row intact. SQLite has no PostgreSQL local lock/statement timeout; it
+  serializes through the database write lock and its bounded 30 s
+  `PRAGMA busy_timeout`, with the same 503/`TrashLockTimeout` mapping
+  (contention tests use a shortened timeout). Listing, expiry purge and
+  single-item purge take no lock because they only reduce snapshot protection.
+  Standalone unreferenced evidence is retained for the explicit 1-hour grace
+  window (`EVIDENCE_STANDALONE_GRACE_SECONDS = 3600`) before the sweep deletes
+  it; linked or trash-protected rows are never deleted. A profile-scoped sweep
+  raises before any delete; the scheduled global sweep isolates an unreadable
+  evidence-bearing snapshot per profile, leaves that profile's evidence intact
+  for the cycle, sweeps other profiles, and logs one content-free
+  `evidence_sweep_failed error_type=TrashSnapshotUnreadable` warning. Valid
+  node snapshots and legacy pre-embedding snapshots without `evidence_rows` do
+  not abort.
+- **Operator remediation for malformed active snapshots.** A malformed or
+  oversized evidence-bearing active trash snapshot (bad `tables`/`evidence_rows`
+  shape, non-dict or malformed link/embedded row, wrong profile, invalid UUID,
+  or exceeding the 10,000 evidence-bearing-row scan cap) fails closed for its
+  profile on every sweep cycle until that snapshot is repaired, purged or
+  expires. Inspect, restore or delete the offending trash item through the
+  existing trash paths, or let its 7-day TTL expire, then confirm the next
+  sweep succeeds. Logs carry only the exception class, never ids or payloads;
+  do not weaken scanning to a partial pass. Many individually under-cap
+  snapshots in one profile can consume the shared 15 s cycle budget and delay
+  deletion for other profiles (safe: evidence is retained, never over-deleted);
+  monitor the warning/backlog.
+- **Verification limits.** PostgreSQL-specific lock/timeout/deadlock, DML-only
+  role, migration `0050`, backup/restore and sentinel-dump tests skip locally
+  when `SA_TEST_DATABASE_URL` is unset; a local exit-0 skip is not a PostgreSQL
+  pass. The CI `postgres-gated` job with disposable PostgreSQL 16+pgvector
+  (and `pg_restore` for the sentinel twin) is required evidence before relying
+  on those claims. See [testing.md](testing.md) for the temporary DML-role
+  fixture and skip gates.
 
 ## TLS
 

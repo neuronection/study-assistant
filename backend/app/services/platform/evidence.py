@@ -22,19 +22,23 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import re
 import threading
+import time
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from secrets import token_hex
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, delete, exists, false, literal, null, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import and_, delete, exists, false, literal, null, select, text, update
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from ...core import config as app_config
 from ...core import secrets as secret_store
 from ...core.vocab import (
     EvidenceCreatedVia,
@@ -76,6 +80,18 @@ EVIDENCE_REQUEST_MAC_VERSION = "v1"
 EVIDENCE_REQUEST_MAC_REF = "evidence:request-mac:v1"
 EVIDENCE_QUOTE_MAC_VERSION = "v1"
 EVIDENCE_QUOTE_MAC_REF = "evidence:quote-mac:v1"
+EVIDENCE_REQUEST_MAC_REF_PREFIX = "evidence:request-mac:"
+EVIDENCE_QUOTE_MAC_REF_PREFIX = "evidence:quote-mac:"
+EVIDENCE_LEDGER_PURGE_BATCH_SIZE = 500
+EVIDENCE_LEDGER_PURGE_MAX_BATCHES = 20
+EVIDENCE_STANDALONE_GRACE_SECONDS = 3600
+EVIDENCE_ORPHAN_SWEEP_MAX_BATCHES = 20
+EVIDENCE_ORPHAN_SWEEP_LOCK_DEADLINE_MS = 15000
+TRASH_EVIDENCE_LOCK_TIMEOUT_MS = 2000
+TRASH_EVIDENCE_WRITER_LOCK_TIMEOUT_MS = 5000
+TRASH_EVIDENCE_LOCK_KEY_1 = int.from_bytes(b"STUD", "big")
+TRASH_EVIDENCE_LOCK_KEY_2 = int.from_bytes(b"TRAS", "big")
+_LOCK_TIMEOUT_SQLSTATES = frozenset({"55P03", "57014"})
 EVIDENCE_PROMPT_ITEM_MAX_BYTES = 4096
 EVIDENCE_PROMPT_AGGREGATE_MAX_BYTES = 32768
 EVIDENCE_HISTORY_MESSAGE_WINDOW = 4
@@ -121,11 +137,12 @@ ISOLATED_INTENT_INSTRUCTIONS = {
     ),
 }
 _EVIDENCE_OMISSION_RESERVE_BYTES = 128
+_logger = logging.getLogger(__name__)
 _REQUEST_MAC_KEY_LOCK = threading.Lock()
-_REQUEST_MAC_KEY: bytes | None = None
+_REQUEST_MAC_KEYS: dict[str, bytes] = {}
 _QUOTE_MAC_KEY_LOCK = threading.Lock()
-_QUOTE_MAC_KEY: bytes | None = None
-_MARKER_ANGLE_RUN_RE = re.compile(r"<{3,}|>{3,}")
+_QUOTE_MAC_KEYS: dict[str, bytes] = {}
+_MARKER_ANGLE_RUN_RE = re.compile(r"<(?:\s*<){2,}|>(?:\s*>){2,}")
 _PASSAGE_HANDLE_RE = re.compile(r"^p(\d+)$")
 
 _BIDI_CONTROLS = frozenset(
@@ -172,6 +189,18 @@ class NoteEvidenceLimit(EvidenceError):
 
 class EvidenceBindingError(EvidenceError):
     pass
+
+
+class TrashSnapshotUnreadable(EvidenceError):
+    """An active trash snapshot could not be read completely and safely."""
+
+
+class TrashLockTimeout(EvidenceError):
+    """The orphan-evidence sweep timed out waiting on/resuming its locks."""
+
+
+class TrashBusyError(RuntimeError):
+    """A trash writer could not acquire its lock before the bounded timeout."""
 
 
 @dataclass(frozen=True)
@@ -269,11 +298,10 @@ def parse_evidence_retention(retention: EvidenceRetention | str) -> EvidenceRete
 
 
 def reset_request_mac_key_cache() -> None:
-    global _REQUEST_MAC_KEY, _QUOTE_MAC_KEY
     with _REQUEST_MAC_KEY_LOCK:
-        _REQUEST_MAC_KEY = None
+        _REQUEST_MAC_KEYS.clear()
     with _QUOTE_MAC_KEY_LOCK:
-        _QUOTE_MAC_KEY = None
+        _QUOTE_MAC_KEYS.clear()
 
 
 reset_quote_mac_key_cache = reset_request_mac_key_cache
@@ -287,6 +315,22 @@ def _decode_mac_key(raw: str, *, label: str) -> bytes:
     if len(key) != 32:
         raise EvidenceUnavailable(f"evidence {label} key is invalid")
     return key
+
+
+def _request_mac_ref(version: str) -> str:
+    return f"{EVIDENCE_REQUEST_MAC_REF_PREFIX}{version}"
+
+
+def _quote_mac_ref(version: str) -> str:
+    return f"{EVIDENCE_QUOTE_MAC_REF_PREFIX}{version}"
+
+
+def _active_mac_version() -> str:
+    return app_config.get_settings().evidence_mac_active_version
+
+
+def _readable_mac_versions() -> tuple[str, ...]:
+    return app_config.get_settings().readable_mac_versions
 
 
 def _load_mac_key(ref: str, *, label: str) -> bytes:
@@ -305,31 +349,61 @@ def _load_mac_key(ref: str, *, label: str) -> bytes:
     return _decode_mac_key(stored, label=label)
 
 
-def _request_mac_key() -> bytes:
-    global _REQUEST_MAC_KEY
-    if _REQUEST_MAC_KEY is not None:
-        return _REQUEST_MAC_KEY
+def _load_readonly_mac_key(ref: str, *, label: str) -> bytes:
+    """Resolve an existing MAC key without ever creating or overwriting its slot."""
+    try:
+        stored = secret_store.get_secret_or_missing(ref)
+    except (RuntimeError, ValueError) as error:
+        raise EvidenceUnavailable(f"evidence {label} key is unavailable") from error
+    if stored is None:
+        raise EvidenceUnavailable(f"evidence {label} key is unavailable")
+    return _decode_mac_key(stored, label=label)
+
+
+def _request_mac_key_for_version(version: str, *, create: bool) -> bytes:
     with _REQUEST_MAC_KEY_LOCK:
-        if _REQUEST_MAC_KEY is not None:
-            return _REQUEST_MAC_KEY
-        _REQUEST_MAC_KEY = _load_mac_key(EVIDENCE_REQUEST_MAC_REF, label="request")
-        return _REQUEST_MAC_KEY
+        cached = _REQUEST_MAC_KEYS.get(version)
+        if cached is not None:
+            return cached
+        ref = _request_mac_ref(version)
+        key = (
+            _load_mac_key(ref, label="request")
+            if create
+            else _load_readonly_mac_key(ref, label="request")
+        )
+        _REQUEST_MAC_KEYS[version] = key
+        return key
 
 
-def _quote_mac_key() -> bytes:
-    global _QUOTE_MAC_KEY
-    if _QUOTE_MAC_KEY is not None:
-        return _QUOTE_MAC_KEY
+def _quote_mac_key_for_version(version: str, *, create: bool) -> bytes:
     with _QUOTE_MAC_KEY_LOCK:
-        if _QUOTE_MAC_KEY is not None:
-            return _QUOTE_MAC_KEY
-        _QUOTE_MAC_KEY = _load_mac_key(EVIDENCE_QUOTE_MAC_REF, label="quote")
-        return _QUOTE_MAC_KEY
+        cached = _QUOTE_MAC_KEYS.get(version)
+        if cached is not None:
+            return cached
+        ref = _quote_mac_ref(version)
+        key = (
+            _load_mac_key(ref, label="quote")
+            if create
+            else _load_readonly_mac_key(ref, label="quote")
+        )
+        _QUOTE_MAC_KEYS[version] = key
+        return key
+
+
+def _active_request_mac_key() -> tuple[str, bytes]:
+    version = _active_mac_version()
+    return version, _request_mac_key_for_version(version, create=True)
+
+
+def _active_quote_mac_key() -> tuple[str, bytes]:
+    version = _active_mac_version()
+    return version, _quote_mac_key_for_version(version, create=True)
 
 
 def request_mac_for_payload(canonical_bytes: bytes) -> tuple[str, str]:
-    digest = hmac.new(_request_mac_key(), canonical_bytes, hashlib.sha256).hexdigest()
-    return digest, EVIDENCE_REQUEST_MAC_VERSION
+    version, key = _active_request_mac_key()
+    digest = hmac.new(key, canonical_bytes, hashlib.sha256).hexdigest()
+    return digest, version
 
 
 def quote_mac_for_text(text: str) -> tuple[str, str]:
@@ -337,26 +411,44 @@ def quote_mac_for_text(text: str) -> tuple[str, str]:
         encoded = text.encode("utf-8")
     except UnicodeEncodeError as error:
         raise EvidenceError("quote contains unpaired surrogates") from error
+    version, key = _active_quote_mac_key()
     digest = hmac.new(
-        _quote_mac_key(), b"study-evidence-quote-v1\n" + encoded, hashlib.sha256
+        key, b"study-evidence-quote-" + version.encode("ascii") + b"\n" + encoded, hashlib.sha256
     ).hexdigest()
-    return digest, EVIDENCE_QUOTE_MAC_VERSION
+    return digest, version
+
+
+def verify_request_mac(canonical_bytes: bytes, expected_mac: str, version: str) -> bool:
+    if version not in _readable_mac_versions():
+        raise EvidenceUnavailable("evidence request key version is unavailable")
+    key = _request_mac_key_for_version(version, create=False)
+    actual = hmac.new(key, canonical_bytes, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(actual, expected_mac)
 
 
 def verify_quote_text(text: str, expected_mac: str, key_version: str) -> bool:
-    if key_version != EVIDENCE_QUOTE_MAC_VERSION:
+    if key_version not in _readable_mac_versions():
         return False
-    actual, _version = quote_mac_for_text(text)
+    try:
+        key = _quote_mac_key_for_version(key_version, create=False)
+        encoded = text.encode("utf-8")
+    except (EvidenceError, UnicodeEncodeError):
+        return False
+    actual = hmac.new(
+        key,
+        b"study-evidence-quote-" + key_version.encode("ascii") + b"\n" + encoded,
+        hashlib.sha256,
+    ).hexdigest()
     return hmac.compare_digest(actual, expected_mac)
 
 
 def ensure_quote_mac_key() -> None:
     """Fail closed before issuing/consuming approval when the quote key is unavailable."""
-    _quote_mac_key()
+    _active_quote_mac_key()
 
 
 def ensure_request_mac_key() -> None:
-    _request_mac_key()
+    _active_request_mac_key()
 
 
 def _request_canonical_bytes(*, text: str, safe_label: str, retention: EvidenceRetention) -> bytes:
@@ -405,12 +497,12 @@ def _verify_ledger_replay(
     session: Session,
     *,
     existing: OperationLedger,
-    digest: str,
+    canonical_bytes: bytes,
     profile_id: str,
 ) -> StudyEvidence:
-    if existing.request_mac_version != EVIDENCE_REQUEST_MAC_VERSION:
-        raise EvidenceUnavailable("evidence request key version is unavailable")
-    if not hmac.compare_digest(existing.request_digest, digest):
+    if not verify_request_mac(
+        canonical_bytes, existing.request_digest, existing.request_mac_version
+    ):
         raise EvidenceConflict("client_operation_id was reused with different request bytes")
     evidence = session.get(StudyEvidence, existing.result_id)
     if evidence is None or evidence.profile_id != profile_id:
@@ -501,17 +593,16 @@ def find_operation_ledger(
 def verify_operation_ledger_replay(
     *,
     existing: OperationLedger,
-    digest: str,
-    version: str,
+    canonical_bytes: bytes,
     result_kind: OperationResultKind | str,
 ) -> str:
     """Shared replay checks for keyed idempotent operations; returns result_id."""
     expected_kind = (
         result_kind.value if isinstance(result_kind, OperationResultKind) else result_kind
     )
-    if existing.request_mac_version != version:
-        raise EvidenceUnavailable("evidence request key version is unavailable")
-    if not hmac.compare_digest(existing.request_digest, digest):
+    if not verify_request_mac(
+        canonical_bytes, existing.request_digest, existing.request_mac_version
+    ):
         raise EvidenceConflict("client_operation_id was reused with different request bytes")
     if existing.result_kind != expected_kind:
         raise EvidenceOperationUnavailable("operation result is unavailable")
@@ -522,20 +613,74 @@ def _replay_retention_result(
     session: Session,
     *,
     existing: OperationLedger,
-    digest: str,
-    version: str,
+    canonical_bytes: bytes,
     profile_id: str,
 ) -> StudyEvidence:
     result_id = verify_operation_ledger_replay(
         existing=existing,
-        digest=digest,
-        version=version,
+        canonical_bytes=canonical_bytes,
         result_kind=OperationResultKind.EVIDENCE,
     )
     evidence = session.get(StudyEvidence, result_id)
     if evidence is None or evidence.profile_id != profile_id:
         raise EvidenceOperationUnavailable("operation result is unavailable")
     return evidence
+
+
+def operation_ledger_expires_at(now: datetime | None = None) -> datetime:
+    settings = app_config.get_settings()
+    base = now if now is not None else utcnow()
+    base = base.replace(tzinfo=UTC) if base.tzinfo is None else base.astimezone(UTC)
+    return base + timedelta(days=settings.evidence_ledger_retention_days)
+
+
+def purge_expired_operation_ledger(
+    session: Session,
+    *,
+    now: datetime | None = None,
+    profile_id: str | None = None,
+    batch_size: int = EVIDENCE_LEDGER_PURGE_BATCH_SIZE,
+    max_batches: int = EVIDENCE_LEDGER_PURGE_MAX_BATCHES,
+) -> int:
+    """Delete expired active-store ledger rows in deterministic bounded batches.
+
+    The caller owns the transaction. Rows are selected in ``(expires_at, id)``
+    order so retention cycles are repeatable; each call is bounded by both
+    ``batch_size`` and a total-cycle ``max_batches`` cap so a large post-upgrade
+    backlog drains across scheduled cycles instead of holding one transaction
+    open indefinitely.
+    """
+    if batch_size < 1:
+        raise EvidenceError("batch_size must be positive")
+    if not isinstance(max_batches, int) or isinstance(max_batches, bool) or max_batches < 1:
+        raise EvidenceError("max_batches must be a positive integer")
+    cutoff = now if now is not None else utcnow()
+    cutoff = cutoff.replace(tzinfo=UTC) if cutoff.tzinfo is None else cutoff.astimezone(UTC)
+    deleted = 0
+    for _batch_index in range(max_batches):
+        statement = (
+            select(OperationLedger.id)
+            .where(OperationLedger.expires_at <= cutoff)
+            .order_by(OperationLedger.expires_at, OperationLedger.id)
+            .limit(batch_size)
+        )
+        if profile_id is not None:
+            statement = statement.where(OperationLedger.profile_id == profile_id)
+        ids = list(session.scalars(statement))
+        if not ids:
+            break
+        result = session.execute(delete(OperationLedger).where(OperationLedger.id.in_(ids)))
+        deleted += int(getattr(result, "rowcount", 0) or 0)
+        if len(ids) < batch_size:
+            break
+    return deleted
+
+
+def run_operation_ledger_purge(session_factory: sessionmaker[Session]) -> int:
+    with session_factory() as session:
+        deleted = purge_expired_operation_ledger(session)
+        session.commit()
+        return deleted
 
 
 _RETENTION_RANK: dict[EvidenceRetention, int] = {
@@ -601,7 +746,6 @@ def update_evidence_retention(
         session.flush()
         return evidence
     canonical = canonical_retention_request_bytes(evidence_id=evidence.id, target_retention=target)
-    digest, version = request_mac_for_payload(canonical)
     existing = find_operation_ledger(
         session,
         profile_id=profile_id,
@@ -612,10 +756,10 @@ def update_evidence_retention(
         return _replay_retention_result(
             session,
             existing=existing,
-            digest=digest,
-            version=version,
+            canonical_bytes=canonical,
             profile_id=profile_id,
         )
+    digest, version = request_mac_for_payload(canonical)
     _retention_transition_allowed(evidence, target)
     try:
         with session.begin_nested():
@@ -630,6 +774,7 @@ def update_evidence_retention(
                     status=OperationStatus.COMPLETED.value,
                     result_kind=OperationResultKind.EVIDENCE.value,
                     result_id=evidence.id,
+                    expires_at=operation_ledger_expires_at(),
                 )
             )
             session.flush()
@@ -646,8 +791,7 @@ def update_evidence_retention(
         return _replay_retention_result(
             session,
             existing=existing,
-            digest=digest,
-            version=version,
+            canonical_bytes=canonical,
             profile_id=profile_id,
         )
     return evidence
@@ -668,9 +812,9 @@ def create_paste_evidence(
     quote = text if parsed_retention is EvidenceRetention.EXCERPT else None
     quote_mac: str | None = None
     mac_key_version: str | None = None
-    if quote is not None:
-        quote_mac, mac_key_version = quote_mac_for_text(quote)
     if client_operation_id is None:
+        if quote is not None:
+            quote_mac, mac_key_version = quote_mac_for_text(quote)
         evidence = StudyEvidence(
             profile_id=profile_id,
             evidence_kind=EvidenceKind.PASTE.value,
@@ -685,14 +829,19 @@ def create_paste_evidence(
         session.add(evidence)
         session.flush()
         return evidence
-    digest = _request_digest(text=text, safe_label=safe_label, retention=parsed_retention)
+    canonical = _request_canonical_bytes(
+        text=text, safe_label=safe_label, retention=parsed_retention
+    )
     existing = _find_operation_ledger(
         session, profile_id=profile_id, client_operation_id=client_operation_id
     )
     if existing is not None:
         return _verify_ledger_replay(
-            session, existing=existing, digest=digest, profile_id=profile_id
+            session, existing=existing, canonical_bytes=canonical, profile_id=profile_id
         )
+    digest, version = request_mac_for_payload(canonical)
+    if quote is not None:
+        quote_mac, mac_key_version = quote_mac_for_text(quote)
     evidence = StudyEvidence(
         profile_id=profile_id,
         evidence_kind=EvidenceKind.PASTE.value,
@@ -714,10 +863,11 @@ def create_paste_evidence(
                     action=EVIDENCE_CREATE_ACTION,
                     client_operation_id=client_operation_id,
                     request_digest=digest,
-                    request_mac_version=EVIDENCE_REQUEST_MAC_VERSION,
+                    request_mac_version=version,
                     status=OperationStatus.COMPLETED.value,
                     result_kind=OperationResultKind.EVIDENCE.value,
                     result_id=evidence.id,
+                    expires_at=operation_ledger_expires_at(),
                 )
             )
             session.flush()
@@ -730,7 +880,7 @@ def create_paste_evidence(
         if existing is None:
             raise EvidenceUnavailable("idempotent operation could not be completed") from error
         return _verify_ledger_replay(
-            session, existing=existing, digest=digest, profile_id=profile_id
+            session, existing=existing, canonical_bytes=canonical, profile_id=profile_id
         )
     return evidence
 
@@ -764,44 +914,65 @@ def _normalise_snapshot_evidence_id(raw: Any) -> str | None:
         return None
 
 
-def _evidence_ids_from_trash_payload(payload: Any, profile_id: str) -> set[str]:
-    """Collect evidence ids referenced by one trash payload (best-effort, bounded)."""
+def _trash_payload_unreadable() -> TrashSnapshotUnreadable:
+    return TrashSnapshotUnreadable("trash snapshot payload is unreadable")
+
+
+def _evidence_ids_from_trash_payload(entity_type: Any, payload: Any, profile_id: str) -> set[str]:
+    """Collect evidence ids referenced by one active trash snapshot (fail closed)."""
     found: set[str] = set()
+    if not isinstance(entity_type, str):
+        raise _trash_payload_unreadable()
     if not isinstance(payload, dict):
+        raise _trash_payload_unreadable()
+    if entity_type == "node":
+        # Node snapshots are tree/course structure and carry no evidence tables
+        # or embedded evidence rows by design.
         return found
-    scanned = 0
     tables = payload.get("tables")
-    if isinstance(tables, dict):
-        for table_name, rows in tables.items():
-            if not isinstance(table_name, str) or not isinstance(rows, list):
-                continue
-            entry = evidence_link_table_for(table_name)
-            if entry is None:
-                continue
-            for row in rows:
-                if scanned >= _TRASH_EVIDENCE_SCAN_LIMIT:
-                    return found
-                scanned += 1
-                if not isinstance(row, dict):
-                    continue
-                if row.get(entry.profile_column) != profile_id:
-                    continue
-                evidence_id = _normalise_snapshot_evidence_id(row.get(entry.evidence_column))
-                if evidence_id is not None:
-                    found.add(evidence_id)
-    embedded = payload.get("evidence_rows")
-    if isinstance(embedded, list):
-        for row in embedded:
-            if scanned >= _TRASH_EVIDENCE_SCAN_LIMIT:
-                return found
-            scanned += 1
+    if not isinstance(tables, dict):
+        raise _trash_payload_unreadable()
+    for table_name, rows in tables.items():
+        if not isinstance(table_name, str) or not isinstance(rows, list):
+            raise _trash_payload_unreadable()
+
+    scanned = 0
+
+    def _bump_scan() -> None:
+        nonlocal scanned
+        if scanned >= _TRASH_EVIDENCE_SCAN_LIMIT:
+            raise TrashSnapshotUnreadable("trash snapshot exceeds evidence scan limit")
+        scanned += 1
+
+    for table_name, rows in tables.items():
+        entry = evidence_link_table_for(table_name)
+        if entry is None:
+            # Non-evidence tables are never interpreted or counted against the cap.
+            continue
+        for row in rows:
+            _bump_scan()
             if not isinstance(row, dict):
-                continue
+                raise _trash_payload_unreadable()
+            if row.get(entry.profile_column) != profile_id:
+                raise _trash_payload_unreadable()
+            evidence_id = _normalise_snapshot_evidence_id(row.get(entry.evidence_column))
+            if evidence_id is None:
+                raise _trash_payload_unreadable()
+            found.add(evidence_id)
+    if "evidence_rows" in payload:
+        embedded = payload.get("evidence_rows")
+        if not isinstance(embedded, list):
+            raise _trash_payload_unreadable()
+        for row in embedded:
+            _bump_scan()
+            if not isinstance(row, dict):
+                raise _trash_payload_unreadable()
             if row.get("profile_id") != profile_id:
-                continue
+                raise _trash_payload_unreadable()
             evidence_id = _normalise_snapshot_evidence_id(row.get("id"))
-            if evidence_id is not None:
-                found.add(evidence_id)
+            if evidence_id is None:
+                raise _trash_payload_unreadable()
+            found.add(evidence_id)
     return found
 
 
@@ -812,13 +983,16 @@ def collect_trash_referenced_evidence_ids(
 
     Only ids in registered link tables and embedded ``evidence_rows`` are
     collected, profile-checked per snapshot, validated as bounded UUID strings
-    and streamed in row batches; malformed payloads/shapes are skipped rather
-    than raising. Both pre-embedding snapshots (link rows only) and new
-    snapshots (embedded rows) are protected until the trash item is purged or
-    expires.
+    and streamed in row batches. Malformed/changed evidence-bearing payloads
+    raise ``TrashSnapshotUnreadable`` so the sweep fails closed instead of
+    deleting evidence a snapshot still needs; valid node snapshots and
+    pre-embedding snapshots without embedded rows are accepted. Both
+    pre-embedding snapshots
+    (link rows only) and new snapshots (embedded rows) are protected until the
+    trash item is purged or expires.
     """
     statement = (
-        select(DeletedItem.profile_id, DeletedItem.payload)
+        select(DeletedItem.entity_type, DeletedItem.profile_id, DeletedItem.payload)
         .where(DeletedItem.purge_after > utcnow())
         .order_by(DeletedItem.id)
         .execution_options(yield_per=_TRASH_EVIDENCE_ROW_BATCH_SIZE)
@@ -826,12 +1000,76 @@ def collect_trash_referenced_evidence_ids(
     if profile_id is not None:
         statement = statement.where(DeletedItem.profile_id == profile_id)
     protected: set[str] = set()
-    for row in session.execute(statement):
-        item_profile = row[0]
-        if not isinstance(item_profile, str) or not item_profile:
-            continue
-        protected.update(_evidence_ids_from_trash_payload(row[1], item_profile))
+    rows = session.execute(statement)
+    try:
+        for row in rows:
+            entity_type, item_profile, payload = row[0], row[1], row[2]
+            if not isinstance(item_profile, str) or not item_profile:
+                raise _trash_payload_unreadable()
+            protected.update(_evidence_ids_from_trash_payload(entity_type, payload, item_profile))
+    finally:
+        rows.close()
     return protected
+
+
+def _global_sweep_profile_ids(session: Session) -> list[str]:
+    """Profiles that can participate in a global sweep (active trash or evidence)."""
+    profiles: set[str] = {
+        profile
+        for profile in session.scalars(select(StudyEvidence.profile_id).distinct())
+        if isinstance(profile, str) and profile
+    }
+    profiles.update(
+        profile
+        for profile in session.scalars(
+            select(DeletedItem.profile_id).where(DeletedItem.purge_after > utcnow()).distinct()
+        )
+        if isinstance(profile, str) and profile
+    )
+    return sorted(profiles)
+
+
+def is_trash_lock_conflict_error(error: BaseException) -> bool:
+    """True for driver lock-timeout / SQLite busy errors on both dialects."""
+    if not isinstance(error, (OperationalError, DBAPIError)):
+        return False
+    orig = getattr(error, "orig", None)
+    for attribute in ("sqlstate", "pgcode"):
+        code = getattr(orig, attribute, None)
+        if code in _LOCK_TIMEOUT_SQLSTATES:
+            return True
+    message = str(orig if orig is not None else error).lower()
+    return "database is locked" in message
+
+
+def acquire_trash_evidence_lock(session: Session, *, timeout_ms: int) -> None:
+    """Acquire the trash-evidence serialization lock at the start of a transaction.
+
+    Re-acquires unconditionally on every call (no Session marker): PostgreSQL
+    transaction advisory locks are reentrant within one transaction and
+    ``SET LOCAL lock_timeout`` is idempotent, so a reused Session applies both
+    in every transaction. SQLite uses its database write lock at the same first
+    point. Lock/busy timeouts raise ``TrashBusyError`` for writers to map to a
+    retryable 503; the sweep translates it to ``TrashLockTimeout``.
+    """
+    if not isinstance(timeout_ms, int) or isinstance(timeout_ms, bool) or timeout_ms <= 0:
+        raise EvidenceError("timeout_ms must be a positive integer")
+    dialect = session.get_bind().dialect.name
+    if dialect not in {"sqlite", "postgresql"}:
+        raise EvidenceError("trash evidence lock supports SQLite and PostgreSQL")
+    try:
+        if dialect == "sqlite":
+            _acquire_sqlite_write_lock(session)
+            return
+        session.execute(text(f"SET LOCAL lock_timeout = '{timeout_ms}ms'"))
+        session.execute(
+            text("SELECT pg_advisory_xact_lock(:key1, :key2)"),
+            {"key1": TRASH_EVIDENCE_LOCK_KEY_1, "key2": TRASH_EVIDENCE_LOCK_KEY_2},
+        )
+    except (OperationalError, DBAPIError) as error:
+        if is_trash_lock_conflict_error(error):
+            raise TrashBusyError("trash temporarily busy") from error
+        raise
 
 
 def _acquire_sqlite_write_lock(session: Session) -> None:
@@ -911,65 +1149,147 @@ def _recheck_orphan_evidence_ids(
     return list(session.scalars(statement))
 
 
+def _sweep_remaining_timeout_ms(deadline: float) -> int:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return 0
+    return max(1, int(remaining * 1000))
+
+
+def _apply_sweep_statement_timeout(session: Session, deadline: float, *, is_postgres: bool) -> bool:
+    remaining_ms = _sweep_remaining_timeout_ms(deadline)
+    if remaining_ms <= 0:
+        return False
+    if is_postgres:
+        session.execute(text(f"SET LOCAL statement_timeout = '{remaining_ms}ms'"))
+    return True
+
+
 def purge_orphan_evidence(
     session: Session,
     *,
     profile_id: str | None = None,
     batch_size: int = EVIDENCE_ORPHAN_SWEEP_BATCH_SIZE,
+    grace_seconds: int = EVIDENCE_STANDALONE_GRACE_SECONDS,
 ) -> int:
     """Delete unreferenced study_evidence rows in deterministic bounded batches.
 
-    The caller owns the transaction (one commit per sweep transaction). Each
-    batch locks candidate rows (``FOR UPDATE`` on PostgreSQL; a SQLite
-    write-lock transaction serializes writers during the whole sweep), then
-    re-checks the registry ``NOT EXISTS`` predicate in a fresh statement so a
-    committed link cannot slip between select and delete; concurrent link
-    inserts/restores either commit first (seen by the re-check and skipped) or
-    wait on the row lock/write lock and fail FK cleanly rather than being
-    cascade-deleted. Evidence referenced by active trash snapshots (embedded
-    rows and pre-embedding link rows) is excluded from deletion until
-    purge/expiry.
+    The caller owns the transaction (one commit per sweep transaction). The
+    sweep acquires the trash-evidence advisory/write lock first, collects the
+    active trash snapshot references once (profile-scoped when ``profile_id`` is
+    set; otherwise per profile so an unreadable snapshot in one profile blocks
+    only that profile's deletions for this cycle), then per batch locks
+    candidate rows (``FOR UPDATE`` on PostgreSQL; a SQLite write-lock
+    transaction serializes writers during the whole sweep), re-checks the
+    registry ``NOT EXISTS`` predicate under lock so a committed link cannot
+    slip between select and delete, and deletes only still-orphan candidates
+    not protected by active trash. Only standalone orphan rows older than the
+    explicit grace window are candidates. Work is bounded by the 15 s elapsed
+    lock deadline (enforced as remaining ``statement_timeout`` per statement on
+    PostgreSQL) and a 20-batch secondary cap; lock/statement timeouts roll back
+    and raise ``TrashLockTimeout`` with zero committed deletions. A
+    profile-scoped sweep raises ``TrashSnapshotUnreadable`` before any delete
+    (fail closed); a global sweep isolates that failure to the affected
+    profile, leaves its evidence untouched and logs one content-free warning
+    while other profiles sweep normally.
     """
     if batch_size < 1:
         raise EvidenceError("batch_size must be positive")
-    _acquire_sqlite_write_lock(session)
+    if not isinstance(grace_seconds, int) or isinstance(grace_seconds, bool) or grace_seconds < 0:
+        raise EvidenceError("grace_seconds must be a non-negative integer")
     is_postgres = session.get_bind().dialect.name == "postgresql"
     deleted = 0
-    cursor: str | None = None
-    while True:
-        statement = (
-            select(StudyEvidence.id)
-            .where(*_orphan_clauses())
-            .order_by(StudyEvidence.id)
-            .limit(batch_size)
-        )
+    try:
+        acquire_trash_evidence_lock(session, timeout_ms=TRASH_EVIDENCE_LOCK_TIMEOUT_MS)
+        deadline = time.monotonic() + EVIDENCE_ORPHAN_SWEEP_LOCK_DEADLINE_MS / 1000.0
+        grace_cutoff = utcnow() - timedelta(seconds=grace_seconds)
+        if not _apply_sweep_statement_timeout(session, deadline, is_postgres=is_postgres):
+            return 0
+        blocked_profiles: set[str] = set()
         if profile_id is not None:
-            statement = statement.where(StudyEvidence.profile_id == profile_id)
-        if cursor is not None:
-            statement = statement.where(StudyEvidence.id > cursor)
-        if is_postgres:
-            statement = statement.with_for_update()
-        candidate_ids = list(session.scalars(statement))
-        if not candidate_ids:
-            break
-        cursor = candidate_ids[-1]
-        still_orphan = _recheck_orphan_evidence_ids(session, candidate_ids, profile_id)
-        if not still_orphan:
-            continue
-        protected = collect_trash_referenced_evidence_ids(session, profile_id=profile_id)
-        targets = [evidence_id for evidence_id in still_orphan if evidence_id not in protected]
-        if not targets:
-            continue
-        result = session.execute(delete(StudyEvidence).where(StudyEvidence.id.in_(targets)))
-        deleted += int(getattr(result, "rowcount", 0) or 0)
-    return deleted
-
-
-def run_orphan_evidence_sweep(session_factory: sessionmaker[Session]) -> int:
-    with session_factory() as session:
-        deleted = purge_orphan_evidence(session)
-        session.commit()
+            protected = collect_trash_referenced_evidence_ids(session, profile_id=profile_id)
+        else:
+            protected_set: set[str] = set()
+            for candidate_profile in _global_sweep_profile_ids(session):
+                if not _apply_sweep_statement_timeout(session, deadline, is_postgres=is_postgres):
+                    return 0
+                try:
+                    protected_set.update(
+                        collect_trash_referenced_evidence_ids(session, profile_id=candidate_profile)
+                    )
+                except TrashSnapshotUnreadable:
+                    blocked_profiles.add(candidate_profile)
+            if blocked_profiles:
+                # Fixed, content-free signal: one warning per cycle, never ids,
+                # payload text or raw database messages.
+                _logger.warning(
+                    "evidence_sweep_failed error_type=%s",
+                    TrashSnapshotUnreadable.__name__,
+                )
+            protected = protected_set
+        cursor: str | None = None
+        for _batch_index in range(EVIDENCE_ORPHAN_SWEEP_MAX_BATCHES):
+            if not _apply_sweep_statement_timeout(session, deadline, is_postgres=is_postgres):
+                break
+            statement = (
+                select(StudyEvidence.id)
+                .where(*_orphan_clauses(), StudyEvidence.created_at <= grace_cutoff)
+                .order_by(StudyEvidence.id)
+                .limit(batch_size)
+            )
+            if profile_id is not None:
+                statement = statement.where(StudyEvidence.profile_id == profile_id)
+            elif blocked_profiles:
+                statement = statement.where(
+                    StudyEvidence.profile_id.notin_(sorted(blocked_profiles))
+                )
+            if cursor is not None:
+                statement = statement.where(StudyEvidence.id > cursor)
+            if is_postgres:
+                statement = statement.with_for_update()
+            candidate_ids = list(session.scalars(statement))
+            if not candidate_ids:
+                break
+            cursor = candidate_ids[-1]
+            if not _apply_sweep_statement_timeout(session, deadline, is_postgres=is_postgres):
+                break
+            still_orphan = _recheck_orphan_evidence_ids(session, candidate_ids, profile_id)
+            if not still_orphan:
+                continue
+            targets = [evidence_id for evidence_id in still_orphan if evidence_id not in protected]
+            if not targets:
+                continue
+            if not _apply_sweep_statement_timeout(session, deadline, is_postgres=is_postgres):
+                break
+            result = session.execute(delete(StudyEvidence).where(StudyEvidence.id.in_(targets)))
+            deleted += int(getattr(result, "rowcount", 0) or 0)
         return deleted
+    except TrashBusyError as error:
+        session.rollback()
+        raise TrashLockTimeout("evidence sweep lock timed out") from error
+    except TrashSnapshotUnreadable:
+        session.rollback()
+        raise
+    except (OperationalError, DBAPIError) as error:
+        if is_trash_lock_conflict_error(error):
+            session.rollback()
+            raise TrashLockTimeout("evidence sweep timed out") from error
+        raise
+
+
+def run_orphan_evidence_sweep(
+    session_factory: sessionmaker[Session],
+    *,
+    grace_seconds: int = EVIDENCE_STANDALONE_GRACE_SECONDS,
+) -> int:
+    with session_factory() as session:
+        try:
+            deleted = purge_orphan_evidence(session, grace_seconds=grace_seconds)
+            session.commit()
+            return deleted
+        except Exception:
+            session.rollback()
+            raise
 
 
 def delete_owned_evidence(session: Session, *, evidence_id: str, profile_id: str) -> None:
@@ -993,9 +1313,13 @@ def _select_owned_evidence_for_link(
     if not evidence_ids:
         return []
     _acquire_sqlite_write_lock(session)
-    statement = select(StudyEvidence).where(
-        StudyEvidence.profile_id == profile_id,
-        StudyEvidence.id.in_(list(evidence_ids)),
+    statement = (
+        select(StudyEvidence)
+        .where(
+            StudyEvidence.profile_id == profile_id,
+            StudyEvidence.id.in_(list(evidence_ids)),
+        )
+        .order_by(StudyEvidence.id)
     )
     if session.get_bind().dialect.name == "postgresql":
         statement = statement.with_for_update(read=True, key_share=True)
@@ -1061,6 +1385,13 @@ def _verify_card_owner(session: Session, *, profile_id: str, card_id: str) -> Ex
     return card
 
 
+def _normalise_target_uuid(raw: str, *, not_found: str) -> str:
+    try:
+        return str(UUID(raw))
+    except (AttributeError, TypeError, ValueError) as error:
+        raise EvidenceNotFound(not_found) from error
+
+
 def validate_evidence_targets(
     session: Session,
     *,
@@ -1069,14 +1400,29 @@ def validate_evidence_targets(
     note_id: str | None = None,
     anchor_id: str | None = None,
 ) -> None:
+    """Validate optional owned material/note/anchor targets for evidence.
+
+    Missing, foreign, and malformed ids all fail with the hidden
+    ``EvidenceNotFound`` (never echoing the supplied id). Future
+    server-resolved writers that accept note or anchor targets must call this
+    before persisting evidence rows.
+    """
     if note_id is not None:
-        _verify_note_owner(session, profile_id=profile_id, note_id=note_id)
+        _verify_note_owner(
+            session,
+            profile_id=profile_id,
+            note_id=_normalise_target_uuid(note_id, not_found="note not found"),
+        )
     if material_id is not None:
-        material = session.get(Material, material_id)
+        material = session.get(
+            Material, _normalise_target_uuid(material_id, not_found="material not found")
+        )
         if material is None or material.profile_id != profile_id:
             raise EvidenceNotFound("material not found")
     if anchor_id is not None:
-        anchor = session.get(DocumentAnchor, anchor_id)
+        anchor = session.get(
+            DocumentAnchor, _normalise_target_uuid(anchor_id, not_found="anchor not found")
+        )
         if anchor is None or anchor.profile_id != profile_id:
             raise EvidenceNotFound("anchor not found")
 
@@ -1174,8 +1520,16 @@ def create_material_excerpt_evidence(
     revision_id: str | None = None,
     course_id: str | None = None,
 ) -> StudyEvidence:
-    material = session.get(Material, material_id)
-    if material is None or material.profile_id != profile_id:
+    """Create a material excerpt after hidden target validation.
+
+    The material target is validated through ``validate_evidence_targets`` so
+    foreign, missing, and malformed ids map to the hidden ``EvidenceNotFound``;
+    future server-resolved writers accepting note/anchor targets must use the
+    same validator before persisting rows.
+    """
+    validate_evidence_targets(session, profile_id=profile_id, material_id=material_id)
+    material = session.get(Material, _normalise_uuid(material_id))
+    if material is None:
         raise EvidenceNotFound("material not found")
     course = session.get(Course, material.course_id)
     if course is None or course.profile_id != profile_id:
@@ -1440,7 +1794,7 @@ def link_card_evidence(
 
 def _neutralize_marker_sequences(value: str) -> str:
     def _spaced(match: re.Match[str]) -> str:
-        return " ".join(match.group(0))
+        return " ".join(re.sub(r"\s+", "", match.group(0)))
 
     return _MARKER_ANGLE_RUN_RE.sub(_spaced, value)
 

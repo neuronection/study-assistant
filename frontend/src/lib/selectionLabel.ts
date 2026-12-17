@@ -8,11 +8,7 @@ export const EVIDENCE_APPROVAL_TTL_MS = 300000
 export const DEFAULT_EVIDENCE_LABEL = 'Pasted text'
 export const EVIDENCE_EXCERPT_PREVIEW_BYTES = 4096
 
-const BIDI_CONTROLS = new Set(
-  Array.from(
-    '\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u206a\u206b\u206c\u206d\u206e\u206f',
-  ),
-)
+const STRIPPED_CATEGORY_RE = /[\p{Cc}\p{Cs}\p{Cf}]/u
 
 export function utf8ByteLength(value: string): number {
   return new TextEncoder().encode(value).length
@@ -41,18 +37,13 @@ export function truncateUtf8Bytes(
 }
 
 function isStrippedCategory(char: string): boolean {
-  if (BIDI_CONTROLS.has(char)) {
-    return true
-  }
-  const code = char.codePointAt(0) ?? 0
-  return (
-    (code >= 0x00 && code <= 0x1f) ||
-    (code >= 0x7f && code <= 0x9f) ||
-    code === 0xad ||
-    (code >= 0x200b && code <= 0x200f) ||
-    (code >= 0x2028 && code <= 0x202e) ||
-    (code >= 0x2060 && code <= 0x206f) ||
-    code === 0xfeff
+  return STRIPPED_CATEGORY_RE.test(char)
+}
+
+function neutralizeMarkerSequences(value: string): string {
+  return value.replace(
+    /<(?:\s*<){2,}|>(?:\s*>){2,}/g,
+    (match) => match.replace(/\s+/g, '').split('').join(' '),
   )
 }
 
@@ -74,7 +65,7 @@ export function sanitizeSelectionLabel(
     chars += char
   }
   let text = chars.split(/\s+/u).filter((part) => part.length > 0).join(' ')
-  text = text.replace(/<{3,}|>{3,}/g, (match) => match.split('').join(' '))
+  text = neutralizeMarkerSequences(text)
   const capped = Array.from(text).slice(0, EVIDENCE_LABEL_MAX_CHARS).join('')
   return capped || fallback
 }

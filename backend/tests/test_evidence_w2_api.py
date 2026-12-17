@@ -1,33 +1,53 @@
 from __future__ import annotations
 
+import asyncio
+import io
+import logging
 import sys
 import threading
 import time
+import uuid
+import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from conftest import AnonymousTestClient
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from langgraph.checkpoint.memory import InMemorySaver
+from nx_auth.cookies import cookie_names
+from nx_auth.tokens import AuthMode, TokenKind, mint_token, sha256_hex
+from sqlalchemy import select, text
 from test_chat_api import NoDescriber, NoEmbedder, ScriptedGateway, wait_for_assistant
 
-from app.ai.gateway import ProviderCredentialUnavailable, StreamChunk, TaskUnassigned
+from app.ai.gateway import (
+    ProviderCredentialUnavailable,
+    StreamChunk,
+    TaskUnassigned,
+    provider_chain_digest,
+)
+from app.ai.graphs.chat_turn_adapter import ChatTurnEngine
 from app.ai.types import Message as AIMessage
 from app.ai.types import ResolvedModel
 from app.ai.widgets import CHAT_WIDGET_DOC
+from app.api.chat import make_chat_turn_handler
 from app.core.config import Settings
+from app.core.events import EventBus
 from app.domain.models import (
+    AuthSession,
     ChatMessage,
     ChatMessageEvidence,
     ChatSession,
     Job,
     Note,
     OperationLedger,
+    Profile,
     StudyEvidence,
     TreeNode,
+    User,
 )
 from app.main import create_app
 from app.services.platform import evidence as evidence_service
@@ -1694,11 +1714,13 @@ def test_regenerate_fresh_stays_isolated_and_evidence_missing_fails_closed(
         assert len(gateway.calls) == calls_before
 
 
-def test_restore_profile_delete_clear_approvals_and_sentinel_scan(
+def test_approval_token_sentinel_scan_sqlite_wal_shm_backup_and_logs(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
+    caplog.set_level(logging.DEBUG)
     client, _gateway, app = _make_client(tmp_path, ["Answer."])
     sentinel = "SYNTHETIC-APPROVAL-SENTINEL-XYZ"
+    control = "SYNTHETIC-SQLITE-POSITIVE-CONTROL-9F3A"
     with client:
         session = client.post("/api/v1/chat/sessions", json={}).json()
         body = _preview(client, session["id"], text=sentinel, label=sentinel)
@@ -1706,20 +1728,46 @@ def test_restore_profile_delete_clear_approvals_and_sentinel_scan(
         assert token
         if sys.platform != "win32":
             assert app.state.core_dumps_disabled is True
+        with app.state.engine.begin() as conn:
+            conn.exec_driver_sql(
+                "CREATE TABLE IF NOT EXISTS trust_scan_control (marker TEXT NOT NULL)"
+            )
+            conn.execute(text("DELETE FROM trust_scan_control"))
+            conn.execute(
+                text("INSERT INTO trust_scan_control (marker) VALUES (:marker)"),
+                {"marker": control},
+            )
         assert sentinel not in caplog.text
         assert token not in caplog.text
         expected = client.get("/api/v1/backup/export")
         assert expected.status_code == 200
-        assert sentinel.encode("utf-8") not in expected.content
-        assert sentinel.encode("utf-32-le") not in expected.content
-        assert token.encode("utf-8") not in expected.content
+        with zipfile.ZipFile(io.BytesIO(expected.content)) as archive:
+            names = archive.namelist()
+            assert "database.sqlite" in names
+            members = {member: archive.read(member) for member in names}
+        assert any(control.encode("utf-8") in data for data in members.values())
+        for data in members.values():
+            for value in (sentinel, token):
+                assert value.encode("utf-8") not in data
+                assert value.encode("utf-32-le") not in data
         db_path = Path(app.state.settings.db_path)
-        assert sentinel.encode("utf-8") not in db_path.read_bytes()
-        assert token.encode("utf-8") not in db_path.read_bytes()
-        wal = db_path.with_name(db_path.name + "-wal")
-        if wal.exists():
-            assert sentinel.encode("utf-8") not in wal.read_bytes()
-            assert token.encode("utf-8") not in wal.read_bytes()
+        assert db_path.exists()
+        with app.state.engine.connect() as conn:
+            journal_mode = conn.exec_driver_sql("PRAGMA journal_mode").scalar_one()
+        assert str(journal_mode).lower() == "wal"
+        wal_path = db_path.with_name(db_path.name + "-wal")
+        shm_path = db_path.with_name(db_path.name + "-shm")
+        assert wal_path.exists(), "WAL mode must materialise the -wal sidecar while open"
+        assert shm_path.exists(), "WAL mode must materialise the -shm sidecar while open"
+        db_files = [db_path, wal_path, shm_path]
+        file_data = [path.read_bytes() for path in db_files]
+        assert any(control.encode("utf-8") in data for data in file_data)
+        for data in file_data:
+            for value in (sentinel, token):
+                assert value.encode("utf-8") not in data
+                assert value.encode("utf-32-le") not in data
+        assert sentinel not in caplog.text
+        assert token not in caplog.text
 
         profile = client.post("/api/v1/profiles", json={"name": "Delete me"}).json()
         other_session = client.post(
@@ -1745,6 +1793,9 @@ def test_restore_profile_delete_clear_approvals_and_sentinel_scan(
         assert deleted.status_code == 204
         with pytest.raises(ApprovalInvalid):
             app.state.evidence_approvals.peek(other_token)
+        assert sentinel not in caplog.text
+        assert token not in caplog.text
+        assert other_token not in caplog.text
 
         restored = client.post(
             "/api/v1/backup/restore",
@@ -1753,6 +1804,12 @@ def test_restore_profile_delete_clear_approvals_and_sentinel_scan(
         assert restored.status_code == 200, restored.text
         with pytest.raises(ApprovalInvalid):
             app.state.evidence_approvals.peek(token)
+        assert sentinel not in caplog.text
+        assert token not in caplog.text
+        assert other_token not in caplog.text
+    assert sentinel not in caplog.text
+    assert token not in caplog.text
+    assert other_token not in caplog.text
 
 
 def test_authz_statuses_and_no_machine_route_exposure(
@@ -2585,3 +2642,481 @@ def test_csrf_profile_session_negatives_and_message_no_store(tmp_path: Path) -> 
         selected = client.post(f"/api/v1/chat/messages/{message_id}/select")
         assert selected.status_code == 200
         assert selected.headers["cache-control"] == "no-store"
+
+
+def test_send_with_foreign_evidence_ids_returns_hidden_404_at_api(tmp_path: Path) -> None:
+    client, gateway, _app = _make_client(tmp_path, ["Answer."])
+    with client:
+        session = client.post("/api/v1/chat/sessions", json={}).json()
+        foreign_profile = client.post("/api/v1/profiles", json={"name": "Foreign"}).json()
+        foreign_evidence = client.post(
+            "/api/v1/evidence",
+            headers={"X-Profile-Id": foreign_profile["id"]},
+            json={"text": "Foreign evidence"},
+        ).json()
+        malformed = "not-a-uuid-SENTINEL"
+        missing = str(uuid.uuid4())
+        for bad_id in (foreign_evidence["id"], missing, malformed):
+            response = client.post(
+                f"/api/v1/chat/sessions/{session['id']}/messages",
+                json={"content": "Hidden target question", "evidence_ids": [bad_id]},
+            )
+            assert response.status_code == 404, response.text
+            assert response.json()["detail"]["code"] == "evidence_not_found"
+            assert bad_id not in response.text
+            assert malformed not in response.text
+        assert gateway.calls == []
+        with _factory(client)() as db:
+            assert list(db.scalars(select(ChatMessage))) == []
+            assert list(db.scalars(select(Job))) == []
+
+
+def _refresh_only_client(client: TestClient, app: FastAPI) -> TestClient:
+    profile_id = client.headers.get("X-Profile-Id")
+    csrf = client.headers.get("X-CSRF-Token")
+    assert profile_id and csrf
+    factory = _factory(client)
+    with factory() as db:
+        profile = db.get(Profile, profile_id)
+        assert profile is not None
+        user = db.get(User, profile.user_id)
+        assert user is not None
+        jti = str(uuid.uuid4())
+        now = datetime.now(UTC)
+        family = AuthSession(
+            user_id=user.id,
+            refresh_jti_hash=sha256_hex(jti),
+            expires_at=now + timedelta(days=1),
+            absolute_expires_at=now + timedelta(days=7),
+        )
+        db.add(family)
+        db.flush()
+        family_id = family.id
+        user_id = user.id
+        token_version = user.token_version
+        db.commit()
+    kit = cast(Any, app.state.auth)
+    names = cookie_names(kit.config)
+    refresh_token = mint_token(
+        kit.ring,
+        kit.config,
+        kind=TokenKind.REFRESH,
+        sub=user_id,
+        ver=token_version,
+        auth_mode=AuthMode.PASSWORD,
+        family_id=family_id,
+        jti=jti,
+    )
+    return AnonymousTestClient(
+        app,
+        headers={
+            "Cookie": f"{names.refresh}={refresh_token}; {names.csrf}={csrf}",
+            "X-CSRF-Token": csrf,
+            "X-Profile-Id": profile_id,
+        },
+    )
+
+
+def test_refresh_only_logout_returns_401_without_clearing_approvals(tmp_path: Path) -> None:
+    client, _gateway, app = _make_client(tmp_path, ["Answer."])
+    with client:
+        session = client.post("/api/v1/chat/sessions", json={}).json()
+        body = _preview(
+            client,
+            session["id"],
+            text="Refresh-only logout selection",
+            question="Logout question",
+        )
+        token = body["approval_token"]
+        assert token
+        refresh_client = _refresh_only_client(client, app)
+        logged_out = refresh_client.post("/api/v1/auth/logout")
+        assert logged_out.status_code == 401
+        assert app.state.evidence_approvals.peek(token).state == "pending"
+        # The refresh-only logout left the refresh family live for renewal.
+        refreshed = refresh_client.post("/api/v1/auth/refresh")
+        assert refreshed.status_code == 200, refreshed.text
+        assert app.state.evidence_approvals.peek(token).state == "pending"
+
+
+def test_refresh_only_cookie_cannot_consume_pending_approval(tmp_path: Path) -> None:
+    client, gateway, app = _make_client(tmp_path, ["Answer."])
+    with client:
+        session = client.post("/api/v1/chat/sessions", json={}).json()
+        body = _preview(
+            client,
+            session["id"],
+            text="Refresh-only approval selection",
+            question="Approval question",
+        )
+        token = body["approval_token"]
+        assert token
+        refresh_client = _refresh_only_client(client, app)
+        response = refresh_client.post(
+            f"/api/v1/chat/sessions/{session['id']}/messages",
+            json={
+                "content": "Approval question",
+                "mode": "fresh",
+                "intent": "ask",
+                "input": {
+                    "kind": "text",
+                    "text": "Refresh-only approval selection",
+                    "label": "Selection",
+                },
+                "retention": "excerpt",
+                "approval_token": token,
+            },
+        )
+        assert response.status_code == 401
+        assert app.state.evidence_approvals.peek(token).state == "pending"
+        assert gateway.calls == []
+        with _factory(client)() as db:
+            assert list(db.scalars(select(ChatMessage))) == []
+            assert list(db.scalars(select(Job))) == []
+
+
+class _RecordingBus(EventBus):
+    def __init__(self) -> None:
+        super().__init__()
+        self.events: list[tuple[str, dict[str, Any]]] = []
+
+    def publish_threadsafe(self, topic: str, payload: dict[str, Any]) -> None:
+        self.events.append((topic, payload))
+
+
+class _SwapGateway(ScriptedGateway):
+    def __init__(self, chains: list[list[ResolvedModel]]) -> None:
+        super().__init__([])
+        self.chains = chains
+        self.resolve_calls = 0
+        self.provider_calls = 0
+        self.credential_failure: str | None = None
+
+    def resolve_chain(self, task: str, course_id: str | None = None) -> list[ResolvedModel]:
+        index = min(self.resolve_calls, len(self.chains) - 1)
+        self.resolve_calls += 1
+        return list(self.chains[index])
+
+    def stream_events_with_chain(
+        self,
+        task: str,
+        messages: list[AIMessage],
+        *,
+        resolved_chain: Any,
+        model: Any = None,
+        course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
+    ) -> Iterator[StreamChunk]:
+        del task, messages, resolved_chain, model, course_id, bound_tool_keys
+        if self.credential_failure is not None:
+            raise ProviderCredentialUnavailable(self.credential_failure)
+        self.provider_calls += 1
+        return iter(())
+
+
+def _job_chain(label: str) -> list[ResolvedModel]:
+    return [
+        ResolvedModel(
+            provider_id=label,
+            provider_type="openai_compatible",
+            base_url="http://localhost/v1",
+            external_id=label,
+            label=label,
+            caps=["text"],
+            api_key=None,
+        )
+    ]
+
+
+class _PinnedEngineGateway(ScriptedGateway):
+    """Returns the approved chain once, then swaps; records the chain the engine uses."""
+
+    def __init__(self, approved: list[ResolvedModel], swapped: list[ResolvedModel]) -> None:
+        super().__init__([])
+        self.approved = approved
+        self.swapped = swapped
+        self.chain_resolve_calls = 0
+        self.resolve_calls = 0
+        self.unpinned_calls = 0
+        self.used_chains: list[list[ResolvedModel]] = []
+
+    def resolve(self, task: str, course_id: str | None = None) -> ResolvedModel:
+        del task, course_id
+        self.resolve_calls += 1
+        return self.swapped[0]
+
+    def resolve_chain(self, task: str, course_id: str | None = None) -> list[ResolvedModel]:
+        del task, course_id
+        self.chain_resolve_calls += 1
+        if self.chain_resolve_calls == 1:
+            return list(self.approved)
+        return list(self.swapped)
+
+    def _pinned(self, resolved_chain: Any) -> Iterator[StreamChunk]:
+        self.used_chains.append(list(resolved_chain))
+        yield StreamChunk("text", "pinned answer")
+
+    def stream_events_with_chain(
+        self,
+        task: str,
+        messages: list[AIMessage],
+        *,
+        resolved_chain: Any,
+        model: Any = None,
+        course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
+    ) -> Iterator[StreamChunk]:
+        del task, messages, model, course_id, bound_tool_keys
+        return self._pinned(resolved_chain)
+
+    def stream_events_with_language_and_chain(
+        self,
+        task: str,
+        messages: list[AIMessage],
+        *,
+        language: Any,
+        resolved_chain: Any,
+        model: Any = None,
+        course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
+    ) -> Iterator[StreamChunk]:
+        del task, messages, language, model, course_id, bound_tool_keys
+        return self._pinned(resolved_chain)
+
+    def stream_events(
+        self,
+        task: str,
+        messages: list[AIMessage],
+        model: Any = None,
+        course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
+    ) -> Iterator[StreamChunk]:
+        del task, messages, model, course_id, bound_tool_keys
+        self.unpinned_calls += 1
+        yield StreamChunk("text", "unpinned answer")
+
+    def stream_events_with_language(
+        self,
+        task: str,
+        messages: list[AIMessage],
+        *,
+        language: Any,
+        model: Any = None,
+        course_id: str | None = None,
+        bound_tool_keys: frozenset[str] | None = None,
+    ) -> Iterator[StreamChunk]:
+        del task, messages, language, model, course_id, bound_tool_keys
+        self.unpinned_calls += 1
+        yield StreamChunk("text", "unpinned answer")
+
+
+class _RecordingTurnEngine:
+    def __init__(self) -> None:
+        self.calls = 0
+        self.resolved_provider_chain: list[ResolvedModel] | None = None
+        self.later_chain: list[ResolvedModel] | None = None
+
+    def run(
+        self,
+        session: Any,
+        service: Any,
+        gateway: Any,
+        chat_session: Any,
+        user_message: Any,
+        emit: Any,
+        stop: Any,
+        *,
+        resolved_provider_chain: list[ResolvedModel] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        del session, service, chat_session, user_message, emit, stop, kwargs
+        self.calls += 1
+        self.resolved_provider_chain = resolved_provider_chain
+        self.later_chain = gateway.resolve_chain("chat", None)
+
+
+class _CredentialFailingTurnEngine(_RecordingTurnEngine):
+    def run(
+        self,
+        session: Any,
+        service: Any,
+        gateway: Any,
+        chat_session: Any,
+        user_message: Any,
+        emit: Any,
+        stop: Any,
+        *,
+        resolved_provider_chain: list[ResolvedModel] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        del session, service, chat_session, user_message, emit, stop, kwargs
+        self.calls += 1
+        self.resolved_provider_chain = resolved_provider_chain
+        list(
+            gateway.stream_events_with_chain(
+                "chat",
+                [],
+                resolved_chain=resolved_provider_chain or [],
+            )
+        )
+
+
+def _seed_job_turn(
+    db_session: Any,
+    owner: Any,
+    *,
+    approved_digest: str,
+) -> tuple[Job, ChatSession, ChatMessage]:
+    profile = Profile(user_id=owner.id, name="Job profile")
+    db_session.add(profile)
+    db_session.flush()
+    chat_session = ChatSession(profile_id=profile.id, title="Job session")
+    db_session.add(chat_session)
+    db_session.flush()
+    evidence = StudyEvidence(
+        profile_id=profile.id,
+        evidence_kind="paste",
+        safe_label="Job selection",
+        retention="excerpt",
+        quote="Selected passage",
+        locator_schema_version=1,
+        created_via="study_ui",
+    )
+    db_session.add(evidence)
+    db_session.flush()
+    pending = ChatMessage(
+        session_id=chat_session.id,
+        profile_id=profile.id,
+        role="user",
+        blocks=[{"type": "text", "md": "Job question"}],
+        turn_mode="fresh",
+        intent="ask",
+        approved_provider_digest=approved_digest,
+    )
+    db_session.add(pending)
+    db_session.flush()
+    db_session.add(
+        ChatMessageEvidence(
+            profile_id=profile.id,
+            message_id=pending.id,
+            evidence_id=evidence.id,
+            ordinal=0,
+            handle="sel",
+        )
+    )
+    job = Job(
+        type="chat_turn",
+        payload={
+            "chat_session_id": chat_session.id,
+            "user_message_id": pending.id,
+        },
+        status="running",
+        progress=0,
+    )
+    db_session.add(job)
+    db_session.commit()
+    return job, chat_session, pending
+
+
+def test_chat_turn_job_pins_provider_chain_against_swap(db_session: Any, owner: Any) -> None:
+    approved = _job_chain("approved-model")
+    swapped = _job_chain("swapped-model")
+    digest = provider_chain_digest(approved)
+    gateway = _SwapGateway([approved, swapped])
+    engine = _RecordingTurnEngine()
+    bus = _RecordingBus()
+    handler = make_chat_turn_handler(
+        gateway,
+        NoEmbedder(),
+        bus,
+        turn_engine_provider=lambda: engine,
+    )
+    job, _chat_session, _pending = _seed_job_turn(db_session, owner, approved_digest=digest)
+
+    handler(db_session, job, lambda *args, **kwargs: None)
+
+    assert engine.calls == 1
+    assert engine.resolved_provider_chain == approved
+    assert engine.later_chain == swapped
+    assert gateway.resolve_calls == 2
+    assert gateway.provider_calls == 0
+    assert job.status == "done"
+
+
+def test_chat_turn_real_engine_uses_pinned_provider_chain_against_swap(
+    db_session: Any, owner: Any
+) -> None:
+    approved = _job_chain("approved-model")
+    swapped = _job_chain("swapped-model")
+    digest = provider_chain_digest(approved)
+    gateway = _PinnedEngineGateway(approved, swapped)
+    bus = _RecordingBus()
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    try:
+        bus.bind_loop(loop)
+        engine = ChatTurnEngine(InMemorySaver(), bus)
+        handler = make_chat_turn_handler(
+            gateway,
+            NoEmbedder(),
+            bus,
+            turn_engine_provider=lambda: engine,
+        )
+        job, _chat_session, _pending = _seed_job_turn(db_session, owner, approved_digest=digest)
+        handler(db_session, job, lambda *args, **kwargs: None)
+    finally:
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(timeout=5)
+        loop.close()
+
+    assert not thread.is_alive()
+    assert job.status == "done"
+    assert gateway.chain_resolve_calls == 1
+    assert gateway.resolve_calls == 0
+    assert gateway.unpinned_calls == 0
+    assert gateway.used_chains == [approved]
+
+
+def test_chat_turn_job_fails_closed_on_credential_failure(
+    db_session: Any, owner: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    approved = _job_chain("approved-model")
+    swapped = _job_chain("swapped-model")
+    digest = provider_chain_digest(approved)
+    sentinel_value = "SYNTHETIC-PROVIDER-FAILURE-MARKER"
+    gateway = _SwapGateway([approved, swapped])
+    gateway.credential_failure = f"provider credential is unavailable: api_key={sentinel_value}"
+    engine = _CredentialFailingTurnEngine()
+    bus = _RecordingBus()
+    handler = make_chat_turn_handler(
+        gateway,
+        NoEmbedder(),
+        bus,
+        turn_engine_provider=lambda: engine,
+    )
+    job, _chat_session, pending = _seed_job_turn(db_session, owner, approved_digest=digest)
+
+    handler(db_session, job, lambda *args, **kwargs: None)
+
+    assert engine.resolved_provider_chain == approved
+    assert gateway.resolve_calls == 1
+    assert gateway.provider_calls == 0
+    assert job.status == "failed"
+    assert job.error is not None
+    assert "provider credential is unavailable" in job.error
+    assert "api_key=***" in job.error
+    assert sentinel_value not in job.error
+    assert sentinel_value not in caplog.text
+    failed = db_session.scalar(select(ChatMessage).where(ChatMessage.parent_id == pending.id))
+    assert failed is not None
+    state = failed.state or {}
+    assert state["turn_failed"]["code"] == "turn_error"
+    assert sentinel_value not in state["turn_failed"]["detail"]
+    flow_failed = [
+        payload for _topic, payload in bus.events if payload.get("type") == "flow_failed"
+    ]
+    assert flow_failed
+    assert flow_failed[-1]["code"] == "turn_error"
+    assert sentinel_value not in str(flow_failed[-1])

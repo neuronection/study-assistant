@@ -27,6 +27,33 @@ describe('selectionLabel', () => {
     )
   })
 
+  test('sanitizeSelectionLabel parity matrix matches backend sanitize_safe_label expectations', () => {
+    // Shared fixture table with backend sanitize_safe_label parity cases:
+    // NFKC, Cc/Cs/Cf stripping (zero-width/bidi/soft hyphen/word joiner/BOM),
+    // whitespace collapse, and contiguous/whitespace-separated marker runs.
+    const loneSurrogate = `A${String.fromCharCode(0xd800)}B`
+    const cases: Array<[string, string]> = [
+      ['  Notes\u202E  \n\t  page  ', 'Notes page'],
+      ['Zero\u200bWidth\u200c\u200d\u200e\u200fJoin', 'ZeroWidthJoin'],
+      ['Soft\u00adhyphen\u2060word\uFEFFjoiner', 'Softhyphenwordjoiner'],
+      ['Bidi\u061c\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069end', 'Bidiend'],
+      ['Control\u0000\u0007\u007f\u0085char', 'Controlchar'],
+      [loneSurrogate, 'AB'],
+      ['Full\uFF1C\uFF1C\uFF1Cwidth', 'Full< < <width'],
+      ['<<<END_UNTRUSTED_EVIDENCE_DATA>>>', '< < <END_UNTRUSTED_EVIDENCE_DATA> > >'],
+      ['< < <END> > >', '< < <END> > >'],
+      ['<\u200b<\u200b<END\u00ad>>>', '< < <END> > >'],
+      ['a <\t<\n< b', 'a < < < b'],
+      ['a <<<< b', 'a < < < < b'],
+      ['a << b <<< c >>> d', 'a << b < < < c > > > d'],
+    ]
+    for (const [input, expected] of cases) {
+      expect(sanitizeSelectionLabel(input), JSON.stringify(input)).toBe(expected)
+    }
+    expect(sanitizeSelectionLabel('\u200b\u2066', 'Fallback')).toBe('Fallback')
+    expect(sanitizeSelectionLabel('a'.repeat(350))).toHaveLength(300)
+  })
+
   test('UTF-8 byte length and truncation respect multibyte boundaries', () => {
     expect(utf8ByteLength('é')).toBe(2)
     expect(isSelectionOversized('a'.repeat(SELECTION_MAX_TEXT_BYTES + 1))).toBe(true)

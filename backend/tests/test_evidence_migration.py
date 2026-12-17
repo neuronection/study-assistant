@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -97,6 +97,7 @@ def test_evidence_migration_up_down_round_trip(tmp_path: Path) -> None:
     assert "handle" in _columns(db_path, "note_evidence")
     assert "handle" in _columns(db_path, "card_evidence")
     assert "request_mac_version" in _columns(db_path, "operation_ledger")
+    assert "expires_at" in _columns(db_path, "operation_ledger")
 
     with _connect(db_path) as connection:
         profile_id = _seed_user_profile(connection)
@@ -151,9 +152,9 @@ def test_evidence_migration_up_down_round_trip(tmp_path: Path) -> None:
         connection.execute(
             "INSERT INTO operation_ledger "
             "(id, profile_id, action, client_operation_id, request_digest, status, "
-            " result_kind, result_id, created_at) "
-            "VALUES (?, ?, 'evidence.create', 'op-1', ?, 'completed', 'evidence', ?, ?)",
-            (_uid(), profile_id, "0" * 64, _uid(), now),
+            " result_kind, result_id, created_at, expires_at) "
+            "VALUES (?, ?, 'evidence.create', 'op-1', ?, 'completed', 'evidence', ?, ?, ?)",
+            (_uid(), profile_id, "0" * 64, _uid(), now, now),
         )
         version_row = connection.execute(
             "SELECT request_mac_version FROM operation_ledger WHERE client_operation_id = 'op-1'"
@@ -164,8 +165,17 @@ def test_evidence_migration_up_down_round_trip(tmp_path: Path) -> None:
             connection.execute(
                 "INSERT INTO operation_ledger "
                 "(id, profile_id, action, client_operation_id, request_digest, status, "
+                " result_kind, result_id, created_at, expires_at) "
+                "VALUES (?, ?, 'evidence.create', 'op-1', ?, 'completed', 'evidence', ?, ?, ?)",
+                (_uid(), profile_id, "0" * 64, _uid(), now, now),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO operation_ledger "
+                "(id, profile_id, action, client_operation_id, request_digest, status, "
                 " result_kind, result_id, created_at) "
-                "VALUES (?, ?, 'evidence.create', 'op-1', ?, 'completed', 'evidence', ?, ?)",
+                "VALUES (?, ?, 'evidence.create', 'op-no-expiry', ?, 'completed', "
+                " 'evidence', ?, ?)",
                 (_uid(), profile_id, "0" * 64, _uid(), now),
             )
 
@@ -231,10 +241,10 @@ def test_turn_metadata_and_ledger_migration_round_trip(tmp_path: Path) -> None:
         connection.execute(
             "INSERT INTO operation_ledger "
             "(id, profile_id, action, client_operation_id, request_digest, status, "
-            " result_kind, result_id, result_job_id, created_at) "
+            " result_kind, result_id, result_job_id, created_at, expires_at) "
             "VALUES (?, ?, 'chat.turn.create', 'op-2', ?, 'completed', "
-            " 'chat_message', ?, ?, ?)",
-            (_uid(), profile_id, "0" * 64, _uid(), _uid(), now),
+            " 'chat_message', ?, ?, ?, ?)",
+            (_uid(), profile_id, "0" * 64, _uid(), _uid(), now, now),
         )
 
     command.downgrade(cfg, "0047_study_evidence")
@@ -392,3 +402,107 @@ def test_evidence_migration_rejects_cross_profile_links_and_duplicate_handle(
             connection.execute(link_sql, (_uid(), profile_a, message_a, evidence_a2, 1, "e0"))
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(link_sql, (_uid(), profile_a, message_a, evidence_a2, 1, ""))
+
+
+def test_migration_0050_backfills_prev_head_rows_and_not_null_round_trip_sqlite(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "ledger_expiry.db"
+    cfg = _cfg(db_path)
+    command.upgrade(cfg, "0049_normalize_evidence_locator")
+    assert "expires_at" not in _columns(db_path, "operation_ledger")
+    old_created = datetime.now(UTC) - timedelta(days=10)
+    recent_created = datetime.now(UTC) - timedelta(days=1)
+    with _connect(db_path) as connection:
+        profile_id = _seed_user_profile(connection)
+        insert_sql = (
+            "INSERT INTO operation_ledger "
+            "(id, profile_id, action, client_operation_id, request_digest, status, "
+            " result_kind, result_id, created_at) "
+            "VALUES (?, ?, 'evidence.create', ?, ?, 'completed', 'evidence', ?, ?)"
+        )
+        connection.execute(
+            insert_sql,
+            (
+                _uid(),
+                profile_id,
+                "legacy-old-op",
+                "0" * 64,
+                _uid(),
+                old_created.isoformat(),
+            ),
+        )
+        connection.execute(
+            insert_sql,
+            (
+                _uid(),
+                profile_id,
+                "legacy-recent-op",
+                "0" * 64,
+                _uid(),
+                recent_created.isoformat(),
+            ),
+        )
+        connection.executemany(
+            insert_sql,
+            [
+                (
+                    _uid(),
+                    profile_id,
+                    f"legacy-filler-{index:03d}",
+                    "0" * 64,
+                    _uid(),
+                    (recent_created + timedelta(seconds=index)).isoformat(),
+                )
+                for index in range(500)
+            ],
+        )
+        connection.commit()
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(db_path) as raw:
+        assert raw.execute("SELECT version_num FROM alembic_version").fetchone()[0] == HEAD_REVISION
+        assert "expires_at" in _columns(db_path, "operation_ledger")
+        rows = {
+            row[0]: tuple(
+                value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+                for value in (
+                    datetime.fromisoformat(row[1]),
+                    datetime.fromisoformat(row[2]),
+                )
+            )
+            for row in raw.execute(
+                "SELECT client_operation_id, created_at, expires_at FROM operation_ledger"
+            )
+        }
+        assert len(rows) == 502
+        for created, expires in rows.values():
+            assert expires - created == timedelta(days=7)
+        assert rows["legacy-old-op"][1] - rows["legacy-old-op"][0] == timedelta(days=7)
+        assert rows["legacy-recent-op"][1] - rows["legacy-recent-op"][0] == timedelta(days=7)
+        assert rows["legacy-old-op"][1] < datetime.now(UTC)
+        assert rows["legacy-recent-op"][1] > datetime.now(UTC)
+        indexes = {row[1] for row in raw.execute("PRAGMA index_list(operation_ledger)").fetchall()}
+        assert "ix_operation_ledger_expires_at" in indexes
+    with _connect(db_path) as connection, pytest.raises(sqlite3.IntegrityError):
+        connection.execute(
+            "INSERT INTO operation_ledger "
+            "(id, profile_id, action, client_operation_id, request_digest, status, "
+            " result_kind, result_id, created_at) "
+            "VALUES (?, ?, 'evidence.create', 'missing-expiry', ?, 'completed', "
+            " 'evidence', ?, ?)",
+            (_uid(), profile_id, "0" * 64, _uid(), recent_created.isoformat()),
+        )
+    command.downgrade(cfg, "0049_normalize_evidence_locator")
+    assert "expires_at" not in _columns(db_path, "operation_ledger")
+    with sqlite3.connect(db_path) as raw:
+        downgraded_indexes = {
+            row[1] for row in raw.execute("PRAGMA index_list(operation_ledger)").fetchall()
+        }
+    assert "ix_operation_ledger_expires_at" not in downgraded_indexes
+    command.upgrade(cfg, "head")
+    assert "expires_at" in _columns(db_path, "operation_ledger")
+    with sqlite3.connect(db_path) as raw:
+        upgraded_indexes = {
+            row[1] for row in raw.execute("PRAGMA index_list(operation_ledger)").fetchall()
+        }
+    assert "ix_operation_ledger_expires_at" in upgraded_indexes

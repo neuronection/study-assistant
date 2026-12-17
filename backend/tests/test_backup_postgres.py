@@ -12,18 +12,21 @@ import time
 import uuid
 import zipfile
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 import pytest
 from alembic.config import Config
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.engine import URL, Engine, make_url
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 from alembic import command
 from app.ai.graphs.checkpointer import prune_checkpoints
+from app.domain.models import OperationLedger, Profile, StudyEvidence, User
 from app.services.platform.backup import (
     DB_KIND_POSTGRES,
     DB_NAME,
@@ -35,6 +38,7 @@ from app.services.platform.backup import (
     read_archive,
     restore_database_pg,
 )
+from app.services.platform.evidence import purge_expired_operation_ledger
 
 # gate-allow: DATABASE_URL (module local; the env read is SA_TEST_DATABASE_URL)
 DATABASE_URL = os.environ.get("SA_TEST_DATABASE_URL", "")
@@ -288,3 +292,78 @@ def test_prune_checkpoints_engine_removes_stale_threads(
         )
         == 0
     )
+
+
+def test_operation_ledger_backup_restore_expiry_semantics_postgres(tmp_path: Path) -> None:
+    base = make_url(DATABASE_URL)
+    scratch = f"{base.database or 'postgres'}_bakledger_{uuid.uuid4().hex[:8]}"
+    _create_database(base, scratch)
+    scratch_url = base.set(database=scratch)
+    engine: Engine | None = None
+    try:
+        alembic_cfg = Config("alembic.ini")
+        alembic_cfg.set_main_option(
+            "sqlalchemy.url", scratch_url.render_as_string(hide_password=False)
+        )
+        command.upgrade(alembic_cfg, "head")
+        engine = create_engine(scratch_url, poolclass=NullPool)
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        with factory() as session:
+            user = User(
+                email=f"pg-backup-ledger-{uuid.uuid4().hex[:8]}@test.local",
+                password_hash=None,
+            )
+            session.add(user)
+            session.flush()
+            profile = Profile(user_id=user.id, name="Default", is_default=True)
+            session.add(profile)
+            session.flush()
+            evidence = StudyEvidence(
+                profile_id=profile.id,
+                evidence_kind="paste",
+                safe_label="PG backup expiry",
+                retention="excerpt",
+                quote="kept",
+                locator_schema_version=1,
+                created_via="study_ui",
+            )
+            session.add(evidence)
+            session.flush()
+            session.add(
+                OperationLedger(
+                    profile_id=profile.id,
+                    action="evidence.create",
+                    client_operation_id="pg-backup-expiry-op",
+                    request_digest="0" * 64,
+                    request_mac_version="v1",
+                    status="completed",
+                    result_kind="evidence",
+                    result_id=evidence.id,
+                    expires_at=datetime.now(UTC) - timedelta(days=1),
+                )
+            )
+            session.commit()
+            evidence_id = evidence.id
+        blobs_dir = tmp_path / "blobs"
+        blobs_dir.mkdir()
+        url = engine.url.render_as_string(hide_password=False)
+        package = build_backup(tmp_path / "unused.sqlite3", blobs_dir, database_url=url)
+        database, _blobs = read_archive(package)
+        assert database.kind == DB_KIND_POSTGRES
+        with factory() as session:
+            session.execute(delete(OperationLedger))
+            session.execute(delete(StudyEvidence))
+            session.commit()
+        restore_database_pg(url, database.data)
+        with factory() as session:
+            ledger = session.scalar(select(OperationLedger))
+            assert ledger is not None
+            assert ledger.expires_at is not None
+            assert session.get(StudyEvidence, evidence_id) is not None
+            assert purge_expired_operation_ledger(session) == 1
+            session.commit()
+            assert session.scalar(select(OperationLedger)) is None
+    finally:
+        if engine is not None:
+            engine.dispose()
+        _drop_database(base, scratch)

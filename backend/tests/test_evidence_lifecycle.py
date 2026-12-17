@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -20,6 +22,7 @@ from sqlalchemy import (
     delete,
     select,
 )
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.domain.models import (
@@ -33,6 +36,7 @@ from app.domain.models import (
     StudyEvidence,
 )
 from app.services.platform import evidence as evidence_service
+from app.services.platform import trash
 from app.services.platform.scan_scheduler import ScanScheduler
 
 
@@ -44,6 +48,10 @@ def _app(client: TestClient) -> FastAPI:
     app = client.app
     assert isinstance(app, FastAPI)
     return app
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 def _course(
@@ -64,7 +72,13 @@ def _evidence(
     return cast(dict[str, Any], response.json())
 
 
-def _orphan_evidence(session: Session, profile_id: str, label: str = "Orphan") -> StudyEvidence:
+def _orphan_evidence(
+    session: Session,
+    profile_id: str,
+    label: str = "Orphan",
+    *,
+    created_at: datetime | None = None,
+) -> StudyEvidence:
     row = StudyEvidence(
         profile_id=profile_id,
         evidence_kind="paste",
@@ -73,6 +87,7 @@ def _orphan_evidence(session: Session, profile_id: str, label: str = "Orphan") -
         quote=f"{label} quote",
         locator_schema_version=1,
         created_via="study_ui",
+        **({"created_at": created_at} if created_at is not None else {}),
     )
     session.add(row)
     session.flush()
@@ -338,7 +353,7 @@ def test_purge_orphan_evidence_keeps_referenced_note_card_chat(
         orphan_ids = {orphan_one.id, orphan_two.id}
 
     with _factory(client)() as db:
-        deleted = evidence_service.purge_orphan_evidence(db, profile_id=profile_id)
+        deleted = evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0)
         db.commit()
         assert deleted == 2
         assert db.get(StudyEvidence, orphan_one.id) is None
@@ -347,7 +362,9 @@ def test_purge_orphan_evidence_keeps_referenced_note_card_chat(
             assert db.get(StudyEvidence, evidence["id"]) is not None
             assert evidence_service.is_evidence_referenced(db, evidence["id"]) is True
         assert evidence_service.is_evidence_referenced(db, next(iter(orphan_ids))) is False
-        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) == 0
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) == 0
+        )
         db.commit()
 
 
@@ -373,18 +390,25 @@ def test_purge_orphan_evidence_is_profile_scoped_and_batched_idempotent(
         own_ids = [_orphan_evidence(db, profile_id, f"Batched {index}").id for index in range(5)]
 
     with _factory(client)() as db:
-        deleted = evidence_service.purge_orphan_evidence(db, profile_id=profile_id, batch_size=2)
+        deleted = evidence_service.purge_orphan_evidence(
+            db, profile_id=profile_id, batch_size=2, grace_seconds=0
+        )
         db.commit()
         assert deleted == 6
         assert db.get(StudyEvidence, own_orphan.id) is None
         assert all(db.get(StudyEvidence, evidence_id) is None for evidence_id in own_ids)
         assert db.get(StudyEvidence, linked["id"]) is not None
         assert db.get(StudyEvidence, other_orphan.id) is not None
-        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) == 0
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) == 0
+        )
         db.commit()
 
     with _factory(client)() as db:
-        assert evidence_service.purge_orphan_evidence(db, profile_id=second_profile) == 1
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=second_profile, grace_seconds=0)
+            == 1
+        )
         db.commit()
         assert db.get(StudyEvidence, other_orphan.id) is None
 
@@ -434,7 +458,9 @@ def test_future_link_table_registry_entry_is_honored_and_cascades(
             )
         db.commit()
         assert evidence_service.is_evidence_referenced(db, kept["id"]) is True
-        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) == 0
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) == 0
+        )
         db.commit()
 
     deleted = client.delete(f"/api/v1/evidence/{kept['id']}")
@@ -447,15 +473,18 @@ def test_future_link_table_registry_entry_is_honored_and_cascades(
         assert remaining_links == []
         db.execute(delete(future_table).where(future_table.c.evidence_id == swept["id"]))
         db.commit()
-        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) == 1
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) == 1
+        )
         db.commit()
         assert db.get(StudyEvidence, swept["id"]) is None
 
 
 def test_scan_scheduler_runs_evidence_sweep_callback(client: TestClient, profile_id: str) -> None:
     scheduler = _app(client).state.scans
+    backdated = datetime.now(UTC) - timedelta(hours=2)
     with _factory(client)() as db:
-        orphan = _orphan_evidence(db, profile_id, "Scheduler orphan")
+        orphan = _orphan_evidence(db, profile_id, "Scheduler orphan", created_at=backdated)
         orphan_id = orphan.id
     count = scheduler.scan_evidence_sweep()
     assert count == 1
@@ -463,14 +492,14 @@ def test_scan_scheduler_runs_evidence_sweep_callback(client: TestClient, profile
         assert db.get(StudyEvidence, orphan_id) is None
 
     with _factory(client)() as db:
-        second = _orphan_evidence(db, profile_id, "Scheduler scan_all orphan")
+        second = _orphan_evidence(db, profile_id, "Scheduler scan_all orphan", created_at=backdated)
         second_id = second.id
     assert scheduler.scan_all(force=True) == {}
     with _factory(client)() as db:
         assert db.get(StudyEvidence, second_id) is None
 
     with _factory(client)() as db:
-        third = _orphan_evidence(db, profile_id, "Service sweep orphan")
+        third = _orphan_evidence(db, profile_id, "Service sweep orphan", created_at=backdated)
         third_id = third.id
     assert evidence_service.run_orphan_evidence_sweep(_app(client).state.session_factory) == 1
     with _factory(client)() as db:
@@ -671,11 +700,15 @@ def test_trash_purge_and_expiry_release_sweep_protection(
     deleted = client.delete(f"/api/v1/notes/{note['id']}")
     item_id = deleted.json()["deleted_item_id"]
     with _factory(client)() as db:
-        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) == 0
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) == 0
+        )
         db.commit()
     assert client.delete(f"/api/v1/deleted-items/{item_id}").status_code == 204
     with _factory(client)() as db:
-        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) >= 1
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) >= 1
+        )
         db.commit()
         assert db.get(StudyEvidence, evidence["id"]) is None
 
@@ -696,14 +729,17 @@ def test_trash_purge_and_expiry_release_sweep_protection(
         item.purge_after = datetime.now(UTC) - timedelta(days=1)
         db.commit()
     with _factory(client)() as db:
-        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) >= 1
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) >= 1
+        )
         db.commit()
         assert db.get(StudyEvidence, second["id"]) is None
 
 
-def test_malformed_trash_payloads_do_not_crash_or_overprotect(
-    client: TestClient, profile_id: str
+def test_malformed_trash_payloads_fail_closed_with_zero_deletions(
+    client: TestClient, profile_id: str, caplog: pytest.LogCaptureFixture
 ) -> None:
+    sentinel = "MALFORMED-TRASH-PAYLOAD-SENTINEL"
     with _factory(client)() as db:
         orphan = _orphan_evidence(db, profile_id, "Malformed payload orphan")
         orphan_id = orphan.id
@@ -726,6 +762,7 @@ def test_malformed_trash_payloads_do_not_crash_or_overprotect(
                             "card_evidence": "not-a-list",
                         },
                         "evidence_rows": "bad",
+                        "sentinel": sentinel,
                     },
                 ),
                 deleted_at=datetime.now(UTC),
@@ -742,6 +779,7 @@ def test_malformed_trash_payloads_do_not_crash_or_overprotect(
                     {
                         "tables": "bad",
                         "evidence_rows": [None, {"id": "x" * 100}, {"id": 123}],
+                        "sentinel": sentinel,
                     },
                 ),
                 deleted_at=datetime.now(UTC),
@@ -749,10 +787,18 @@ def test_malformed_trash_payloads_do_not_crash_or_overprotect(
             )
         )
         db.commit()
+    with _factory(client)() as db, pytest.raises(evidence_service.TrashSnapshotUnreadable):
+        evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0)
     with _factory(client)() as db:
-        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) == 1
-        db.commit()
-        assert db.get(StudyEvidence, orphan_id) is None
+        assert db.get(StudyEvidence, orphan_id) is not None
+    scheduler = _app(client).state.scans
+    with caplog.at_level(logging.WARNING):
+        assert scheduler.scan_evidence_sweep() == 0
+    assert "evidence_sweep_failed" in caplog.text
+    assert "error_type=TrashSnapshotUnreadable" in caplog.text
+    assert sentinel not in caplog.text
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_id) is not None
 
 
 def test_sweep_batches_skip_protected_candidates_and_delete_unprotected(
@@ -778,7 +824,12 @@ def test_sweep_batches_skip_protected_candidates_and_delete_unprotected(
         orphan_id = orphan.id
 
     with _factory(client)() as db:
-        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id, batch_size=2) == 1
+        assert (
+            evidence_service.purge_orphan_evidence(
+                db, profile_id=profile_id, batch_size=2, grace_seconds=0
+            )
+            == 1
+        )
         db.commit()
         assert db.get(StudyEvidence, orphan_id) is None
         for evidence_id in protected_ids:
@@ -836,7 +887,9 @@ def test_operation_ledger_replay_after_delete_and_sweep_conflicts(
     assert swept_created.status_code == 201, swept_created.text
     swept_id = cast(dict[str, Any], swept_created.json())["id"]
     with _factory(client)() as db:
-        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) >= 1
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) >= 1
+        )
         db.commit()
         assert db.get(StudyEvidence, swept_id) is None
     swept_replay = client.post("/api/v1/evidence", json=sweep_payload)
@@ -871,7 +924,7 @@ def test_sweep_lock_first_makes_concurrent_link_fail_cleanly(
     def run_sweep() -> None:
         with _factory(client)() as db:
             sweep_result["deleted"] = evidence_service.purge_orphan_evidence(
-                db, profile_id=profile_id
+                db, profile_id=profile_id, grace_seconds=0
             )
             db.commit()
 
@@ -958,7 +1011,7 @@ def test_sweep_waits_for_uncommitted_link_and_skips_committed_reference(
     def sweeper() -> None:
         with _factory(client)() as db:
             sweep_result["deleted"] = evidence_service.purge_orphan_evidence(
-                db, profile_id=profile_id
+                db, profile_id=profile_id, grace_seconds=0
             )
             db.commit()
 
@@ -1020,7 +1073,7 @@ def test_concurrent_sweep_and_legacy_trash_restore_preserves_links(
         barrier.wait()
         with _factory(client)() as db:
             sweep_result["deleted"] = evidence_service.purge_orphan_evidence(
-                db, profile_id=profile_id
+                db, profile_id=profile_id, grace_seconds=0
             )
             db.commit()
 
@@ -1038,3 +1091,1119 @@ def test_concurrent_sweep_and_legacy_trash_restore_preserves_links(
         assert db.get(StudyEvidence, evidence["id"]) is not None
         links = list(db.scalars(select(NoteEvidence).where(NoteEvidence.note_id == note_id)))
         assert [link.evidence_id for link in links] == [evidence["id"]]
+
+
+def _ledger_row(
+    session: Session,
+    *,
+    profile_id: str,
+    client_operation_id: str,
+    expires_at: datetime,
+    created_at: datetime | None = None,
+    action: str = "evidence.create",
+) -> OperationLedger:
+    row = OperationLedger(
+        profile_id=profile_id,
+        action=action,
+        client_operation_id=client_operation_id,
+        request_digest="0" * 64,
+        request_mac_version="v1",
+        status="completed",
+        result_kind="evidence",
+        result_id=str(uuid.uuid4()),
+        expires_at=expires_at,
+        **({"created_at": created_at} if created_at is not None else {}),
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def test_operation_ledger_expired_rows_purged_and_unexpired_kept(
+    client: TestClient,
+) -> None:
+    expired = client.post(
+        "/api/v1/evidence",
+        json={"text": "Expired ledger bytes", "client_operation_id": "ledger-expired-op"},
+    )
+    assert expired.status_code == 201, expired.text
+    kept = client.post(
+        "/api/v1/evidence",
+        json={"text": "Fresh ledger bytes", "client_operation_id": "ledger-fresh-op"},
+    )
+    assert kept.status_code == 201, kept.text
+    now = datetime.now(UTC)
+    with _factory(client)() as db:
+        rows = {row.client_operation_id: row for row in db.scalars(select(OperationLedger))}
+        rows["ledger-expired-op"].expires_at = now - timedelta(seconds=1)
+        rows["ledger-fresh-op"].expires_at = now + timedelta(days=1)
+        db.commit()
+    with _factory(client)() as db:
+        deleted = evidence_service.purge_expired_operation_ledger(db, now=now)
+        db.commit()
+        assert deleted == 1
+        remaining = {row.client_operation_id for row in db.scalars(select(OperationLedger))}
+        assert remaining == {"ledger-fresh-op"}
+        assert db.get(StudyEvidence, expired.json()["id"]) is not None
+        assert db.get(StudyEvidence, kept.json()["id"]) is not None
+
+
+def test_operation_ledger_expired_row_replays_before_purge_then_fresh_after(
+    client: TestClient,
+) -> None:
+    payload = {
+        "text": "Expired replay proof",
+        "label": "Expired replay",
+        "client_operation_id": "ledger-expired-replay-op",
+    }
+    created = client.post("/api/v1/evidence", json=payload)
+    assert created.status_code == 201, created.text
+    original_id = created.json()["id"]
+    with _factory(client)() as db:
+        ledger = db.scalar(
+            select(OperationLedger).where(
+                OperationLedger.client_operation_id == "ledger-expired-replay-op"
+            )
+        )
+        assert ledger is not None
+        ledger.expires_at = datetime.now(UTC) - timedelta(days=1)
+        db.commit()
+    before_purge = client.post("/api/v1/evidence", json=payload)
+    assert before_purge.status_code == 201, before_purge.text
+    assert before_purge.json()["id"] == original_id
+    with _factory(client)() as db:
+        assert evidence_service.purge_expired_operation_ledger(db) == 1
+        db.commit()
+    after_purge = client.post("/api/v1/evidence", json=payload)
+    assert after_purge.status_code == 201, after_purge.text
+    assert after_purge.json()["id"] != original_id
+    with _factory(client)() as db:
+        rows = list(db.scalars(select(OperationLedger)))
+        assert len(rows) == 1
+        assert rows[0].result_id == after_purge.json()["id"]
+        assert _as_utc(rows[0].expires_at) > datetime.now(UTC)
+
+
+def test_operation_ledger_replay_after_purge_creates_new_result(
+    client: TestClient,
+) -> None:
+    payload = {
+        "text": "Fresh result after purge",
+        "client_operation_id": "ledger-new-result-op",
+    }
+    first = client.post("/api/v1/evidence", json=payload)
+    assert first.status_code == 201, first.text
+    with _factory(client)() as db:
+        ledger = db.scalar(
+            select(OperationLedger).where(
+                OperationLedger.client_operation_id == "ledger-new-result-op"
+            )
+        )
+        assert ledger is not None
+        ledger.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        db.commit()
+    assert evidence_service.run_operation_ledger_purge(_factory(client)) == 1
+    second = client.post("/api/v1/evidence", json=payload)
+    assert second.status_code == 201, second.text
+    assert second.json()["id"] != first.json()["id"]
+
+
+def test_operation_ledger_purge_batch_deterministic_and_profile_scoped(
+    client: TestClient,
+) -> None:
+    second_profile = client.post("/api/v1/profiles", json={"name": "Second"}).json()["id"]
+    profile_id = client.get("/api/v1/profiles").json()[0]["id"]
+    now = datetime.now(UTC)
+    with _factory(client)() as db:
+        expired_at = now - timedelta(minutes=5)
+        for index in range(3):
+            _ledger_row(
+                db,
+                profile_id=profile_id,
+                client_operation_id=f"batch-own-{index}",
+                expires_at=expired_at - timedelta(seconds=index),
+            )
+        for index in range(2):
+            _ledger_row(
+                db,
+                profile_id=second_profile,
+                client_operation_id=f"batch-other-{index}",
+                expires_at=expired_at,
+            )
+        _ledger_row(
+            db,
+            profile_id=profile_id,
+            client_operation_id="batch-own-kept",
+            expires_at=now + timedelta(days=1),
+        )
+        db.commit()
+    with _factory(client)() as db:
+        with pytest.raises(evidence_service.EvidenceError):
+            evidence_service.purge_expired_operation_ledger(db, batch_size=0)
+        assert (
+            evidence_service.purge_expired_operation_ledger(
+                db, now=now, profile_id=profile_id, batch_size=2
+            )
+            == 3
+        )
+        db.commit()
+        remaining = {row.client_operation_id for row in db.scalars(select(OperationLedger))}
+        assert remaining == {"batch-other-0", "batch-other-1", "batch-own-kept"}
+    with _factory(client)() as db:
+        assert (
+            evidence_service.purge_expired_operation_ledger(
+                db, now=now, profile_id=second_profile, batch_size=1
+            )
+            == 2
+        )
+        db.commit()
+        remaining = {row.client_operation_id for row in db.scalars(select(OperationLedger))}
+        assert remaining == {"batch-own-kept"}
+
+
+def test_ledger_sweep_failure_logs_content_free_warning(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    sentinel = "LEDGER-SWEEP-SENTINEL"
+
+    def failing_ledger_sweep() -> int:
+        raise RuntimeError(sentinel)
+
+    scheduler = ScanScheduler(
+        _factory(client),
+        _app(client).state.blobs,
+        _app(client).state.jobs,
+        lambda _topic, _payload: None,
+        ledger_sweep=failing_ledger_sweep,
+    )
+    with caplog.at_level(logging.WARNING):
+        assert scheduler.scan_ledger_sweep() == 0
+    ledger_records = [r for r in caplog.records if "ledger_sweep_failed" in r.getMessage()]
+    assert len(ledger_records) == 1
+    assert "RuntimeError" in ledger_records[0].getMessage()
+    assert sentinel not in caplog.text
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        assert scheduler.scan_all(force=True) == {}
+    ledger_records = [r for r in caplog.records if "ledger_sweep_failed" in r.getMessage()]
+    assert len(ledger_records) == 1
+    assert sentinel not in caplog.text
+
+
+def _chat_client(tmp_path: Path) -> tuple[TestClient, Any]:
+    from test_chat_api import NoDescriber, NoEmbedder, ScriptedGateway
+
+    from app.core.config import Settings
+    from app.main import create_app
+
+    gateway = ScriptedGateway(["Answer."])
+    settings = Settings(
+        data_dir=tmp_path,
+        config_dir=tmp_path / "config",
+        spa_dist=tmp_path / "no-spa",
+        log_level="WARNING",
+        app_env="test",
+    )
+    app = create_app(
+        settings,
+        gateway=gateway,
+        embedder=NoEmbedder(),  # type: ignore[arg-type]
+        describer=NoDescriber(),  # type: ignore[arg-type]
+    )
+    return TestClient(app), gateway
+
+
+def _approval_preview_and_send(
+    client: TestClient,
+    session_id: str,
+    *,
+    text: str,
+    label: str,
+    question: str,
+    client_operation_id: str,
+) -> dict[str, Any]:
+    preview = client.post(
+        "/api/v1/evidence/preview",
+        json={
+            "chat_session_id": session_id,
+            "mode": "fresh",
+            "intent": "ask",
+            "input": {"kind": "text", "text": text, "label": label},
+            "retention": "excerpt",
+            "question": question,
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    token = preview.json()["approval_token"]
+    assert token
+    send = client.post(
+        f"/api/v1/chat/sessions/{session_id}/messages",
+        json={
+            "content": question,
+            "mode": "fresh",
+            "intent": "ask",
+            "input": {"kind": "text", "text": text, "label": label},
+            "retention": "excerpt",
+            "approval_token": token,
+            "client_operation_id": client_operation_id,
+        },
+    )
+    assert send.status_code == 200, send.text
+    return cast(dict[str, Any], send.json())
+
+
+def test_operation_ledger_write_sites_all_set_expires_at(tmp_path: Path) -> None:
+    client, _gateway = _chat_client(tmp_path)
+    with client:
+        course_id = _course(client)
+        paste = client.post(
+            "/api/v1/evidence",
+            json={"text": "Write site paste", "client_operation_id": "ws-paste"},
+        )
+        assert paste.status_code == 201, paste.text
+        retention = client.patch(
+            f"/api/v1/evidence/{paste.json()['id']}/retention",
+            json={"retention": "reference_only", "client_operation_id": "ws-retention"},
+        )
+        assert retention.status_code == 200, retention.text
+        note = client.post(
+            "/api/v1/notes",
+            json={
+                "title": "Write site note",
+                "body_md": "Body",
+                "course_id": course_id,
+                "client_operation_id": "ws-note",
+            },
+        )
+        assert note.status_code == 201, note.text
+        card = client.post(
+            "/api/v1/flashcards",
+            json={
+                "kind": "card_basic",
+                "front_md": "Front",
+                "back_md": "Back",
+                "course_id": course_id,
+                "client_operation_id": "ws-card",
+            },
+        )
+        assert card.status_code == 201, card.text
+        chat_session = client.post(
+            "/api/v1/chat/sessions", json={"course_id": course_id, "title": "Write site"}
+        ).json()
+        plain = client.post(
+            f"/api/v1/chat/sessions/{chat_session['id']}/messages",
+            json={"content": "Plain write site message", "client_operation_id": "ws-chat-plain"},
+        )
+        assert plain.status_code == 200, plain.text
+        _approval_preview_and_send(
+            client,
+            chat_session["id"],
+            text="Approval write site",
+            label="Selection",
+            question="Why?",
+            client_operation_id="ws-chat-approval",
+        )
+        with _factory(client)() as db:
+            rows = list(db.scalars(select(OperationLedger)))
+            assert {row.action for row in rows} == {
+                evidence_service.EVIDENCE_CREATE_ACTION,
+                evidence_service.EVIDENCE_RETENTION_UPDATE_ACTION,
+                evidence_service.NOTE_CREATE_ACTION,
+                evidence_service.CARD_CREATE_ACTION,
+                "chat.turn.create",
+            }
+            chat_rows = [row for row in rows if row.action == "chat.turn.create"]
+            assert len(chat_rows) == 2
+            assert len(rows) == 6
+            for row in rows:
+                assert row.request_mac_version == "v1"
+                created = _as_utc(row.created_at)
+                expires = _as_utc(row.expires_at)
+                assert timedelta(hours=167) < expires - created < timedelta(hours=169)
+
+
+def test_chat_send_both_branches_record_ledger_expiry(tmp_path: Path) -> None:
+    client, _gateway = _chat_client(tmp_path)
+    with client:
+        chat_session = client.post("/api/v1/chat/sessions", json={"title": "Branches"}).json()
+        plain = client.post(
+            f"/api/v1/chat/sessions/{chat_session['id']}/messages",
+            json={"content": "Plain branch", "client_operation_id": "chat-branch-plain"},
+        )
+        assert plain.status_code == 200, plain.text
+        _approval_preview_and_send(
+            client,
+            chat_session["id"],
+            text="Approval branch text",
+            label="Selection",
+            question="Why?",
+            client_operation_id="chat-branch-approval",
+        )
+        with _factory(client)() as db:
+            rows = list(
+                db.scalars(
+                    select(OperationLedger).where(OperationLedger.action == "chat.turn.create")
+                )
+            )
+            assert len(rows) == 2
+            for row in rows:
+                assert row.request_mac_version == "v1"
+                assert _as_utc(row.expires_at) > _as_utc(row.created_at)
+
+
+def test_trash_payload_truncation_aborts_sweep_with_zero_deletions(
+    client: TestClient,
+    profile_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    old = datetime.now(UTC) - timedelta(hours=2)
+    with _factory(client)() as db:
+        orphan = _orphan_evidence(db, profile_id, "Truncated-cap orphan", created_at=old)
+        orphan_id = orphan.id
+        referenced = [
+            _orphan_evidence(db, profile_id, f"Cap referenced {index}", created_at=old)
+            for index in range(3)
+        ]
+        referenced_ids = [row.id for row in referenced]
+        db.add(
+            DeletedItem(
+                profile_id=profile_id,
+                entity_type="note",
+                title="TRUNCATION-CAP-SENTINEL",
+                payload=cast(
+                    Any,
+                    {
+                        "tables": {
+                            "note_evidence": [
+                                {"profile_id": profile_id, "evidence_id": evidence_id}
+                                for evidence_id in referenced_ids
+                            ]
+                        }
+                    },
+                ),
+                deleted_at=datetime.now(UTC),
+                purge_after=datetime.now(UTC) + timedelta(days=1),
+            )
+        )
+        db.commit()
+    monkeypatch.setattr(evidence_service, "_TRASH_EVIDENCE_SCAN_LIMIT", 2)
+    with _factory(client)() as db, pytest.raises(evidence_service.TrashSnapshotUnreadable):
+        evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0)
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_id) is not None
+        for evidence_id in referenced_ids:
+            assert db.get(StudyEvidence, evidence_id) is not None
+    with caplog.at_level(logging.WARNING):
+        assert _app(client).state.scans.scan_evidence_sweep() == 0
+    warnings = [r for r in caplog.records if "evidence_sweep_failed" in r.getMessage()]
+    assert len(warnings) == 1
+    assert "TrashSnapshotUnreadable" in warnings[0].getMessage()
+    assert "TRUNCATION-CAP-SENTINEL" not in caplog.text
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_id) is not None
+        for evidence_id in referenced_ids:
+            assert db.get(StudyEvidence, evidence_id) is not None
+
+
+def test_trash_payload_malformed_shapes_abort_sweep_with_zero_deletions(
+    client: TestClient,
+    profile_id: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with _factory(client)() as db:
+        orphan = _orphan_evidence(db, profile_id, "Malformed shapes orphan")
+        orphan_id = orphan.id
+        db.commit()
+    malformed_payloads: list[Any] = [
+        "not-a-dict",
+        [],
+        {},
+        {"tables": "bad"},
+        {"tables": {"note_evidence": "bad"}},
+        {"tables": {"note_evidence": [None]}},
+        {"tables": {"note_evidence": [{"profile_id": "other", "evidence_id": orphan_id}]}},
+        {"tables": {"note_evidence": [{"profile_id": profile_id}]}},
+        {"tables": {"note_evidence": [{"profile_id": profile_id, "evidence_id": "bad"}]}},
+        {"tables": {"note_evidence": [{"profile_id": profile_id, "evidence_id": 123}]}},
+        {"tables": {}, "evidence_rows": "bad"},
+        {"tables": {}, "evidence_rows": [None]},
+        {"tables": {}, "evidence_rows": [{"profile_id": profile_id, "id": "bad"}]},
+        {"tables": {}, "evidence_rows": [{"profile_id": "other", "id": orphan_id}]},
+    ]
+    for payload in malformed_payloads:
+        with _factory(client)() as db:
+            item = DeletedItem(
+                profile_id=profile_id,
+                entity_type="note",
+                title="MALFORMED-SHAPE-SENTINEL",
+                payload=cast(Any, payload),
+                deleted_at=datetime.now(UTC),
+                purge_after=datetime.now(UTC) + timedelta(days=1),
+            )
+            db.add(item)
+            db.commit()
+            item_id = item.id
+        with _factory(client)() as db, pytest.raises(evidence_service.TrashSnapshotUnreadable):
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0)
+        with _factory(client)() as db:
+            assert db.get(StudyEvidence, orphan_id) is not None
+            item = db.get(DeletedItem, item_id)
+            assert item is not None
+            db.delete(item)
+            db.commit()
+    with _factory(client)() as db:
+        db.add(
+            DeletedItem(
+                profile_id=profile_id,
+                entity_type="note",
+                title="MALFORMED-SHAPE-SENTINEL",
+                payload=cast(Any, {"tables": "bad"}),
+                deleted_at=datetime.now(UTC),
+                purge_after=datetime.now(UTC) + timedelta(days=1),
+            )
+        )
+        db.commit()
+    with caplog.at_level(logging.WARNING):
+        assert _app(client).state.scans.scan_evidence_sweep() == 0
+    warnings = [r for r in caplog.records if "evidence_sweep_failed" in r.getMessage()]
+    assert len(warnings) == 1
+    assert "TrashSnapshotUnreadable" in warnings[0].getMessage()
+    assert "MALFORMED-SHAPE-SENTINEL" not in caplog.text
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_id) is not None
+
+
+def test_node_trash_snapshot_does_not_abort_sweep(client: TestClient, profile_id: str) -> None:
+    with _factory(client)() as db:
+        orphan = _orphan_evidence(db, profile_id, "Node snapshot orphan")
+        orphan_id = orphan.id
+        db.add(
+            DeletedItem(
+                profile_id=profile_id,
+                entity_type="node",
+                title="Node snapshot",
+                payload=cast(
+                    Any,
+                    {
+                        "placements": [],
+                        "course_id": str(uuid.uuid4()),
+                        "nodes": [],
+                        "links": [],
+                        "folder_links": [],
+                        "concepts": [],
+                    },
+                ),
+                deleted_at=datetime.now(UTC),
+                purge_after=datetime.now(UTC) + timedelta(days=1),
+            )
+        )
+        db.commit()
+    with _factory(client)() as db:
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) == 1
+        )
+        db.commit()
+        assert db.get(StudyEvidence, orphan_id) is None
+        assert list(db.scalars(select(DeletedItem))) != []
+
+
+def test_legacy_trash_snapshot_without_evidence_rows_protects_links_and_allows_other_orphan_delete(
+    client: TestClient, profile_id: str
+) -> None:
+    course_id = _course(client)
+    evidence = _evidence(client, "Legacy protection proof")
+    note = client.post(
+        "/api/v1/notes",
+        json={
+            "title": "Legacy protection note",
+            "body_md": "Body",
+            "course_id": course_id,
+            "evidence_ids": [evidence["id"]],
+        },
+    ).json()
+    deleted = client.delete(f"/api/v1/notes/{note['id']}")
+    assert deleted.status_code == 200, deleted.text
+    item_id = deleted.json()["deleted_item_id"]
+    with _factory(client)() as db:
+        item = db.get(DeletedItem, item_id)
+        assert item is not None
+        payload = dict(item.payload)
+        payload.pop("evidence_rows", None)
+        item.payload = payload
+        orphan = _orphan_evidence(db, profile_id, "Other unprotected orphan")
+        orphan_id = orphan.id
+        db.commit()
+    with _factory(client)() as db:
+        assert (
+            evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) == 1
+        )
+        db.commit()
+        assert db.get(StudyEvidence, evidence["id"]) is not None
+        assert db.get(StudyEvidence, orphan_id) is None
+
+
+def test_standalone_evidence_grace_preserves_fresh_and_sweeps_old_orphan(
+    client: TestClient, profile_id: str
+) -> None:
+    old = datetime.now(UTC) - timedelta(hours=2)
+    with _factory(client)() as db:
+        old_orphan = _orphan_evidence(db, profile_id, "Old grace orphan", created_at=old)
+        fresh_orphan = _orphan_evidence(db, profile_id, "Fresh grace orphan")
+        old_id, fresh_id = old_orphan.id, fresh_orphan.id
+    with _factory(client)() as db:
+        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) == 1
+        db.commit()
+        assert db.get(StudyEvidence, old_id) is None
+        assert db.get(StudyEvidence, fresh_id) is not None
+
+
+def test_orphan_sweep_rejects_negative_bool_and_non_integer_grace(
+    client: TestClient, profile_id: str
+) -> None:
+    with _factory(client)() as db:
+        orphan = _orphan_evidence(db, profile_id, "Grace validation orphan")
+        orphan_id = orphan.id
+    for bad in (-1, True, False, 1.5, "60", None):
+        with _factory(client)() as db:
+            with pytest.raises(evidence_service.EvidenceError):
+                evidence_service.purge_orphan_evidence(
+                    db,
+                    profile_id=profile_id,
+                    grace_seconds=bad,  # type: ignore[arg-type]
+                )
+            assert db.get(StudyEvidence, orphan_id) is not None
+
+
+def test_orphan_sweep_grace_boundaries_across_paste_material_note(
+    client: TestClient, profile_id: str
+) -> None:
+    now = datetime.now(UTC)
+    old = now - timedelta(hours=2)
+    kinds = ("paste", "material", "note")
+    with _factory(client)() as db:
+        old_ids = []
+        fresh_ids = []
+        for kind in kinds:
+            old_row = StudyEvidence(
+                profile_id=profile_id,
+                evidence_kind=kind,
+                safe_label=f"Old {kind}",
+                retention="excerpt",
+                quote=f"Old {kind} quote",
+                locator_schema_version=1,
+                created_via="study_ui",
+                created_at=old,
+            )
+            fresh_row = StudyEvidence(
+                profile_id=profile_id,
+                evidence_kind=kind,
+                safe_label=f"Fresh {kind}",
+                retention="excerpt",
+                quote=f"Fresh {kind} quote",
+                locator_schema_version=1,
+                created_via="study_ui",
+                created_at=now,
+            )
+            db.add_all([old_row, fresh_row])
+            db.flush()
+            old_ids.append(old_row.id)
+            fresh_ids.append(fresh_row.id)
+        db.commit()
+    with _factory(client)() as db:
+        assert evidence_service.purge_orphan_evidence(db, profile_id=profile_id) == 3
+        db.commit()
+        assert all(db.get(StudyEvidence, evidence_id) is None for evidence_id in old_ids)
+        assert all(db.get(StudyEvidence, evidence_id) is not None for evidence_id in fresh_ids)
+
+
+def test_scan_scheduler_uses_default_standalone_grace(client: TestClient, profile_id: str) -> None:
+    old = datetime.now(UTC) - timedelta(hours=2)
+    with _factory(client)() as db:
+        old_orphan = _orphan_evidence(db, profile_id, "Scheduler old grace", created_at=old)
+        fresh_orphan = _orphan_evidence(db, profile_id, "Scheduler fresh grace")
+        old_id, fresh_id = old_orphan.id, fresh_orphan.id
+    assert _app(client).state.scans.scan_evidence_sweep() == 1
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, old_id) is None
+        assert db.get(StudyEvidence, fresh_id) is not None
+
+
+def test_trash_references_collected_once_per_sweep_and_protect_concurrent_snapshot(
+    client: TestClient, profile_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    course_id = _course(client)
+    protected = _evidence(client, "Protected snapshot evidence")
+    note = client.post(
+        "/api/v1/notes",
+        json={
+            "title": "Protected snapshot note",
+            "body_md": "Body",
+            "course_id": course_id,
+            "evidence_ids": [protected["id"]],
+        },
+    ).json()
+    assert client.delete(f"/api/v1/notes/{note['id']}").status_code == 200
+    with _factory(client)() as db:
+        orphans = [
+            _orphan_evidence(db, profile_id, f"Collect once orphan {index}") for index in range(3)
+        ]
+        orphan_ids = [row.id for row in orphans]
+    calls = {"count": 0}
+    original_collect = evidence_service.collect_trash_referenced_evidence_ids
+
+    def counting_collect(session: Session, *, profile_id: str | None = None) -> set[str]:
+        calls["count"] += 1
+        return original_collect(session, profile_id=profile_id)
+
+    monkeypatch.setattr(evidence_service, "collect_trash_referenced_evidence_ids", counting_collect)
+    with _factory(client)() as db:
+        deleted = evidence_service.purge_orphan_evidence(
+            db, profile_id=profile_id, batch_size=1, grace_seconds=0
+        )
+        db.commit()
+    assert deleted == 3
+    assert calls["count"] == 1
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, protected["id"]) is not None
+        assert all(db.get(StudyEvidence, evidence_id) is None for evidence_id in orphan_ids)
+
+
+def test_select_owned_evidence_for_link_orders_ids(client: TestClient, profile_id: str) -> None:
+    with _factory(client)() as db:
+        rows = [_orphan_evidence(db, profile_id, f"Ordered link row {index}") for index in range(3)]
+        expected = sorted(row.id for row in rows)
+        selected = evidence_service._select_owned_evidence_for_link(
+            db,
+            profile_id=profile_id,
+            evidence_ids=[row.id for row in reversed(rows)],
+        )
+        assert [row.id for row in selected] == expected
+
+
+class _FakeOrig(Exception):
+    def __init__(self, message: str, *, sqlstate: str | None = None) -> None:
+        super().__init__(message)
+        if sqlstate is not None:
+            self.sqlstate = sqlstate
+
+
+def _lock_operational_error(
+    *, sqlstate: str | None = None, message: str = "lock"
+) -> OperationalError:
+    return OperationalError("SELECT 1", {}, _FakeOrig(message, sqlstate=sqlstate))
+
+
+def test_evidence_sweep_lock_timeout_fails_closed_without_deletions(
+    client: TestClient,
+    profile_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with _factory(client)() as db:
+        orphan = _orphan_evidence(db, profile_id, "Lock timeout orphan")
+        orphan_id = orphan.id
+
+    def locked_collect(session: Session, *, profile_id: str | None = None) -> set[str]:
+        raise _lock_operational_error(message="database is locked")
+
+    monkeypatch.setattr(evidence_service, "collect_trash_referenced_evidence_ids", locked_collect)
+    with _factory(client)() as db, pytest.raises(evidence_service.TrashLockTimeout):
+        evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0)
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_id) is not None
+
+    monkeypatch.setattr(
+        evidence_service,
+        "collect_trash_referenced_evidence_ids",
+        lambda session, *, profile_id=None: (_ for _ in ()).throw(
+            _lock_operational_error(sqlstate="55P03", message="canceling statement")
+        ),
+    )
+    with _factory(client)() as db, pytest.raises(evidence_service.TrashLockTimeout):
+        evidence_service.purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0)
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_id) is not None
+
+    def locked_write(session: Session) -> None:
+        raise _lock_operational_error(message="database is locked")
+
+    monkeypatch.setattr(evidence_service, "_acquire_sqlite_write_lock", locked_write)
+    with caplog.at_level(logging.WARNING):
+        assert _app(client).state.scans.scan_evidence_sweep() == 0
+    warnings = [r for r in caplog.records if "evidence_sweep_failed" in r.getMessage()]
+    assert len(warnings) == 1
+    assert "error_type=TrashLockTimeout" in warnings[0].getMessage()
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_id) is not None
+
+
+def test_operation_ledger_purge_respects_total_cycle_batch_cap(
+    client: TestClient,
+) -> None:
+    profile_id = client.get("/api/v1/profiles").json()[0]["id"]
+    now = datetime.now(UTC)
+    with _factory(client)() as db:
+        for index in range(5):
+            _ledger_row(
+                db,
+                profile_id=profile_id,
+                client_operation_id=f"cap-{index}",
+                expires_at=now - timedelta(minutes=1, seconds=index),
+            )
+        db.commit()
+    with _factory(client)() as db:
+        with pytest.raises(evidence_service.EvidenceError):
+            evidence_service.purge_expired_operation_ledger(db, max_batches=0)
+        with pytest.raises(evidence_service.EvidenceError):
+            evidence_service.purge_expired_operation_ledger(db, max_batches=True)
+        assert (
+            evidence_service.purge_expired_operation_ledger(
+                db, now=now, batch_size=2, max_batches=2
+            )
+            == 4
+        )
+        db.commit()
+        remaining = {row.client_operation_id for row in db.scalars(select(OperationLedger))}
+        assert remaining == {"cap-0"}
+    with _factory(client)() as db:
+        assert evidence_service.purge_expired_operation_ledger(db, now=now, batch_size=2) == 1
+        db.commit()
+        assert list(db.scalars(select(OperationLedger))) == []
+
+
+def test_per_profile_sweep_isolates_unreadable_snapshot_and_sweeps_other_profile(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    profile_a = client.get("/api/v1/profiles").json()[0]["id"]
+    profile_b = client.post("/api/v1/profiles", json={"name": "Sweep B"}).json()["id"]
+    sentinel = "PER-PROFILE-MALFORMED-SENTINEL"
+    old = datetime.now(UTC) - timedelta(hours=2)
+    with _factory(client)() as db:
+        orphan_a = _orphan_evidence(db, profile_a, "Profile A protected orphan", created_at=old)
+        orphan_b = _orphan_evidence(db, profile_b, "Profile B sweepable orphan", created_at=old)
+        orphan_a_id, orphan_b_id = orphan_a.id, orphan_b.id
+        bad_item = DeletedItem(
+            profile_id=profile_a,
+            entity_type="note",
+            title=sentinel,
+            payload=cast(Any, {"tables": "bad", "sentinel": sentinel}),
+            deleted_at=datetime.now(UTC),
+            purge_after=datetime.now(UTC) + timedelta(days=1),
+        )
+        db.add(bad_item)
+        db.commit()
+        bad_item_id = bad_item.id
+    with caplog.at_level(logging.WARNING):
+        assert _app(client).state.scans.scan_evidence_sweep() == 1
+    warnings = [r for r in caplog.records if "evidence_sweep_failed" in r.getMessage()]
+    assert len(warnings) == 1
+    assert "error_type=TrashSnapshotUnreadable" in warnings[0].getMessage()
+    assert sentinel not in caplog.text
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_a_id) is not None
+        assert db.get(StudyEvidence, orphan_b_id) is None
+        assert db.get(DeletedItem, bad_item_id) is not None
+        bad = db.get(DeletedItem, bad_item_id)
+        assert bad is not None
+        db.delete(bad)
+        db.commit()
+    # Once the unreadable snapshot is gone the previously blocked profile sweeps too.
+    assert _app(client).state.scans.scan_evidence_sweep() == 1
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_a_id) is None
+
+
+def test_global_sweep_without_bad_snapshot_deletes_orphans_across_profiles(
+    client: TestClient,
+) -> None:
+    profile_a = client.get("/api/v1/profiles").json()[0]["id"]
+    profile_b = client.post("/api/v1/profiles", json={"name": "Sweep normal B"}).json()["id"]
+    with _factory(client)() as db:
+        orphan_a = _orphan_evidence(db, profile_a, "Normal global A")
+        orphan_b = _orphan_evidence(db, profile_b, "Normal global B")
+        orphan_a_id, orphan_b_id = orphan_a.id, orphan_b.id
+        deleted = evidence_service.purge_orphan_evidence(db, grace_seconds=0)
+        db.commit()
+        assert deleted == 2
+        assert db.get(StudyEvidence, orphan_a_id) is None
+        assert db.get(StudyEvidence, orphan_b_id) is None
+
+
+def test_valid_oversized_trash_snapshot_blocks_only_own_profile_sweep(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    profile_a = client.get("/api/v1/profiles").json()[0]["id"]
+    profile_b = client.post("/api/v1/profiles", json={"name": "Oversize B"}).json()["id"]
+    old = datetime.now(UTC) - timedelta(hours=2)
+    with _factory(client)() as db:
+        orphan_a = _orphan_evidence(db, profile_a, "Oversized snapshot A orphan", created_at=old)
+        orphan_b = _orphan_evidence(db, profile_b, "Oversized snapshot B orphan", created_at=old)
+        orphan_a_id, orphan_b_id = orphan_a.id, orphan_b.id
+        db.add(
+            DeletedItem(
+                profile_id=profile_a,
+                entity_type="chat",
+                title="OVERSIZED-SNAPSHOT-SENTINEL",
+                payload=cast(
+                    Any,
+                    {
+                        "tables": {
+                            "chat_message_evidence": [
+                                {
+                                    "profile_id": profile_a,
+                                    "evidence_id": str(uuid.uuid4()),
+                                }
+                                for _ in range(3)
+                            ]
+                        }
+                    },
+                ),
+                deleted_at=datetime.now(UTC),
+                purge_after=datetime.now(UTC) + timedelta(days=1),
+            )
+        )
+        db.commit()
+    monkeypatch.setattr(evidence_service, "_TRASH_EVIDENCE_SCAN_LIMIT", 2)
+    with caplog.at_level(logging.WARNING):
+        assert _app(client).state.scans.scan_evidence_sweep() == 1
+    warnings = [r for r in caplog.records if "evidence_sweep_failed" in r.getMessage()]
+    assert len(warnings) == 1
+    assert "error_type=TrashSnapshotUnreadable" in warnings[0].getMessage()
+    assert "OVERSIZED-SNAPSHOT-SENTINEL" not in caplog.text
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_a_id) is not None
+        assert db.get(StudyEvidence, orphan_b_id) is None
+
+
+def test_partial_mid_sweep_statement_timeout_rolls_back_all_deletions(
+    client: TestClient, profile_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with _factory(client)() as db:
+        orphans = [
+            _orphan_evidence(db, profile_id, f"Mid-sweep rollback orphan {index}")
+            for index in range(2)
+        ]
+        orphan_ids = [row.id for row in orphans]
+    original_recheck = evidence_service._recheck_orphan_evidence_ids
+    calls = {"count": 0}
+
+    def failing_recheck(
+        session: Session, candidate_ids: list[str], profile: str | None
+    ) -> list[str]:
+        calls["count"] += 1
+        if calls["count"] == 2:
+            raise _lock_operational_error(sqlstate="57014", message="statement timeout")
+        return original_recheck(session, candidate_ids, profile)
+
+    monkeypatch.setattr(evidence_service, "_recheck_orphan_evidence_ids", failing_recheck)
+    with _factory(client)() as db, pytest.raises(evidence_service.TrashLockTimeout):
+        evidence_service.purge_orphan_evidence(
+            db, profile_id=profile_id, batch_size=1, grace_seconds=0
+        )
+    assert calls["count"] == 2
+    with _factory(client)() as db:
+        assert all(db.get(StudyEvidence, evidence_id) is not None for evidence_id in orphan_ids)
+
+
+def test_trash_busy_lock_timeout_returns_503_without_details(
+    client: TestClient, profile_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sentinel = "TRASH-BUSY-INTERNAL-SENTINEL"
+
+    def busy_lock(session: Session) -> None:
+        raise evidence_service.TrashBusyError(sentinel)
+
+    monkeypatch.setattr(trash, "acquire_trash_writer_lock", busy_lock)
+    for entity_type in ("note", "material", "node"):
+        with _factory(client)() as db:
+            item = DeletedItem(
+                profile_id=profile_id,
+                entity_type=entity_type,
+                title=sentinel,
+                payload=cast(Any, {"tables": {}, "blobs": {}}),
+                deleted_at=datetime.now(UTC),
+                purge_after=datetime.now(UTC) + timedelta(days=1),
+            )
+            db.add(item)
+            db.commit()
+            item_id = item.id
+        response = client.post(
+            f"/api/v1/deleted-items/{item_id}/restore",
+            headers={"X-Request-ID": f"req-trash-busy-{entity_type}"},
+        )
+        assert response.status_code == 503, response.text
+        assert response.headers["cache-control"] == "no-store"
+        body = response.json()["detail"]
+        assert body == {
+            "code": "trash_busy",
+            "message": "trash temporarily busy",
+            "request_id": f"req-trash-busy-{entity_type}",
+        }
+        assert sentinel not in response.text
+        assert item_id not in response.text
+        with _factory(client)() as db:
+            assert db.get(DeletedItem, item_id) is not None
+
+
+def test_trash_busy_sqlite_write_contention_maps_503(client: TestClient, profile_id: str) -> None:
+    from sqlalchemy import event
+
+    course_id = _course(client)
+    note = client.post(
+        "/api/v1/notes",
+        json={"title": "Busy contention note", "body_md": "Body", "course_id": course_id},
+    ).json()
+    deleted = client.delete(f"/api/v1/notes/{note['id']}")
+    assert deleted.status_code == 200, deleted.text
+    item_id = deleted.json()["deleted_item_id"]
+    app = _app(client)
+    db_path = Path(app.state.settings.db_path)
+    raw = sqlite3.connect(str(db_path), timeout=5, isolation_level=None)
+    raw.execute("BEGIN IMMEDIATE")
+
+    def _low_busy_timeout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
+        dbapi_connection.execute("PRAGMA busy_timeout=100")
+
+    event.listen(app.state.engine, "checkout", _low_busy_timeout)
+    try:
+        started = time.monotonic()
+        response = client.post(
+            f"/api/v1/deleted-items/{item_id}/restore",
+            headers={"X-Request-ID": "req-sqlite-busy"},
+        )
+        elapsed = time.monotonic() - started
+    finally:
+        event.remove(app.state.engine, "checkout", _low_busy_timeout)
+        raw.rollback()
+        raw.close()
+    assert response.status_code == 503, response.text
+    assert elapsed < 5
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["detail"] == {
+        "code": "trash_busy",
+        "message": "trash temporarily busy",
+        "request_id": "req-sqlite-busy",
+    }
+
+
+def test_trash_busy_delete_route_driver_timeout_maps_503(
+    client: TestClient,
+    profile_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sentinel = "TRASH-BUSY-DELETE-DRIVER-SENTINEL"
+    course_id = _course(client)
+    note = client.post(
+        "/api/v1/notes",
+        json={"title": "Busy delete note", "body_md": "Body", "course_id": course_id},
+    ).json()
+
+    def busy_serialize(
+        session: Session, entity_type: str, root_id: str, owner_profile_id: str
+    ) -> dict[str, Any]:
+        raise _lock_operational_error(sqlstate="55P03", message=sentinel)
+
+    monkeypatch.setattr(trash, "_serialize", busy_serialize)
+    response = client.delete(
+        f"/api/v1/notes/{note['id']}",
+        headers={"X-Request-ID": "req-trash-busy-delete"},
+    )
+    assert response.status_code == 503, response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["detail"] == {
+        "code": "trash_busy",
+        "message": "trash temporarily busy",
+        "request_id": "req-trash-busy-delete",
+    }
+    assert sentinel not in response.text
+    assert note["id"] not in response.text
+    with _factory(client)() as db:
+        assert db.get(Note, note["id"]) is not None
+
+
+def test_trash_busy_node_restore_subtree_body_timeout_maps_503(
+    client: TestClient,
+    profile_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.knowledge.tree import TreeService
+
+    sentinel = "TRASH-BUSY-SUBTREE-BODY-SENTINEL"
+    with _factory(client)() as db:
+        item = DeletedItem(
+            profile_id=profile_id,
+            entity_type="node",
+            title=sentinel,
+            payload=cast(
+                Any,
+                {"root_parent_id": "missing", "course_id": "missing", "nodes": []},
+            ),
+            deleted_at=datetime.now(UTC),
+            purge_after=datetime.now(UTC) + timedelta(days=1),
+        )
+        db.add(item)
+        db.commit()
+        item_id = item.id
+
+    def busy_restore(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        raise _lock_operational_error(sqlstate="57014", message=sentinel)
+
+    monkeypatch.setattr(TreeService, "restore_subtree_from_trash", busy_restore)
+    response = client.post(
+        f"/api/v1/deleted-items/{item_id}/restore",
+        headers={"X-Request-ID": "req-trash-busy-subtree"},
+    )
+    assert response.status_code == 503, response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["detail"] == {
+        "code": "trash_busy",
+        "message": "trash temporarily busy",
+        "request_id": "req-trash-busy-subtree",
+    }
+    assert sentinel not in response.text
+    assert item_id not in response.text
+    with _factory(client)() as db:
+        assert db.get(DeletedItem, item_id) is not None
+
+
+def test_trash_busy_delete_route_sqlite_contention_maps_503(client: TestClient) -> None:
+    from sqlalchemy import event
+
+    course_id = _course(client)
+    note = client.post(
+        "/api/v1/notes",
+        json={"title": "Busy delete contention note", "body_md": "Body", "course_id": course_id},
+    ).json()
+    app = _app(client)
+    db_path = Path(app.state.settings.db_path)
+    raw = sqlite3.connect(str(db_path), timeout=5, isolation_level=None)
+    raw.execute("BEGIN IMMEDIATE")
+
+    def _low_busy_timeout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
+        dbapi_connection.execute("PRAGMA busy_timeout=100")
+
+    event.listen(app.state.engine, "checkout", _low_busy_timeout)
+    try:
+        started = time.monotonic()
+        response = client.delete(
+            f"/api/v1/notes/{note['id']}",
+            headers={"X-Request-ID": "req-sqlite-busy-delete"},
+        )
+        elapsed = time.monotonic() - started
+    finally:
+        event.remove(app.state.engine, "checkout", _low_busy_timeout)
+        raw.rollback()
+        raw.close()
+    assert response.status_code == 503, response.text
+    assert elapsed < 5
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["detail"] == {
+        "code": "trash_busy",
+        "message": "trash temporarily busy",
+        "request_id": "req-sqlite-busy-delete",
+    }
+    with _factory(client)() as db:
+        assert db.get(Note, note["id"]) is not None

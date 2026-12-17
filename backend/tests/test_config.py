@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 # The one validated construction site (rename guard, audit b): kwarg
 # names are checked against Settings.model_fields — see the module.
@@ -174,3 +175,52 @@ def test_env_file_resolution_explicit_dev_and_production(
     resolved = _resolve_env_file()
     assert resolved is not None, "dev walk-up still finds the constructed .env"
     assert Path(resolved).resolve() == walked_env.resolve(), "walk-up returns the constructed .env"
+
+
+def test_evidence_ledger_retention_days_config_bounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert settings_from_env_file(None).evidence_ledger_retention_days == 7
+    for days in (1, 7, 90):
+        settings = settings_from_env_file(None, evidence_ledger_retention_days=days)
+        assert settings.evidence_ledger_retention_days == days
+    for bad in (0, 91, -1, 7.5, "seven", True):
+        with pytest.raises(ValidationError):
+            settings_from_env_file(None, evidence_ledger_retention_days=bad)
+    monkeypatch.setenv("SA_EVIDENCE_LEDGER_RETENTION_DAYS", "30")
+    assert settings_from_env_file(None).evidence_ledger_retention_days == 30
+    monkeypatch.setenv("SA_EVIDENCE_LEDGER_RETENTION_DAYS", "0")
+    with pytest.raises(ValidationError):
+        settings_from_env_file(None)
+
+
+def test_mac_ring_invalid_config_rejected() -> None:
+    default = settings_from_env_file(None)
+    assert default.evidence_mac_active_version == "v1"
+    assert default.evidence_mac_previous_versions == ""
+    assert default.readable_mac_versions == ("v1",)
+
+    rotated = settings_from_env_file(
+        None,
+        evidence_mac_active_version="v3",
+        evidence_mac_previous_versions="v2, v1",
+    )
+    assert rotated.evidence_mac_previous_versions == "v2,v1"
+    assert rotated.readable_mac_versions == ("v3", "v2", "v1")
+
+    invalid_rings = [
+        {"evidence_mac_active_version": ""},
+        {"evidence_mac_active_version": "1"},
+        {"evidence_mac_active_version": "v"},
+        {"evidence_mac_active_version": "v12345"},
+        {"evidence_mac_active_version": "v1x"},
+        {"evidence_mac_previous_versions": "v1,"},
+        {"evidence_mac_previous_versions": ",v1"},
+        {"evidence_mac_previous_versions": "v1,,v2"},
+        {"evidence_mac_previous_versions": "v1,v"},
+        {"evidence_mac_previous_versions": "v1,v1"},
+        {"evidence_mac_active_version": "v2", "evidence_mac_previous_versions": "v1,v2"},
+    ]
+    for kwargs in invalid_rings:
+        with pytest.raises(ValidationError):
+            settings_from_env_file(None, **kwargs)

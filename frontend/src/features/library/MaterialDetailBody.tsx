@@ -91,9 +91,7 @@ export function MaterialDetailBody({
   onTabChange: (tab: DetailTab) => void
   showTitle?: boolean
   onTakeNotes?: () => void
-  onQuoteSelection?: (
-    text: string,
-  ) => boolean | void | Promise<boolean | void>
+  onQuoteSelection?: (text: string) => boolean | Promise<boolean>
   quotePending?: boolean
   noteId?: string | null
   onClose?: () => void

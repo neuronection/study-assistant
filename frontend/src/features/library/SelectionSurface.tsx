@@ -73,9 +73,7 @@ export function SelectionSurface({
   noteId?: string | null
   canEdit: boolean
   onStartEditing: () => void
-  onQuoteSelection?: (
-    text: string,
-  ) => boolean | void | Promise<boolean | void>
+  onQuoteSelection?: (text: string) => boolean | Promise<boolean>
   quotePending?: boolean
   quotePendingReasonKey?: string
   onHighlight?: (text: string) => void

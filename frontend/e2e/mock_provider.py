@@ -1,10 +1,39 @@
 import json
+import re
 import time
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 app = FastAPI()
+
+# Direct provider-call observation for E2E assertions (e.g. S3 manual card /
+# quote flows must not issue a provider turn, even server-side). Synthetic
+# test-double counters only.
+_chat_completions_count = 0
+_embeddings_count = 0
+
+# Deterministic selection/evidence branch (plan 116 §4.6). The real backend
+# wraps approved evidence in untrusted-data delimiters whose metadata starts
+# with `handle: "..."`; the system instruction only names the markers inline,
+# so anchoring on the marker + metadata line distinguishes an actual evidence
+# block from the system text. Theory/Find-theory turns additionally include a
+# numbered passage (`[n]` prefix + `handle: "p<n>"`), while selection-only ask
+# turns include only the `sel` selection.
+_UNTRUSTED_EVIDENCE_RE = re.compile(
+    r'<<<BEGIN_UNTRUSTED_EVIDENCE_DATA>>>\s*\nhandle:\s*"([^"]+)"'
+)
+_PASSAGE_HANDLE_RE = re.compile(r"^p\d+$")
+
+
+def _untrusted_evidence_handles(messages: list) -> list[str]:
+    handles: list[str] = []
+    for message in messages:
+        if str(message.get("role")) != "user":
+            continue
+        content = str(message.get("content", ""))
+        handles.extend(_UNTRUSTED_EVIDENCE_RE.findall(content))
+    return handles
 
 QUIZ_JSON = json.dumps(
     {
@@ -73,6 +102,20 @@ def _demo_study_answer() -> str:
 
 def _chat_payload(request_body: dict) -> str:
     messages = request_body.get("messages", [])
+    evidence_handles = _untrusted_evidence_handles(messages)
+    if evidence_handles:
+        has_passage = any(_PASSAGE_HANDLE_RE.fullmatch(handle) for handle in evidence_handles)
+        if has_passage:
+            print("MOCK: evidence-grounded round", flush=True)
+            return (
+                "Synthetic theory answer: the approved course passage explains the "
+                "selection [1]."
+            )
+        print("MOCK: selection-only round", flush=True)
+        return (
+            "Synthetic selection answer: the selected excerpt is the only evidence "
+            "provided for this turn."
+        )
     demo_intent = any(k in _demo_user_text(messages) for k in DEMO_INTENTS)
     for message in messages:
         role = str(message.get("role"))
@@ -105,9 +148,19 @@ def models() -> dict:
     }
 
 
+@app.get("/__e2e/stats")
+def e2e_stats() -> dict:
+    return {
+        "chat_completions": _chat_completions_count,
+        "embeddings": _embeddings_count,
+    }
+
+
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request):
+    global _chat_completions_count
     body = await request.json()
+    _chat_completions_count += 1
     content = _chat_payload(body)
     model = body.get("model", "mock-text")
     if body.get("stream"):
@@ -142,7 +195,9 @@ async def chat_completions(request: Request):
 
 @app.post("/v1/embeddings")
 async def embeddings(request: Request):
+    global _embeddings_count
     body = await request.json()
+    _embeddings_count += 1
     inputs = body.get("input", [])
     if isinstance(inputs, str):
         inputs = [inputs]

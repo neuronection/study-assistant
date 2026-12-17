@@ -693,8 +693,8 @@ class ChatService(ToolsMixin, TurnContextMixin):
             if exercise_binding is not None:
                 exercise_session, exercise_step = exercise_binding
                 pending = (chat_session.context or {}).get("pending_answer")
-                exercise_block = self._exercise_context_block(
-                    exercise_session, exercise_step, pending
+                exercise_block = sanitize_untrusted_prompt_text(
+                    self._exercise_context_block(exercise_session, exercise_step, pending)
                 )
                 sources_block = f"{sources_block}\n\n{exercise_block}".strip()
 

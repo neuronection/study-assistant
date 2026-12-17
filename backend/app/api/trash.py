@@ -56,8 +56,14 @@ def restore_deleted_item(
         from .courses import _tree
 
         try:
-            result = _tree(session).restore_subtree_from_trash(item.payload)
+            with trash.trash_writer_busy_guard():
+                trash.acquire_trash_writer_lock(session)
+                result = _tree(session).restore_subtree_from_trash(item.payload)
+        except trash.TrashBusyError:
+            session.rollback()
+            raise
         except TreeError as error:
+            session.rollback()
             raise HTTPException(status_code=422, detail=str(error)) from error
         session.delete(item)
         session.commit()
@@ -72,7 +78,11 @@ def restore_deleted_item(
     if item.entity_type == "material":
         try:
             status, material_id = trash.restore_material(session, item)
+        except trash.TrashBusyError:
+            session.rollback()
+            raise
         except trash.TrashError as error:
+            session.rollback()
             raise HTTPException(status_code=422, detail=str(error)) from error
         if material_id is not None and status == "restored":
             JobRunner.enqueue(session, "postprocess", {"material_id": material_id})
@@ -87,7 +97,11 @@ def restore_deleted_item(
 
     try:
         entity_type = trash.restore(session, item, request.app.state.blobs)
+    except trash.TrashBusyError:
+        session.rollback()
+        raise
     except trash.TrashError as error:
+        session.rollback()
         raise HTTPException(status_code=422, detail=str(error)) from error
     session.commit()
     return {"status": "restored", "entity_type": entity_type, "title": title}

@@ -1,6 +1,6 @@
 # Data model (as built)
 
-SQLite, WAL mode, foreign keys on, busy-timeout 5 s. Managed by Alembic —
+SQLite, WAL mode, foreign keys on, busy-timeout 30 s. Managed by Alembic —
 the `0001_baseline` squash plus `0002_vocab_sweep`
 the app runs migrations on startup. All user-content tables are `profile_id`-scoped
 (no-auth profiles; a default profile is seeded on first run).
@@ -450,6 +450,34 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
   pruned with the final result), error, result (bounded `VECTOR_*` run
   result), idempotency_key/lock_key/heartbeat_at/cancel_requested (0011
   retrieval action runtime), timestamps
+
+### Evidence retention (plan 115 S1)
+
+- **operation_ledger** (lifecycle class `operational`): id, profile_id
+  (CASCADE), action, client_operation_id, request_digest, request_mac_version,
+  status (`completed|failed`), result_kind (`evidence|note|card|chat_message`),
+  result_id, result_job_id?, expires_at (NOT NULL, no server default, indexed
+  `ix_operation_ledger_expires_at`), created_at; unique
+  `(profile_id, action, client_operation_id)` and index
+  `(profile_id, created_at)`. Migration `0050_operation_ledger_expires_at` adds
+  `expires_at` nullable, keyset-backfills existing rows from
+  `created_at + 7 days`, sets NOT NULL and creates the index; downgrade drops
+  the index and column. Active-store retention is
+  `evidence_ledger_retention_days` (1..90, default 7) and the periodic
+  scheduler purges expired rows by expiry only in deterministic
+  `(expires_at, id)` order (500-row batches, 20-batch cycle cap, content-free
+  `ledger_sweep_failed` warning). An expired row replays unchanged until
+  purged; after purge the same `client_operation_id` starts a fresh operation.
+  Backups/exports/restored copies retain ledger rows past expiry and restored
+  expired rows prune on the next sweep (restore does not purge immediately);
+  this is operational active-store retention, not whole-system erasure.
+  `deleted_items` snapshots embed `study_evidence` rows (including quote/MAC
+  copies), not ledger rows.
+- **Standalone evidence grace:** the orphan-evidence sweep deletes only
+  unreferenced `study_evidence` rows older than the explicit 1-hour grace
+  window (`EVIDENCE_STANDALONE_GRACE_SECONDS = 3600`, validated non-negative
+  integer; linked/trash-protected rows keep priority), so fresh unreferenced
+  evidence is deliberately retained for that hour.
 
 ## Derived structures (not in Alembic)
 

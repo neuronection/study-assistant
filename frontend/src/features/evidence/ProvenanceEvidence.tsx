@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,12 +9,12 @@ import {
   getNoteEvidence,
   type EvidenceLinkOut,
 } from '@/lib/api'
+import { sanitizeFailClosedEvidenceLinks } from '@/lib/evidenceCache'
 
 function isHidden404(error: unknown): boolean {
   return (
     error instanceof ApiError &&
-    (error.status === 404 ||
-      error.code === 'note_not_found' ||
+    (error.code === 'note_not_found' ||
       error.code === 'card_not_found' ||
       error.code === 'evidence_not_found')
   )
@@ -49,15 +49,17 @@ function ProvenanceBody({
       </div>
     )
   }
-  if (isError) {
-    if (isHidden404(error)) {
-      return null
-    }
-    if (links === undefined) {
-      return (
+  const list = links ?? []
+  if (isError && isHidden404(error)) {
+    return null
+  }
+  return (
+    <>
+      {isError ? (
         <div
+          role="alert"
           className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1 text-[11px]"
-          data-testid={testId}
+          data-testid={`${testId}-unavailable`}
         >
           <span>{t('chat.evidence.provenanceUnavailable')}</span>
           <button
@@ -68,27 +70,26 @@ function ProvenanceBody({
             {t('chat.evidence.retry')}
           </button>
         </div>
-      )
-    }
-  }
-  const list = links ?? []
-  if (list.length === 0) {
-    return null
-  }
-  return (
-    <EvidenceChips
-      links={list}
-      allowMakeCard={false}
-      ariaLabel={t('chat.evidence.provenanceLabel')}
-      testId={testId}
-    />
+      ) : null}
+      <EvidenceChips
+        links={list}
+        allowMakeCard={false}
+        ariaLabel={t('chat.evidence.provenanceLabel')}
+        testId={testId}
+      />
+    </>
   )
 }
 
 export function NoteEvidenceChips({ noteId }: { noteId: string }) {
+  const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: ['note-evidence', noteId],
-    queryFn: ({ signal }) => getNoteEvidence(noteId, { signal }),
+    queryFn: async ({ signal }) =>
+      sanitizeFailClosedEvidenceLinks(
+        queryClient,
+        await getNoteEvidence(noteId, { signal }),
+      ),
     retry: false,
   })
   return (
@@ -104,9 +105,14 @@ export function NoteEvidenceChips({ noteId }: { noteId: string }) {
 }
 
 export function CardEvidenceChips({ cardId }: { cardId: string }) {
+  const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: ['card-evidence', cardId],
-    queryFn: ({ signal }) => getCardEvidence(cardId, { signal }),
+    queryFn: async ({ signal }) =>
+      sanitizeFailClosedEvidenceLinks(
+        queryClient,
+        await getCardEvidence(cardId, { signal }),
+      ),
     retry: false,
   })
   return (
