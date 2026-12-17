@@ -1,3 +1,4 @@
+import re
 import sys
 from datetime import datetime
 from functools import lru_cache
@@ -7,7 +8,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from nx_auth.instance import IdentityMode, parse_identity_mode
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .working_dir import read_override
@@ -15,6 +16,7 @@ from .working_dir import read_override
 APP_DIR_NAME = "StudyAssistant"
 
 _DEV_ENVS = ("development", "test", "testing")
+_MAC_VERSION_PATTERN = re.compile(r"^v[0-9]{1,4}$")
 
 
 def _resolve_env_file() -> str | None:
@@ -224,6 +226,12 @@ class Settings(BaseSettings):
     evidence_selection_enabled: bool = True
     evidence_theory_enabled: bool = True
     evidence_approval_store: Literal["volatile", "disabled"] = "volatile"
+    # Active-store operation_ledger retention (plan 116 §4.1): 1..90 days.
+    evidence_ledger_retention_days: int = Field(default=7, ge=1, le=90)
+    # Rotating MAC key ring (plan 116 §4.2): active version signs new rows;
+    # previous versions remain verification-readable until censused out.
+    evidence_mac_active_version: str = "v1"
+    evidence_mac_previous_versions: str = ""
 
     # --- §8 key pins (optional — generated 0600 auth_keys.json when
     # unset; all three or none, resolved through KeyRing.load_for).
@@ -234,6 +242,62 @@ class Settings(BaseSettings):
     # non-disruptive at-rest key rotation — see docs/dev/security.md
     # "Rotating the at-rest key". New writes always seal under data_key.
     data_key_previous: str | None = None
+
+    @field_validator("evidence_ledger_retention_days", mode="before")
+    @classmethod
+    def _reject_bool_retention_days(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("evidence_ledger_retention_days must be an integer between 1 and 90")
+        return value
+
+    @field_validator("evidence_mac_active_version", mode="before")
+    @classmethod
+    def _validate_active_mac_version(cls, value: object) -> str:
+        if not isinstance(value, str):
+            raise ValueError("evidence_mac_active_version must be a string")
+        raw = value.strip()
+        if not raw or not _MAC_VERSION_PATTERN.fullmatch(raw):
+            raise ValueError("evidence_mac_active_version must match ^v[0-9]{1,4}$")
+        return raw
+
+    @field_validator("evidence_mac_previous_versions", mode="before")
+    @classmethod
+    def _validate_previous_mac_versions(cls, value: object) -> str:
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise ValueError("evidence_mac_previous_versions must be a comma-separated string")
+        raw = value.strip()
+        if not raw:
+            return ""
+        versions: list[str] = []
+        seen: set[str] = set()
+        for part in raw.split(","):
+            segment = part.strip()
+            if not segment or not _MAC_VERSION_PATTERN.fullmatch(segment):
+                raise ValueError("evidence_mac_previous_versions entries must match ^v[0-9]{1,4}$")
+            if segment in seen:
+                raise ValueError("evidence_mac_previous_versions contains a duplicate version")
+            seen.add(segment)
+            versions.append(segment)
+        return ",".join(versions)
+
+    @model_validator(mode="after")
+    def _validate_mac_ring(self) -> "Settings":
+        if self.evidence_mac_active_version in self.readable_mac_versions[1:]:
+            raise ValueError(
+                "evidence_mac_active_version must not appear in evidence_mac_previous_versions"
+            )
+        return self
+
+    @property
+    def readable_mac_versions(self) -> tuple[str, ...]:
+        previous = (
+            tuple(version for version in self.evidence_mac_previous_versions.split(",") if version)
+            if self.evidence_mac_previous_versions
+            else ()
+        )
+        return (self.evidence_mac_active_version, *previous)
 
     @field_validator("identity_mode", mode="before")
     @classmethod

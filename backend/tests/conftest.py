@@ -107,15 +107,21 @@ def _reset_native_tools_degradation() -> Iterator[None]:
 def _fresh_atrest_key_material() -> Iterator[None]:
     """Per-test at-rest key resolution (tests pin/rotate keys between
     cases; the underlying auth_keys.json in the scratch config dir is
-    shared per process, so untouched tests see one stable key)."""
+    shared per process, so untouched tests see one stable key).
+
+    Also restores the test keyring on both sides of every test: deployment
+    tests re-resolve the keyring library to the null backend and a worker
+    would otherwise keep that null backend for later tests."""
     from app.core import keys
     from app.core import secrets as app_secrets
     from app.services.platform import evidence as evidence_service
 
+    keyring.set_keyring(TestKeyring())
     keys.reset_keyring_cache()
     app_secrets.reset_secret_caches()
     evidence_service.reset_request_mac_key_cache()
     yield
+    keyring.set_keyring(TestKeyring())
     keys.reset_keyring_cache()
     app_secrets.reset_secret_caches()
     evidence_service.reset_request_mac_key_cache()

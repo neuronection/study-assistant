@@ -55,7 +55,7 @@ export function QuoteIntoNoteDialog({
   selectionText: string
   source: QuoteSource
   noteId: string | null
-  onInsertQuote?: (text: string) => boolean | void | Promise<boolean | void>
+  onInsertQuote?: (text: string) => boolean | Promise<boolean>
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -193,7 +193,7 @@ export function QuoteIntoNoteDialog({
       if (
         result !== null &&
         typeof result === 'object' &&
-        typeof (result as Promise<boolean | void>).then === 'function'
+        typeof (result as Promise<boolean>).then === 'function'
       ) {
         return Promise.resolve(result).then(
           (value) => {

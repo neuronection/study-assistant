@@ -44,9 +44,7 @@ export function ExtractionView({
   materialId: string
   scopeNodeId?: string
   noteId?: string | null
-  onQuoteSelection?: (
-    text: string,
-  ) => boolean | void | Promise<boolean | void>
+  onQuoteSelection?: (text: string) => boolean | Promise<boolean>
   quotePending?: boolean
 }) {
   const { t } = useTranslation()

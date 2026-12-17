@@ -34,8 +34,12 @@ const SOURCE = { title: 'Limits notes', courseId: '3', nodeId: null }
 function renderDialog(
   props: Partial<Parameters<typeof ManualCardDialog>[0]> = {},
   probe?: ReactNode,
+  cachedCourses?: Array<{ id: string; title: string }>,
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (cachedCourses !== undefined) {
+    client.setQueryData(['courses'], cachedCourses)
+  }
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   const onClose = vi.fn()
   const view = render(
@@ -258,6 +262,41 @@ describe('ManualCardDialog', () => {
     expect(createFlashcard).toHaveBeenCalledTimes(1)
     expect(previewEvidence).not.toHaveBeenCalled()
     expect(sendChatMessage).not.toHaveBeenCalled()
+  })
+
+  test('source course wins over first-course fallback when courses are already cached', async () => {
+    listCourses.mockResolvedValue([
+      { id: '4', title: 'Algebra' },
+      { id: '3', title: 'Calculus' },
+    ])
+    renderDialog(
+      { source: { title: 'Limits notes', courseId: '3', nodeId: null } },
+      undefined,
+      [
+        { id: '4', title: 'Algebra' },
+        { id: '3', title: 'Calculus' },
+      ],
+    )
+    const courseSelect = screen.getByLabelText('Course')
+    expect(courseSelect).toHaveValue('3')
+    fireEvent.change(screen.getByLabelText('Back'), { target: { value: 'answer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create card' }))
+    await waitFor(() => expect(createFlashcard).toHaveBeenCalled())
+    expect(createFlashcard.mock.calls[0][0]).toMatchObject({
+      course_id: '3',
+    })
+  })
+
+  test('falls back to the first course when there is no source course', async () => {
+    renderDialog(
+      { source: { title: 'Standalone note', courseId: null, nodeId: null } },
+      undefined,
+      [
+        { id: '4', title: 'Algebra' },
+        { id: '3', title: 'Calculus' },
+      ],
+    )
+    expect(screen.getByLabelText('Course')).toHaveValue('4')
   })
 
   test('changing the course resets the node target and defaults target from the source', async () => {

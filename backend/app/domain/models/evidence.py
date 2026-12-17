@@ -229,6 +229,7 @@ class OperationLedger(Base):
             unique=True,
         ),
         Index("ix_operation_ledger_profile_created", "profile_id", "created_at"),
+        Index("ix_operation_ledger_expires_at", "expires_at"),
         vocab_check("status", OperationStatus),
         vocab_check("result_kind", OperationResultKind),
     )
@@ -248,3 +249,4 @@ class OperationLedger(Base):
     result_id: Mapped[str] = mapped_column(_UUID)
     result_job_id: Mapped[str | None] = mapped_column(_UUID, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

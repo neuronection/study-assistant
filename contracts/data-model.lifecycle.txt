@@ -101,7 +101,7 @@ note_versions :: record
 notes :: record
 notification_kinds :: record
 notifications :: operational
-operation_ledger :: record
+operation_ledger :: operational
 plan_items :: record
 profiles :: record
 providers :: record

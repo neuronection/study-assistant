@@ -51,7 +51,11 @@ from .services.platform.backup import (
     boot_integrity_check,
     load_effective_settings,
 )
-from .services.platform.evidence import run_orphan_evidence_sweep
+from .services.platform.evidence import (
+    TrashBusyError,
+    run_operation_ledger_purge,
+    run_orphan_evidence_sweep,
+)
 from .services.platform.evidence_approvals import EvidenceApprovalStore
 from .services.platform.external_source_scheduler import ExternalSourceScheduler
 from .services.platform.scan_scheduler import ScanScheduler
@@ -322,6 +326,18 @@ def create_app(
         docs_url="/api/docs" if settings.debug else None,
     )
 
+    @app.exception_handler(TrashBusyError)
+    async def _trash_busy_error(request: Request, _exc: TrashBusyError) -> JSONResponse:
+        detail: dict[str, Any] = {"code": "trash_busy", "message": "trash temporarily busy"}
+        request_id = _request_id(request)
+        if request_id is not None:
+            detail["request_id"] = request_id
+        return JSONResponse(
+            status_code=503,
+            content={"detail": detail},
+            headers={"Cache-Control": "no-store"},
+        )
+
     @app.exception_handler(RequestValidationError)
     async def _sanitized_validation_error(
         request: Request, exc: RequestValidationError
@@ -501,6 +517,9 @@ def create_app(
     def _evidence_sweep_pass() -> int:
         return run_orphan_evidence_sweep(app.state.session_factory)
 
+    def _ledger_sweep_pass() -> int:
+        return run_operation_ledger_purge(app.state.session_factory)
+
     app.state.scans = ScanScheduler(
         app.state.session_factory,
         app.state.blobs,
@@ -511,6 +530,7 @@ def create_app(
         retrieval_alerts=_retrieval_alert_pass,
         daily_briefs=lambda: run_daily_briefs(app.state.session_factory),
         evidence_sweep=_evidence_sweep_pass,
+        ledger_sweep=_ledger_sweep_pass,
     )
     app.state.external_scans = ExternalSourceScheduler(
         app.state.session_factory,

@@ -260,14 +260,12 @@ def _replay_card_ledger(
     session: Session,
     *,
     existing: Any,
-    digest: str,
-    version: str,
+    canonical_bytes: bytes,
     profile_id: str,
 ) -> CardOut:
     result_id = evidence_service.verify_operation_ledger_replay(
         existing=existing,
-        digest=digest,
-        version=version,
+        canonical_bytes=canonical_bytes,
         result_kind=OperationResultKind.CARD,
     )
     card = session.scalar(
@@ -290,16 +288,14 @@ def _replay_card_response(
     session: Session,
     *,
     existing: Any,
-    digest: str,
-    version: str,
+    canonical_bytes: bytes,
     profile_id: str,
 ) -> CardOut:
     try:
         return _replay_card_ledger(
             session,
             existing=existing,
-            digest=digest,
-            version=version,
+            canonical_bytes=canonical_bytes,
             profile_id=profile_id,
         )
     except EvidenceUnavailable as error:
@@ -323,6 +319,7 @@ def create_card(
         raise HTTPException(status_code=422, detail="; ".join(problems))
     digest: str | None = None
     version: str | None = None
+    canonical: bytes | None = None
     if body.client_operation_id is not None:
         canonical = evidence_service.canonical_card_create_bytes(
             kind=body.kind.value,
@@ -332,10 +329,6 @@ def create_card(
             node_id=body.node_id,
             evidence_ids=body.evidence_ids or [],
         )
-        try:
-            digest, version = evidence_service.request_mac_for_payload(canonical)
-        except EvidenceUnavailable as error:
-            raise_api_error(request, 503, "evidence_unavailable", str(error))
         existing = evidence_service.find_operation_ledger(
             session,
             profile_id=profile.id,
@@ -347,10 +340,13 @@ def create_card(
                 request,
                 session,
                 existing=existing,
-                digest=digest,
-                version=version,
+                canonical_bytes=canonical,
                 profile_id=profile.id,
             )
+        try:
+            digest, version = evidence_service.request_mac_for_payload(canonical)
+        except EvidenceUnavailable as error:
+            raise_api_error(request, 503, "evidence_unavailable", str(error))
     try:
         node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:
@@ -380,7 +376,7 @@ def create_card(
                 raise HTTPException(status_code=422, detail=str(error)) from error
         session.commit()
         return card_out(card, None)
-    assert digest is not None and version is not None
+    assert digest is not None and version is not None and canonical is not None
     try:
         with session.begin_nested():
             card = create_card_exercise(
@@ -415,6 +411,7 @@ def create_card(
                     status=OperationStatus.COMPLETED.value,
                     result_kind=OperationResultKind.CARD.value,
                     result_id=card.id,
+                    expires_at=evidence_service.operation_ledger_expires_at(),
                 )
             )
             session.flush()
@@ -439,8 +436,7 @@ def create_card(
             request,
             session,
             existing=existing,
-            digest=digest,
-            version=version,
+            canonical_bytes=canonical,
             profile_id=profile.id,
         )
     session.commit()

@@ -702,3 +702,81 @@ def test_note_card_idempotency_concurrent_same_operation(client: TestClient) -> 
     counts = _counts(client)
     assert counts["cards"] == 1 and counts["card_steps"] == 1
     assert counts["card_evidence"] == 1 and counts["ledger"] == 2
+
+
+def test_raw_byte_canonical_strictness_uuid_case_nfc_and_omitted_null(
+    client: TestClient,
+) -> None:
+    course_id = _course(client)
+    evidence = _evidence(client, "Canonical raw byte evidence")
+
+    minimal = {
+        "title": "Canonical omitted optional",
+        "body_md": "Raw body bytes",
+        "course_id": course_id,
+        "client_operation_id": "canonical-omitted-op",
+    }
+    first = _create_note(client, minimal)
+    assert first.status_code == 201, first.text
+    explicit_nulls: dict[str, Any] = {
+        **minimal,
+        "node_id": None,
+        "owner_id": None,
+        "owner_type": "standalone",
+        "tags": [],
+        "evidence_ids": [],
+    }
+    replay = _create_note(client, explicit_nulls)
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["id"] == first.json()["id"]
+    assert _counts(client)["ledger"] == 1
+
+    uuid_payload = _note_payload(course_id, operation_id="canonical-uuid-case-op")
+    uuid_created = _create_note(client, uuid_payload)
+    assert uuid_created.status_code == 201, uuid_created.text
+    uuid_variant = dict(uuid_payload)
+    uuid_variant["course_id"] = course_id.upper()
+    uuid_conflict = _create_note(client, uuid_variant)
+    assert uuid_conflict.status_code == 409, uuid_conflict.text
+    assert uuid_conflict.json()["detail"]["code"] == "operation_conflict"
+
+    evidence_payload = _note_payload(
+        course_id, [evidence["id"]], operation_id="canonical-evidence-uuid-op"
+    )
+    evidence_created = _create_note(client, evidence_payload)
+    assert evidence_created.status_code == 201, evidence_created.text
+    for variant_id in (
+        evidence["id"].upper(),
+        evidence["id"].replace("-", ""),
+    ):
+        variant = dict(evidence_payload)
+        variant["evidence_ids"] = [variant_id]
+        conflict = _create_note(client, variant)
+        assert conflict.status_code == 409, (variant_id, conflict.text)
+        assert conflict.json()["detail"]["code"] == "operation_conflict"
+
+    nfc_payload = _note_payload(
+        course_id,
+        operation_id="canonical-nfc-op",
+        title="Caf\u00e9 notes",
+        body_md="na\u00efve body",
+    )
+    nfc_created = _create_note(client, nfc_payload)
+    assert nfc_created.status_code == 201, nfc_created.text
+    nfd_payload = dict(nfc_payload)
+    nfd_payload["title"] = "Cafe\u0301 notes"
+    nfd_payload["body_md"] = "nai\u0308ve body"
+    nfc_conflict = _create_note(client, nfd_payload)
+    assert nfc_conflict.status_code == 409, nfc_conflict.text
+    assert nfc_conflict.json()["detail"]["code"] == "operation_conflict"
+
+    card_payload = _card_payload(
+        course_id, operation_id="canonical-card-nfc-op", front_md="Caf\u00e9 front"
+    )
+    card_created = _create_card(client, card_payload)
+    assert card_created.status_code == 201, card_created.text
+    card_variant = dict(card_payload)
+    card_variant["front_md"] = "Cafe\u0301 front"
+    card_conflict = _create_card(client, card_variant)
+    assert card_conflict.status_code == 409, card_conflict.text
+    assert card_conflict.json()["detail"]["code"] == "operation_conflict"

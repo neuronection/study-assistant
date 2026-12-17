@@ -272,6 +272,12 @@ def _request_user_id(scope: Any) -> str | None:
     # `/api/v1/auth/*` is exempt from the kit's session middleware, so the
     # endpoint's dependency resolves the principal itself; re-resolve it here
     # from the request credentials before the endpoint revokes/clears them.
+    # Residual/follow-up gate (H2-A, M3): auth-kit logout and this observer
+    # read only an access cookie/bearer, not a refresh-only cookie. A request
+    # whose access token has expired but refresh cookie is valid gets 401 and
+    # leaves pending evidence approvals live until renewal/expiry/consume.
+    # Any future auth-kit refresh-only logout semantics must resolve that
+    # principal here and clear approvals before activation; not implemented.
     kit = getattr(getattr(scope.get("app"), "state", None), "auth", None)
     if kit is None:
         return None

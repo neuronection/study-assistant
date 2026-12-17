@@ -1,9 +1,11 @@
 import base64
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import DateTime, delete, or_, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from ...domain.models import (
@@ -45,13 +47,58 @@ from ...domain.models import (
 )
 from ...services.retrieval.chunk_profile import chunk_texts_for_space
 from ...storage.fts import sync_material_fts
-from .evidence import EVIDENCE_LINK_TABLES, evidence_link_table_for
+from .evidence import (
+    EVIDENCE_LINK_TABLES,
+    TRASH_EVIDENCE_WRITER_LOCK_TIMEOUT_MS,
+    TrashBusyError,
+    TrashLockTimeout,
+    TrashSnapshotUnreadable,
+    acquire_trash_evidence_lock,
+    evidence_link_table_for,
+    is_trash_lock_conflict_error,
+)
 
 TRASH_TTL_DAYS = 7
+
+__all__ = [
+    "TRASH_TTL_DAYS",
+    "TrashBusyError",
+    "TrashError",
+    "TrashLockTimeout",
+    "TrashSnapshotUnreadable",
+    "acquire_trash_writer_lock",
+    "list_items",
+    "persist",
+    "purge_expired",
+    "purge_one",
+    "restore",
+    "restore_material",
+    "snapshot",
+    "trash_writer_busy_guard",
+]
 
 
 class TrashError(Exception):
     pass
+
+
+@contextmanager
+def trash_writer_busy_guard() -> Iterator[None]:
+    """Translate lock/busy driver errors anywhere in a trash-writer body."""
+    try:
+        yield
+    except TrashBusyError:
+        raise
+    except (OperationalError, DBAPIError) as error:
+        if is_trash_lock_conflict_error(error):
+            raise TrashBusyError("trash temporarily busy") from error
+        raise
+
+
+def acquire_trash_writer_lock(session: Session) -> None:
+    """Acquire the shared trash-evidence writer lock with the 5 s timeout."""
+    with trash_writer_busy_guard():
+        acquire_trash_evidence_lock(session, timeout_ms=TRASH_EVIDENCE_WRITER_LOCK_TIMEOUT_MS)
 
 
 def _spec(entity_type: str) -> dict[str, Any] | None:
@@ -200,6 +247,19 @@ def persist(
     profile_id: str,
     payload: dict[str, Any],
 ) -> str:
+    """Persist one trash snapshot; writers take the trash-evidence lock first."""
+    with trash_writer_busy_guard():
+        acquire_trash_writer_lock(session)
+        return _persist(session, entity_type, title, profile_id, payload)
+
+
+def _persist(
+    session: Session,
+    entity_type: str,
+    title: str,
+    profile_id: str,
+    payload: dict[str, Any],
+) -> str:
     item = DeletedItem(
         profile_id=profile_id,
         entity_type=entity_type,
@@ -221,10 +281,13 @@ def snapshot(
     profile_id: str,
     blobs_store: Any = None,
 ) -> str:
-    payload = _serialize(session, entity_type, root_id, profile_id)
-    if blobs_store is not None and entity_type == "note":
-        _collect_note_blobs(session, payload, blobs_store)
-    return persist(session, entity_type, title, profile_id, payload)
+    """Serialize and persist a trash snapshot while holding the writer lock."""
+    with trash_writer_busy_guard():
+        acquire_trash_writer_lock(session)
+        payload = _serialize(session, entity_type, root_id, profile_id)
+        if blobs_store is not None and entity_type == "note":
+            _collect_note_blobs(session, payload, blobs_store)
+        return _persist(session, entity_type, title, profile_id, payload)
 
 
 def _parse_value(table: Any, column_name: str, value: Any) -> Any:
@@ -378,6 +441,13 @@ def _ensure_payload_profile(payload: dict[str, Any], profile_id: str) -> None:
 
 
 def restore_material(session: Session, item: DeletedItem) -> tuple[str, str | None]:
+    """Restore one material snapshot under the shared trash-evidence writer lock."""
+    with trash_writer_busy_guard():
+        acquire_trash_writer_lock(session)
+        return _restore_material(session, item)
+
+
+def _restore_material(session: Session, item: DeletedItem) -> tuple[str, str | None]:
     payload = item.payload
     _ensure_payload_profile(payload, item.profile_id)
     material_rows = payload["tables"].get("materials", [])
@@ -470,6 +540,13 @@ def restore_material(session: Session, item: DeletedItem) -> tuple[str, str | No
 
 
 def restore(session: Session, item: DeletedItem, blobs_store: Any = None) -> str:
+    """Restore one non-material snapshot under the shared trash-evidence writer lock."""
+    with trash_writer_busy_guard():
+        acquire_trash_writer_lock(session)
+        return _restore(session, item, blobs_store)
+
+
+def _restore(session: Session, item: DeletedItem, blobs_store: Any = None) -> str:
     if item.entity_type in ("material", "node"):
         raise TrashError("use the dedicated restore path")
     if item.entity_type not in ENTITY_TYPES:
@@ -487,6 +564,11 @@ def restore(session: Session, item: DeletedItem, blobs_store: Any = None) -> str
 
 
 def list_items(session: Session, profile_id: str) -> list[dict[str, Any]]:
+    """List a profile's trash entries.
+
+    Intentionally lock-free: reading/purging expired snapshots only reduces
+    protection and never writes evidence, so it takes no trash-evidence lock.
+    """
     purge_expired(session)
     rows = list(
         session.scalars(
@@ -509,11 +591,13 @@ def list_items(session: Session, profile_id: str) -> list[dict[str, Any]]:
 
 
 def purge_expired(session: Session) -> int:
+    """Delete expired trash snapshots; intentionally lock-free (reduces protection only)."""
     result = session.execute(delete(DeletedItem).where(DeletedItem.purge_after < utcnow()))
     session.commit()
     return int(result.rowcount if hasattr(result, "rowcount") else 0)
 
 
 def purge_one(session: Session, item: DeletedItem) -> None:
+    """Purge one trash snapshot; intentionally lock-free (reduces protection only)."""
     session.delete(item)
     session.commit()

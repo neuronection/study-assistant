@@ -224,14 +224,12 @@ def _replay_note_ledger(
     session: Session,
     *,
     existing: Any,
-    digest: str,
-    version: str,
+    canonical_bytes: bytes,
     profile_id: str,
 ) -> NoteDetail:
     result_id = evidence_service.verify_operation_ledger_replay(
         existing=existing,
-        digest=digest,
-        version=version,
+        canonical_bytes=canonical_bytes,
         result_kind=OperationResultKind.NOTE,
     )
     note = session.get(Note, result_id)
@@ -245,16 +243,14 @@ def _replay_note_response(
     session: Session,
     *,
     existing: Any,
-    digest: str,
-    version: str,
+    canonical_bytes: bytes,
     profile_id: str,
 ) -> NoteDetail:
     try:
         return _replay_note_ledger(
             session,
             existing=existing,
-            digest=digest,
-            version=version,
+            canonical_bytes=canonical_bytes,
             profile_id=profile_id,
         )
     except EvidenceUnavailable as error:
@@ -276,6 +272,7 @@ def create_note(
         raise HTTPException(status_code=422, detail="unknown owner_type")
     digest: str | None = None
     version: str | None = None
+    canonical: bytes | None = None
     if body.client_operation_id is not None:
         canonical = evidence_service.canonical_note_create_bytes(
             title=body.title,
@@ -287,10 +284,6 @@ def create_note(
             tags=body.tags,
             evidence_ids=body.evidence_ids or [],
         )
-        try:
-            digest, version = evidence_service.request_mac_for_payload(canonical)
-        except EvidenceUnavailable as error:
-            raise_api_error(request, 503, "evidence_unavailable", str(error))
         existing = evidence_service.find_operation_ledger(
             session,
             profile_id=profile.id,
@@ -302,10 +295,13 @@ def create_note(
                 request,
                 session,
                 existing=existing,
-                digest=digest,
-                version=version,
+                canonical_bytes=canonical,
                 profile_id=profile.id,
             )
+        try:
+            digest, version = evidence_service.request_mac_for_payload(canonical)
+        except EvidenceUnavailable as error:
+            raise_api_error(request, 503, "evidence_unavailable", str(error))
     try:
         node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:
@@ -338,7 +334,7 @@ def create_note(
                 raise HTTPException(status_code=422, detail=str(error)) from error
         session.commit()
         return _note_detail(session, note)
-    assert digest is not None and version is not None
+    assert digest is not None and version is not None and canonical is not None
     try:
         with session.begin_nested():
             session.add(note)
@@ -365,6 +361,7 @@ def create_note(
                     status=OperationStatus.COMPLETED.value,
                     result_kind=OperationResultKind.NOTE.value,
                     result_id=note.id,
+                    expires_at=evidence_service.operation_ledger_expires_at(),
                 )
             )
             session.flush()
@@ -389,8 +386,7 @@ def create_note(
             request,
             session,
             existing=existing,
-            digest=digest,
-            version=version,
+            canonical_bytes=canonical,
             profile_id=profile.id,
         )
     session.commit()

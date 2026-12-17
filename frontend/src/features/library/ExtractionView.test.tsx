@@ -103,7 +103,7 @@ vi.mock('./MindmapViewer', () => ({
 function renderView(
   scopeNodeId?: string,
   probes?: React.ReactNode,
-  onQuoteSelection?: (text: string) => void,
+  onQuoteSelection?: (text: string) => boolean | Promise<boolean>,
   noteId?: string | null
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

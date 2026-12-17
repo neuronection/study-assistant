@@ -1,5 +1,4 @@
 import copy
-import hmac
 import json
 import threading
 from collections.abc import Callable
@@ -62,6 +61,7 @@ from ..services.platform.evidence import (
     EvidenceConflict,
     EvidenceError,
     EvidenceNotFound,
+    EvidenceOperationUnavailable,
     EvidenceTooLarge,
     EvidenceUnavailable,
     create_material_excerpt_evidence,
@@ -70,8 +70,10 @@ from ..services.platform.evidence import (
     get_owned_evidence,
     link_chat_message_evidence,
     link_chat_message_evidence_rows,
+    operation_ledger_expires_at,
     request_mac_for_payload,
     sanitize_safe_label,
+    verify_operation_ledger_replay,
 )
 from ..services.platform.evidence_approvals import ApprovalStale, ApprovalStoreError
 from ..services.platform.evidence_turns import (
@@ -1130,23 +1132,23 @@ def _replay_chat_ledger(
     request: Request,
     *,
     existing: OperationLedger,
-    digest: str | None,
-    version: str | None,
+    canonical_bytes: bytes,
     profile_id: str,
     chat_session: ChatSession,
 ) -> TurnQueued:
-    if version is None or existing.request_mac_version != version:
-        raise_api_error(request, 503, "evidence_unavailable", "request key version is unavailable")
-    if digest is None or not hmac.compare_digest(existing.request_digest, digest):
-        raise_api_error(
-            request,
-            409,
-            "operation_conflict",
-            "client_operation_id was reused with different request bytes",
+    try:
+        result_id = verify_operation_ledger_replay(
+            existing=existing,
+            canonical_bytes=canonical_bytes,
+            result_kind=OperationResultKind.CHAT_MESSAGE,
         )
-    if existing.result_kind != OperationResultKind.CHAT_MESSAGE.value:
-        raise_api_error(request, 409, "operation_unavailable", "operation result is unavailable")
-    message = session.get(ChatMessage, existing.result_id)
+    except EvidenceUnavailable as error:
+        raise_api_error(request, 503, "evidence_unavailable", str(error))
+    except EvidenceOperationUnavailable as error:
+        raise_api_error(request, 409, "operation_unavailable", str(error))
+    except EvidenceConflict as error:
+        raise_api_error(request, 409, "operation_conflict", str(error))
+    message = session.get(ChatMessage, result_id)
     if (
         message is None
         or message.session_id != chat_session.id
@@ -1261,6 +1263,7 @@ def send_message(
     input_payload = body.input.model_dump() if body.input is not None else None
     digest: str | None = None
     version: str | None = None
+    canonical_bytes: bytes | None = None
     if body.client_operation_id is not None:
         canonical_bytes = canonical_chat_operation_bytes(
             session_id=session_id,
@@ -1273,13 +1276,12 @@ def send_message(
             evidence_ids=evidence_ids,
             attachments=[item.model_dump() for item in attachments],
         )
-        try:
-            digest, version = request_mac_for_payload(canonical_bytes)
-        except EvidenceUnavailable as error:
-            raise_api_error(request, 503, "evidence_unavailable", str(error))
     try:
         with request.app.state.turn_locks.get(session_id):
+            # idempotency key resolution is deferred until replay lookup so
+            # previous-version replay never needs the active key slot.
             if body.client_operation_id is not None:
+                assert canonical_bytes is not None
                 existing = _find_chat_ledger(
                     session,
                     profile_id=profile.id,
@@ -1290,11 +1292,14 @@ def send_message(
                         session,
                         request,
                         existing=existing,
-                        digest=digest,
-                        version=version,
+                        canonical_bytes=canonical_bytes,
                         profile_id=profile.id,
                         chat_session=chat_session,
                     )
+                try:
+                    digest, version = request_mac_for_payload(canonical_bytes)
+                except EvidenceUnavailable as error:
+                    raise_api_error(request, 503, "evidence_unavailable", str(error))
             if approval_used:
                 assert body.approval_token is not None
                 approvals = request.app.state.evidence_approvals
@@ -1418,6 +1423,7 @@ def send_message(
                                 result_kind=OperationResultKind.CHAT_MESSAGE.value,
                                 result_id=user_message.id,
                                 result_job_id=job.id,
+                                expires_at=operation_ledger_expires_at(),
                             )
                         )
                     session.flush()
@@ -1471,6 +1477,7 @@ def send_message(
                             result_kind=OperationResultKind.CHAT_MESSAGE.value,
                             result_id=user_message.id,
                             result_job_id=job.id,
+                            expires_at=operation_ledger_expires_at(),
                         )
                     )
                 session.flush()
@@ -1480,6 +1487,7 @@ def send_message(
     except IntegrityError:
         session.rollback()
         if body.client_operation_id is not None:
+            assert canonical_bytes is not None
             existing = _find_chat_ledger(
                 session,
                 profile_id=profile.id,
@@ -1490,8 +1498,7 @@ def send_message(
                     session,
                     request,
                     existing=existing,
-                    digest=digest,
-                    version=version,
+                    canonical_bytes=canonical_bytes,
                     profile_id=profile.id,
                     chat_session=chat_session,
                 )

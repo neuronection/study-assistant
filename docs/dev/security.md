@@ -89,6 +89,69 @@ Fernet's authentication. Study's surfaces are keyring-held
 would require a full keyring census first and stays tracked in the
 per-product plaintext-tolerance ledger.
 
+### Rotating evidence MAC keys (plan 116)
+
+Evidence request and quote verification MACs use a versioned per-instance key
+ring; keys live only in the sealed secret store at
+`evidence:request-mac:<version>` and `evidence:quote-mac:<version>` (the
+existing `v1` slots are unchanged). `SA_EVIDENCE_MAC_ACTIVE_VERSION` (default
+`v1`) signs new evidence rows and configured
+`SA_EVIDENCE_MAC_PREVIOUS_VERSIONS` (comma-separated) stays
+verification-readable. Both are validated against `^v[0-9]{1,4}$`; empty or
+duplicate entries and an active version repeated in the previous list are
+rejected and invalid configuration fails boot (fail closed). Key caches are
+per version under the existing locks. Active first use creates only the active
+slot; verification resolves the row's `request_mac_version` (ledger) or
+`mac_key_version` (`study_evidence`) read-only, so unknown, missing, unreadable
+or invalid keys fail closed (`EvidenceUnavailable` 503 on ledger replay,
+`False` on quote verification) without creating or overwriting a slot.
+
+**Census before dropping a version.** Run and record zero rows for the
+candidate version in all three active surfaces, and in any backup/export copy
+you rely on:
+
+```sql
+-- operation_ledger
+SELECT request_mac_version, count(*) FROM operation_ledger GROUP BY request_mac_version;
+-- study_evidence
+SELECT mac_key_version, count(*) FROM study_evidence WHERE mac_key_version IS NOT NULL GROUP BY mac_key_version;
+-- active trash payload embedded evidence_rows (PostgreSQL)
+SELECT v, count(*) FROM deleted_items, LATERAL json_array_elements(
+  CASE WHEN json_typeof(payload->'evidence_rows') = 'array'
+       THEN payload->'evidence_rows' ELSE '[]'::json END) r,
+  LATERAL (SELECT r->>'mac_key_version' AS v) s
+WHERE purge_after > now() AND v IS NOT NULL GROUP BY v;
+-- active trash payload embedded evidence_rows (SQLite; :now is a bound timestamp;
+-- an operator copy-paste can substitute strftime('%Y-%m-%d %H:%M:%f','now'))
+SELECT json_extract(j.value,'$.mac_key_version') AS v, count(*)
+FROM deleted_items,
+     json_each(CASE WHEN json_type(payload,'$.evidence_rows') = 'array'
+                    THEN json_extract(payload,'$.evidence_rows') ELSE '[]' END) j
+WHERE purge_after > :now AND v IS NOT NULL GROUP BY v;
+```
+
+The JSON array guards keep missing/non-array payloads from erroring.
+`test_mac_rotation_census_queries_cover_ledger_evidence_and_trash_payloads`
+executes the SQLite query directly; its PostgreSQL-gated twin executes the
+`json_array_elements` query under `SA_TEST_DATABASE_URL`.
+
+**Horizon rule, rotation order and rollback.** A zero active census is
+necessary but not sufficient: full backup snapshots and restored copies can
+resurrect rows and version references, and active trash snapshots embed
+evidence rows with `quote_mac`/`mac_key_version` until their 7-day TTL/purge or
+restore. Keep old versions in `SA_EVIDENCE_MAC_PREVIOUS_VERSIONS` and their key
+slots until (a) all three active censuses show zero, and (b) every retained
+trash horizon (7 days), backup retention horizon and external backup/restore
+window has aged out — or the operator explicitly accepts fail-closed replay
+and stale approvals for restored old rows. Rotate by setting the new active
+version (the next sign creates its slot), adding the old active to the
+previous list, running the censuses and recording the witness, then dropping
+the previous version and old slots. Rolling configuration back to an older
+ring while newer-version rows exist fails closed: affected ledger replays
+return `EvidenceUnavailable` 503 and quote approvals verify `False`, never
+silently succeed; keep the newer version readable in the previous list during
+a configuration rollback.
+
 ## Identity glue & boot guards
 
 - **One §4 implementation.** Instance init (`instance_settings.auth_mode`
@@ -342,8 +405,17 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   16 per profile / 8 MiB / 256 entries) refuse new tokens with 429
   `approval_capacity` without evicting unexpired entries; a per-profile
   preview limiter (20 per 60 s, 2 concurrent) returns 429
-  `preview_rate_limited`. There is no approval table, no DB/backup/log/URL
-  exposure (sentinel-tested), and no durability or erasure claim for memory.
+  `preview_rate_limited`. There is no approval table and the live token is not
+  stored as an approval row. Sentinel tests (synthetic tokens only) assert the
+  raw token and preview sentinel are absent from the tested SQLite database
+  plus `-wal`/`-shm` sidecars, backup export archive members and application
+  logs; the PostgreSQL-gated twin asserts absence from decoded `pg_restore`
+  output of the backup `database.dump` plus application logs, with synthetic
+  positive-control rows proving both scans reach stored text. Untested sinks
+  remain PostgreSQL on-disk data/WAL internals, OS/access logs, swap/core
+  dumps, Desktop `.bak` files, browser storage, external copies, screenshots
+  and clipboard; no unqualified "never in PostgreSQL/logs" claim and no
+  durability or erasure claim for memory is made.
 - **Single-process topology.** The store is per-process; multi-worker
   deployments must set `SA_EVIDENCE_APPROVAL_STORE=disabled` (and
   `evidence_selection_enabled`/`evidence_theory_enabled` gate the new flows
@@ -360,17 +432,36 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   `bump_token_version`). Non-profile/auth cascades therefore retain no
   entries beyond the 300 s TTL; swap/core/OS-level memory capture remains an
   operator concern, and the store cannot prove erasure from swap/hibernation.
+- **Refresh-only logout residual (follow-up gate).** The auth-kit logout
+  endpoint and the request-id approval-clearing observer read only the access
+  cookie/bearer, and the observer clears approvals only when the logout
+  response status is `< 400`. If the access token has expired while a valid
+  refresh cookie remains (reachable because the 300 s approval TTL can overlap
+  the configurable access-token TTL, default 60 min), `POST
+  /api/v1/auth/logout` returns 401, leaves the refresh session and any pending
+  approvals live until renewal/expiry/consume, and does not clear approvals. A
+  refresh-only cookie also receives 401 on an approval-consuming send without
+  consuming the approval
+  (`test_refresh_only_logout_returns_401_without_clearing_approvals`,
+  `test_refresh_only_cookie_cannot_consume_pending_approval`). Follow-up gate:
+  any future auth-kit refresh-only logout semantics must resolve that principal
+  and clear approvals before activation; not implemented in this wave.
 - **Keyed verification.** Request-payload digests use the sealed
-  `evidence:request-mac:v1` key and quote verification uses the dedicated
-  sealed `evidence:quote-mac:v1` key (`quote_mac`/`mac_key_version` on
-  `study_evidence`, hidden from API responses). Secret-store/key-version
-  failures fail closed as 503 `evidence_unavailable`; keys never enter the
-  DB or backups. Key creation distinguishes a missing slot (generate) from a
-  stored-but-unreadable value (fail closed without overwriting). Preview
-  ensures the quote key is loadable before issuing a token and send ensures
-  it before consuming; remote providers require a readable credential at
-  chain resolution (`provider_unavailable` at preview/send/job), while
-  explicitly local/keyless providers may resolve without one.
+  `evidence:request-mac:<version>` key and quote verification uses the
+  dedicated sealed `evidence:quote-mac:<version>` key (`quote_mac` and
+  `mac_key_version` on `study_evidence`, hidden from API responses; `v1` is
+  the default slot). The active version signs new rows and configured previous
+  versions verify existing rows read-only (see “Rotating evidence MAC keys”).
+  Unknown/unconfigured versions, secret-store failures and unreadable keys fail
+  closed (`EvidenceUnavailable` 503 on ledger replay, `False` on quote
+  verification); keys never enter the DB or backups. Key creation distinguishes
+  a missing active slot (generate) from a stored-but-unreadable value (fail
+  closed without overwriting), and read-only verification never creates or
+  overwrites a slot. Preview ensures the quote key is loadable before issuing a
+  token and send ensures it before consuming; remote providers require a
+  readable credential at chain resolution (`provider_unavailable` at
+  preview/send/job), while explicitly local/keyless providers may resolve
+  without one.
 - **Binding and rechecks.** Tokens bind profile/user/session/mode/intent/
   canonical question/input snapshot (including quote MAC, locator and
   verification state)/retention/provider chain digest/{continue history
@@ -386,6 +477,11 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   the turn engine/job graph into `LLMGateway.stream_events` (with legacy
   test/fake gateways continuing to resolve), so a provider assignment change
   between the digest comparison and the model call cannot swap the chain.
+  Job-level tests prove the approved chain reaches the real `ChatTurnEngine`
+  even when a later `resolve_chain` returns a swapped chain, and that a
+  credential failure between the approval check and the model call fails the
+  job closed with sanitized `api_key=***`, no provider call and no credential
+  sentinel in job/state/log output.
 - **Validation errors and repr.** Validation errors map Pydantic error types
   to fixed generic messages, drop attacker-controlled extra keys from `loc`,
   use the `{code,message,errors,request_id}` envelope with
@@ -398,41 +494,93 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   is outside the application's control and remains an operator concern.
 - **Evidence lifecycle and deletion.** Profile/user deletion cascades DB rows
   and clears approvals. Trash snapshots for notes/exercises/chats embed the
-  `study_evidence` rows referenced by their link rows (including `quote` and
-  `quote_mac` in `deleted_items.payload`, bounded to the 7-day trash TTL and
-  cascade-deleted with the profile); restore reuses a same-profile row,
-  reinserts a missing row with its original id/fields, validates link
-  references, rejects cross-profile snapshot or existing-id mismatches, and
-  keeps legacy snapshots without embedded rows working. The bounded,
+  `study_evidence` rows referenced by their link rows (including `quote`,
+  `quote_mac` and `mac_key_version` in `deleted_items.payload`, bounded to the
+  7-day trash TTL and cascade-deleted with the profile); restore reuses a
+  same-profile row, reinserts a missing row with its original id/fields,
+  validates link references, rejects cross-profile snapshot or existing-id
+  mismatches, and keeps legacy snapshots without embedded rows working. One
+  registered link-table list (`EVIDENCE_LINK_TABLES`) drives reference checks;
+  a future link table also needs a migration with a profile-scoped composite
+  CASCADE FK and trash `_spec`/`_TABLE_REGISTRY` snapshot coverage.
+  `DELETE /api/v1/evidence/{id}` is owner-only under session/profile/CSRF:
+  malformed/foreign/unknown ids return a hidden 404 `evidence_not_found`,
+  errors and 204 success are `Cache-Control: no-store`, and DB cascades remove
+  typed links across registered/future cascade-FK tables. Deletion removes the
+  stored row and its links only: independent copies in chat markdown,
+  note/card text, exports, backups, unexpired in-memory preview approvals, and
+  existing `deleted_items` snapshots are not erased — a later restore of a
+  trashed owner can reinsert the embedded evidence row. `operation_ledger` rows
+  also remain after delete/sweep until their own expiry is purged, so an old
+  create `client_operation_id` replay before ledger purge returns 409 conflict
+  (`idempotent evidence result is missing`), never a false success. No content
+  is logged.
+- **Fail-closed trash collection, locks and standalone grace.** The bounded,
   deterministic, profile-scoped orphan sweep (`purge_orphan_evidence`, 500-row
-  batches, caller-owned transaction, no content logs) protects every evidence
-  id referenced by active unexpired trash snapshots — both embedded
-  `evidence_rows` and legacy link-table rows — with profile-checked, bounded,
-  malformed-safe payload scanning; purge/expiry releases protection. It locks
-  candidate rows (`FOR UPDATE` on PostgreSQL; SQLite write-lock serialization),
-  re-checks the registered `NOT EXISTS` predicate under lock, and link writes
-  lock the evidence rows (`FOR KEY SHARE` on PostgreSQL; SQLite write
-  serialization), so a concurrent committed link is seen and skipped while a
-  link arriving after the lock waits and fails FK cleanly instead of a
-  cascade-deleted link. One registered link-table list
-  (`EVIDENCE_LINK_TABLES`) drives reference checks; a future link table also
-  needs a migration with a profile-scoped composite CASCADE FK and trash
-  `_spec`/`_TABLE_REGISTRY` snapshot coverage. The sweep runs on the periodic
-  scan-scheduler maintenance seam started with the app lifespan (disable by
-  omitting the callback); sweep failures log only a fixed
-  `evidence_sweep_failed error_type=<class>` warning, never ids/payload/DB
-  text. `DELETE /api/v1/evidence/{id}` is owner-only under
-  session/profile/CSRF: malformed/foreign/unknown ids return a hidden 404
-  `evidence_not_found`, errors and 204 success are `Cache-Control: no-store`,
-  and DB cascades remove typed links across registered/future cascade-FK
-  tables. Deletion removes the stored row and its links only: independent
-  copies in chat markdown, note/card text, exports, backups, unexpired
-  in-memory preview approvals, and existing `deleted_items` snapshots are not
-  erased — a later restore of a trashed owner can reinsert the embedded
-  evidence row. `operation_ledger` rows also remain after delete/sweep, so an
-  old create `client_operation_id` replay returns 409 conflict
-  (`idempotent evidence result is missing`), never a false success; the ledger
-  purge window is a follow-up. No content is logged.
+  batches, one caller-owned transaction, no content logs) protects every
+  evidence id referenced by active unexpired trash snapshots until purge or
+  expiry. Collection selects active rows once per profile and scans only
+  registered evidence-link tables plus optional embedded `evidence_rows`
+  (non-evidence table rows are neither interpreted nor counted); evidence-free
+  node snapshots (dict payload, no evidence tables) and legacy pre-embedding
+  snapshots without `evidence_rows` are accepted. Missing/non-dict `tables`,
+  non-list tables/`evidence_rows`, non-dict/foreign-profile/malformed-uuid
+  evidence-bearing rows, or exceeding the 10,000 evidence-bearing-row scan cap
+  raise `TrashSnapshotUnreadable` (content-free). A profile-scoped sweep raises
+  before any delete and rolls back (zero deletions); the scheduled global sweep
+  isolates that failure per profile, leaves the affected profile's evidence
+  untouched for the cycle, sweeps other profiles normally, and logs one
+  content-free `evidence_sweep_failed error_type=TrashSnapshotUnreadable`
+  warning. A valid oversized snapshot therefore blocks only its own profile
+  until purged or expired. Every sweep and trash-writer transaction acquires the
+  transaction-scoped PostgreSQL advisory lock (`pg_advisory_xact_lock`; two
+  fixed keys derived from `STUD`/`TRAS`) first — available to the DML-only
+  application role without a new grant or DDL — and re-acquires it
+  unconditionally on every call/transaction (no Session marker; `SET LOCAL
+  lock_timeout` is applied each transaction): 2 s sweep wait, 5 s writer wait.
+  SQLite takes its database write lock at the same first point and has no
+  `SET LOCAL lock_timeout`/`statement_timeout`; it relies on the database write
+  lock and 30 s `PRAGMA busy_timeout`. The sweep holds the lock under a 15 s
+  elapsed deadline (remaining `statement_timeout` per statement on PostgreSQL)
+  and a 20-batch secondary cap; lock/statement timeouts (`55P03`/`57014`, SQLite
+  `database is locked`) roll back with zero committed deletions and raise
+  `TrashLockTimeout` (scheduler logs one content-free
+  `evidence_sweep_failed error_type=TrashLockTimeout`). Snapshot, persist,
+  restore and node-restore writers (including the node-restore subtree body)
+  take the same writer lock first; the same driver failures map through the
+  app-level handler to a fixed retryable 503 `trash_busy`
+  (`{"detail":{"code":"trash_busy","message":"trash temporarily busy","request_id":...}}`,
+  `Cache-Control: no-store`, no ids/db detail). Listing, expiry purge and
+  single-item purge intentionally take no lock because they only reduce
+  snapshot protection. Standalone orphan evidence is retained for the explicit
+  1-hour grace window (`EVIDENCE_STANDALONE_GRACE_SECONDS = 3600`, validated
+  non-negative non-bool int) before deletion; linked or trash-protected rows
+  keep priority. Candidate rows are locked (`FOR UPDATE` on PostgreSQL; SQLite
+  write-lock serialization), re-checked under lock, and link writers lock
+  evidence rows (`FOR KEY SHARE`, ordered by evidence id) without taking the
+  trash/deleted-items lock, so concurrent committed links are seen and skipped
+  without a lock cycle or cascade-deleted link.
+- **Operation ledger active-store retention (plan 116).** `operation_ledger` is
+  lifecycle class `operational`; `expires_at` is NOT NULL with no server
+  default and indexed (`ix_operation_ledger_expires_at`). Migration
+  `0050_operation_ledger_expires_at` adds it nullable, keyset-backfills existing
+  rows with `created_at + 7 days`, sets NOT NULL and creates the index;
+  downgrade drops the index and column. `evidence_ledger_retention_days`
+  (1..90, default 7) drives all six ledger write sites. The periodic scheduler
+  deletes expired rows by expiry only in deterministic `(expires_at, id)`
+  order, bounded to 500 rows per batch and 20 batches per cycle; failures log
+  one content-free `ledger_sweep_failed error_type=<class>` warning. An expired
+  row replays unchanged until purged; after purge the same
+  `client_operation_id` starts a fresh operation. Backups/exports and restored
+  copies can retain ledger rows past expiry; restore does not trigger an
+  immediate purge, and restored expired rows replay until the next scheduled
+  sweep prunes them. This is active-store operational retention, not
+  whole-system erasure; trash snapshots embed evidence rows (quote/MAC copies),
+  not ledger rows. Migration/rollback: deploy code and `alembic upgrade head`
+  together because old code omits NOT NULL `expires_at`; to roll back, stop the
+  app, downgrade to `0049_normalize_evidence_locator`, then run prior code
+  (expiry metadata and rows purged before rollback are lost, and backup restore
+  requires matching schema/version; MAC keys are untouched).
 - **Evidence retention downgrade, provenance reads and note/card idempotency.**
   `PATCH /api/v1/evidence/{id}/retention` downgrade-only (`excerpt` →
   `reference_only` → `redacted`) clears `quote`, `quote_mac`,
@@ -447,19 +595,26 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   `0049_normalize_evidence_locator` backfills existing JSON-`null` locators to
   SQL NULL on SQLite and PostgreSQL with no schema/DDL change. Clearing is
   irreversible and covers active stored fields only: independent copies,
-  exports, backups, existing trash snapshots, approvals and
-  `operation_ledger` rows are not erased, so no whole-system erasure is
-  claimed. Retention updates and note/card creates accept optional
-  `client_operation_id` and record keyed HMAC-SHA256 request MACs under
-  `evidence:request-mac:v1` in `operation_ledger` (`evidence.retention.update`,
-  `note.create`, `card.create`) with the canonical request payload (ordered
-  `evidence_ids` and all create fields included), key version, result
-  kind/id, savepoint unique-race rollback and fresh re-read; exact replays
-  return the current owned resource only when the MAC matches, changed
-  request bytes return 409 `operation_conflict`, wrong result kind/missing
-  results/cross-profile results return 409 `operation_unavailable`, legacy
-  callers without an operation id write no ledger row, and unavailable key
-  storage/unknown versions fail closed 503 `evidence_unavailable`.
+  exports, backups, existing trash snapshots, approvals and active
+  `operation_ledger` rows are not erased by a retention downgrade (expired
+  ledger rows are pruned by the active-store retention sweep, not by this
+  action), so no whole-system erasure is claimed. Retention updates and
+  note/card creates accept optional `client_operation_id` and record keyed
+  HMAC-SHA256 request MACs under the active `evidence:request-mac:<version>`
+  slot in `operation_ledger` (`evidence.retention.update`, `note.create`,
+  `card.create`) with the canonical request payload (ordered `evidence_ids`
+  and all create fields included); the ledger stores the MAC-version
+  metadata, result kind and result id. Writes use savepoint unique-race
+  rollback and fresh re-read; exact replays return the current owned resource
+  only when the MAC matches, changed request bytes return 409
+  `operation_conflict`, wrong result kind/missing results/cross-profile
+  results return 409 `operation_unavailable`, legacy callers without an
+  operation id write no ledger row, and unavailable key storage/unknown
+  versions fail closed 503 `evidence_unavailable`. Canonical operation bytes
+  are raw UTF-8 JSON with sorted keys and no UUID or Unicode normalization:
+  textual UUID case/hyphen variants and NFC/NFD text are distinct and conflict
+  409, while omitted optional fields and explicit null/empty lists
+  canonicalize identically and replay the same resource.
   Note/card resource creation, typed evidence links and the ledger row commit
   in one transaction and roll back together when a link fails. Note/card
   create Pydantic validation 422 responses keep the legacy sanitized list
@@ -502,6 +657,21 @@ Model output is **untrusted input**. The rules:
   ownership and quote/verification consistency before persistence. Persona
   overlays never re-enable tools (`bound_tool_keys=frozenset()`,
   `native_tools=False`, executor skipped).
+- **Sanitizer and target-validation parity (plan 116).** Assembled exercise
+  context blocks pass through the same `sanitize_untrusted_prompt_text` seam as
+  notes and registry sources; marker-run neutralization covers contiguous and
+  whitespace/Cf-separated runs of three or more `<`/`>` markers after Cf
+  stripping, while `escape_prompt_angles` escapes every `<`. The frontend
+  selection label sanitizer mirrors NFKC/Cf stripping and separated-angle
+  neutralization. `validate_evidence_targets` normalizes malformed UUIDs and
+  rejects foreign, missing or malformed material, note and anchor targets with
+  hidden `EvidenceNotFound` (no target echo); `create_material_excerpt_evidence`
+  calls it and retains the course ownership check. Foreign or malformed
+  `evidence_ids` on a non-approval send map to hidden 404
+  `evidence_not_found` with no message/job created; preview foreign/malformed
+  ids keep the hidden 404. Approval-bound sends reject invalid targets earlier
+  as 409/422, so future server-resolved writers accepting note or anchor
+  targets must call the same validator before persisting evidence rows.
 - The chat's math calculator runs deterministic SymPy evaluation with guards,
   not arbitrary code execution; grading never trusts the model's verdict (see
   [math-verification.md](math-verification.md)).
@@ -638,12 +808,37 @@ data (blobs, database rows) is deleted by either change.
   on failed background refetch, and a discreet non-404 retry with no raw
   detail; quote/link and card-creation actions invalidate the matching
   provenance query and only the current review card is fetched.
+- **Fail-closed save-sheet/provenance hardening (plan 116).** The independent
+  truth `GET /evidence/{id}` uses a 10 s timeout owned by the request (the
+  timer is cleared only in `finally` after settlement and deliberately not tied
+  to component unmount, so a hung truth fetch still times out and purges caches
+  after unmount); refresh `GET` failures, timeouts and mounted aborts fail
+  closed rather than returning early. Frontend retention rank direction is
+  explicit (`excerpt=0, reference_only=1, redacted=2`): truth is confirmed only
+  when it matches the evidence id and its rank is at least the requested
+  target rank; only then are caches/state synced. Older/lower-rank or
+  unconfirmed truth fails closed. Fail-closed purge registers a per-QueryClient
+  sanitized override (`failClosedEvidence` strips quote, truncation/bytes,
+  locator and verification state) before cancelling/purging caches, and note,
+  card and chat-message refetch sanitizers apply it to raw, `{links}`,
+  message-array and `{pages}` caches; successful confirmed sync clears the
+  override. `EvidenceChips` keeps the active dialog mounted over a sanitized
+  retained snapshot even when the link list becomes empty (single-link path),
+  showing a persistent inline `role="alert"` with localized errors and Retry
+  and restoring focus; `ProvenanceBody` shows the unavailable+Retry state for
+  non-hidden 404 errors even with empty links while hidden 404 stays empty. No
+  raw server detail/message, `client_operation_id`, quote or locator appears in
+  DOM/ARIA; only the request id may appear in the existing details disclosure.
+  Legacy void return props were removed from the selection/quote handlers and
+  callers typecheck.
 - **Out of app control / remaining limits:** OS screenshots/recording, clipboard
   managers and device-level capture are outside the application's control; this
   layer does not claim to prevent them. Retention clearing applies to active
   stored fields only: backups, exports, trash snapshots and independent copies
-  are not erased. The `operation_ledger` purge window and remote MCP remain
-  open follow-ups.
+  are not erased. The `operation_ledger` active-store expiry/purge is
+  implemented by the plan 116 sweep (see “Operation ledger active-store
+  retention”); remote MCP and H0 external-client work remain deferred behind
+  `B-REMOTE-MCP` and plans 235/240/243.
 
 ## Network surface & access roots
 

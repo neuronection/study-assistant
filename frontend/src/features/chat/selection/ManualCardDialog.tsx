@@ -68,10 +68,11 @@ export function ManualCardDialog({
   const retentionHelpId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const originRef = useRef<HTMLElement | null>(null)
+  const sourceCourseId = source?.courseId ?? null
   const [front, setFront] = useState('')
   const [back, setBack] = useState('')
   const [retention, setRetention] = useState<EvidenceRetention>('excerpt')
-  const [courseId, setCourseId] = useState<string | null>(null)
+  const [courseId, setCourseId] = useState<string | null>(sourceCourseId)
   const [nodeId, setNodeId] = useState<string | null>(null)
   const [phase, setPhase] = useState<Phase>('form')
   const [errorCode, setErrorCode] = useState<string | null>(null)
@@ -106,7 +107,6 @@ export function ManualCardDialog({
   const existingEvidenceId = existingEvidence?.id ?? null
   const existingEvidenceQuote = existingEvidence?.quote ?? null
   const existingEvidenceLabel = existingEvidence?.safe_label ?? null
-  const sourceCourseId = source?.courseId ?? null
   const sourceNodeId = source?.nodeId ?? null
   const sourceTitle = source?.title ?? null
 
@@ -156,14 +156,14 @@ export function ManualCardDialog({
   ])
 
   useEffect(() => {
-    if (!open || courseId !== null) {
+    if (!open || courseId !== null || sourceCourseId !== null) {
       return
     }
     const first = courses.data?.[0]?.id ?? null
     if (first !== null) {
       setCourseId(first)
     }
-  }, [open, courseId, courses.data])
+  }, [open, courseId, courses.data, sourceCourseId])
 
   const restoreFocus = () => {
     const origin = originRef.current

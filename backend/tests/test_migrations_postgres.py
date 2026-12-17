@@ -13,6 +13,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -21,7 +22,7 @@ from alembic.script import ScriptDirectory
 from filelock import FileLock
 from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.engine import Engine, RowMapping, make_url
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -32,19 +33,30 @@ from app.domain.models import (
     ChatSession,
     Chunk,
     Course,
+    DeletedItem,
     Extraction,
     Material,
     Note,
     NoteEvidence,
+    OperationLedger,
     Profile,
     StudyEvidence,
     User,
     VectorSpace,
 )
+from app.services.platform import evidence as evidence_service
+from app.services.platform import trash
 from app.services.platform.evidence import (
+    TRASH_EVIDENCE_LOCK_KEY_1,
+    TRASH_EVIDENCE_LOCK_KEY_2,
+    TRASH_EVIDENCE_LOCK_TIMEOUT_MS,
     EvidenceNotFound,
+    TrashBusyError,
+    TrashLockTimeout,
+    acquire_trash_evidence_lock,
     link_note_evidence,
     purge_orphan_evidence,
+    run_orphan_evidence_sweep,
     update_evidence_retention,
 )
 from app.storage import vectors
@@ -775,6 +787,7 @@ def test_study_evidence_migration_round_trip() -> None:
         assert columns["safe_label"]["is_nullable"] == "NO"
         assert _columns(engine, "chat_messages")["profile_id"]["is_nullable"] == "YES"
         assert _columns(engine, "operation_ledger")["request_mac_version"]["is_nullable"] == "NO"
+        assert _columns(engine, "operation_ledger")["expires_at"]["is_nullable"] == "NO"
         for table in ("chat_message_evidence", "note_evidence", "card_evidence"):
             assert _columns(engine, table)["handle"]["is_nullable"] == "NO"
         with engine.connect() as conn:
@@ -1112,7 +1125,9 @@ def test_evidence_sweep_lock_ordering_on_postgres() -> None:
 
         def sweep_while_link_open() -> None:
             with factory() as db:
-                sweep_result["deleted"] = purge_orphan_evidence(db, profile_id=profile_id)
+                sweep_result["deleted"] = purge_orphan_evidence(
+                    db, profile_id=profile_id, grace_seconds=0
+                )
                 db.commit()
 
         sweep_thread = threading.Thread(target=sweep_while_link_open)
@@ -1172,6 +1187,7 @@ def test_evidence_sweep_lock_ordering_on_postgres() -> None:
                     link_result["status"] = "not_found"
 
         with factory() as sweep_db:
+            acquire_trash_evidence_lock(sweep_db, timeout_ms=TRASH_EVIDENCE_LOCK_TIMEOUT_MS)
             locked = sweep_db.scalar(
                 select(StudyEvidence).where(StudyEvidence.id == evidence_two_id).with_for_update()
             )
@@ -1191,3 +1207,672 @@ def test_evidence_sweep_lock_ordering_on_postgres() -> None:
                 list(db.scalars(select(NoteEvidence).where(NoteEvidence.note_id == note_two_id)))
                 == []
             )
+
+
+def _seed_profile_pg(engine: Engine, *, prefix: str = "pg") -> tuple[str, str]:
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as session:
+        user = User(email=f"{prefix}-{uuid.uuid4().hex[:8]}@test.local", password_hash=None)
+        session.add(user)
+        session.flush()
+        profile = Profile(user_id=user.id, name="Default", is_default=True)
+        session.add(profile)
+        session.commit()
+        return str(user.id), str(profile.id)
+
+
+def _seed_evidence_pg(
+    session: Any,
+    *,
+    profile_id: str,
+    label: str,
+    created_at: datetime | None = None,
+) -> StudyEvidence:
+    row = StudyEvidence(
+        profile_id=profile_id,
+        evidence_kind="paste",
+        safe_label=label,
+        retention="excerpt",
+        quote=f"{label} quote",
+        locator_schema_version=1,
+        created_via="study_ui",
+        **({"created_at": created_at} if created_at is not None else {}),
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def test_migration_0050_backfills_prev_head_rows_and_round_trip_postgres() -> None:
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "0049_normalize_evidence_locator")
+        assert "expires_at" not in _columns(engine, "operation_ledger")
+        _user_id, profile_id = _seed_profile_pg(engine, prefix="pg-0050")
+        old_created = datetime.now(UTC) - timedelta(days=10)
+        recent_created = datetime.now(UTC) - timedelta(days=1)
+        with engine.begin() as conn:
+            insert_ledger = text(
+                "INSERT INTO operation_ledger "
+                "(id, profile_id, action, client_operation_id, request_digest, status, "
+                " result_kind, result_id, created_at) "
+                "VALUES (:id, :profile_id, 'evidence.create', :client_operation_id, "
+                " :request_digest, 'completed', 'evidence', :result_id, :created_at)"
+            )
+            for op_id, created_at in (
+                ("pg-legacy-old-op", old_created),
+                ("pg-legacy-recent-op", recent_created),
+            ):
+                conn.execute(
+                    insert_ledger,
+                    {
+                        "id": uuid.uuid4(),
+                        "profile_id": uuid.UUID(profile_id),
+                        "client_operation_id": op_id,
+                        "request_digest": "0" * 64,
+                        "result_id": uuid.uuid4(),
+                        "created_at": created_at,
+                    },
+                )
+            conn.execute(
+                insert_ledger,
+                [
+                    {
+                        "id": uuid.uuid4(),
+                        "profile_id": uuid.UUID(profile_id),
+                        "client_operation_id": f"pg-legacy-filler-{index:03d}",
+                        "request_digest": "0" * 64,
+                        "result_id": uuid.uuid4(),
+                        "created_at": recent_created + timedelta(seconds=index),
+                    }
+                    for index in range(500)
+                ],
+            )
+        command.upgrade(alembic_cfg, "head")
+        assert _columns(engine, "operation_ledger")["expires_at"]["is_nullable"] == "NO"
+        rows = _rows(
+            engine,
+            "SELECT client_operation_id, created_at, expires_at FROM operation_ledger",
+        )
+        assert len(rows) == 502
+        by_id = {str(row["client_operation_id"]): row for row in rows}
+        for row in rows:
+            created = row["created_at"]
+            expires = row["expires_at"]
+            assert isinstance(created, datetime) and isinstance(expires, datetime)
+            assert expires - created == timedelta(days=7)
+        for op_id in ("pg-legacy-old-op", "pg-legacy-recent-op"):
+            created = by_id[op_id]["created_at"]
+            expires = by_id[op_id]["expires_at"]
+            assert isinstance(created, datetime) and isinstance(expires, datetime)
+            assert expires - created == timedelta(days=7)
+        assert by_id["pg-legacy-old-op"]["expires_at"] < datetime.now(UTC)
+        assert by_id["pg-legacy-recent-op"]["expires_at"] > datetime.now(UTC)
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM pg_indexes "
+                "WHERE indexname = 'ix_operation_ledger_expires_at'",
+            )
+            == 1
+        )
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO operation_ledger "
+                    "(id, profile_id, action, client_operation_id, request_digest, status, "
+                    " result_kind, result_id, created_at) "
+                    "VALUES (:id, :profile_id, 'evidence.create', 'missing-expiry', "
+                    " :request_digest, 'completed', 'evidence', :result_id, :created_at)"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "profile_id": uuid.UUID(profile_id),
+                    "request_digest": "0" * 64,
+                    "result_id": uuid.uuid4(),
+                    "created_at": recent_created,
+                },
+            )
+        command.downgrade(alembic_cfg, "0049_normalize_evidence_locator")
+        assert "expires_at" not in _columns(engine, "operation_ledger")
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM pg_indexes "
+                "WHERE indexname = 'ix_operation_ledger_expires_at'",
+            )
+            == 0
+        )
+        command.upgrade(alembic_cfg, "head")
+        assert "expires_at" in _columns(engine, "operation_ledger")
+
+
+def test_evidence_sweep_advisory_lock_runs_under_dml_only_role() -> None:
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        _user_id, profile_id = _seed_profile_pg(engine, prefix="pg-dml")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        with factory() as session:
+            orphan = _seed_evidence_pg(session, profile_id=profile_id, label="DML role orphan")
+            orphan_id = orphan.id
+            session.commit()
+        role = f"sa_dml_{uuid.uuid4().hex[:8]}"
+        with engine.begin() as conn:
+            conn.execute(text(f'CREATE ROLE "{role}" NOLOGIN'))
+        try:
+            with engine.begin() as conn:
+                conn.execute(text(f'GRANT USAGE ON SCHEMA public TO "{role}"'))
+                conn.execute(
+                    text(
+                        f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public "
+                        f'TO "{role}"'
+                    )
+                )
+                conn.execute(
+                    text(f'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "{role}"')
+                )
+            assert (
+                _scalar(
+                    engine,
+                    "SELECT tableowner FROM pg_tables "
+                    "WHERE schemaname = 'public' AND tablename = 'deleted_items'",
+                )
+                != role
+            )
+            with factory() as db:
+                db.execute(text(f'SET ROLE "{role}"'))
+                assert db.scalar(text("SELECT current_user")) == role
+                assert db.scalar(
+                    text("SELECT has_table_privilege(current_user, 'deleted_items', 'UPDATE')")
+                )
+                assert db.scalar(
+                    text("SELECT has_table_privilege(current_user, 'deleted_items', 'SELECT')")
+                )
+                assert purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0) == 1
+                item_id = trash.persist(
+                    db,
+                    "node",
+                    "DML role snapshot",
+                    profile_id,
+                    {"nodes": []},
+                )
+                db.commit()
+                assert item_id
+                assert db.get(StudyEvidence, orphan_id) is None
+        finally:
+            with engine.begin() as conn:
+                conn.execute(text(f'DROP OWNED BY "{role}"'))
+                conn.execute(text(f'DROP ROLE "{role}"'))
+
+
+def test_evidence_sweep_lock_timeout_fails_closed_without_deletions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FakeOrig(Exception):
+        def __init__(self, *, sqlstate: str) -> None:
+            super().__init__("timeout")
+            self.sqlstate = sqlstate
+
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        _user_id, profile_id = _seed_profile_pg(engine, prefix="pg-timeout")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        with factory() as session:
+            orphan = _seed_evidence_pg(session, profile_id=profile_id, label="Timeout orphan")
+            orphan_id = orphan.id
+            session.commit()
+        holder = engine.connect()
+        transaction = holder.begin()
+        try:
+            holder.execute(
+                text("SELECT pg_advisory_xact_lock(:key1, :key2)"),
+                {"key1": TRASH_EVIDENCE_LOCK_KEY_1, "key2": TRASH_EVIDENCE_LOCK_KEY_2},
+            )
+            monkeypatch.setattr(evidence_service, "TRASH_EVIDENCE_LOCK_TIMEOUT_MS", 100)
+            started = time.monotonic()
+            with factory() as session, pytest.raises(TrashLockTimeout):
+                purge_orphan_evidence(session, profile_id=profile_id, grace_seconds=0)
+            assert time.monotonic() - started < 5
+            with factory() as session:
+                assert session.get(StudyEvidence, orphan_id) is not None
+        finally:
+            transaction.rollback()
+            holder.close()
+        monkeypatch.setattr(
+            evidence_service,
+            "collect_trash_referenced_evidence_ids",
+            lambda session, *, profile_id=None: (_ for _ in ()).throw(
+                OperationalError("SELECT 1", {}, _FakeOrig(sqlstate="57014"))
+            ),
+        )
+        with factory() as session, pytest.raises(TrashLockTimeout):
+            purge_orphan_evidence(session, profile_id=profile_id, grace_seconds=0)
+        with factory() as session:
+            assert session.get(StudyEvidence, orphan_id) is not None
+
+
+def test_trash_writer_lock_timeout_maps_to_trash_busy_postgres(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        _user_id, profile_id = _seed_profile_pg(engine, prefix="pg-writer-timeout")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        holder = engine.connect()
+        transaction = holder.begin()
+        try:
+            holder.execute(
+                text("SELECT pg_advisory_xact_lock(:key1, :key2)"),
+                {"key1": TRASH_EVIDENCE_LOCK_KEY_1, "key2": TRASH_EVIDENCE_LOCK_KEY_2},
+            )
+            monkeypatch.setattr(trash, "TRASH_EVIDENCE_WRITER_LOCK_TIMEOUT_MS", 100)
+            started = time.monotonic()
+            with factory() as session, pytest.raises(TrashBusyError):
+                trash.persist(session, "node", "Busy PG writer", profile_id, {"nodes": []})
+            assert time.monotonic() - started < 5
+        finally:
+            transaction.rollback()
+            holder.close()
+        with factory() as session:
+            item_id = trash.persist(
+                session, "node", "Released PG writer", profile_id, {"nodes": []}
+            )
+            session.commit()
+            assert item_id
+
+
+def test_evidence_sweep_isolates_unreadable_snapshot_per_profile_postgres() -> None:
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        _user_a, profile_a = _seed_profile_pg(engine, prefix="pg-isolate-a")
+        _user_b, profile_b = _seed_profile_pg(engine, prefix="pg-isolate-b")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        old = datetime.now(UTC) - timedelta(hours=2)
+        now = datetime.now(UTC)
+        with factory() as session:
+            orphan_a = _seed_evidence_pg(
+                session, profile_id=profile_a, label="PG bad snapshot orphan A", created_at=old
+            )
+            orphan_b = _seed_evidence_pg(
+                session, profile_id=profile_b, label="PG sweepable orphan B", created_at=old
+            )
+            orphan_a_id, orphan_b_id = orphan_a.id, orphan_b.id
+            session.add(
+                DeletedItem(
+                    profile_id=profile_a,
+                    entity_type="note",
+                    title="PG malformed snapshot",
+                    payload={"tables": "bad"},
+                    deleted_at=now,
+                    purge_after=now + timedelta(days=1),
+                )
+            )
+            session.commit()
+        assert run_orphan_evidence_sweep(factory, grace_seconds=0) == 1
+        with factory() as session:
+            assert session.get(StudyEvidence, orphan_a_id) is not None
+            assert session.get(StudyEvidence, orphan_b_id) is None
+
+
+def test_trash_evidence_lock_reacquires_each_transaction_on_same_session() -> None:
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        with factory() as session:
+            acquire_trash_evidence_lock(session, timeout_ms=1234)
+            assert session.execute(text("SHOW lock_timeout")).scalar_one() == "1234ms"
+            with engine.connect() as other:
+                assert (
+                    other.execute(
+                        text("SELECT pg_try_advisory_xact_lock(:key1, :key2)"),
+                        {"key1": TRASH_EVIDENCE_LOCK_KEY_1, "key2": TRASH_EVIDENCE_LOCK_KEY_2},
+                    ).scalar_one()
+                    is False
+                )
+                other.rollback()
+            session.commit()
+
+            acquire_trash_evidence_lock(session, timeout_ms=4321)
+            assert session.execute(text("SHOW lock_timeout")).scalar_one() == "4321ms"
+            with engine.connect() as other:
+                assert (
+                    other.execute(
+                        text("SELECT pg_try_advisory_xact_lock(:key1, :key2)"),
+                        {"key1": TRASH_EVIDENCE_LOCK_KEY_1, "key2": TRASH_EVIDENCE_LOCK_KEY_2},
+                    ).scalar_one()
+                    is False
+                )
+                other.rollback()
+            session.commit()
+
+
+def _seed_note_evidence_pg(engine: Engine, *, prefix: str) -> dict[str, Any]:
+    _user_id, profile_id = _seed_profile_pg(engine, prefix=prefix)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as session:
+        course = Course(profile_id=profile_id, title="PG trash lock")
+        session.add(course)
+        session.flush()
+        note = Note(
+            profile_id=profile_id,
+            course_id=course.id,
+            title="PG trash lock note",
+            body=[{"type": "text", "md": "Body"}],
+        )
+        session.add(note)
+        session.flush()
+        evidence = _seed_evidence_pg(session, profile_id=profile_id, label="PG lock evidence")
+        session.flush()
+        link_note_evidence(
+            session,
+            profile_id=profile_id,
+            note_id=note.id,
+            evidence_ids=[evidence.id],
+        )
+        session.commit()
+        return {
+            "profile_id": profile_id,
+            "course_id": course.id,
+            "note_id": note.id,
+            "evidence_id": evidence.id,
+        }
+
+
+def test_trash_snapshot_vs_sweep_no_deadlock_on_postgres(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        seeded = _seed_note_evidence_pg(engine, prefix="pg-snap-deadlock")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        monkeypatch.setattr(evidence_service, "TRASH_EVIDENCE_LOCK_TIMEOUT_MS", 100)
+        original_serialize = trash._serialize
+        entered = threading.Event()
+        release = threading.Event()
+
+        def blocking_serialize(
+            session: Any, entity_type: str, root_id: str, profile_id: str
+        ) -> dict[str, Any]:
+            entered.set()
+            assert release.wait(15)
+            return original_serialize(session, entity_type, root_id, profile_id)
+
+        monkeypatch.setattr(trash, "_serialize", blocking_serialize)
+        snapshot_result: dict[str, Any] = {}
+
+        def take_snapshot() -> None:
+            try:
+                with factory() as db:
+                    snapshot_result["id"] = trash.snapshot(
+                        db,
+                        "note",
+                        seeded["note_id"],
+                        "PG snapshot",
+                        seeded["profile_id"],
+                    )
+                    db.commit()
+            except Exception as error:  # surfaced by assertion below
+                snapshot_result["error"] = repr(error)
+
+        snapshot_thread = threading.Thread(target=take_snapshot)
+        snapshot_thread.start()
+        assert entered.wait(15)
+        sweep_result: dict[str, Any] = {}
+
+        def sweep_while_snapshot_held() -> None:
+            try:
+                with factory() as db:
+                    sweep_result["deleted"] = purge_orphan_evidence(
+                        db,
+                        profile_id=seeded["profile_id"],
+                        grace_seconds=0,
+                    )
+                    db.commit()
+            except TrashLockTimeout:
+                sweep_result["timeout"] = True
+            except Exception as error:  # surfaced by assertion below
+                sweep_result["error"] = repr(error)
+
+        sweep_thread = threading.Thread(target=sweep_while_snapshot_held)
+        sweep_thread.start()
+        sweep_thread.join(timeout=20)
+        assert not sweep_thread.is_alive()
+        release.set()
+        snapshot_thread.join(timeout=20)
+        assert not snapshot_thread.is_alive()
+        assert "error" not in snapshot_result
+        assert snapshot_result.get("id")
+        assert "error" not in sweep_result
+        assert sweep_result.get("timeout") is True or sweep_result.get("deleted") == 0
+        with factory() as db:
+            assert db.get(StudyEvidence, seeded["evidence_id"]) is not None
+            assert db.get(DeletedItem, snapshot_result["id"]) is not None
+        with factory() as db:
+            assert purge_orphan_evidence(db, profile_id=seeded["profile_id"], grace_seconds=0) == 0
+            db.commit()
+            assert db.get(StudyEvidence, seeded["evidence_id"]) is not None
+
+
+def test_trash_restore_vs_sweep_no_deadlock_on_postgres(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        seeded = _seed_note_evidence_pg(engine, prefix="pg-restore-deadlock")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        with factory() as db:
+            item_id = trash.snapshot(
+                db,
+                "note",
+                seeded["note_id"],
+                "PG restore snapshot",
+                seeded["profile_id"],
+            )
+            db.commit()
+            note = db.get(Note, seeded["note_id"])
+            assert note is not None
+            db.delete(note)
+            db.commit()
+        monkeypatch.setattr(evidence_service, "TRASH_EVIDENCE_LOCK_TIMEOUT_MS", 100)
+        original_validate = trash._validate_snapshot_evidence_links
+        entered = threading.Event()
+        release = threading.Event()
+
+        def blocking_validate(session: Any, payload: dict[str, Any], profile_id: str) -> None:
+            entered.set()
+            assert release.wait(15)
+            original_validate(session, payload, profile_id)
+
+        monkeypatch.setattr(trash, "_validate_snapshot_evidence_links", blocking_validate)
+        restore_result: dict[str, Any] = {}
+
+        def restore_item() -> None:
+            try:
+                with factory() as db:
+                    item = db.get(DeletedItem, item_id)
+                    assert item is not None
+                    restore_result["entity_type"] = trash.restore(db, item)
+                    db.commit()
+            except Exception as error:  # surfaced by assertion below
+                restore_result["error"] = repr(error)
+
+        restore_thread = threading.Thread(target=restore_item)
+        restore_thread.start()
+        assert entered.wait(15)
+        sweep_result: dict[str, Any] = {}
+
+        def sweep_while_restore_held() -> None:
+            try:
+                with factory() as db:
+                    sweep_result["deleted"] = purge_orphan_evidence(
+                        db,
+                        profile_id=seeded["profile_id"],
+                        grace_seconds=0,
+                    )
+                    db.commit()
+            except TrashLockTimeout:
+                sweep_result["timeout"] = True
+            except Exception as error:  # surfaced by assertion below
+                sweep_result["error"] = repr(error)
+
+        sweep_thread = threading.Thread(target=sweep_while_restore_held)
+        sweep_thread.start()
+        sweep_thread.join(timeout=20)
+        assert not sweep_thread.is_alive()
+        release.set()
+        restore_thread.join(timeout=20)
+        assert not restore_thread.is_alive()
+        assert "error" not in restore_result
+        assert restore_result.get("entity_type") == "note"
+        assert "error" not in sweep_result
+        assert sweep_result.get("timeout") is True or sweep_result.get("deleted") == 0
+        with factory() as db:
+            assert db.get(StudyEvidence, seeded["evidence_id"]) is not None
+            assert db.get(Note, seeded["note_id"]) is not None
+            links = list(
+                db.scalars(select(NoteEvidence).where(NoteEvidence.note_id == seeded["note_id"]))
+            )
+            assert [link.evidence_id for link in links] == [seeded["evidence_id"]]
+
+
+def test_mac_rotation_census_queries_cover_ledger_evidence_and_trash_payloads_postgres() -> None:
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        _user_id, profile_id = _seed_profile_pg(engine, prefix="pg-census")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        now = datetime.now(UTC)
+        with factory() as session:
+            for index, version in enumerate(("v1", "v1", "v2")):
+                session.add(
+                    OperationLedger(
+                        profile_id=profile_id,
+                        action="evidence.create",
+                        client_operation_id=f"pg-census-op-{index}",
+                        request_digest="0" * 64,
+                        request_mac_version=version,
+                        status="completed",
+                        result_kind="evidence",
+                        result_id=str(uuid.uuid4()),
+                        expires_at=now + timedelta(days=7),
+                    )
+                )
+            for version in ("v1", "v1", "v2"):
+                session.add(
+                    StudyEvidence(
+                        profile_id=profile_id,
+                        evidence_kind="paste",
+                        safe_label=f"PG census {version}",
+                        retention="excerpt",
+                        quote="Census quote",
+                        quote_mac="0" * 64,
+                        mac_key_version=version,
+                        locator_schema_version=1,
+                        created_via="study_ui",
+                    )
+                )
+            session.add(
+                StudyEvidence(
+                    profile_id=profile_id,
+                    evidence_kind="paste",
+                    safe_label="PG census null",
+                    retention="excerpt",
+                    quote="No mac",
+                    quote_mac=None,
+                    mac_key_version=None,
+                    locator_schema_version=1,
+                    created_via="study_ui",
+                )
+            )
+            session.add_all(
+                [
+                    DeletedItem(
+                        profile_id=profile_id,
+                        entity_type="note",
+                        title="PG census active",
+                        payload={
+                            "tables": {},
+                            "evidence_rows": [
+                                {
+                                    "id": str(uuid.uuid4()),
+                                    "profile_id": profile_id,
+                                    "mac_key_version": "v1",
+                                },
+                                {
+                                    "id": str(uuid.uuid4()),
+                                    "profile_id": profile_id,
+                                    "mac_key_version": "v2",
+                                },
+                            ],
+                        },
+                        deleted_at=now,
+                        purge_after=now + timedelta(days=7),
+                    ),
+                    DeletedItem(
+                        profile_id=profile_id,
+                        entity_type="note",
+                        title="PG census non-array",
+                        payload={"tables": {}, "evidence_rows": "not-an-array"},
+                        deleted_at=now,
+                        purge_after=now + timedelta(days=7),
+                    ),
+                    DeletedItem(
+                        profile_id=profile_id,
+                        entity_type="node",
+                        title="PG census missing",
+                        payload={"nodes": []},
+                        deleted_at=now,
+                        purge_after=now + timedelta(days=7),
+                    ),
+                    DeletedItem(
+                        profile_id=profile_id,
+                        entity_type="note",
+                        title="PG census expired",
+                        payload={
+                            "tables": {},
+                            "evidence_rows": [
+                                {
+                                    "id": str(uuid.uuid4()),
+                                    "profile_id": profile_id,
+                                    "mac_key_version": "v1",
+                                }
+                            ],
+                        },
+                        deleted_at=now - timedelta(days=10),
+                        purge_after=now - timedelta(days=1),
+                    ),
+                ]
+            )
+            session.commit()
+        with engine.connect() as conn:
+            ledger_counts = {
+                str(row[0]): int(row[1])
+                for row in conn.execute(
+                    text(
+                        "SELECT request_mac_version, count(*) FROM operation_ledger "
+                        "GROUP BY request_mac_version"
+                    )
+                )
+            }
+            evidence_counts = {
+                str(row[0]): int(row[1])
+                for row in conn.execute(
+                    text(
+                        "SELECT mac_key_version, count(*) FROM study_evidence "
+                        "WHERE mac_key_version IS NOT NULL GROUP BY mac_key_version"
+                    )
+                )
+            }
+            trash_counts = {
+                str(row[0]): int(row[1])
+                for row in conn.execute(
+                    text(
+                        "SELECT v, count(*) FROM deleted_items, LATERAL json_array_elements("
+                        "CASE WHEN json_typeof(payload->'evidence_rows') = 'array' "
+                        "THEN payload->'evidence_rows' ELSE '[]'::json END) r, "
+                        "LATERAL (SELECT r->>'mac_key_version' AS v) s "
+                        "WHERE purge_after > now() AND v IS NOT NULL GROUP BY v"
+                    )
+                )
+            }
+        assert ledger_counts == {"v1": 2, "v2": 1}
+        assert evidence_counts == {"v1": 2, "v2": 1}
+        assert trash_counts == {"v1": 1, "v2": 1}

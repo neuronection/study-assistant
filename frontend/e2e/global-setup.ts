@@ -1,5 +1,15 @@
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, openSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,6 +19,55 @@ const ROOT = path.resolve(FRONTEND, '..')
 const BACKEND = path.join(ROOT, 'backend')
 const STATE_FILE = path.join(FRONTEND, 'e2e', '.state.json')
 const AUTH_STATE_FILE = path.join(FRONTEND, 'e2e', '.auth-state.json')
+const TEST_RESULTS = path.join(FRONTEND, 'test-results')
+
+function requireEnv(name: string): string {
+  const value = process.env[name]
+  if (!value) {
+    throw new Error(`e2e setup requires ${name} (set by playwright.config.ts)`)
+  }
+  return value
+}
+
+function requireWithinRealDir(parentReal: string, candidate: string, label: string): void {
+  const candidateReal = realpathSync(candidate)
+  const relative = path.relative(parentReal, candidateReal)
+  if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error(
+      `${label} must live under ${parentReal} (resolved ${candidateReal}): ${candidate}`,
+    )
+  }
+}
+
+function pathExists(candidate: string): boolean {
+  try {
+    lstatSync(candidate)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function sanitizedBaseEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue
+    if (
+      key.toLowerCase().startsWith('sa_') ||
+      key === 'PYTHON_KEYRING_BACKEND' ||
+      key === 'E2E_RUN_DIR'
+    ) {
+      continue
+    }
+    env[key] = value
+  }
+  return env
+}
+
+function writePrivateJson(file: string, value: unknown): void {
+  writeFileSync(file, JSON.stringify(value), { encoding: 'utf8', mode: 0o600 })
+  chmodSync(file, 0o600)
+}
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -51,14 +110,84 @@ async function run(command: string, args: string[], cwd: string): Promise<void> 
 }
 
 export default async function setup() {
+  // The config owns the fresh per-run directory and environment. Validate all
+  // paths are inside it and that the backend DB URL is a SQLite file under the
+  // temp data dir so a stray inherited SA_DATABASE_URL/SA_DB_* can never make
+  // this run touch a developer's real Study database.
+  const runDir = path.resolve(requireEnv('E2E_RUN_DIR'))
+  const dataDir = path.resolve(requireEnv('SA_DATA_DIR'))
+  const configDir = path.resolve(requireEnv('SA_CONFIG_DIR'))
+  const envFile = path.resolve(requireEnv('SA_ENV_FILE'))
+  const databaseUrl = requireEnv('SA_DATABASE_URL')
+  if (process.env.SA_APP_ENV !== 'test') {
+    throw new Error(`e2e setup requires SA_APP_ENV=test, got ${process.env.SA_APP_ENV ?? ''}`)
+  }
+  // Realpath containment: a symlink inside tmp (or inside the run root) must
+  // not redirect synthetic config/data/env/DB writes outside the temp tree.
+  const tmpRootReal = realpathSync(os.tmpdir())
+  const runDirReal = realpathSync(runDir)
+  requireWithinRealDir(tmpRootReal, runDirReal, 'E2E_RUN_DIR')
+  requireWithinRealDir(runDirReal, dataDir, 'SA_DATA_DIR')
+  requireWithinRealDir(runDirReal, configDir, 'SA_CONFIG_DIR')
+  requireWithinRealDir(runDirReal, envFile, 'SA_ENV_FILE')
+  const dataDirReal = realpathSync(dataDir)
+  if (!existsSync(envFile) || readFileSync(envFile, 'utf8') !== '') {
+    throw new Error('e2e setup requires an empty SA_ENV_FILE to block .env discovery')
+  }
+  if (!databaseUrl.startsWith('sqlite:///')) {
+    throw new Error('e2e setup requires a SQLite SA_DATABASE_URL')
+  }
+  const databaseFile = path.resolve(databaseUrl.slice('sqlite:///'.length))
+  if (realpathSync(path.dirname(databaseFile)) !== dataDirReal) {
+    throw new Error(`e2e database ${databaseFile} must live in e2e data dir ${dataDir}`)
+  }
+  if (pathExists(databaseFile)) {
+    throw new Error(
+      `e2e setup requires a fresh SQLite database, but ${databaseFile} already exists`,
+    )
+  }
+
+  // Clean stale synthetic state/logs before every run (plan 116 §4.6).
+  rmSync(STATE_FILE, { force: true })
+  rmSync(AUTH_STATE_FILE, { force: true })
+  rmSync(TEST_RESULTS, { recursive: true, force: true })
+  mkdirSync(TEST_RESULTS, { recursive: true, mode: 0o700 })
+  const baseChildEnv = sanitizedBaseEnv()
+  const backendEnv: NodeJS.ProcessEnv = {
+    ...baseChildEnv,
+    E2E_RUN_DIR: runDir,
+    SA_APP_ENV: 'test',
+    SA_ENV_FILE: envFile,
+    SA_DATA_DIR: dataDir,
+    SA_CONFIG_DIR: configDir,
+    SA_DATABASE_URL: databaseUrl,
+    // Plan 21: the e2e suite drives chat/material flows far harder
+    // than the per-minute ceilings allow (career's run-e2e.sh has the
+    // same contract — limits are unit-pinned, not e2e-pinned).
+    SA_RATELIMIT_ENABLED: 'false',
+    SA_RATELIMIT_AI: '0',
+    PYTHON_KEYRING_BACKEND: 'keyring.backends.null.Keyring',
+  }
+
+  const saveState = (extra: Record<string, unknown>): void => {
+    writePrivateJson(STATE_FILE, {
+      runDir,
+      dataDir,
+      configDir,
+      databaseUrl,
+      ...extra,
+    })
+  }
+  // Record the per-run temp paths before spawning so teardown can clean up even
+  // if a later bootstrap step fails.
+  saveState({})
+
   const backendPort = await freePort()
   const mockPort = await freePort()
-  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'sa-e2e-'))
-  mkdirSync(path.join(FRONTEND, 'test-results'), { recursive: true })
 
   await run('pnpm', ['build'], FRONTEND)
 
-  const mockLog = openSync(path.join(FRONTEND, 'test-results', 'mock-provider.log'), 'a')
+  const mockLog = openSync(path.join(TEST_RESULTS, 'mock-provider.log'), 'a', 0o600)
   const mock = spawn(
     'uv',
     ['run', 'python', '-m', 'uvicorn', 'mock_provider:app', '--host', '127.0.0.1', '--port', String(mockPort)],
@@ -66,12 +195,13 @@ export default async function setup() {
       cwd: BACKEND,
       stdio: ['ignore', mockLog, mockLog],
       detached: true,
-      env: { ...process.env, PYTHONPATH: path.join(FRONTEND, 'e2e') },
+      env: { ...baseChildEnv, PYTHONPATH: path.join(FRONTEND, 'e2e') },
     }
   )
+  saveState({ mockPid: mock.pid })
   await waitHealthy(`http://127.0.0.1:${mockPort}/v1/models`, 30_000)
 
-  const backendLog = openSync(path.join(FRONTEND, 'test-results', 'backend.log'), 'a')
+  const backendLog = openSync(path.join(TEST_RESULTS, 'backend.log'), 'a', 0o600)
   const backend = spawn(
     'uv',
     [
@@ -82,17 +212,19 @@ export default async function setup() {
       String(backendPort),
       '--data-dir',
       dataDir,
+      '--config-dir',
+      configDir,
+      '--database-url',
+      databaseUrl,
     ],
     {
       cwd: BACKEND,
       stdio: ['ignore', backendLog, backendLog],
       detached: true,
-      // Plan 21: the e2e suite drives chat/material flows far harder
-      // than the per-minute ceilings allow (career's run-e2e.sh has the
-      // same contract — limits are unit-pinned, not e2e-pinned).
-      env: { ...process.env, SA_RATELIMIT_ENABLED: 'false', SA_RATELIMIT_AI: '0' },
+      env: backendEnv,
     }
   )
+  saveState({ mockPid: mock.pid, backendPid: backend.pid })
   const baseUrl = `http://127.0.0.1:${backendPort}`
   await waitHealthy(`${baseUrl}/api/v1/health`, 60_000)
 
@@ -147,8 +279,8 @@ export default async function setup() {
       else if (key === 'httponly') parsed.httpOnly = true
       else if (key === 'secure') parsed.secure = true
       else if (key === 'samesite') {
-        const raw = (v ?? 'Lax').trim().toLowerCase()
-        parsed.sameSite = raw === 'strict' ? 'Strict' : raw === 'none' ? 'None' : 'Lax'
+        const rawKind = (v ?? 'Lax').trim().toLowerCase()
+        parsed.sameSite = rawKind === 'strict' ? 'Strict' : rawKind === 'none' ? 'None' : 'Lax'
       }
     }
     return parsed
@@ -169,23 +301,17 @@ export default async function setup() {
   // Browser contexts get the same session via storageState (cookies
   // only — origins stays empty so per-context localStorage is fresh and
   // the onboarding wizard's dismissal flag never leaks between tests).
-  writeFileSync(
-    AUTH_STATE_FILE,
-    JSON.stringify({ cookies, origins: [] }),
-  )
+  // Synthetic session material is written 0600 and removed in teardown.
+  writePrivateJson(AUTH_STATE_FILE, { cookies, origins: [] })
 
-  writeFileSync(
-    STATE_FILE,
-    JSON.stringify({
-      baseUrl,
-      dataDir,
-      mockBaseUrl: `http://127.0.0.1:${mockPort}/v1`,
-      backendPid: backend.pid,
-      mockPid: mock.pid,
-      serviceCookie,
-      csrfToken,
-      profileId,
-      servicePassword: SERVICE_PASSWORD,
-    })
-  )
+  saveState({
+    baseUrl,
+    mockBaseUrl: `http://127.0.0.1:${mockPort}/v1`,
+    backendPid: backend.pid,
+    mockPid: mock.pid,
+    serviceCookie,
+    csrfToken,
+    profileId,
+    servicePassword: SERVICE_PASSWORD,
+  })
 }

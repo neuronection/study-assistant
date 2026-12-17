@@ -86,6 +86,7 @@ import {
   transcribeViaGateway,
   classifyDictationError,
 } from '@/lib/dictation'
+import { sanitizeFailClosedChatMessages } from '@/lib/evidenceCache'
 import { useChatStore } from '@/lib/chat-store'
 import { useInterfacePrefs } from '@/lib/interface-prefs'
 import { useRailResize } from '@/lib/dock-store'
@@ -229,7 +230,11 @@ export function StudyChatPanel({
 
   const messages = useQuery({
     queryKey: ['chat-messages', activeSession],
-    queryFn: () => listChatMessages(activeSession!),
+    queryFn: async () =>
+      sanitizeFailClosedChatMessages(
+        queryClient,
+        await listChatMessages(activeSession!),
+      ),
     enabled: activeSession !== null,
     refetchInterval: sending ? 2000 : false,
   })

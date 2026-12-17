@@ -286,29 +286,70 @@ The law in practice (0074):
   evidence link rows plus the referenced `study_evidence` rows in
   `payload["evidence_rows"]`; restore reuses same-profile evidence, reinserts a
   missing row with its original id/fields, validates link evidence ids and
-  rejects rows from another profile, while legacy snapshots without embedded
-  rows still restore existing links. Active unexpired trash snapshots
-  (embedded rows and legacy link rows) protect their evidence from the bounded
-  registry-driven orphan sweep until the item is purged or expires. The sweep
-  locks candidate rows (`FOR UPDATE` on PostgreSQL; SQLite write-lock
-  serialization), re-checks the registered `NOT EXISTS` predicate under lock,
-  and link writes take a compatible row share/lock so concurrent link/restore
-  commits are seen or fail FK cleanly rather than being cascade-deleted. A
-  future typed link table needs a registry entry, a migration with a
-  profile-scoped composite CASCADE FK to `study_evidence`, and trash
-  `_spec`/`_TABLE_REGISTRY` snapshot coverage.
+  rejects rows from another profile, while pre-embedding snapshots without
+  embedded rows still restore existing links. Active unexpired trash snapshots
+  protect their evidence from the bounded registry-driven orphan sweep until the
+  item is purged or expires. The sweep acquires the trash-evidence advisory
+  lock first on PostgreSQL (transaction-scoped `pg_advisory_xact_lock` with a
+  bounded `lock_timeout`, available to the DML-only application role; SQLite
+  takes its write lock first), collects snapshot references once per profile,
+  locks candidates (`FOR UPDATE` on PostgreSQL; SQLite write-lock
+  serialization), re-checks the registered `NOT EXISTS` predicate in
+  deterministic id order, and deletes only unreferenced rows older than the
+  explicit 1-hour standalone grace window (`EVIDENCE_STANDALONE_GRACE_SECONDS`,
+  validated non-negative int). The sweep holds its lock under a 15-second
+  elapsed deadline (enforced as remaining `statement_timeout` on PostgreSQL)
+  and a 20-batch secondary cap; lock or statement timeouts roll back with zero
+  committed deletions. Trash snapshot, persist, restore and node-restore writers
+  (including the node-restore subtree body) acquire the same lock first:
+  PostgreSQL uses a 5-second `lock_timeout`, while SQLite has no `SET LOCAL`
+  timeout and relies on its bounded 30-second `PRAGMA busy_timeout` plus
+  write-lock serialization (`storage/db.py`). PostgreSQL `55P03`/`57014` and
+  SQLite `database is locked` failures map through the app-level handler to a
+  fixed retryable 503 `trash_busy` (`{"detail":{"code":"trash_busy","message":
+  "trash temporarily busy","request_id":...}}`, `Cache-Control: no-store`, no
+  ids/db text). Listing, expiry purge and single-item purge intentionally take
+  no lock because they only reduce snapshot protection. Evidence collection
+  fails closed: malformed shapes, non-profile/unparseable link rows, malformed
+  embedded rows or exceeding the 10,000 evidence-bearing-row scan cap raise
+  `TrashSnapshotUnreadable`. A profile-scoped sweep raises before any delete; a
+  global scheduler cycle isolates the failure to the affected profile, leaves
+  its evidence untouched for that cycle and sweeps other profiles normally with
+  one content-free warning (so even a valid oversized snapshot blocks only its
+  own profile until purged or expired); valid node snapshots (which carry no
+  evidence tables) and pre-embedding snapshots without `evidence_rows` are
+  accepted without aborting. A future typed link table needs a registry entry,
+  a migration with a profile-scoped composite CASCADE FK to `study_evidence`,
+  and trash `_spec`/`_TABLE_REGISTRY` snapshot coverage.
 - **Keyed operation ledger.** `operation_ledger.request_digest` is HMAC-SHA256
-  over canonical request bytes with a dedicated per-instance key stored outside
-  the database through `app.core.secrets` (`evidence:request-mac:v1`); the key
-  version is persisted in `request_mac_version`. Key resolution is cached per
-  process under a lock, first use creates the slot and converges by re-reading
-  it, and an unknown version or unavailable secret store fails closed. Evidence
-  create uses a savepoint so a losing idempotency race rolls back its evidence
-  row before returning the existing result (matching MAC) or 409 (changed
-  bytes). Explicit evidence delete and the orphan sweep leave `operation_ledger`
-  rows in place (no FK/cleanup), so replaying an old create `client_operation_id`
-  returns 409 conflict (`idempotent evidence result is missing`) rather than a
-  false success; the ledger purge window remains planned.
+  over raw canonical request bytes with a dedicated per-instance key stored
+  outside the database through `app.core.secrets`, referenced dynamically as
+  `evidence:request-mac:<version>`; the key version is persisted in
+  `request_mac_version`. `evidence_mac_active_version` signs new rows and
+  `evidence_mac_previous_versions` remains verification-readable (validated
+  `v<1-4 digits>` versions, no duplicates, active not repeated in previous;
+  invalid configuration fails boot). Key resolution is cached per process per
+  version under a lock, first use creates only the active slot and converges by
+  re-reading it, and verification resolves the row's version read-only so
+  unknown, missing, unreadable or invalid keys fail closed without creating or
+  overwriting a slot. Evidence create uses a savepoint so a losing idempotency
+  race rolls back its evidence row before returning the existing result
+  (matching MAC) or 409 (changed bytes); replay passes canonical bytes and uses
+  the existing row's version. `operation_ledger.expires_at` is NOT NULL with no
+  server default (migration `0050` adds nullable, backfills pre-existing rows
+  from `created_at + 7 days`, sets NOT NULL and indexes `expires_at`); all six
+  ledger write sites pass the configured active-store retention window
+  (`evidence_ledger_retention_days`, 1..90, default 7). The periodic scheduler
+  deletes expired rows by expiry only in deterministic `(expires_at, id)` order
+  (bounded batches with a 20-batch total-cycle cap,
+  `EVIDENCE_LEDGER_PURGE_MAX_BATCHES`). An expired row replays unchanged until
+  purged; after purge the same `client_operation_id` starts a fresh operation.
+  This is active-store operational retention, not whole-system erasure:
+  backups/exports and restored copies can retain `operation_ledger` rows past
+  `expires_at`; trash snapshots embed evidence rows (quote/MAC copies) rather
+  than operational ledger rows, and restored copies can retain those embedded
+  rows. A restore does not trigger an immediate purge (restored expired rows
+  replay until the next scheduled sweep prunes them).
 - **Evidence boundary.** `POST /api/v1/evidence` bounds `text` (65,536 chars)
   and `label` (300 chars) in Pydantic and caps the pre-parse body at 512 KiB
   for declared and chunked requests (bounded bytearray plus chunk-event
@@ -327,7 +368,9 @@ The law in practice (0074):
 ## Trash TTL
 
 `deleted_items.purge_after` is the restore deadline (7 days); the pruning job
-hard-deletes expired snapshots.
+hard-deletes expired snapshots from the active store. Snapshots embed quote/MAC
+fields and remain independent copies until that TTL; backup archives are outside
+the active-store retention claim.
 
 ## Inventory
 
@@ -415,7 +458,7 @@ hard-deletes expired snapshots.
 | `notes` | `id` CHAR(32) | profile_id | `course_id`→`courses.id` ON DELETE CASCADE (fk_notes_course_id)<br>`course_id`→`tree_nodes.course_id`, `node_id`→`tree_nodes.id` ON DELETE CASCADE (fk_notes_node_id_course_id)<br>`profile_id`→`profiles.id` ON DELETE CASCADE (fk_notes_profile_id)<br>`source_id`→`material_sources.id` ON DELETE SET NULL (fk_notes_source_id) | — | `body` (document)<br>`tags` (list) | `ix_notes_content_hash`(content_hash)<br>`ix_notes_node_id`(node_id)<br>`ix_notes_owner`(owner_type, owner_id)<br>`ix_notes_profile_id`(profile_id)<br>`ix_notes_source_id`(source_id) |
 | `notification_kinds` | `key` VARCHAR(80) | catalogue | — | `key` → NotificationKind<br>`severity` → NotificationSeverity | — | CHECKs: `ck_notification_kinds_key_allowed`: key IN ('retrieval.coverage_low', 'retrieval.reindex_failed', 'retrieval.reindex_stalled', 'retrieval.quality_gate', 'retrieval.query_slo', 'retrieval.degraded_rate', 'retrieval.provider_unassigned', 'retrieval.index_missing', 'retrieval.budget_exhausted', 'retrieval.space_drop_pending')<br>`ck_notification_kinds_severity_allowed`: severity IN ('info', 'warning', 'error') |
 | `notifications` | `id` CHAR(32) | operational (admin alert inbox; recipient ids, no user content) | `kind`→`notification_kinds.key` ON DELETE CASCADE (fk_notifications_kind) | `severity` → NotificationSeverity | `payload` (state)<br>`recipients` (list)<br>`source_ref` (state) | `ix_notifications_created_at`(created_at)<br>`ix_notifications_kind`(kind)<br>`ix_notifications_kind_created`(kind, created_at)<br>`uq_notifications_dedup_key`(dedup_key) [unique, partial]<br>CHECKs: `ck_notifications_severity_allowed`: severity IN ('info', 'warning', 'error') |
-| `operation_ledger` | `id` CHAR(32) | profile_id | `profile_id`→`profiles.id` ON DELETE CASCADE (fk_operation_ledger_profile_id) | `result_kind` → OperationResultKind<br>`status` → OperationStatus | — | `ix_operation_ledger_profile_created`(profile_id, created_at)<br>`ix_operation_ledger_profile_id`(profile_id)<br>`uq_operation_ledger_profile_action_op`(profile_id, action, client_operation_id) [unique]<br>CHECKs: `ck_operation_ledger_result_kind_allowed`: result_kind IN ('evidence', 'note', 'card', 'chat_message')<br>`ck_operation_ledger_status_allowed`: status IN ('completed', 'failed') |
+| `operation_ledger` | `id` CHAR(32) | profile_id | `profile_id`→`profiles.id` ON DELETE CASCADE (fk_operation_ledger_profile_id) | `result_kind` → OperationResultKind<br>`status` → OperationStatus | — | `ix_operation_ledger_expires_at`(expires_at)<br>`ix_operation_ledger_profile_created`(profile_id, created_at)<br>`ix_operation_ledger_profile_id`(profile_id)<br>`uq_operation_ledger_profile_action_op`(profile_id, action, client_operation_id) [unique]<br>CHECKs: `ck_operation_ledger_result_kind_allowed`: result_kind IN ('evidence', 'note', 'card', 'chat_message')<br>`ck_operation_ledger_status_allowed`: status IN ('completed', 'failed') |
 | `plan_items` | `id` CHAR(32) | profile_id | `course_id`→`courses.id` ON DELETE CASCADE (fk_plan_items_course_id)<br>`course_id`→`tree_nodes.course_id`, `node_id`→`tree_nodes.id` ON DELETE CASCADE (fk_plan_items_node_id_course_id)<br>`profile_id`→`profiles.id` ON DELETE CASCADE (fk_plan_items_profile_id) | `kind` → PlanItemKind<br>`origin` → PlanItemOrigin | — | `ix_plan_items_course_due`(course_id, due_date)<br>`ix_plan_items_course_id`(course_id)<br>`ix_plan_items_profile_due`(profile_id, due_date)<br>`ix_plan_items_profile_id`(profile_id)<br>`uq_plan_items_course_external_uid`(course_id, external_uid) [unique, partial]<br>CHECKs: `ck_plan_items_kind_allowed`: kind IN ('study', 'practice', 'review', 'milestone', 'exam', 'deadline')<br>`ck_plan_items_origin_allowed`: origin IN ('manual', 'draft', 'generated', 'calendar') |
 | `profiles` | `id` CHAR(32) | own row | `user_id`→`users.id` ON DELETE CASCADE (fk_profiles_user_id) | — | `preferences` (state) | `ix_profiles_user_id`(user_id) |
 | `providers` | `id` CHAR(32) | instance | — | — | `status` (state) | — |

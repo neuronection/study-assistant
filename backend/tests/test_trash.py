@@ -123,7 +123,7 @@ def _sweep_evidence(app: FastAPI, profile_id: str) -> int:
     from app.services.platform.evidence import purge_orphan_evidence
 
     with app.state.session_factory() as db:
-        deleted = purge_orphan_evidence(db, profile_id=profile_id)
+        deleted = purge_orphan_evidence(db, profile_id=profile_id, grace_seconds=0)
         db.commit()
         return deleted
 

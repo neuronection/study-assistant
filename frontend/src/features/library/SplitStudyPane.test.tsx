@@ -62,7 +62,7 @@ vi.mock('./MaterialDetailBody', () => ({
     quotePending,
   }: {
     materialId: string
-    onQuoteSelection?: (text: string) => boolean | void | Promise<boolean | void>
+    onQuoteSelection?: (text: string) => boolean | Promise<boolean>
     onClose?: () => void
     quotePending?: boolean
   }) => {

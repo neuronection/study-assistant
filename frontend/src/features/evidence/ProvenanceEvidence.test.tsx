@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CardEvidenceChips, NoteEvidenceChips } from './ProvenanceEvidence'
@@ -185,6 +185,84 @@ describe('NoteEvidenceChips and CardEvidenceChips', () => {
       await screen.findByRole('button', { name: /Evidence e0: Limits chapter/ }),
     ).toBeInTheDocument()
     expect(getNoteEvidence).toHaveBeenCalledTimes(2)
+  })
+
+  test('provenance non-hidden 404 shows unavailable retry with links empty', async () => {
+    getNoteEvidence
+      .mockResolvedValueOnce({ links: [] })
+      .mockRejectedValueOnce(
+        new ApiError(
+          'raw provenance detail',
+          404,
+          { code: 'request_failed' },
+          { code: 'request_failed', requestId: 'req-provenance-1' },
+        ),
+      )
+    const { client } = renderWithClient(
+      <NoteEvidenceChips noteId="note-retry-empty" />,
+    )
+    await waitFor(() =>
+      expect(
+        client.getQueryData(['note-evidence', 'note-retry-empty']),
+      ).toEqual({ links: [] }),
+    )
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: ['note-evidence', 'note-retry-empty'],
+      })
+    })
+    expect(await screen.findByText('Source evidence is unavailable.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Source evidence is unavailable.',
+    )
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('raw provenance detail')
+    expect(document.body.textContent).not.toContain('req-provenance-1')
+  })
+
+  test('cached masked chips still render alongside unavailable retry on refetch failure', async () => {
+    const masked = makeLink({
+      id: 'ev-masked-cached',
+      retention: 'redacted',
+      quote: null,
+      quote_bytes: 0,
+      locator: null,
+      verification_state: null,
+    })
+    getNoteEvidence
+      .mockResolvedValueOnce({ links: [masked] })
+      .mockRejectedValueOnce(
+        new ApiError(
+          'raw provenance detail',
+          500,
+          { code: 'server_error' },
+          { code: 'server_error', requestId: 'req-provenance-2' },
+        ),
+      )
+    const { client } = renderWithClient(
+      <NoteEvidenceChips noteId="note-cached-error" />,
+    )
+    expect(
+      await screen.findByRole('button', { name: /Evidence e0: Limits chapter/ }),
+    ).toBeInTheDocument()
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: ['note-evidence', 'note-cached-error'],
+      })
+    })
+    expect(await screen.findByText('Source evidence is unavailable.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /Evidence e0: Limits chapter/ }),
+    ).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', { name: /Evidence e0: Limits chapter/ }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Evidence e0' })
+    expect(dialog).toHaveTextContent('Redacted')
+    expect(dialog).toHaveTextContent('No quote is stored for this retention.')
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('raw provenance detail')
   })
 
   test('card provenance uses id-scoped server-state query keys and the card id', async () => {

@@ -1,8 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
 
+import type { ExtractionView } from './ExtractionView'
+import type { MaterialDetailBody } from './MaterialDetailBody'
 import { SelectionSurface } from './SelectionSurface'
+import type { QuoteIntoNoteDialog } from '@/features/chat/selection/QuoteIntoNoteDialog'
 import { useSelectionStore } from './selectionActions'
 import { StudyChatProvider } from '@/features/chat/useStudyChat'
 import { ApiError } from '@/lib/api'
@@ -288,7 +291,7 @@ describe('SelectionSurface selection actions', () => {
       quotePending: true,
       quotePendingReasonKey: 'study.notePendingQuoteReason',
       noteId: null,
-      onQuoteSelection: vi.fn(),
+      onQuoteSelection: vi.fn(() => true),
     })
     selectLine()
     fireEvent.click(
@@ -318,7 +321,7 @@ describe('SelectionSurface selection actions', () => {
     createEvidence.mockRejectedValue(
       new ApiError('x', 503, null, { code: 'evidence_unavailable' }),
     )
-    renderSurface({ noteId: '42', onQuoteSelection: vi.fn() })
+    renderSurface({ noteId: '42', onQuoteSelection: vi.fn(() => true) })
     selectLine()
     fireEvent.click(
       await screen.findByRole('button', { name: 'More selection actions' }),
@@ -348,6 +351,30 @@ describe('SelectionSurface selection actions', () => {
     ).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(await screen.findByText('Quote added')).toBeInTheDocument()
+  })
+
+  test('quote and selection handlers accept only boolean or Promise<boolean>', async () => {
+    type QuoteHandler =
+      | ((text: string) => boolean | Promise<boolean>)
+      | undefined
+    expectTypeOf<
+      Parameters<typeof SelectionSurface>[0]['onQuoteSelection']
+    >().toEqualTypeOf<QuoteHandler>()
+    expectTypeOf<
+      Parameters<typeof ExtractionView>[0]['onQuoteSelection']
+    >().toEqualTypeOf<QuoteHandler>()
+    expectTypeOf<
+      Parameters<typeof MaterialDetailBody>[0]['onQuoteSelection']
+    >().toEqualTypeOf<QuoteHandler>()
+    expectTypeOf<
+      Parameters<typeof QuoteIntoNoteDialog>[0]['onInsertQuote']
+    >().toEqualTypeOf<QuoteHandler>()
+    const accepted = (handler: (text: string) => boolean | Promise<boolean>) =>
+      handler
+    expect(accepted(() => true)('quote')).toBe(true)
+    expect(await accepted(() => Promise.resolve(true))('quote')).toBe(true)
+    // @ts-expect-error void-returning quote handlers are rejected
+    accepted(() => undefined)
   })
 
   test('unmount clears the last captured selection from the shared store', async () => {

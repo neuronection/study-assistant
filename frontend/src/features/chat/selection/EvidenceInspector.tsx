@@ -39,6 +39,9 @@ const ManualCardDialog = lazy(() =>
 
 type RetentionTarget = 'reference_only' | 'redacted'
 
+export const TRUTH_GET_TIMEOUT_MS = 10_000
+export const REFRESH_GET_TIMEOUT_MS = 10_000
+
 const RETENTION_ERROR_CODES = new Set([
   'retention_upgrade_forbidden',
   'operation_conflict',
@@ -123,6 +126,9 @@ export function EvidenceChips({
   const { t } = useTranslation()
   const [overrides, setOverrides] = useState<Record<string, EvidenceOut>>({})
   const [activeKey, setActiveKey] = useState<string | null>(null)
+  const [activeSnapshot, setActiveSnapshot] = useState<EvidenceLinkOut | null>(
+    null,
+  )
 
   useEffect(() => {
     if (links.length === 0) {
@@ -157,13 +163,28 @@ export function EvidenceChips({
       link.evidence,
     ),
   }))
-  const activeLink =
+  const activeDisplayLink =
     activeKey === null
       ? null
       : (displayLinks.find(
           (link) =>
             `${link.handle}:${link.evidence.id}` === activeKey,
         ) ?? null)
+  const renderedLinks = [...displayLinks]
+  if (
+    activeKey !== null &&
+    activeDisplayLink === null &&
+    activeSnapshot !== null
+  ) {
+    renderedLinks.push({
+      ...activeSnapshot,
+      evidence: resolveEvidenceVersion(
+        overrides[activeSnapshot.evidence.id],
+        activeSnapshot.evidence,
+      ),
+    })
+  }
+  const activeLink = activeDisplayLink ?? activeSnapshot
   return (
     <>
       <div
@@ -172,7 +193,7 @@ export function EvidenceChips({
         aria-label={ariaLabel}
         data-testid={testId}
       >
-        {displayLinks.map((link) => {
+        {renderedLinks.map((link) => {
           const key = `${link.handle}:${link.evidence.id}`
           return (
             <button
@@ -183,7 +204,14 @@ export function EvidenceChips({
                 handle: link.handle,
                 label: link.evidence.safe_label,
               })}
-              onClick={() => setActiveKey(key)}
+              onClick={() => {
+                setActiveKey(key)
+                setActiveSnapshot({
+                  handle: link.handle,
+                  ordinal: link.ordinal,
+                  evidence: failClosedEvidence(link.evidence),
+                })
+              }}
             >
               <span className="font-medium">{link.handle}</span>
               <span aria-hidden> · </span>
@@ -196,13 +224,24 @@ export function EvidenceChips({
         <EvidenceInspectorDialog
           link={activeLink}
           allowMakeCard={allowMakeCard}
-          onEvidenceUpdated={(updated) =>
+          onEvidenceUpdated={(updated) => {
             setOverrides((current) => ({
               ...current,
               [updated.id]: updated,
             }))
-          }
-          onClose={() => setActiveKey(null)}
+            setActiveSnapshot((current) =>
+              current !== null && current.evidence.id === updated.id
+                ? {
+                    ...current,
+                    evidence: failClosedEvidence(updated),
+                  }
+                : current,
+            )
+          }}
+          onClose={() => {
+            setActiveKey(null)
+            setActiveSnapshot(null)
+          }}
         />
       ) : null}
     </>
@@ -227,6 +266,7 @@ export function EvidenceInspectorDialog({
   const confirmDescId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const confirmRef = useRef<HTMLDivElement>(null)
+  const retentionRetryRef = useRef<HTMLButtonElement>(null)
   const originRef = useRef<HTMLElement | null>(null)
   const confirmOriginRef = useRef<HTMLElement | null>(null)
   const copyTimerRef = useRef<number | null>(null)
@@ -308,6 +348,17 @@ export function EvidenceInspectorDialog({
     }
   }, [announcement, confirmTarget])
 
+  useEffect(() => {
+    if (retentionError === null || confirmTarget !== null) {
+      return
+    }
+    if (retentionRetryRef.current !== null) {
+      retentionRetryRef.current.focus()
+    } else {
+      dialogRef.current?.focus()
+    }
+  }, [retentionError, confirmTarget])
+
   const busy = pendingTarget !== null || refreshing
 
   const close = () => {
@@ -354,48 +405,63 @@ export function EvidenceInspectorDialog({
       mountedRef.current &&
       generation === requestGenerationRef.current &&
       evidenceIdRef.current === targetEvidenceId
-    // Independent request: not tied to the component abort controller so
-    // server truth still settles after unmount.
-    const truth: EvidenceOut | null = await getEvidence(targetEvidenceId).catch(
-      () => null,
-    )
-    if (truth !== null) {
-      await syncEvidenceRetentionCaches(queryClient, truth)
-      if (!stillCurrent()) {
-        return
+    // Independent request: deliberately not tied to the component abort
+    // controller so server truth still settles after unmount. The timeout is
+    // cleared only after the request settles (never in unmount cleanup) so a
+    // hung GET still times out and purges fail-closed caches after unmount.
+    const controller = new AbortController()
+    let timer: number | undefined
+    let truth: EvidenceOut | null
+    const timeoutResult = new Promise<null>((resolve) => {
+      timer = window.setTimeout(() => {
+        controller.abort()
+        resolve(null)
+      }, TRUTH_GET_TIMEOUT_MS)
+    })
+    try {
+      truth = await Promise.race([
+        getEvidence(targetEvidenceId, { signal: controller.signal }).then(
+          (value) => value,
+          () => null,
+        ),
+        timeoutResult,
+      ])
+    } finally {
+      if (timer !== undefined) {
+        window.clearTimeout(timer)
       }
-      setEvidence(truth)
-      onEvidenceUpdated?.(truth)
-      if (retentionRank(truth.retention) >= retentionRank(target)) {
-        setRetentionError(null)
-        setAnnouncement(
-          t('chat.evidence.retentionUpdated', {
-            retention: t(`chat.evidence.retention.${truth.retention}`, {
-              defaultValue: truth.retention,
-            }),
-          }),
-        )
-        setClientOperationId(null)
-        setPendingTarget(null)
-        setConfirmTarget(null)
-      } else {
-        setRetentionError({
-          code: normalized.code ?? 'network_error',
-          requestId: normalized.requestId,
-          target,
-          action: 'retry',
-        })
-        setPendingTarget(null)
-        setConfirmTarget(null)
-        const origin = confirmOriginRef.current
-        confirmOriginRef.current = null
-        restoreDialogFocus(origin)
-      }
+    }
+    const confirmed =
+      truth !== null &&
+      truth.id === targetEvidenceId &&
+      retentionRank(truth.retention) >= retentionRank(target)
+    if (confirmed) {
+      await syncEvidenceRetentionCaches(queryClient, truth as EvidenceOut)
+    } else {
+      await failClosedEvidenceCaches(
+        queryClient,
+        targetEvidenceId,
+        previousEvidence,
+      )
+    }
+    if (!stillCurrent()) {
       return
     }
-
-    await failClosedEvidenceCaches(queryClient, targetEvidenceId)
-    if (!stillCurrent()) {
+    if (confirmed) {
+      const confirmedTruth = truth as EvidenceOut
+      setEvidence(confirmedTruth)
+      onEvidenceUpdated?.(confirmedTruth)
+      setRetentionError(null)
+      setAnnouncement(
+        t('chat.evidence.retentionUpdated', {
+          retention: t(`chat.evidence.retention.${confirmedTruth.retention}`, {
+            defaultValue: confirmedTruth.retention,
+          }),
+        }),
+      )
+      setClientOperationId(null)
+      setPendingTarget(null)
+      setConfirmTarget(null)
       return
     }
     const sanitized = failClosedEvidence(previousEvidence)
@@ -443,6 +509,39 @@ export function EvidenceInspectorDialog({
       )
       if (activeRequestRef.current === controller) {
         activeRequestRef.current = null
+      }
+      const confirmedPatch =
+        updated.id === targetEvidenceId &&
+        retentionRank(updated.retention) >= retentionRank(target)
+      if (!confirmedPatch) {
+        await failClosedEvidenceCaches(
+          queryClient,
+          targetEvidenceId,
+          previousEvidence,
+        )
+        if (
+          !mountedRef.current ||
+          generation !== requestGenerationRef.current ||
+          evidenceIdRef.current !== targetEvidenceId
+        ) {
+          return
+        }
+        const sanitized = failClosedEvidence(previousEvidence)
+        setLoadFull(false)
+        setEvidence(sanitized)
+        onEvidenceUpdated?.(sanitized)
+        setRetentionError({
+          code: 'server_error',
+          requestId: null,
+          target,
+          action: 'retry',
+        })
+        setPendingTarget(null)
+        setConfirmTarget(null)
+        const origin = confirmOriginRef.current
+        confirmOriginRef.current = null
+        restoreDialogFocus(origin)
+        return
       }
       await syncEvidenceRetentionCaches(queryClient, updated)
       if (
@@ -526,10 +625,37 @@ export function EvidenceInspectorDialog({
     setRefreshing(true)
     setRetentionError(null)
     setAnnouncement(null)
+    let timer: number | undefined
     try {
-      const refreshed = await getEvidence(targetEvidenceId, {
-        signal: controller.signal,
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = window.setTimeout(() => {
+          controller.abort()
+          reject(
+            new ApiError('evidence refresh timed out', 0, null, {
+              code: 'network_error',
+            }),
+          )
+        }, REFRESH_GET_TIMEOUT_MS)
       })
+      let refreshed: EvidenceOut
+      try {
+        refreshed = await Promise.race([
+          getEvidence(targetEvidenceId, { signal: controller.signal }),
+          timeout,
+        ])
+      } finally {
+        if (timer !== undefined) {
+          window.clearTimeout(timer)
+        }
+      }
+      const confirmedRefresh =
+        refreshed.id === targetEvidenceId &&
+        retentionRank(refreshed.retention) >= retentionRank(target)
+      if (!confirmedRefresh) {
+        throw new ApiError('evidence response mismatch', 0, null, {
+          code: 'server_error',
+        })
+      }
       if (activeRequestRef.current === controller) {
         activeRequestRef.current = null
       }
@@ -550,10 +676,11 @@ export function EvidenceInspectorDialog({
       if (activeRequestRef.current === controller) {
         activeRequestRef.current = null
       }
-      await failClosedEvidenceCaches(queryClient, targetEvidenceId)
-      if (isAbortError(error)) {
-        return
-      }
+      await failClosedEvidenceCaches(
+        queryClient,
+        targetEvidenceId,
+        previousEvidence,
+      )
       if (
         !mountedRef.current ||
         generation !== requestGenerationRef.current ||
@@ -561,7 +688,9 @@ export function EvidenceInspectorDialog({
       ) {
         return
       }
-      const normalized = normalizeEvidenceError(error, 'retention')
+      const normalized = isAbortError(error)
+        ? new ApiError('network_error', 0, null, { code: 'network_error' })
+        : normalizeEvidenceError(error, 'retention')
       const sanitized = failClosedEvidence(previousEvidence)
       setLoadFull(false)
       setEvidence(sanitized)
@@ -621,6 +750,7 @@ export function EvidenceInspectorDialog({
       <div
         ref={dialogRef}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-busy={busy}
@@ -771,6 +901,7 @@ export function EvidenceInspectorDialog({
             <p>{t(retentionErrorKey(retentionError.code))}</p>
             <div className="flex flex-wrap items-center gap-2">
               <Button
+                ref={retentionRetryRef}
                 size="sm"
                 variant="outline"
                 disabled={busy}
