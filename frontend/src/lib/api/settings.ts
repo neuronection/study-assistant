@@ -1,5 +1,5 @@
 import type { components } from '@/lib/api-schema'
-import { json, apiFetch, ApiError } from './client'
+import { json, apiFetch, apiErrorFromResponse } from './client'
 import type { ProviderSetupErrorDetail } from './hand-types'
 
 type Schemas = components['schemas']
@@ -55,7 +55,7 @@ export async function setProviderDefault(
     body: JSON.stringify(body),
   })
   if (!response.ok) {
-    throw new ApiError(`set-default failed: ${response.status}`, response.status)
+    throw await apiErrorFromResponse(response)
   }
 }
 
@@ -125,7 +125,7 @@ export async function updateProvider(
 export async function deleteProvider(id: string): Promise<void> {
   const response = await apiFetch(`/api/v1/ai/providers/${id}`, { method: 'DELETE' })
   if (!response.ok && response.status !== 204) {
-    throw new Error(`delete failed: ${response.status}`)
+    throw await apiErrorFromResponse(response)
   }
 }
 
@@ -186,7 +186,7 @@ export async function updateModel(
 export async function deleteModel(id: string): Promise<void> {
   const response = await apiFetch(`/api/v1/ai/models/${id}`, { method: 'DELETE' })
   if (!response.ok && response.status !== 204) {
-    throw new Error(`delete failed: ${response.status}`)
+    throw await apiErrorFromResponse(response)
   }
 }
 

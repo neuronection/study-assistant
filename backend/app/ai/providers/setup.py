@@ -13,10 +13,12 @@ from ..tasks import TASKS_BY_NAME
 from .errors import ClassifiedProviderError, classify_provider_error
 from .presets import ALL_PRESETS, decision_probe_model_id
 from .service import (
+    ProviderConflictError,
     ProviderError,
     _check_capability,
     fetch_remote_models,
     infer_caps,
+    provider_name_taken,
 )
 
 
@@ -226,8 +228,11 @@ def setup_provider_from_preset(
         existing.base_url = resolved_base
         provider = existing
     else:
+        provider_name = (name or "").strip() or preset["name"]
+        if provider_name_taken(session, provider_name):
+            raise ProviderConflictError(f"A provider named '{provider_name}' already exists.")
         provider = Provider(
-            name=(name or "").strip() or preset["name"],
+            name=provider_name,
             type=preset["type"],
             base_url=resolved_base,
             keyring_ref="pending",

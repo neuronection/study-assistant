@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...core import secrets
@@ -59,6 +59,18 @@ DETECT_READ_TIMEOUT = 1.5
 
 class ProviderError(ValueError):
     pass
+
+
+class ProviderConflictError(ProviderError):
+    """A well-defined duplicate-name / duplicate-model conflict (HTTP 409)."""
+
+
+def provider_name_taken(session: Session, name: str, *, exclude_id: str | None = None) -> bool:
+    """True when another provider already carries ``name`` (trim/case-fold)."""
+    stmt = select(Provider.id).where(func.lower(func.trim(Provider.name)) == name.strip().lower())
+    if exclude_id is not None:
+        stmt = stmt.where(Provider.id != exclude_id)
+    return session.scalars(stmt.limit(1)).first() is not None
 
 
 @dataclass(frozen=True)
@@ -236,6 +248,8 @@ class ProvidersService:
         name = name.strip()
         if not name:
             raise ProviderError("provider name is required")
+        if provider_name_taken(self._session, name):
+            raise ProviderConflictError(f"A provider named '{name}' already exists.")
         if provider_type not in PROVIDER_TYPES:
             raise ProviderError(f"provider type must be one of {PROVIDER_TYPES}")
         resolved_base = (base_url or DEFAULT_BASE_URLS.get(provider_type) or "").strip().rstrip("/")
@@ -273,6 +287,8 @@ class ProvidersService:
             name = name.strip()
             if not name:
                 raise ProviderError("provider name is required")
+            if provider_name_taken(self._session, name, exclude_id=provider.id):
+                raise ProviderConflictError(f"A provider named '{name}' already exists.")
             provider.name = name
         if base_url is not None:
             provider.base_url = base_url.strip().rstrip("/")
@@ -415,6 +431,14 @@ def _check_capability(
         raise ProviderError("decision models are assigned to decision:* slots only")
     if requires not in (model.caps or []):
         raise ProviderError(f"task requires the '{requires}' capability")
+    declared_kinds = [
+        cap
+        for cap in (model.caps or [])
+        if cap in (Capability.EMBEDDINGS.value, Capability.STT.value, Capability.TTS.value)
+    ]
+    if declared_kinds and requires not in declared_kinds:
+        kind = declared_kinds[0]
+        raise ProviderError(f"{kind} models are assigned to {kind} tasks only")
 
 
 def assign_task(
