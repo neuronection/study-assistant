@@ -1,7 +1,12 @@
+# ruff: noqa: E501
 import hashlib
+import io
+import json
 import os
+import sqlite3
 import tempfile
 import time
+import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -26,9 +31,13 @@ from app.domain.models import (
 )
 from app.main import create_app
 from app.pipelines.ingest import make_ingest_handler
+from app.services.content.materials import detect_kind
 from app.services.content.sources import SourcesService
 from app.services.source.errors import SourceFeatureDisabled
-from app.services.source.limits import SOURCE_MAX_CODE_FILE_BYTES
+from app.services.source.limits import (
+    SOURCE_MAX_CODE_FILE_BYTES,
+    SOURCE_MAX_NOTEBOOK_FILE_BYTES,
+)
 from app.storage.blobs import BlobStore
 
 
@@ -169,19 +178,70 @@ def test_source_upload_disabled_flag_503_no_material_blob_and_accepted_suffix_om
             assert session.scalar(select(func.count()).select_from(SourceRevision)) == 0
 
 
+def _notebook_bytes(cells: list[dict[str, Any]], **extra: Any) -> bytes:
+    document: dict[str, Any] = {"nbformat": 4, "cells": cells}
+    document.update(extra)
+    return json.dumps(document, ensure_ascii=False).encode("utf-8")
+
+
 def test_ipynb_rejected_unsupported_before_s2n() -> None:
-    for flags in ({}, {"source_notebook_enabled": True}):
-        with _source_client(**flags) as client:
-            course_id = _course(client)
-            assert ".ipynb" not in client.get("/api/v1/materials/accepted").json()["suffixes"]
-            response = client.post(
-                "/api/v1/materials",
-                params={"course_id": course_id},
-                files={"file": ("lesson.ipynb", b"{}", "application/json")},
-            )
-            assert response.status_code == 422
-            assert response.json()["detail"]["reason"] == "unsupported_type"
-            assert response.json()["detail"]["suffix"] == ".ipynb"
+    """S2-N activates `.ipynb`: the pre-S2N unsupported path is gone while
+    truly unknown suffixes still reject cleanly as `unsupported_type`."""
+    assert detect_kind("lesson.ipynb") == "notebook"
+    with _source_client() as client:
+        course_id = _course(client)
+        response = client.post(
+            "/api/v1/materials",
+            params={"course_id": course_id},
+            files={"file": ("archive.zip", b"PK", "application/zip")},
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"]["reason"] == "unsupported_type"
+        assert response.json()["detail"]["suffix"] == ".zip"
+
+
+def test_ipynb_flag_false_refused_feature_disabled_after_s2n() -> None:
+    with _source_client() as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        course_id = _course(client)
+        assert ".ipynb" not in client.get("/api/v1/materials/accepted").json()["suffixes"]
+        response = client.post(
+            "/api/v1/materials",
+            params={"course_id": course_id},
+            files={"file": ("lesson.ipynb", b"{}", "application/json")},
+        )
+        assert response.status_code == 503
+        assert response.json()["detail"]["code"] == "feature_disabled"
+        assert response.json()["detail"].get("reason") != "unsupported_type"
+        assert "lesson.ipynb" not in response.text
+        with app.state.session_factory() as session:
+            assert session.scalar(select(func.count()).select_from(Material)) == 0
+            assert session.scalar(select(func.count()).select_from(Blob)) == 0
+            assert session.scalar(select(func.count()).select_from(SourceRevision)) == 0
+    with _source_client(source_notebook_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        course_id = _course(client)
+        assert ".ipynb" in client.get("/api/v1/materials/accepted").json()["suffixes"]
+        content = _notebook_bytes([{"cell_type": "code", "source": "print('enabled')\n"}])
+        uploaded = client.post(
+            "/api/v1/materials",
+            params={"course_id": course_id},
+            files={"file": ("lesson.ipynb", content, "application/json")},
+        )
+        assert uploaded.status_code == 200, uploaded.text
+        body = uploaded.json()
+        assert body["material"]["kind"] == "notebook"
+        assert [warning["code"] for warning in body["warnings"]] == ["notebook_whole_file_upload"]
+        material_id = body["material"]["id"]
+        assert _wait_settled(client, material_id) == "ready"
+        with app.state.session_factory() as session:
+            extraction = session.scalars(
+                select(Extraction).where(Extraction.material_id == material_id)
+            ).one()
+            assert extraction.extractor == "source"
+            assert extraction.markdown == "print('enabled')\n"
 
 
 def test_code_reingest_disabled_flag_503() -> None:
@@ -562,3 +622,385 @@ def test_scan_scheduler_uses_app_settings_for_source_flags(
                 == 0
             )
             assert session.scalar(select(func.count()).select_from(SourceRevision)) == 0
+
+
+def test_notebook_upload_cell_source_only_and_outputs_markers_absent_from_extraction_chunks_fts_chat_export_source_units_text_backup(
+    tmp_path: Path,
+) -> None:
+    source_marker = "SYNTHETIC-CELL-SOURCE-MARKER"
+    output_marker = "SYNTHETIC-OUTPUT-ATTACHMENT-METADATA-MARKER"
+    id_marker = "PRESERVED-CELL-ID-MARKER-741"
+    active_marker = "<script>alert('SYNTHETIC-ACTIVE-HTML')</script><svg onload=1>"
+    remote_marker = "https://remote.invalid/synthetic.png"
+    first_source = f"print('{source_marker}')\r\n"
+    second_source = f"# heading {source_marker}\n"
+    content = _notebook_bytes(
+        [
+            {
+                "cell_type": "code",
+                "id": id_marker,
+                "source": [first_source],
+                "outputs": [
+                    {
+                        "output_type": "stream",
+                        "text": [output_marker, active_marker, remote_marker],
+                    }
+                ],
+                "execution_count": 999,
+                "metadata": {"marker": output_marker},
+                "attachments": {"a.svg": output_marker},
+            },
+            {
+                "cell_type": "markdown",
+                "id": "cell-0001",
+                "source": second_source,
+                "attachments": {"b.png": output_marker},
+            },
+        ]
+    )
+    with _source_client(source_notebook_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        course_id = _course(client)
+        uploaded = client.post(
+            "/api/v1/materials",
+            params={"course_id": course_id},
+            files={"file": ("leak.ipynb", content, "application/json")},
+        )
+        assert uploaded.status_code == 200, uploaded.text
+        body = uploaded.json()
+        assert body["material"]["kind"] == "notebook"
+        assert any(warning["code"] == "notebook_whole_file_upload" for warning in body["warnings"])
+        material_id = body["material"]["id"]
+        assert _wait_settled(client, material_id) == "ready"
+        forbidden_markers = (
+            output_marker,
+            id_marker,
+            active_marker,
+            remote_marker,
+        )
+
+        detail = client.get(f"/api/v1/materials/{material_id}")
+        assert detail.status_code == 200, detail.text
+        detail_body = detail.json()
+        assert detail_body["material"]["status"] == "ready"
+        extraction = detail_body["extraction"]
+        assert extraction is not None
+        assert extraction["extractor"] == "source"
+        assert extraction["markdown"] == f"{first_source}\n\n{second_source}"
+        assert source_marker in extraction["markdown"]
+        extraction_text = json.dumps(detail_body, ensure_ascii=False)
+        for marker in forbidden_markers:
+            assert marker not in extraction_text
+
+        with app.state.session_factory() as session:
+            extraction_row = session.scalars(
+                select(Extraction).where(Extraction.material_id == material_id)
+            ).one()
+            assert extraction_row.markdown == f"{first_source}\n\n{second_source}"
+            chunk_rows = list(
+                session.scalars(select(Chunk).where(Chunk.extraction_id == extraction_row.id))
+            )
+            assert chunk_rows
+            chunk_text = "\n".join(chunk.text for chunk in chunk_rows)
+            assert source_marker in chunk_text
+            for marker in forbidden_markers:
+                assert marker not in chunk_text
+            for table in ("material_fts", "material_fts_trigram"):
+                row = session.execute(
+                    text(f"SELECT markdown, title FROM {table} WHERE material_id = :id"),
+                    {"id": hex_id(material_id)},
+                ).one()
+                fts_text = f"{row[0]} {row[1]}"
+                assert source_marker in fts_text
+                for marker in forbidden_markers:
+                    assert marker not in fts_text
+
+        search_output = client.get(
+            "/api/v1/search", params={"q": output_marker, "course_id": course_id}
+        )
+        assert search_output.status_code == 200, search_output.text
+        assert search_output.json()["hits"] == []
+        search_source = client.get(
+            "/api/v1/search", params={"q": source_marker, "course_id": course_id}
+        )
+        assert search_source.status_code == 200, search_source.text
+        assert any(str(hit["material_id"]) == material_id for hit in search_source.json()["hits"])
+
+        summary = client.get(f"/api/v1/materials/{material_id}/source")
+        assert summary.status_code == 200, summary.text
+        summary_body = summary.json()
+        assert summary_body["capabilities"]["outputs_hidden"] is True
+        assert summary_body["capabilities"]["symbols"] is False
+        assert [unit["unit_key"] for unit in summary_body["units"]] == [
+            "cell-0000",
+            "cell-0001",
+        ]
+        assert id_marker not in summary.text
+        slice_response = client.get(f"/api/v1/materials/{material_id}/source/units/cell-0000")
+        assert slice_response.status_code == 200, slice_response.text
+        assert slice_response.json()["text"] == first_source
+        assert id_marker not in slice_response.text
+        with app.state.session_factory() as session:
+            units = list(
+                session.scalars(
+                    select(SourceUnit).where(SourceUnit.revision_id == summary_body["revision_id"])
+                )
+            )
+            assert len(units) == 2
+            unit_text = "\n".join(unit.text for unit in units)
+            assert source_marker in unit_text
+            for marker in forbidden_markers:
+                assert marker not in unit_text
+            assert all(unit.unit_key.startswith("cell-") for unit in units)
+
+        exported = client.get(f"/api/v1/courses/{course_id}/export")
+        assert exported.status_code == 200, exported.text
+        with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
+            for name in archive.namelist():
+                if name.startswith("blobs/"):
+                    continue
+                member = archive.read(name)
+                for marker in forbidden_markers:
+                    assert marker.encode() not in member, (name, marker)
+
+        backup = client.get("/api/v1/backup/export")
+        assert backup.status_code == 200, backup.text
+        with zipfile.ZipFile(io.BytesIO(backup.content)) as archive:
+            database_bytes = archive.read("database.sqlite")
+            for marker in forbidden_markers:
+                assert marker.encode("utf-8") not in database_bytes, marker
+            inspect_path = tmp_path / "leak-inspect.sqlite3"
+            inspect_path.write_bytes(database_bytes)
+            connection = sqlite3.connect(str(inspect_path))
+            try:
+                stored = connection.execute(
+                    "SELECT text FROM source_units ORDER BY ordinal"
+                ).fetchall()
+                assert [row[0] for row in stored] == [first_source, second_source]
+                blob_members = [
+                    archive.read(name) for name in archive.namelist() if name.startswith("blobs/")
+                ]
+                assert any(output_marker.encode() in member for member in blob_members)
+            finally:
+                connection.close()
+
+
+def test_notebook_ingest_malformed_refused_no_extraction_no_failed() -> None:
+    with _source_client(source_notebook_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        course_id = _course(client)
+        cases = [
+            (b"{}", "malformed_notebook"),
+            (b'{"nbformat":4,"nbformat":4,"cells":[]}', "duplicate_key"),
+            (
+                b'{"nbformat":4,"cells":[{"cell_type":"code","source":"a\\u0000b"}]}',
+                "binary_or_undecodable",
+            ),
+            (
+                b'{"nbformat":4,"cells":[{"cell_type":"code","source":"a\\u202eb"}]}',
+                "unsafe_text",
+            ),
+        ]
+        for index, (payload, expected) in enumerate(cases):
+            uploaded = client.post(
+                "/api/v1/materials",
+                params={"course_id": course_id},
+                files={"file": (f"bad-{index}.ipynb", payload, "application/json")},
+            )
+            assert uploaded.status_code == 200, uploaded.text
+            material_id = uploaded.json()["material"]["id"]
+            assert _wait_settled(client, material_id) == "ready"
+            detail = client.get(f"/api/v1/materials/{material_id}").json()
+            assert detail["material"]["status"] == "ready"
+            assert detail["extraction"] is None
+            with app.state.session_factory() as session:
+                assert (
+                    session.scalar(
+                        select(func.count())
+                        .select_from(Extraction)
+                        .where(Extraction.material_id == material_id)
+                    )
+                    == 0
+                )
+                assert (
+                    session.scalar(
+                        select(func.count())
+                        .select_from(Chunk)
+                        .join(Extraction, Chunk.extraction_id == Extraction.id)
+                        .where(Extraction.material_id == material_id)
+                    )
+                    == 0
+                )
+                assert (
+                    session.scalar(
+                        text("SELECT count(*) FROM material_fts WHERE material_id = :id"),
+                        {"id": hex_id(material_id)},
+                    )
+                    == 0
+                )
+            summary = client.get(f"/api/v1/materials/{material_id}/source")
+            assert summary.status_code == 200, summary.text
+            assert summary.json()["projection_status"] == "refused"
+            assert summary.json()["refusal_code"] == expected
+            assert summary.json()["units"] == []
+            assert summary.json()["truncated"] is False
+
+
+def test_notebook_oversize_preload_check_before_blobs_get_no_extraction_chunks_fts() -> None:
+    with _source_client(source_notebook_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        material_id = _seed_material(
+            app,
+            profile_id=profile_id,
+            course_id=course_id,
+            kind="notebook",
+            filename="huge.ipynb",
+            data=b'{"nbformat":4,"cells":[]}',
+            size_override=SOURCE_MAX_NOTEBOOK_FILE_BYTES + 1,
+            status="pending",
+        )
+        calls: list[str] = []
+
+        class GuardedBlobs:
+            def get(self, sha256: str) -> bytes | None:
+                calls.append(sha256)
+                raise AssertionError("oversized notebook blob must never be loaded")
+
+        _handler_result(
+            app,
+            material_id=material_id,
+            settings_provider=lambda: app.state.settings,
+            blobs=GuardedBlobs(),  # type: ignore[arg-type]
+        )
+        assert calls == []
+        with app.state.session_factory() as session:
+            material = session.get(Material, material_id)
+            assert material is not None
+            assert material.status == "ready"
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Extraction)
+                    .where(Extraction.material_id == material_id)
+                )
+                == 0
+            )
+            assert session.scalar(select(func.count()).select_from(Chunk)) == 0
+            assert (
+                session.scalar(
+                    text("SELECT count(*) FROM material_fts WHERE material_id = :id"),
+                    {"id": hex_id(material_id)},
+                )
+                == 0
+            )
+
+
+def test_notebook_ingest_flag_flip_leaves_pending_no_extraction() -> None:
+    with _source_client(source_notebook_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        material_id = _seed_material(
+            app,
+            profile_id=profile_id,
+            course_id=course_id,
+            kind="notebook",
+            filename="flip.ipynb",
+            data=_notebook_bytes([{"cell_type": "code", "source": "print('flip')\n"}]),
+            status="pending",
+        )
+        state = {"enabled": False}
+
+        def provider() -> Settings:
+            return cast(
+                Settings,
+                app.state.settings.model_copy(update={"source_notebook_enabled": state["enabled"]}),
+            )
+
+        _handler_result(app, material_id=material_id, settings_provider=provider)
+        with app.state.session_factory() as session:
+            material = session.get(Material, material_id)
+            assert material is not None
+            assert material.status == "pending"
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Extraction)
+                    .where(Extraction.material_id == material_id)
+                )
+                == 0
+            )
+            assert session.scalar(select(func.count()).select_from(Chunk)) == 0
+            assert (
+                session.scalar(
+                    text("SELECT count(*) FROM material_fts WHERE material_id = :id"),
+                    {"id": hex_id(material_id)},
+                )
+                == 0
+            )
+            assert session.scalar(select(func.count()).select_from(SourceUnit)) == 0
+
+        state["enabled"] = True
+        _handler_result(app, material_id=material_id, settings_provider=provider)
+        with app.state.session_factory() as session:
+            material = session.get(Material, material_id)
+            assert material is not None
+            assert material.status == "ready"
+            extraction = session.scalars(
+                select(Extraction).where(Extraction.material_id == material_id)
+            ).one()
+            assert extraction.extractor == "source"
+            assert extraction.markdown == "print('flip')\n"
+
+
+def test_notebook_source_sync_flag_gating_and_reingest_revision_hook(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "notebooks"
+    folder.mkdir()
+    content = _notebook_bytes([{"cell_type": "code", "source": "x = 1\n"}])
+    (folder / "lesson.ipynb").write_bytes(content)
+    with _source_client(source_notebook_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        with app.state.session_factory() as session:
+            service = SourcesService(session, app.state.blobs, settings=app.state.settings)
+            source = service.create_source(
+                profile_id,
+                label="Notebooks",
+                path=str(folder),
+                course_id=course_id,
+            )
+            report = service.scan(profile_id, source.id)
+            assert report.stats["new"] == 1
+            material = session.scalars(
+                select(Material).where(Material.source_id == source.id)
+            ).one()
+            assert material.kind == "notebook"
+            revision = session.scalars(
+                select(SourceRevision).where(SourceRevision.material_id == material.id)
+            ).one()
+            assert revision.format_id == "notebook"
+            material_id = material.id
+            session.commit()
+
+        reingested = client.post(f"/api/v1/materials/{material_id}/reingest")
+        assert reingested.status_code == 200, reingested.text
+        denied = client.post(f"/api/v1/materials/{material_id}/reingest", json={"mode": "ocr"})
+        assert denied.status_code == 422
+        assert denied.json()["detail"]["code"] == "extraction_mode_not_applicable"
+
+        disabled_settings = app.state.settings.model_copy(update={"source_notebook_enabled": False})
+        with app.state.session_factory() as session:
+            disabled_service = SourcesService(session, app.state.blobs, settings=disabled_settings)
+            assert disabled_service.scan(profile_id, source.id).stats["skipped"] == 1
+            with pytest.raises(SourceFeatureDisabled):
+                disabled_service.ingest_file(profile_id, source.id, "lesson.ipynb")

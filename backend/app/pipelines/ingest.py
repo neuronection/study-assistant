@@ -33,6 +33,7 @@ from ..services.source.limits import (
     SOURCE_MAX_NOTEBOOK_FILE_BYTES,
 )
 from ..services.source.projectors.code import canonical_code_text
+from ..services.source.projectors.notebook import project_notebook
 from ..storage.blobs import BlobStore
 from ..storage.fts import sync_material_fts
 from .convert import (
@@ -374,6 +375,22 @@ def make_ingest_handler(
                     source_refused = True
                     markdown = ""
                 else:
+                    _store_extraction(
+                        session,
+                        material,
+                        extractor="source",
+                        markdown=markdown,
+                        pages=None,
+                    )
+            elif material.kind == MaterialKind.NOTEBOOK:
+                report(60, "building extraction")
+                try:
+                    units = project_notebook(data, filename=material.filename)
+                except SourceRefusal:
+                    source_refused = True
+                    markdown = ""
+                else:
+                    markdown = "\n\n".join(unit.text for unit in units)
                     _store_extraction(
                         session,
                         material,

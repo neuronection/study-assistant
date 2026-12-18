@@ -40,6 +40,8 @@ from .limits import (
     SOURCE_MAX_LINE_INDEX_ENTRIES,
     SOURCE_MAX_NOTEBOOK_FILE_BYTES,
     SOURCE_MAX_PROJECTED_BYTES,
+    SOURCE_PROJECTION_MAX_CONCURRENCY,
+    SOURCE_PROJECTION_PER_PROFILE_CONCURRENCY,
     SOURCE_UNIT_PAGE_DEFAULT,
     SOURCE_UNIT_PAGE_MAX,
     SOURCE_UNIT_SLICE_DEFAULT_BYTES,
@@ -75,14 +77,17 @@ class _ProjectionGate:
 
 
 _PROJECTION_GATE = _ProjectionGate(
-    max_global=2,
-    max_per_profile=1,
+    max_global=SOURCE_PROJECTION_MAX_CONCURRENCY,
+    max_per_profile=SOURCE_PROJECTION_PER_PROFILE_CONCURRENCY,
 )
 
 
 def reset_projection_gate() -> None:
     global _PROJECTION_GATE
-    _PROJECTION_GATE = _ProjectionGate(max_global=2, max_per_profile=1)
+    _PROJECTION_GATE = _ProjectionGate(
+        max_global=SOURCE_PROJECTION_MAX_CONCURRENCY,
+        max_per_profile=SOURCE_PROJECTION_PER_PROFILE_CONCURRENCY,
+    )
 
 
 @dataclass(frozen=True)
@@ -188,6 +193,19 @@ def _units_are_valid(revision: SourceRevision, units: list[SourceUnit]) -> bool:
         unit = units[0]
         if unit.unit_key != "code" or unit.ordinal != 0 or unit.kind != SourceUnitKind.CODE.value:
             return False
+    elif revision.format_id == SourceFormat.NOTEBOOK.value:
+        allowed_kinds = {
+            SourceUnitKind.NOTEBOOK_CODE.value,
+            SourceUnitKind.NOTEBOOK_MARKDOWN.value,
+            SourceUnitKind.NOTEBOOK_RAW.value,
+        }
+        for expected, unit in enumerate(units):
+            if (
+                unit.ordinal != expected
+                or unit.unit_key != f"cell-{expected:04d}"
+                or unit.kind not in allowed_kinds
+            ):
+                return False
     return all(unit_integrity_valid(unit) for unit in units)
 
 

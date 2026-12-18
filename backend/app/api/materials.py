@@ -142,7 +142,20 @@ class MaterialBatchDeriveOut(BaseModel):
 
 
 REINGESTABLE_KINDS = frozenset(
-    {"pdf", "md", "txt", "image", "docx", "pptx", "epub", "html", "audio", "video", "code"}
+    {
+        "pdf",
+        "md",
+        "txt",
+        "image",
+        "docx",
+        "pptx",
+        "epub",
+        "html",
+        "audio",
+        "video",
+        "code",
+        "notebook",
+    }
 )
 
 
@@ -309,15 +322,22 @@ async def upload_material(
     if not deduped:
         job_id = service.queue_ingest(material, request.app.state.jobs)
     session.commit()
-    from ..services.content.materials import transcribe_size_warning
+    from ..services.content.materials import notebook_upload_warning, transcribe_size_warning
 
-    warning = transcribe_size_warning(material.kind, len(data))
+    warnings = [
+        UploadWarningOut(**warning)
+        for warning in (
+            transcribe_size_warning(material.kind, len(data)),
+            notebook_upload_warning(material.kind),
+        )
+        if warning
+    ]
     return MaterialUploadOut(
         material=_to_out(material),
         job_id=job_id,
         deduped=deduped,
         node_id=node_id,
-        warnings=[UploadWarningOut(**warning)] if warning else [],
+        warnings=warnings,
     )
 
 

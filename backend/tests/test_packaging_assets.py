@@ -120,6 +120,18 @@ def test_ci_workflow_installs_girepository_1_0_dev() -> None:
     assert "uv sync --frozen" in workflow
 
 
+def test_packaging_bundles_embedded_notebook_worker_source() -> None:
+    from app.services.source.notebook_worker import NOTEBOOK_WORKER_SOURCE
+
+    assert compile(NOTEBOOK_WORKER_SOURCE, "<notebook-worker>", "exec") is not None
+    source = _read("backend/app/services/source/projectors/notebook.py")
+    assert "from ..notebook_worker import NOTEBOOK_WORKER_SOURCE" in source
+    assert '"-I", "-B", "-c", source' in source
+    assert not (
+        REPO_ROOT / "backend" / "app" / "services" / "source" / "projectors" / "notebook_worker.py"
+    ).exists()
+
+
 def test_ci_workflow_guards_openapi_and_generated_types_drift() -> None:
     workflow = _read(".github/workflows/ci.yml")
     assert "export-openapi.py" in workflow, "backend job must regenerate the OpenAPI schema"

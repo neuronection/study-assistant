@@ -26,6 +26,7 @@ from ...domain.models import (
 from ...storage.blobs import BlobStore
 from ..source.detect import (
     CURATED_CODE_SUFFIXES,
+    NOTEBOOK_SUFFIXES,
     source_format_enabled,
     source_format_for_kind,
 )
@@ -59,6 +60,7 @@ DEFAULT_GLOBS = (
     "*.mp4",
     "*.mpeg",
     *(f"*{suffix}" for suffix in CURATED_CODE_SUFFIXES),
+    *(f"*{suffix}" for suffix in NOTEBOOK_SUFFIXES),
 )
 
 MAX_BROWSE_DEPTH = 32
