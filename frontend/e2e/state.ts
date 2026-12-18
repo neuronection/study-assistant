@@ -13,6 +13,8 @@ const seed: SeedState = { provider: false }
 interface RunState {
   baseUrl: string
   mockBaseUrl: string
+  disabledBaseUrl: string
+  runDir: string
   /** Cookie header for the e2e service session (bootstrapped in global-setup). */
   serviceCookie: string
   /** Double-submit CSRF token (the sa_csrf cookie value). */
@@ -29,6 +31,14 @@ function runState(): RunState {
 
 export function baseUrl(): string {
   return runState().baseUrl
+}
+
+export function disabledBaseUrl(): string {
+  return runState().disabledBaseUrl
+}
+
+export function runDir(): string {
+  return runState().runDir
 }
 
 function mockBaseUrl(): string {

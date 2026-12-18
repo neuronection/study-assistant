@@ -11,6 +11,7 @@ import {
   deallocateMaterial,
   deallocateNodeFolder,
   deriveMaterialsMock,
+  getAcceptedTypes,
   getMaterial,
   getPlacementSuggestions,
   getUnassignedMaterials,
@@ -129,6 +130,52 @@ describe('MaterialsTab', () => {
     expect(uploadMaterial.mock.calls[0][2]).toBeNull()
     expect(uploadMaterial.mock.calls[0][3]).toBe('5')
     await waitFor(() => expect(allocateMaterial).not.toHaveBeenCalled())
+  })
+
+  test('materials tab notebook uploads require confirmation and render the shared warning', async () => {
+    primeDefaults()
+    uploadMaterial.mockReset()
+    getAcceptedTypes.mockResolvedValue({
+      suffixes: ['.pdf', '.ipynb'],
+      accept: '.pdf,.ipynb',
+    })
+    uploadMaterial.mockResolvedValue({
+      material: { id: '78', title: 'lab', kind: 'notebook', status: 'pending' },
+      job_id: null,
+      deduped: false,
+      node_id: '5',
+      warnings: [{ code: 'notebook_whole_file_upload', limit_mb: null, file_mb: null }],
+    })
+    renderWorkspace('/courses/3/n/5?tab=materials')
+    await screen.findByRole('button', { name: /chain-rule\.pdf/i })
+    const input = screen.getByLabelText('Upload files')
+    await waitFor(() => expect(input.getAttribute('accept')).toBe('.pdf,.ipynb'))
+
+    fireEvent.change(input, {
+      target: { files: [new File(['{}'], 'lab.ipynb', { type: 'application/json' })] },
+    })
+    expect(
+      await screen.findByRole('dialog', { name: 'Upload whole notebook file?' }),
+    ).toBeVisible()
+    expect(uploadMaterial).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upload' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Upload whole notebook file?' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(uploadMaterial).not.toHaveBeenCalled()
+
+    fireEvent.change(input, {
+      target: { files: [new File(['{}'], 'lab.ipynb', { type: 'application/json' })] },
+    })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Upload whole notebook' }),
+    )
+    await waitFor(() => expect(uploadMaterial).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('upload-warning')).toHaveTextContent(
+      'lab.ipynb: whole notebook file uploaded',
+    )
   })
 
   test('empty materials tab offers an upload dropzone at course root', async () => {

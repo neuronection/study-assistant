@@ -1319,7 +1319,17 @@
     "openInVsCode": "Open in VS Code",
     "openInJupyter": "Open in Jupyter",
     "editorUnavailableCode": "Local-only action — this Study view does not connect to VS Code or run local tools.",
-    "editorUnavailableNotebook": "Local-only action — this Study view does not connect to Jupyter or run notebooks."
+    "editorUnavailableNotebook": "Local-only action — this Study view does not connect to Jupyter or run notebooks.",
+    "uploadFeatureDisabled": "{{name}}: source uploads for this format are disabled on this server.",
+    "notebookWholeFileUploadWarning": "{{name}}: whole notebook file uploaded — outputs and attachments are stored with the file and hidden from the Study view; only cell source is shown; outputs are hidden and cannot be selected.",
+    "notebookUploadWarning": {
+      "title": "Upload whole notebook file?",
+      "body": "The whole notebook file, including cell outputs and attachments, will be stored on the server. Only cell source is shown in the read-only Study view; outputs are hidden and cannot be selected.",
+      "noLocalStripping": "No local stripping is performed — outputs and attachments stay in the stored file.",
+      "files": "Notebook files: {{names}}",
+      "cancel": "Cancel upload",
+      "continue": "Upload whole notebook"
+    }
   },
   "home": {
     "title": "Today",
@@ -4911,6 +4921,24 @@
       "noSelection": "No valid selection yet.",
       "useSelection": "Use selection",
       "cancel": "Cancel"
+    },
+    "notebook": {
+      "outputsHidden": "Outputs are hidden for privacy. Output selection is not available in this preview.",
+      "cellHeading": "{{unitKey}} · {{cellType}}",
+      "cellRegionLabel": "Read-only notebook cell {{unitKey}}",
+      "cellFormat": "Notebook · {{unitKey}}",
+      "selectCellKeyboard": "Select cell {{unitKey}} with keyboard",
+      "cellsLabel": "Notebook cells",
+      "cellSelectedAnnouncement": "Selected cell {{unitKey}} · {{bytes}} bytes · Read-only",
+      "emptyNotebook": "This notebook has no cells to show.",
+      "emptyCell": "This cell is empty and cannot be selected.",
+      "crossCellNotice": "Select text within a single notebook cell. Cross-cell selections cannot be saved.",
+      "cellTypes": {
+        "code": "Code",
+        "markdown": "Markdown",
+        "raw": "Raw",
+        "other": "Cell"
+      }
     },
     "refusals": {
       "unsupported_format": "This source format is not supported.",

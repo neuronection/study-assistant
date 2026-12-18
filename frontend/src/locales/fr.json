@@ -1093,7 +1093,17 @@
     "openInVsCode": "Ouvrir dans VS Code",
     "openInJupyter": "Ouvrir dans Jupyter",
     "editorUnavailableCode": "Action locale uniquement — cette vue d’étude ne se connecte pas à VS Code et n’exécute pas d’outils locaux.",
-    "editorUnavailableNotebook": "Action locale uniquement — cette vue d’étude ne se connecte pas à Jupyter et n’exécute pas de notebooks."
+    "editorUnavailableNotebook": "Action locale uniquement — cette vue d’étude ne se connecte pas à Jupyter et n’exécute pas de notebooks.",
+    "uploadFeatureDisabled": "{{name}} : les imports de sources pour ce format sont désactivés sur ce serveur.",
+    "notebookWholeFileUploadWarning": "{{name}} : fichier notebook complet importé — les sorties et pièces jointes sont enregistrées avec le fichier et masquées dans la vue d’étude ; seul le code source des cellules est affiché ; les sorties sont masquées et ne peuvent pas être sélectionnées.",
+    "notebookUploadWarning": {
+      "title": "Importer le fichier notebook complet ?",
+      "body": "Le fichier notebook entier, y compris les sorties et pièces jointes des cellules, sera enregistré sur le serveur. Dans la vue d’étude en lecture seule, seul le code source des cellules est affiché ; les sorties sont masquées et ne peuvent pas être sélectionnées.",
+      "noLocalStripping": "Aucune suppression locale n’est effectuée — les sorties et pièces jointes restent dans le fichier enregistré.",
+      "files": "Fichiers notebook : {{names}}",
+      "cancel": "Annuler l’import",
+      "continue": "Importer le notebook complet"
+    }
   },
   "materialPicker": {
     "add_one": "Ajouter un support",
@@ -5006,6 +5016,24 @@
       "noSelection": "Aucune sélection valide pour l’instant.",
       "useSelection": "Utiliser la sélection",
       "cancel": "Annuler"
+    },
+    "notebook": {
+      "outputsHidden": "Les sorties sont masquées pour des raisons de confidentialité. La sélection des sorties n’est pas disponible dans cet aperçu.",
+      "cellHeading": "{{unitKey}} · {{cellType}}",
+      "cellRegionLabel": "Cellule notebook {{unitKey}} en lecture seule",
+      "cellFormat": "Notebook · {{unitKey}}",
+      "selectCellKeyboard": "Sélectionner la cellule {{unitKey}} au clavier",
+      "cellsLabel": "Cellules du notebook",
+      "cellSelectedAnnouncement": "Cellule {{unitKey}} sélectionnée · {{bytes}} octets · Lecture seule",
+      "emptyNotebook": "Ce notebook ne contient aucune cellule à afficher.",
+      "emptyCell": "Cette cellule est vide et ne peut pas être sélectionnée.",
+      "crossCellNotice": "Sélectionnez du texte dans une seule cellule du notebook. Les sélections sur plusieurs cellules ne peuvent pas être enregistrées.",
+      "cellTypes": {
+        "code": "Code",
+        "markdown": "Markdown",
+        "raw": "Brut",
+        "other": "Cellule"
+      }
     },
     "refusals": {
       "unsupported_format": "Ce format source n’est pas pris en charge.",

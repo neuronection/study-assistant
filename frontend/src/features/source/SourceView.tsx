@@ -3,16 +3,17 @@ import { useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
-import { getSourceSummary } from '@/lib/api'
 import {
   buildSourceMapping,
   stripLeadingBom,
 } from '@/lib/sourceOffsets'
 
 import { CodeSourceView } from './CodeSourceView'
+import { NotebookSourceView } from './NotebookSourceView'
 import { SourceSelectionSurface } from './SourceSelectionSurface'
 import {
   classifySourceError,
+  fetchPagedSourceSummary,
   fetchSourceUnitText,
   sourceRefusalKey,
   sourceSummaryState,
@@ -41,7 +42,8 @@ export function SourceView({
   const textRef = useRef<HTMLElement | null>(null)
   const summaryQuery = useQuery({
     queryKey: ['source-summary', materialId],
-    queryFn: ({ signal }) => getSourceSummary(materialId, {}, { signal }),
+    queryFn: ({ signal }) =>
+      fetchPagedSourceSummary(materialId, { signal }),
     retry: false,
   })
   const summary = summaryQuery.data
@@ -182,13 +184,17 @@ export function SourceView({
   }
   if (summary.format_id === 'notebook') {
     return (
-      <p
-        className="text-muted-foreground text-sm"
-        role="status"
-        data-testid="source-state-notebook"
-      >
-        {t('source.notebookUnavailable')}
-      </p>
+      <NotebookSourceView
+        materialId={materialId}
+        materialTitle={materialTitle}
+        courseId={courseId}
+        nodeId={nodeId}
+        noteId={noteId}
+        summary={summary}
+        onQuoteSelection={onQuoteSelection}
+        quotePending={quotePending}
+        onReloadSource={reloadSource}
+      />
     )
   }
   if (unit === null) {

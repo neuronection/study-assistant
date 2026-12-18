@@ -337,7 +337,17 @@
     "openInVsCode": "在 VS Code 中打开",
     "openInJupyter": "在 Jupyter 中打开",
     "editorUnavailableCode": "仅限本地操作 — 此学习视图不会连接 VS Code，也不会运行本地工具。",
-    "editorUnavailableNotebook": "仅限本地操作 — 此学习视图不会连接 Jupyter，也不会运行笔记本。"
+    "editorUnavailableNotebook": "仅限本地操作 — 此学习视图不会连接 Jupyter，也不会运行笔记本。",
+    "uploadFeatureDisabled": "{{name}}：此服务器已禁用该格式的源码上传。",
+    "notebookWholeFileUploadWarning": "{{name}}：已上传整个笔记本文件 — 输出和附件随文件一起存储，并在学习视图中隐藏；仅显示单元格源码；输出会被隐藏且无法选择。",
+    "notebookUploadWarning": {
+      "title": "上传整个笔记本文件？",
+      "body": "整个笔记本文件（包括单元格输出和附件）将存储在服务器上。只读学习视图仅显示单元格源码；输出会被隐藏且无法选择。",
+      "noLocalStripping": "不会在本地剥离内容 — 输出和附件保留在已存储的文件中。",
+      "files": "笔记本文件：{{names}}",
+      "cancel": "取消上传",
+      "continue": "上传整个笔记本"
+    }
   },
   "materialPicker": {
     "add_other": "添加 {{count}} 份资料",
@@ -4816,6 +4826,24 @@
       "noSelection": "尚无有效选择。",
       "useSelection": "使用选择",
       "cancel": "取消"
+    },
+    "notebook": {
+      "outputsHidden": "为保护隐私，输出已被隐藏。此预览中无法选择输出。",
+      "cellHeading": "{{unitKey}} · {{cellType}}",
+      "cellRegionLabel": "只读笔记本单元格 {{unitKey}}",
+      "cellFormat": "笔记本 · {{unitKey}}",
+      "selectCellKeyboard": "用键盘选择单元格 {{unitKey}}",
+      "cellsLabel": "笔记本单元格",
+      "cellSelectedAnnouncement": "已选择单元格 {{unitKey}} · {{bytes}} 字节 · 只读",
+      "emptyNotebook": "此笔记本没有可显示的单元格。",
+      "emptyCell": "此单元格为空，无法选择。",
+      "crossCellNotice": "请在单个笔记本单元格内选择文本。无法保存跨单元格选择。",
+      "cellTypes": {
+        "code": "代码",
+        "markdown": "Markdown",
+        "raw": "原始",
+        "other": "单元格"
+      }
     },
     "refusals": {
       "unsupported_format": "不支持该源码格式。",

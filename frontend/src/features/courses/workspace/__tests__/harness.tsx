@@ -63,6 +63,7 @@ export const deleteExercise = vi.fn()
 export const deallocateMaterial = vi.fn()
 export const deallocateNodeFolder = vi.fn()
 export const uploadMaterial = vi.fn()
+export const getAcceptedTypes = vi.fn()
 export const allocateMaterial = vi.fn()
 export const allocateNodeFolder = vi.fn()
 export const mirrorFolder = vi.fn()
@@ -251,6 +252,7 @@ vi.mock('@/lib/api', async (importOriginal) => {  const actual = await importOri
     deallocateNodeFolder: (...args: unknown[]) =>
       deallocateNodeFolder(...(args as [number, number])),
     uploadMaterial: (...args: unknown[]) => uploadMaterial(...(args as [])),
+    getAcceptedTypes: (...args: unknown[]) => getAcceptedTypes(...(args as [])),
     allocateMaterial: (...args: unknown[]) => allocateMaterial(...(args as [number, number])),
     allocateNodeFolder: (...args: unknown[]) =>
       allocateNodeFolder(...(args as [number, number])),
@@ -521,6 +523,10 @@ export function primeDefaults() {
   listNotes.mockResolvedValue({ items: [], next_cursor: null })
   getUnassignedMaterials.mockResolvedValue({ count: 0, materials: [] })
   getPlacementSuggestions.mockResolvedValue({ suggestions: [] })
+  getAcceptedTypes.mockResolvedValue({
+    suffixes: ['.pdf', '.docx'],
+    accept: '.pdf,.docx',
+  })
   getNodeArtifacts.mockResolvedValue({ cheat_sheet: null, reviews: [] })
   listNoteTags.mockResolvedValue([])
   getNote.mockImplementation((id: string) =>

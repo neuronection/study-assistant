@@ -11,6 +11,7 @@ const ingestSourceFile = vi.fn()
 const allocateMaterial = vi.fn()
 const allocateNodeFolder = vi.fn()
 const uploadMaterial = vi.fn()
+const getAcceptedTypes = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -26,6 +27,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     allocateNodeFolder: (...args: unknown[]) =>
       allocateNodeFolder(...(args as [string, string])),
     uploadMaterial: (...args: unknown[]) => uploadMaterial(...(args as [])),
+    getAcceptedTypes: (...args: unknown[]) => getAcceptedTypes(...(args as [])),
   }
 })
 
@@ -102,6 +104,8 @@ describe('MaterialPickerDialog', () => {
     allocateMaterial.mockReset()
     allocateNodeFolder.mockReset()
     uploadMaterial.mockReset()
+    getAcceptedTypes.mockReset()
+    getAcceptedTypes.mockResolvedValue({ suffixes: ['.pdf', '.docx'], accept: '.pdf,.docx' })
     listFolders.mockResolvedValue(FOLDERS)
     listMaterials.mockImplementation(async (_folderId, _courseId, unfiled) =>
       unfiled ? ALL.filter((entry) => entry.folder_id === null) : ALL
@@ -301,6 +305,50 @@ describe('MaterialPickerDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^assign material$/i }))
     await waitFor(() => expect(allocateMaterial).toHaveBeenCalledWith('7', '105'))
+  })
+
+  test('notebook uploads in the picker require whole-file confirmation and surface the warning', async () => {
+    getAcceptedTypes.mockResolvedValue({
+      suffixes: ['.pdf', '.ipynb'],
+      accept: '.pdf,.ipynb',
+    })
+    uploadMaterial.mockResolvedValue({
+      material: { ...material('106', 'Synthetic notebook', null), title: 'Synthetic notebook', kind: 'notebook' },
+      job_id: null,
+      deduped: false,
+      warnings: [{ code: 'notebook_whole_file_upload', limit_mb: null, file_mb: null }],
+    })
+    renderDialog()
+    expect(await screen.findByText('Loose notes')).toBeInTheDocument()
+    const input = await screen.findByLabelText('Upload files')
+    await waitFor(() => expect(input.getAttribute('accept')).toBe('.pdf,.ipynb'))
+
+    fireEvent.change(input, {
+      target: { files: [new File(['{}'], 'picker.ipynb', { type: 'application/json' })] },
+    })
+    expect(
+      await screen.findByRole('dialog', { name: 'Upload whole notebook file?' }),
+    ).toBeVisible()
+    expect(uploadMaterial).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upload' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Upload whole notebook file?' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(uploadMaterial).not.toHaveBeenCalled()
+
+    fireEvent.change(input, {
+      target: { files: [new File(['{}'], 'picker.ipynb', { type: 'application/json' })] },
+    })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Upload whole notebook' }),
+    )
+    await waitFor(() => expect(uploadMaterial).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('upload-warning')).toHaveTextContent(
+      'picker.ipynb: whole notebook file uploaded',
+    )
+    expect(await screen.findByText('1 material selected')).toBeInTheDocument()
   })
 
   test('select mode returns the selection instead of allocating', async () => {

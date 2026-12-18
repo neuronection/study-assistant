@@ -5,6 +5,7 @@ import { useAcceptedTypes } from '@/lib/useAcceptedTypes'
 import { useRef } from 'react'
 
 import type { MaterialUploadController } from '@/components/materials/materialUpload'
+import { MaterialUploadFeedback } from '@/components/materials/MaterialUploadFeedback'
 import { pickFolder } from '@/components/materials/desktopFolder'
 import { Button } from '@/components/ui/button'
 import { PopoverMenu } from '@/components/ui/popover-menu'
@@ -16,12 +17,14 @@ export function UploadButton({
   size = 'sm',
   variant = 'default',
   className,
+  showFeedback = true,
 }: {
   upload: MaterialUploadController
   label?: string
   size?: 'sm' | 'default'
   variant?: 'default' | 'outline'
   className?: string
+  showFeedback?: boolean
 }) {
   const { t } = useTranslation()
   const accept = useAcceptedTypes()
@@ -107,6 +110,7 @@ export function UploadButton({
           ]}
         />
       </div>
+      {showFeedback ? <MaterialUploadFeedback upload={upload} /> : null}
     </div>
   )
 }

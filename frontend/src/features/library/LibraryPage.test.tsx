@@ -13,6 +13,7 @@ const listMaterials = vi.fn()
 const getMaterial = vi.fn()
 const getFolderLinks = vi.fn()
 const uploadMaterial = vi.fn()
+const getAcceptedTypes = vi.fn()
 const listFolders = vi.fn()
 const createFolder = vi.fn()
 const renameFolder = vi.fn()
@@ -56,6 +57,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     getMaterial: (...args: unknown[]) => getMaterial(...(args as [number])),
     getFolderLinks: (...args: unknown[]) => getFolderLinks(...(args as [number])),
     uploadMaterial: (...args: unknown[]) => uploadMaterial(...(args as [])),
+    getAcceptedTypes: (...args: unknown[]) => getAcceptedTypes(...(args as [])),
     listFolders: (...args: unknown[]) => listFolders(...(args as [])),
     createFolder: (...args: unknown[]) => createFolder(...(args as [])),
     renameFolder: (...args: unknown[]) => renameFolder(...(args as [number, string])),
@@ -248,6 +250,8 @@ afterEach(() => {
   clearWindowDropTarget()
   vi.clearAllMocks()
 })
+
+getAcceptedTypes.mockResolvedValue({ suffixes: ['.pdf', '.docx'], accept: '.pdf,.docx' })
 
 describe('LibraryPage', () => {
   test('root shows course cards', async () => {
@@ -451,6 +455,56 @@ describe('LibraryPage', () => {
     expect(uploadMaterial.mock.calls[0][1]).toBe('3')
     expect(uploadMaterial.mock.calls[0][2]).toBe('11')
     await waitFor(() => expect(listMaterials).toHaveBeenCalledWith('11'))
+  })
+
+  test('notebook uploads from the library menu require confirmation and show the warning', async () => {
+    listCourses.mockResolvedValue(COURSES)
+    listFolders.mockResolvedValue(FOLDERS)
+    listMaterials.mockResolvedValue([])
+    listSources.mockResolvedValue([])
+    getAcceptedTypes.mockResolvedValue({
+      suffixes: ['.pdf', '.ipynb'],
+      accept: '.pdf,.ipynb',
+    })
+    uploadMaterial.mockResolvedValue({
+      material: { ...MATERIAL, id: '9', title: 'lab', kind: 'notebook' },
+      job_id: null,
+      deduped: false,
+      warnings: [{ code: 'notebook_whole_file_upload', limit_mb: null, file_mb: null }],
+    })
+    renderAt('/library?course=3&folder=11')
+    expect(await screen.findByRole('button', { name: 'New…' })).toBeEnabled()
+    const input = await screen.findByLabelText('Upload files')
+    await waitFor(() => expect(input.getAttribute('accept')).toBe('.pdf,.ipynb'))
+
+    fireEvent.change(input, {
+      target: { files: [new File(['{}'], 'lab.ipynb', { type: 'application/json' })] },
+    })
+    expect(
+      await screen.findByRole('dialog', { name: 'Upload whole notebook file?' }),
+    ).toBeVisible()
+    expect(uploadMaterial).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upload' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Upload whole notebook file?' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(uploadMaterial).not.toHaveBeenCalled()
+
+    fireEvent.change(input, {
+      target: { files: [new File(['{}'], 'lab.ipynb', { type: 'application/json' })] },
+    })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Upload whole notebook' }),
+    )
+    await waitFor(() => expect(uploadMaterial).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('upload-warning')).toHaveTextContent(
+      'lab.ipynb: whole notebook file uploaded',
+    )
+    expect(screen.getByTestId('upload-warning')).toHaveTextContent(
+      'outputs are hidden and cannot be selected',
+    )
   })
 
   test('upload banner tracks the ingest job over WS and clears after completion', async () => {

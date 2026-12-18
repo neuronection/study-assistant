@@ -167,6 +167,28 @@ export default async function setup() {
     SA_RATELIMIT_ENABLED: 'false',
     SA_RATELIMIT_AI: '0',
     PYTHON_KEYRING_BACKEND: 'keyring.backends.null.Keyring',
+    SA_SOURCE_CODE_ENABLED: 'true',
+    SA_SOURCE_NOTEBOOK_ENABLED: 'true',
+  }
+
+  const disabledDataDir = path.join(runDir, 'disabled-data')
+  const disabledConfigDir = path.join(runDir, 'disabled-config')
+  mkdirSync(disabledDataDir, { recursive: true, mode: 0o700 })
+  mkdirSync(disabledConfigDir, { recursive: true, mode: 0o700 })
+  const disabledDatabaseUrl = `sqlite:///${path.join(disabledDataDir, 'study-e2e-disabled.sqlite3')}`
+  const disabledBackendEnv: NodeJS.ProcessEnv = {
+    ...baseChildEnv,
+    E2E_RUN_DIR: runDir,
+    SA_APP_ENV: 'test',
+    SA_ENV_FILE: envFile,
+    SA_DATA_DIR: disabledDataDir,
+    SA_CONFIG_DIR: disabledConfigDir,
+    SA_DATABASE_URL: disabledDatabaseUrl,
+    SA_RATELIMIT_ENABLED: 'false',
+    SA_RATELIMIT_AI: '0',
+    PYTHON_KEYRING_BACKEND: 'keyring.backends.null.Keyring',
+    SA_SOURCE_CODE_ENABLED: 'false',
+    SA_SOURCE_NOTEBOOK_ENABLED: 'false',
   }
 
   const saveState = (extra: Record<string, unknown>): void => {
@@ -227,6 +249,43 @@ export default async function setup() {
   saveState({ mockPid: mock.pid, backendPid: backend.pid })
   const baseUrl = `http://127.0.0.1:${backendPort}`
   await waitHealthy(`${baseUrl}/api/v1/health`, 60_000)
+
+  const disabledBackendPort = await freePort()
+  const disabledBackendLog = openSync(
+    path.join(TEST_RESULTS, 'backend-disabled.log'),
+    'a',
+    0o600,
+  )
+  const disabledBackend = spawn(
+    'uv',
+    [
+      'run',
+      'python',
+      path.join(FRONTEND, 'e2e', 'run_backend.py'),
+      '--port',
+      String(disabledBackendPort),
+      '--data-dir',
+      disabledDataDir,
+      '--config-dir',
+      disabledConfigDir,
+      '--database-url',
+      disabledDatabaseUrl,
+    ],
+    {
+      cwd: BACKEND,
+      stdio: ['ignore', disabledBackendLog, disabledBackendLog],
+      detached: true,
+      env: disabledBackendEnv,
+    },
+  )
+  const disabledBaseUrl = `http://127.0.0.1:${disabledBackendPort}`
+  saveState({
+    mockPid: mock.pid,
+    backendPid: backend.pid,
+    disabledBackendPid: disabledBackend.pid,
+    disabledBaseUrl,
+  })
+  await waitHealthy(`${disabledBaseUrl}/api/v1/health`, 60_000)
 
   // Bootstrap the e2e service session. Since S4b enforces a session on
   // every /api/* request, the suite's node helpers and the SPA's own
@@ -307,7 +366,9 @@ export default async function setup() {
   saveState({
     baseUrl,
     mockBaseUrl: `http://127.0.0.1:${mockPort}/v1`,
+    disabledBaseUrl,
     backendPid: backend.pid,
+    disabledBackendPid: disabledBackend.pid,
     mockPid: mock.pid,
     serviceCookie,
     csrfToken,

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useRef, useState, type DragEvent } from 'react'
 
 import type { MaterialUploadController } from '@/components/materials/materialUpload'
+import { MaterialUploadFeedback } from '@/components/materials/MaterialUploadFeedback'
 import { pickFolder } from '@/components/materials/desktopFolder'
 import { resolveDropItems } from '@/components/materials/dropFiles'
 import { useAcceptedTypes } from '@/lib/useAcceptedTypes'
@@ -15,12 +16,14 @@ export function MaterialUploadDropzone({
   label,
   hint,
   className,
+  showFeedback = true,
 }: {
   upload: MaterialUploadController
   variant?: 'block' | 'row'
   label?: string
   hint?: string
   className?: string
+  showFeedback?: boolean
 }) {
   const { t } = useTranslation()
   const accept = useAcceptedTypes()
@@ -119,40 +122,6 @@ export function MaterialUploadDropzone({
     </>
   )
 
-  const warnings =
-    upload.warnings.length > 0 ? (
-      <p className="text-warning text-xs">
-        {upload.warnings
-          .slice(0, 3)
-          .map((warning) =>
-            warning.code === 'transcribe_size_exceeded'
-              ? t('library.transcribeSizeWarning', {
-                  name: warning.name,
-                  limit: warning.limitMb ?? 25,
-                })
-              : warning.code
-          )
-          .join(' · ')}
-      </p>
-    ) : null
-
-  const errors =
-    upload.errors.length > 0 ? (
-      <p className="text-danger text-xs">
-        {upload.errors
-          .slice(0, 3)
-          .map((error) =>
-            error.reason === 'unsupported_type'
-              ? t('library.uploadUnsupportedType', { name: error.name, suffix: error.suffix })
-              : t('library.uploadFailedName', { name: error.name })
-          )
-          .join(' · ')}
-        {upload.errors.length > 3
-          ? ` ${t('library.uploadFailedMore', { count: upload.errors.length - 3 })}`
-          : ''}
-      </p>
-    ) : null
-
   const labelText = upload.uploading
     ? t('library.uploadingName', { name: upload.currentName })
     : (label ?? t('library.dropOrBrowse'))
@@ -196,6 +165,8 @@ export function MaterialUploadDropzone({
     <ContextMenu x={menu.x} y={menu.y} items={uploadItems} onClose={() => setMenu(null)} />
   ) : null
 
+  const feedbackEl = showFeedback ? <MaterialUploadFeedback upload={upload} /> : null
+
   if (variant === 'row') {
     return (
       <div className={cn('space-y-1', className)}>
@@ -210,8 +181,7 @@ export function MaterialUploadDropzone({
         {hint ? (
           <p className="text-muted-foreground px-1 text-xs">{hint}</p>
         ) : null}
-        {errors}
-        {warnings}
+        {feedbackEl}
         {menuEl}
       </div>
     )
@@ -227,8 +197,7 @@ export function MaterialUploadDropzone({
           'library.uploadAFolder'
         )}
       </div>
-      {errors}
-      {warnings}
+      {feedbackEl}
       {menuEl}
     </div>
   )

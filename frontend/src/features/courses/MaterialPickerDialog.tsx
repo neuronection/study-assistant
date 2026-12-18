@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { MaterialRow } from '@/components/materials/MaterialRow'
 import { UploadButton } from '@/components/materials/UploadButton'
 import { MaterialUploadDropzone } from '@/components/materials/MaterialUploadDropzone'
+import { MaterialUploadFeedback } from '@/components/materials/MaterialUploadFeedback'
 import { useMaterialUpload } from '@/components/materials/materialUpload'
 import { Button } from '@/components/ui/button'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -773,6 +774,7 @@ export function MaterialPickerDialog({
                   upload={upload}
                   variant="row"
                   className="pt-1"
+                  showFeedback={false}
                   label={
                     location.kind === 'folder' && location.folderId !== null
                       ? t('library.uploadToFolder')
@@ -797,6 +799,7 @@ export function MaterialPickerDialog({
         </div>
 
         <div className="border-border space-y-2 border-t px-5 py-3">
+          <MaterialUploadFeedback upload={upload} />
           <ErrorBanner message={actionError} />
           <ErrorBanner message={allocate.isError ? (allocate.error as Error).message : null} />
           {selected.size > 0 || selectedFolders.size > 0 ? (
@@ -842,7 +845,12 @@ export function MaterialPickerDialog({
           ) : null}
           <div className="flex items-center justify-between">
             {location.kind !== 'link' ? (
-              <UploadButton upload={upload} variant="outline" label={t('library.upload')} />
+              <UploadButton
+                upload={upload}
+                variant="outline"
+                label={t('library.upload')}
+                showFeedback={false}
+              />
             ) : (
               <span className="text-muted-foreground text-xs">
                 {t('materialPicker.selectedCount', { count: selected.size })}

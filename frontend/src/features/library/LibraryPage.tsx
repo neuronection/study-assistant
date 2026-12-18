@@ -105,6 +105,7 @@ import { MaterialTile } from '@/components/materials/MaterialTile'
 import { ReExtractDialog } from '@/components/materials/ReExtractDialog'
 import { useMaterialUpload } from '@/components/materials/materialUpload'
 import { useCreateMaterialMenu } from '@/components/materials/createMaterialMenu'
+import { MaterialUploadFeedback } from '@/components/materials/MaterialUploadFeedback'
 import { CaptureInboxDialog } from '@/features/capture/CaptureInboxDialog'
 import { useCaptureInbox } from '@/features/capture/useCaptureInbox'
 import { DiscoverDialog } from '@/features/discovery/DiscoverDialog'
@@ -1222,6 +1223,7 @@ export function LibraryPage() {
     clipboardItem.courseId === courseId
   const createMenu = useCreateMaterialMenu({
     upload,
+    showFeedback: false,
     onNewText: (kind) => setTextDialog(kind),
     onCaptureFiles: capture.openFiles,
     onNewFolder: () => setCreating(true),
@@ -1486,6 +1488,7 @@ export function LibraryPage() {
   return (
     <WorkspaceGate>
       <div className="mx-auto flex h-full max-w-6xl flex-col gap-3 p-6">
+        <MaterialUploadFeedback upload={upload} />
         <OneTimeTip id="library-split-view">{t('tips.library')}</OneTimeTip>
         <div className="flex flex-wrap items-center gap-2">
           <Button

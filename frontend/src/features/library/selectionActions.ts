@@ -183,12 +183,27 @@ type SelectionActionHandler = (
 ) => void
 
 const materialHandlers = new Map<string, SelectionActionHandler>()
+const unitHandlers = new Map<string, SelectionActionHandler>()
 let fallbackHandler: SelectionActionHandler | null = null
+
+function unitHandlerKey(materialId: string, unitKey: string): string {
+  return `${materialId}\u0000${unitKey}`
+}
 
 export function registerSelectionActionHandler(
   handler: SelectionActionHandler,
   materialId?: string,
+  unitKey?: string,
 ): () => void {
+  if (materialId !== undefined && unitKey !== undefined) {
+    const key = unitHandlerKey(materialId, unitKey)
+    unitHandlers.set(key, handler)
+    return () => {
+      if (unitHandlers.get(key) === handler) {
+        unitHandlers.delete(key)
+      }
+    }
+  }
   if (materialId !== undefined) {
     materialHandlers.set(materialId, handler)
     return () => {
@@ -209,7 +224,13 @@ export function invokeSelectionAction(
   action: SelectionActionId,
   selection: ActiveSelection,
 ): void {
+  const materialId = selection.source.materialId
+  const unitKey = selection.source.source?.unitKey ?? null
   const handler =
-    materialHandlers.get(selection.source.materialId) ?? fallbackHandler
+    (unitKey !== null
+      ? unitHandlers.get(unitHandlerKey(materialId, unitKey))
+      : undefined) ??
+    materialHandlers.get(materialId) ??
+    fallbackHandler
   handler?.(action, selection)
 }

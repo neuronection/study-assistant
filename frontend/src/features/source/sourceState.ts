@@ -1,6 +1,7 @@
 import {
   ApiError,
   getSourceSlice,
+  getSourceSummary,
   type SourceSliceOut,
   type SourceSummaryOut,
   type SourceUnitSummaryOut,
@@ -11,6 +12,8 @@ export const SOURCE_SLICE_MAX_BYTES = SOURCE_SELECTION_MAX_BYTES
 export const SOURCE_SLICE_DEFAULT_BYTES = 16384
 export const SOURCE_SLICE_MAX_PAGES = 64
 export const SOURCE_SLICE_BOUNDARY_ADJUSTMENT = 4
+export const SOURCE_SUMMARY_MAX_PAGES = 20
+export const SOURCE_SUMMARY_PAGE_LIMIT = 200
 
 export type SourceSliceFetcher = (
   materialId: string,
@@ -31,6 +34,69 @@ function sourceIntegrityError(): ApiError {
   return new ApiError('source response mismatch', 422, null, {
     code: 'invalid_source_response',
   })
+}
+
+export async function fetchPagedSourceSummary(
+  materialId: string,
+  options: {
+    signal?: AbortSignal
+    fetchSummary?: typeof getSourceSummary
+  } = {},
+): Promise<SourceSummaryOut> {
+  const fetchSummary = options.fetchSummary ?? getSourceSummary
+  const first = await fetchSummary(materialId, {}, { signal: options.signal })
+  if (first.material_id !== materialId) {
+    throw sourceIntegrityError()
+  }
+  const units = [...first.units]
+  const seenCursors = new Set<string>()
+  const seenUnitKeys = new Set<string>()
+  let cursor: string | null = first.next_cursor ?? null
+  let pages = 0
+  while (cursor !== null && cursor.length > 0) {
+    if (pages >= SOURCE_SUMMARY_MAX_PAGES || seenCursors.has(cursor)) {
+      throw sourceIntegrityError()
+    }
+    seenCursors.add(cursor)
+    pages += 1
+    const next = await fetchSummary(
+      materialId,
+      { cursor, limit: SOURCE_SUMMARY_PAGE_LIMIT },
+      { signal: options.signal },
+    )
+    if (
+      next.material_id !== first.material_id ||
+      next.revision_id !== first.revision_id ||
+      next.revision_key !== first.revision_key ||
+      next.format_id !== first.format_id ||
+      next.projector_version !== first.projector_version ||
+      next.projection_status !== first.projection_status ||
+      next.refusal_code !== first.refusal_code ||
+      next.truncated !== first.truncated ||
+      next.capabilities.read_only !== first.capabilities.read_only ||
+      next.capabilities.selection !== first.capabilities.selection ||
+      next.capabilities.outputs_hidden !== first.capabilities.outputs_hidden ||
+      next.capabilities.symbols !== first.capabilities.symbols
+    ) {
+      throw sourceIntegrityError()
+    }
+    units.push(...next.units)
+    cursor = next.next_cursor ?? null
+  }
+  const sorted = [...units].sort((a, b) => a.ordinal - b.ordinal)
+  for (const unit of sorted) {
+    if (seenUnitKeys.has(unit.unit_key)) {
+      throw sourceIntegrityError()
+    }
+    seenUnitKeys.add(unit.unit_key)
+    if (
+      first.format_id === 'notebook' &&
+      unit.unit_key !== `cell-${String(unit.ordinal).padStart(4, '0')}`
+    ) {
+      throw sourceIntegrityError()
+    }
+  }
+  return { ...first, units: sorted, next_cursor: null }
 }
 
 async function fetchSliceWithBoundaryRetry(
@@ -96,7 +162,8 @@ export async function fetchSourceUnitText(
     if (
       slice.revision_id !== summary.revision_id ||
       slice.revision_key !== summary.revision_key ||
-      slice.unit_key !== unit.unit_key
+      slice.unit_key !== unit.unit_key ||
+      slice.unit_byte_length !== unit.bytes
     ) {
       throw sourceIntegrityError()
     }

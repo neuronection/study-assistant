@@ -17,6 +17,7 @@ import {KindIcon} from '@/features/library/KindIcon'
 import {MaterialRow} from '@/components/materials/MaterialRow'
 import {MaterialTile} from '@/components/materials/MaterialTile'
 import {MaterialUploadDropzone} from '@/components/materials/MaterialUploadDropzone'
+import {MaterialUploadFeedback} from '@/components/materials/MaterialUploadFeedback'
 import {ReExtractDialog} from '@/components/materials/ReExtractDialog'
 import {DiscoverDialog} from '@/features/discovery/DiscoverDialog'
 import {useMaterialUpload} from '@/components/materials/materialUpload'
@@ -499,6 +500,7 @@ export function MaterialsTab({
 
   const createMenu = useCreateMaterialMenu({
     upload,
+    showFeedback: false,
     prepend: [
       {
         key: 'record-lecture',
@@ -1036,6 +1038,7 @@ export function MaterialsTab({
         </Button>
       ) : null}
       {createMenu.inputs}
+      <MaterialUploadFeedback upload={upload} />
       {!browseActive ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -1291,6 +1294,7 @@ export function MaterialsTab({
               <MaterialUploadDropzone
                 upload={upload}
                 hint={t('workspace.uploadEmptyHint')}
+                showFeedback={false}
               />
             }
           />
