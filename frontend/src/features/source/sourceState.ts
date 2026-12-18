@@ -45,6 +45,9 @@ export async function fetchPagedSourceSummary(
 ): Promise<SourceSummaryOut> {
   const fetchSummary = options.fetchSummary ?? getSourceSummary
   const first = await fetchSummary(materialId, {}, { signal: options.signal })
+  if (first.material_id !== materialId) {
+    throw sourceIntegrityError()
+  }
   const units = [...first.units]
   const seenCursors = new Set<string>()
   const seenUnitKeys = new Set<string>()
@@ -159,7 +162,8 @@ export async function fetchSourceUnitText(
     if (
       slice.revision_id !== summary.revision_id ||
       slice.revision_key !== summary.revision_key ||
-      slice.unit_key !== unit.unit_key
+      slice.unit_key !== unit.unit_key ||
+      slice.unit_byte_length !== unit.bytes
     ) {
       throw sourceIntegrityError()
     }

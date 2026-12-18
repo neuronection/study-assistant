@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useRef } from 'react'
 
 import type { MaterialUploadController } from '@/components/materials/materialUpload'
+import { MaterialUploadFeedback } from '@/components/materials/MaterialUploadFeedback'
 import { pickFolder } from '@/components/materials/desktopFolder'
 import type { ContextMenuItem } from '@/components/ui/ContextMenu'
 import { useAcceptedTypes } from '@/lib/useAcceptedTypes'
@@ -16,6 +17,7 @@ export function useCreateMaterialMenu({
   onCaptureFiles,
   prepend = [],
   append = [],
+  showFeedback = true,
 }: {
   upload: MaterialUploadController
   onNewText: (kind: 'txt' | 'md') => void
@@ -25,6 +27,7 @@ export function useCreateMaterialMenu({
   onCaptureFiles?: (files: FileList) => void
   prepend?: ContextMenuItem[]
   append?: ContextMenuItem[]
+  showFeedback?: boolean
 }): { items: ContextMenuItem[]; inputs: ReactNode } {
   const { t } = useTranslation()
   const accept = useAcceptedTypes()
@@ -137,6 +140,7 @@ export function useCreateMaterialMenu({
           event.target.value = ''
         }}
       />
+      {showFeedback ? <MaterialUploadFeedback upload={upload} /> : null}
     </>
   )
 

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -29,6 +30,8 @@ function cellTypeKey(unit: SourceUnitSummaryOut): string {
   return 'source.notebook.cellTypes.other'
 }
 
+export const NOTEBOOK_CELL_FETCH_CONCURRENCY = 4
+
 function NotebookCell({
   materialId,
   materialTitle,
@@ -37,6 +40,9 @@ function NotebookCell({
   noteId,
   summary,
   unit,
+  loadEnabled,
+  onLoadSettled,
+  onRetry,
   onQuoteSelection,
   quotePending,
   onReloadSource,
@@ -48,6 +54,9 @@ function NotebookCell({
   noteId: string | null
   summary: SourceSummaryOut
   unit: SourceUnitSummaryOut
+  loadEnabled: boolean
+  onLoadSettled: (unitKey: string) => void
+  onRetry: (unitKey: string) => void
   onQuoteSelection?: (text: string) => boolean | Promise<boolean>
   quotePending: boolean
   onReloadSource?: () => void
@@ -65,9 +74,25 @@ function NotebookCell({
     ],
     queryFn: ({ signal }) =>
       fetchSourceUnitText(materialId, summary, unit, { signal }),
-    enabled: !emptyCell,
+    enabled: !emptyCell && loadEnabled,
     retry: false,
   })
+  useEffect(() => {
+    if (emptyCell || !loadEnabled || textQuery.isFetching) {
+      return
+    }
+    if (textQuery.isSuccess || textQuery.isError) {
+      onLoadSettled(unit.unit_key)
+    }
+  }, [
+    emptyCell,
+    loadEnabled,
+    onLoadSettled,
+    textQuery.isError,
+    textQuery.isFetching,
+    textQuery.isSuccess,
+    unit.unit_key,
+  ])
   const text = textQuery.data ?? ''
   const mapping = useMemo(() => buildSourceMapping(text), [text])
   const typeLabel = t(cellTypeKey(unit))
@@ -88,7 +113,7 @@ function NotebookCell({
         {t('source.notebook.emptyCell')}
       </p>
     )
-  } else if (textQuery.isLoading) {
+  } else if (textQuery.data === undefined && !textQuery.isError) {
     body = (
       <p
         className="text-muted-foreground text-sm"
@@ -123,7 +148,10 @@ function NotebookCell({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => void textQuery.refetch()}
+            onClick={() => {
+              onRetry(unit.unit_key)
+              void textQuery.refetch()
+            }}
           >
             {t('source.retry')}
           </Button>
@@ -217,15 +245,58 @@ export function NotebookSourceView({
 }) {
   const { t } = useTranslation()
   const title = materialTitle ?? materialId
-  const [announcement, setAnnouncement] = useState(() =>
-    t('source.notebook.outputsHidden'),
-  )
+  const [announcement, setAnnouncement] = useState('')
   const [crossCellNotice, setCrossCellNotice] = useState(false)
+  const [activeCells, setActiveCells] = useState<Set<string>>(() => new Set())
+  const activeCellsRef = useRef<Set<string>>(new Set())
+  const cellQueueRef = useRef<string[]>([])
   const activeSelection = useSelectionStore((state) => state.active)
   const units = useMemo(
     () => [...summary.units].sort((a, b) => a.ordinal - b.ordinal),
     [summary.units],
   )
+
+  useEffect(() => {
+    const loadable = units
+      .filter((unit) => unit.bytes > 0)
+      .map((unit) => unit.unit_key)
+    const initial = loadable.slice(0, NOTEBOOK_CELL_FETCH_CONCURRENCY)
+    cellQueueRef.current = loadable.slice(NOTEBOOK_CELL_FETCH_CONCURRENCY)
+    activeCellsRef.current = new Set(initial)
+    setActiveCells(new Set(initial))
+  }, [summary.revision_id, units])
+
+  const handleCellSettled = useCallback((unitKey: string) => {
+    if (!activeCellsRef.current.has(unitKey)) {
+      return
+    }
+    activeCellsRef.current.delete(unitKey)
+    const next = cellQueueRef.current.shift()
+    if (next !== undefined) {
+      activeCellsRef.current.add(next)
+    }
+    setActiveCells(new Set(activeCellsRef.current))
+  }, [])
+
+  const handleCellRetry = useCallback((unitKey: string) => {
+    if (activeCellsRef.current.has(unitKey)) {
+      return
+    }
+    if (activeCellsRef.current.size >= NOTEBOOK_CELL_FETCH_CONCURRENCY) {
+      cellQueueRef.current = [
+        unitKey,
+        ...cellQueueRef.current.filter((key) => key !== unitKey),
+      ]
+      return
+    }
+    cellQueueRef.current = cellQueueRef.current.filter((key) => key !== unitKey)
+    activeCellsRef.current.add(unitKey)
+    setActiveCells(new Set(activeCellsRef.current))
+  }, [])
+
+  useEffect(() => {
+    setAnnouncement(t('source.notebook.outputsHidden'))
+  }, [summary.revision_id, t])
 
   useEffect(() => {
     if (
@@ -333,6 +404,9 @@ export function NotebookSourceView({
                 noteId={noteId}
                 summary={summary}
                 unit={unit}
+                loadEnabled={activeCells.has(unit.unit_key)}
+                onLoadSettled={handleCellSettled}
+                onRetry={handleCellRetry}
                 onQuoteSelection={onQuoteSelection}
                 quotePending={quotePending}
                 onReloadSource={onReloadSource}

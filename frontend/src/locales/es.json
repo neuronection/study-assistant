@@ -1348,7 +1348,7 @@
     "editorUnavailableCode": "Acción solo local — esta vista de estudio no se conecta a VS Code ni ejecuta herramientas locales.",
     "editorUnavailableNotebook": "Acción solo local — esta vista de estudio no se conecta a Jupyter ni ejecuta cuadernos.",
     "uploadFeatureDisabled": "{{name}}: las subidas de origen para este formato están desactivadas en este servidor.",
-    "notebookWholeFileUploadWarning": "{{name}}: se subió el archivo de notebook completo — las salidas y los adjuntos se almacenan con el archivo y se ocultan en la vista de estudio; solo se muestra el código fuente de las celdas y no se puede seleccionar.",
+    "notebookWholeFileUploadWarning": "{{name}}: se subió el archivo de notebook completo — las salidas y los adjuntos se almacenan con el archivo y se ocultan en la vista de estudio; solo se muestra el código fuente de las celdas; las salidas se ocultan y no se pueden seleccionar.",
     "notebookUploadWarning": {
       "title": "¿Subir el archivo de notebook completo?",
       "body": "Todo el archivo de notebook, incluidas las salidas y los adjuntos de las celdas, se almacenará en el servidor. En la vista de estudio de solo lectura solo se muestra el código fuente de las celdas; las salidas se ocultan y no se pueden seleccionar.",

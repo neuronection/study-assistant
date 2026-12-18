@@ -138,6 +138,7 @@ describe('fetchSourceUnitText', () => {
     ['revision_id', { revision_id: 'rev-2' }],
     ['revision_key', { revision_key: 'sha-2' }],
     ['unit_key', { unit_key: 'other' }],
+    ['unit_byte_length', { unit_byte_length: 99 }],
     ['non-contiguous start', { start_byte: 1 }],
     ['past unit bytes', { end_byte: 99 }],
     ['non-progress without eof', { end_byte: 0, eof: false, text: '' }],
@@ -259,6 +260,16 @@ describe('fetchPagedSourceSummary', () => {
   })
 
   test('rejects cross-page revision changes and invalid notebook unit keys', async () => {
+    const wrongMaterial = {
+      ...summary,
+      material_id: 'other-material',
+    }
+    await expect(
+      fetchPagedSourceSummary('m1', {
+        fetchSummary: vi.fn().mockResolvedValue(wrongMaterial) as never,
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_source_response' })
+
     const invalidKey = {
       ...summary,
       format_id: 'notebook',

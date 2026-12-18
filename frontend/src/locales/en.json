@@ -1321,7 +1321,7 @@
     "editorUnavailableCode": "Local-only action — this Study view does not connect to VS Code or run local tools.",
     "editorUnavailableNotebook": "Local-only action — this Study view does not connect to Jupyter or run notebooks.",
     "uploadFeatureDisabled": "{{name}}: source uploads for this format are disabled on this server.",
-    "notebookWholeFileUploadWarning": "{{name}}: whole notebook file uploaded — outputs and attachments are stored with the file and hidden from the Study view; only cell source is shown and cannot be selected.",
+    "notebookWholeFileUploadWarning": "{{name}}: whole notebook file uploaded — outputs and attachments are stored with the file and hidden from the Study view; only cell source is shown; outputs are hidden and cannot be selected.",
     "notebookUploadWarning": {
       "title": "Upload whole notebook file?",
       "body": "The whole notebook file, including cell outputs and attachments, will be stored on the server. Only cell source is shown in the read-only Study view; outputs are hidden and cannot be selected.",

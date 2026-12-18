@@ -1095,7 +1095,7 @@
     "editorUnavailableCode": "Action locale uniquement — cette vue d’étude ne se connecte pas à VS Code et n’exécute pas d’outils locaux.",
     "editorUnavailableNotebook": "Action locale uniquement — cette vue d’étude ne se connecte pas à Jupyter et n’exécute pas de notebooks.",
     "uploadFeatureDisabled": "{{name}} : les imports de sources pour ce format sont désactivés sur ce serveur.",
-    "notebookWholeFileUploadWarning": "{{name}} : fichier notebook complet importé — les sorties et pièces jointes sont enregistrées avec le fichier et masquées dans la vue d’étude ; seul le code source des cellules est affiché et il n’est pas sélectionnable.",
+    "notebookWholeFileUploadWarning": "{{name}} : fichier notebook complet importé — les sorties et pièces jointes sont enregistrées avec le fichier et masquées dans la vue d’étude ; seul le code source des cellules est affiché ; les sorties sont masquées et ne peuvent pas être sélectionnées.",
     "notebookUploadWarning": {
       "title": "Importer le fichier notebook complet ?",
       "body": "Le fichier notebook entier, y compris les sorties et pièces jointes des cellules, sera enregistré sur le serveur. Dans la vue d’étude en lecture seule, seul le code source des cellules est affiché ; les sorties sont masquées et ne peuvent pas être sélectionnées.",

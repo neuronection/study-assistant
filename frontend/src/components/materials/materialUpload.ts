@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import {
   createFolder,
+  getAcceptedTypes,
   listFolders,
   uploadMaterial,
   ApiError,
@@ -52,6 +53,11 @@ export interface UploadItem {
   label?: string
 }
 
+export interface MaterialNotebookConfirmation {
+  items: UploadItem[]
+  notebookNames: string[]
+}
+
 export interface MaterialUploadController {
   uploadFiles: (files: FileList | File[] | UploadItem[]) => Promise<UploadResult[]>
   uploading: boolean
@@ -60,6 +66,9 @@ export interface MaterialUploadController {
   warnings: MaterialUploadWarning[]
   clearErrors: () => void
   reportError: (error: MaterialUploadError) => void
+  notebookConfirmation?: MaterialNotebookConfirmation | null
+  confirmNotebookUpload?: () => Promise<UploadResult[]>
+  cancelNotebookUpload?: () => void
 }
 
 const JUNK_FILE_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
@@ -178,14 +187,13 @@ export function useMaterialUpload({
   const [currentName, setCurrentName] = useState<string | null>(null)
   const [errors, setErrors] = useState<MaterialUploadError[]>([])
   const [warnings, setWarnings] = useState<MaterialUploadWarning[]>([])
+  const [notebookConfirmation, setNotebookConfirmation] =
+    useState<MaterialNotebookConfirmation | null>(null)
+  const pendingNotebookItemsRef = useRef<UploadItem[] | null>(null)
 
-  const uploadFiles = useCallback(
-    async (files: FileList | File[] | UploadItem[]): Promise<UploadResult[]> => {
+  const performUpload = useCallback(
+    async (items: UploadItem[]): Promise<UploadResult[]> => {
       if (courseId === null) {
-        return []
-      }
-      const items = toItems(files).filter((item) => !isJunkFile(item))
-      if (items.length === 0) {
         return []
       }
       setErrors([])
@@ -249,8 +257,72 @@ export function useMaterialUpload({
       setCurrentName(null)
       return results
     },
-    [courseId, getFolderId, getTargetNodeId, nameFile, onUploaded, onFolderCreated, queryClient]
+    [
+      courseId,
+      getFolderId,
+      getTargetNodeId,
+      nameFile,
+      onUploaded,
+      onFolderCreated,
+      queryClient,
+    ]
   )
+
+  const resolveAcceptedTypes = useCallback(async (): Promise<string | null> => {
+    try {
+      const accepted = await getAcceptedTypes()
+      queryClient.setQueryData(['accepted-types'], accepted)
+      return accepted.accept ?? ''
+    } catch {
+      return null
+    }
+  }, [queryClient])
+
+  const uploadFiles = useCallback(
+    async (files: FileList | File[] | UploadItem[]): Promise<UploadResult[]> => {
+      if (courseId === null) {
+        return []
+      }
+      const items = toItems(files).filter((item) => !isJunkFile(item))
+      if (items.length === 0) {
+        return []
+      }
+      const notebookItems = items.filter((item) =>
+        isNotebookUploadName(item.file.name),
+      )
+      if (notebookItems.length === 0) {
+        return performUpload(items)
+      }
+      const accept = await resolveAcceptedTypes()
+      if (accept !== null && !acceptedTypesIncludeNotebook(accept)) {
+        return performUpload(items)
+      }
+      // Fail closed whenever the accepted-types response is unavailable: an
+      // unresolved or stale list must never skip the whole-file disclosure.
+      pendingNotebookItemsRef.current = items
+      setNotebookConfirmation({
+        items,
+        notebookNames: notebookItems.map((item) => item.file.name),
+      })
+      return []
+    },
+    [courseId, performUpload, resolveAcceptedTypes],
+  )
+
+  const cancelNotebookUpload = useCallback(() => {
+    pendingNotebookItemsRef.current = null
+    setNotebookConfirmation(null)
+  }, [])
+
+  const confirmNotebookUpload = useCallback(async (): Promise<UploadResult[]> => {
+    const items = pendingNotebookItemsRef.current
+    pendingNotebookItemsRef.current = null
+    setNotebookConfirmation(null)
+    if (items === null || items.length === 0) {
+      return []
+    }
+    return performUpload(items)
+  }, [performUpload])
 
   const clearErrors = useCallback(() => setErrors([]), [])
 
@@ -258,5 +330,16 @@ export function useMaterialUpload({
     setErrors((current) => [...current, error])
   }, [])
 
-  return { uploadFiles, uploading, currentName, errors, warnings, clearErrors, reportError }
+  return {
+    uploadFiles,
+    uploading,
+    currentName,
+    errors,
+    warnings,
+    clearErrors,
+    reportError,
+    notebookConfirmation,
+    confirmNotebookUpload,
+    cancelNotebookUpload,
+  }
 }

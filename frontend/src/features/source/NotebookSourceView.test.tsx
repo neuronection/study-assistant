@@ -111,7 +111,10 @@ function utf8Length(text: string): number {
   return new TextEncoder().encode(text).length
 }
 
-function mockSlices(texts: Record<string, string>) {
+function mockSlices(
+  texts: Record<string, string>,
+  extras: Record<string, Record<string, unknown>> = {},
+) {
   const encoder = new TextEncoder()
   const decoder = new TextDecoder('utf-8', { fatal: true })
   getSourceSlice.mockImplementation(
@@ -135,12 +138,16 @@ function mockSlices(texts: Record<string, string>) {
         eof: end >= encoded.length,
         text: decoder.decode(encoded.slice(start, end)),
         locator: null,
+        ...(extras[unitKey] ?? {}),
       }
     },
   )
 }
 
-function renderNotebook(summary: SourceSummaryOut) {
+function renderNotebook(
+  summary: SourceSummaryOut,
+  options: { container?: HTMLElement } = {},
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -155,6 +162,7 @@ function renderNotebook(summary: SourceSummaryOut) {
         />
       </StudyChatProvider>
     </QueryClientProvider>,
+    options.container ? { container: options.container } : undefined,
   )
   return { ...view, client }
 }
@@ -291,22 +299,81 @@ describe('NotebookSourceView', () => {
     expect(apiFetch).not.toHaveBeenCalled()
   })
 
-  test('keeps hostile source text as text nodes with no active elements or network loads', async () => {
+  test('keeps hostile source text and forbidden payload fields out of the DOM, attributes and ARIA', async () => {
     const hostile =
       '<script>window.__x=1</script><img src="https://attacker.example/x.png" onerror="alert(1)"><svg onload=alert(1)></svg><iframe src="javascript:alert(1)"></iframe>'
-    const summary = notebookSummary([
-      unit(0, 'notebook_raw', utf8Length(hostile), 1),
+    const forbidden = {
+      outputs: [{ output_type: 'stream', text: 'SYNTHETIC_OUTPUT_MARKER' }],
+      attachments: { 'a.txt': 'SYNTHETIC_ATTACHMENT_MARKER' },
+      metadata: { path: '/tmp/SYNTHETIC_PATH_MARKER' },
+      execution_count: 987654321,
+      preserved_id: 'SYNTHETIC_PRESERVED_ID',
+    }
+    const summaryWithForbidden = notebookSummary([
+      {
+        ...unit(0, 'notebook_raw', utf8Length(hostile), 1),
+        ...forbidden,
+      } as ReturnType<typeof unit>,
     ])
-    mockSlices({ 'cell-0000': hostile })
-    renderNotebook(summary)
+    mockSlices({ 'cell-0000': hostile }, { 'cell-0000': forbidden })
+    const { container } = renderNotebook(summaryWithForbidden)
     const cell = await screen.findByTestId('notebook-cell-cell-0000')
     await waitFor(() =>
       expect(cell.querySelector('[data-source-text]')?.textContent).toBe(hostile),
     )
     expect(cell.querySelector('script,img,svg,iframe,object')).toBeNull()
-    expect(document.body.innerHTML).not.toContain('SYNTHETIC_OUTPUT_MARKER')
-    expect(document.body.innerHTML).not.toContain('SYNTHETIC_PRESERVED_ID')
+    for (const marker of [
+      'SYNTHETIC_OUTPUT_MARKER',
+      'SYNTHETIC_ATTACHMENT_MARKER',
+      'SYNTHETIC_PATH_MARKER',
+      'SYNTHETIC_PRESERVED_ID',
+      '987654321',
+    ]) {
+      expect(container.textContent).not.toContain(marker)
+      expect(container.innerHTML).not.toContain(marker)
+    }
+    expect(screen.getByTestId('notebook-live-region').textContent).not.toContain(
+      'SYNTHETIC_OUTPUT_MARKER',
+    )
     expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  test('mounts the outputs-hidden live region empty and announces it after mount', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const mutations: MutationRecord[] = []
+    const observer = new MutationObserver((records) => {
+      mutations.push(...records)
+    })
+    observer.observe(container, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    })
+    const text = 'alpha'
+    const summary = notebookSummary([
+      unit(0, 'notebook_code', utf8Length(text), 1),
+    ])
+    mockSlices({ 'cell-0000': text })
+    const view = renderNotebook(summary, { container })
+    await waitFor(() =>
+      expect(screen.getByTestId('notebook-live-region')).toHaveTextContent(
+        'Outputs are hidden for privacy. Output selection is not available in this preview.',
+      ),
+    )
+    observer.disconnect()
+    const arrivedByUpdate = mutations.some((record) =>
+      Array.from(record.addedNodes).some(
+        (node) =>
+          node.nodeType === Node.TEXT_NODE &&
+          node.textContent?.includes(
+            'Outputs are hidden for privacy. Output selection is not available in this preview.',
+          ),
+      ),
+    )
+    expect(arrivedByUpdate).toBe(true)
+    view.unmount()
+    container.remove()
   })
 
   test('keeps selections to one cell, rejects cross-cell selections with a localized notice and uses the cell unit key in preview and send payloads', async () => {
@@ -421,6 +488,62 @@ describe('NotebookSourceView', () => {
       end_byte: 10,
     })
     await expect(composer).toBeTruthy()
+  })
+
+  test('bounds concurrent cell slice fetches while loading a many-cell notebook', async () => {
+    const cellCount = 8
+    const texts: Record<string, string> = {}
+    const units = Array.from({ length: cellCount }, (_, index) => {
+      const text = `cell body ${index}`
+      texts[`cell-${String(index).padStart(4, '0')}`] = text
+      return unit(index, 'notebook_code', utf8Length(text), 1)
+    })
+    const pending = new Map<string, () => void>()
+    let resolved = 0
+    let maxConcurrentUnresolved = 0
+    getSourceSlice.mockImplementation(
+      (_materialId: string, unitKey: string) => {
+        const text = texts[unitKey] ?? ''
+        const bytes = utf8Length(text)
+        maxConcurrentUnresolved = Math.max(
+          maxConcurrentUnresolved,
+          getSourceSlice.mock.calls.length - resolved,
+        )
+        return new Promise((resolveSlice) => {
+          pending.set(unitKey, () => {
+            resolved += 1
+            resolveSlice({
+              revision_id: 'rev-1',
+              revision_key: 'sha-1',
+              unit_key: unitKey,
+              start_byte: 0,
+              end_byte: bytes,
+              unit_byte_length: bytes,
+              eof: true,
+              text,
+              locator: null,
+            })
+          })
+        })
+      },
+    )
+    renderNotebook(notebookSummary(units))
+    await waitFor(() => expect(getSourceSlice).toHaveBeenCalledTimes(4))
+    expect(getSourceSlice.mock.calls.length - resolved).toBe(4)
+    for (const key of Object.keys(texts)) {
+      await waitFor(() => expect(pending.has(key)).toBe(true))
+      const finish = pending.get(key)
+      pending.delete(key)
+      await act(async () => {
+        finish?.()
+      })
+    }
+    await waitFor(() =>
+      expect(screen.getAllByTestId('code-source-view')).toHaveLength(cellCount),
+    )
+    expect(getSourceSlice).toHaveBeenCalledTimes(cellCount)
+    expect(maxConcurrentUnresolved).toBeLessThanOrEqual(4)
+    expect(getSourceSlice.mock.calls.length).toBe(cellCount)
   })
 
   test('shows the localized empty-notebook state without slice requests', async () => {
