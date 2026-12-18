@@ -251,7 +251,9 @@ def test_ai_tools_catalog(client: TestClient) -> None:
     assert by_name["node_id"]["required"] is True
     assert by_name["node_id"]["type"] == "string"
     assert by_name["include_children"]["required"] is False
-    assert by_name["profile_id"]["required"] is False
+    # Plan 258 T3.1: no request-selected profile/user argument is exposed.
+    assert "profile_id" not in by_name
+    assert "user_id" not in by_name
     node_context = mcp_body["tools"][11]
     context_args = {argument["name"]: argument for argument in node_context["arguments"]}
     assert context_args["node_id"]["required"] is True

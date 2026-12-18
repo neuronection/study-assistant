@@ -40,8 +40,16 @@ from nx_auth.instance import IdentityMode, initialize_instance
 from nx_auth.shell import generate_shell_secret
 
 from ..core.config import Settings
+from .route_rules import study_route_rules
 
 logger = logging.getLogger(__name__)
+
+
+def _machine_verifier(session_factory: Any) -> Any:
+    """Fail-closed auth-kit machine-route seam for local binding tokens."""
+    from ..services.mcp.bindings import make_machine_verifier
+
+    return make_machine_verifier(session_factory)
 
 
 def _settings_knob(settings: Settings, name: str) -> object | None:
@@ -55,7 +63,13 @@ def _settings_knob(settings: Settings, name: str) -> object | None:
     return getattr(settings, name.removeprefix("SA_").lower(), None)
 
 
-def install_identity(application: FastAPI, settings: Settings, session_factory: Any) -> None:
+def install_identity(
+    application: FastAPI,
+    settings: Settings,
+    session_factory: Any,
+    *,
+    spa_build: bool = False,
+) -> None:
     """Mount the family auth-kit (identity-auth §4/§5/§8/§10/§11)."""
     from .stores import (
         StudyAuditSink,
@@ -140,10 +154,14 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         # 0.3.2) — see the module docstring for the routing note.
         **knob_overrides("SA", _knob),
     )
+    resolved_public_origin = (settings.public_url or settings.app_url or "").strip() or None
     auth_config = replace(
         auth_config,
-        # Public instance facts (S8 demo badge) must be readable pre-login.
-        auth_exempt_prefixes=(*auth_config.auth_exempt_prefixes, "/api/v1/instance"),
+        # Plan 258: only exact /instance/config is public; update-check is a
+        # session route. Route-class rules are the authority (below).
+        auth_exempt_prefixes=("/api/v1/instance/config",),
+        route_rules=study_route_rules(spa_build=spa_build),
+        public_origin=resolved_public_origin,
     )
 
     def _reclaim_erased_persona_media(asset_ids: set[str], blob_shas: set[str]) -> None:
@@ -197,8 +215,8 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         # status/version, never owner data.
         shell_exempt_prefixes=(
             "/api/v1/blobs",
-            "/api/v1/health",
             "/api/v1/personas/media/",
         ),
+        machine_verifier=_machine_verifier(session_factory),
         owner_email="owner@local",
     )

@@ -9,8 +9,8 @@ export type { GenerateContext, GenerateScope } from './hand-types'
 export type AiContextPreview = Omit<Schemas['PreviewOut'], 'stats'> & { stats: AiContextStats }
 export type AiToolArgument = Schemas['ToolArgumentOut']
 export type AiToolInfo = Schemas['ToolInfoOut']
-export type McpToolInfo = Schemas['McpToolOut']
-export type McpInfo = Schemas['McpInfoOut']
+export type McpToolInfo = Schemas['McpServerToolOut']
+export type McpInfo = Schemas['McpDescriptorOut']
 export type EditorTransformMode = NonNullable<Schemas['EditorTransformIn']['mode']>
 export type EditorTransformRequest = Schemas['EditorTransformIn']
 export type EditorTransformJobOut = Schemas['EditorTransformJobOut']

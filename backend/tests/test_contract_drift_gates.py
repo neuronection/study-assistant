@@ -98,7 +98,10 @@ def test_refresh_replay_revokes_family_and_bumps_ver(raw_client: TestClient) -> 
 
     csrf = raw_client.cookies.get("sa_csrf")
     assert csrf
-    rotated = raw_client.post("/api/v1/auth/refresh", headers={"X-CSRF-Token": csrf})
+    rotated = raw_client.post(
+        "/api/v1/auth/refresh",
+        headers={"X-CSRF-Token": csrf, "Origin": "http://testserver"},
+    )
     assert rotated.status_code == 200, rotated.text
 
     # Replay the rotated-out refresh token (double-submit stays consistent
@@ -107,7 +110,11 @@ def test_refresh_replay_revokes_family_and_bumps_ver(raw_client: TestClient) -> 
     assert csrf
     replay = raw_client.post(
         "/api/v1/auth/refresh",
-        headers={"Cookie": f"{refresh}={first}; sa_csrf={csrf}", "X-CSRF-Token": csrf},
+        headers={
+            "Cookie": f"{refresh}={first}; sa_csrf={csrf}",
+            "X-CSRF-Token": csrf,
+            "Origin": "http://testserver",
+        },
     )
     assert replay.status_code == 423
 

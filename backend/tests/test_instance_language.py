@@ -117,7 +117,13 @@ def test_desktop_ignores_the_instance_seed(tmp_path: Path, monkeypatch: pytest.M
     )
     assert settings.content_language_seed is None
     app = create_app(settings)
-    with AuthedTestClient(app, headers={"X-Shell-Token": "test-shell-secret"}) as client:
+    with AuthedTestClient(app) as client:
+        client_any = cast(Any, client)
+        kit = app.state.auth
+        client.headers["Cookie"] = (
+            f"{client_any.session_cookie}; sa_shell={kit.shell_bootstrap.shell_token_value}; "
+            f"sa_desktop_csp={kit.shell_bootstrap.marker_token_value}"
+        )
         default_id = client.get("/api/v1/profiles").json()[0]["id"]
         prefs = _profile_prefs(app, default_id) or {}
         assert prefs.get("ai_language") is None

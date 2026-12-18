@@ -153,6 +153,27 @@ from .identity import (
 from .identity import (
     User as User,
 )
+from .mcp_binding import (
+    McpAudit as McpAudit,
+)
+from .mcp_binding import (
+    McpBinding as McpBinding,
+)
+from .mcp_binding import (
+    McpEpoch as McpEpoch,
+)
+from .mcp_binding import (
+    McpGrant as McpGrant,
+)
+from .mcp_binding import (
+    McpPairingCode as McpPairingCode,
+)
+from .mcp_binding import (
+    McpReplay as McpReplay,
+)
+from .mcp_binding import (
+    McpRevocation as McpRevocation,
+)
 from .notifications import (
     Notification as Notification,
 )

@@ -10,7 +10,6 @@ index.html fallback. Rate limiting and security headers are the kit's
 from __future__ import annotations
 
 import contextlib
-import hmac
 import json
 import re
 from collections.abc import Callable
@@ -47,7 +46,14 @@ from .services.platform.registration import (
 # Login-shaped endpoints ride the AUTH bucket (career's rule, family law
 # since plan 21); AI surfaces (the gateway-backed /ai + /chat routes)
 # ride AI; every other /api/ path rides DEFAULT.
-_AUTH_BUCKET_SUFFIXES = ("/auth/login", "/auth/register", "/admin/instance", "/me/password")
+_AUTH_BUCKET_SUFFIXES = (
+    "/auth/login",
+    "/auth/register",
+    "/admin/instance",
+    "/me/password",
+    "/me/mcp-clients/pair",
+    "/me/mcp-clients/exchange",
+)
 _AI_BUCKET_PREFIXES = (
     "/api/v1/ai",
     "/api/v1/chat",
@@ -73,6 +79,9 @@ def api_bucket_for(scope: dict[str, Any]) -> str | None:
         return "AI"
     if path.endswith(_AUTH_BUCKET_SUFFIXES):
         return "AUTH"
+    if path == "/api/v1/ai/mcp":
+        # Canonical descriptor alias fingerprint equality: non-AI descriptor.
+        return "DEFAULT"
     if path.startswith(_AI_BUCKET_PREFIXES):
         return "AI"
     return "DEFAULT"
@@ -97,14 +106,16 @@ def client_identity(scope: dict[str, Any]) -> str:
 
 
 def _shell_marker(app: FastAPI) -> Callable[[str | None], bool]:
-    """The per-boot `?shell=` secret marks the desktop shell document
-    (identity-auth §11 — the same secret the X-Shell-Token gate checks)."""
+    """Desktop CSP marker predicate (auth-kit boot/session-bound cookie)."""
 
     def marker(value: str | None) -> bool:
-        secret = getattr(getattr(app.state, "auth", None), "shell_secret", None)
-        if not secret or not value:
+        kit = getattr(app.state, "auth", None)
+        if kit is None or not getattr(kit, "shell_attached", False):
             return False
-        return hmac.compare_digest(str(value), str(secret))
+        try:
+            return bool(kit.desktop_csp_marker_valid(value))
+        except Exception:
+            return False
 
     return marker
 
@@ -135,7 +146,11 @@ def mount_rate_limiting(app: FastAPI, settings: Settings) -> None:
     mount_rate_limit(app, policy=policy, bucket_for=api_bucket_for)
     app.add_middleware(
         SecurityHeadersMiddleware,
-        policy=HeaderPolicy(web_csp=_study_web_csp(), desktop_csp=desktop_csp()),
+        policy=HeaderPolicy(
+            web_csp=_study_web_csp(),
+            desktop_csp=desktop_csp(),
+            marker_cookie="sa_desktop_csp",
+        ),
         desktop_marker=_shell_marker(app),
     )
 

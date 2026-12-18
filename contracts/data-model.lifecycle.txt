@@ -88,6 +88,13 @@ material_sources :: record
 material_study_state :: record
 material_suggestions :: record
 materials :: record
+mcp_audit :: operational  # redacted ids/refs/enums/hashes; no raw args/content
+mcp_bindings :: record
+mcp_epochs :: operational
+mcp_grants :: record
+mcp_pairing_codes :: transient  # one-time <= 5 min pairing codes, hashed
+mcp_replay :: transient  # TTL replay claims, purged on restore/epoch bump
+mcp_revocations :: operational
 lecture_chunks :: operational
 lecture_sessions :: record
 media_segments :: record

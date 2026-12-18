@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from conftest import AnonymousTestClient
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
@@ -74,15 +75,26 @@ def test_shell_shaped_query_never_unlocks_eval(client: TestClient) -> None:
 
 
 def test_valid_shell_marker_unlocks_the_desktop_csp(desktop_client: TestClient) -> None:
-    """H2 (desktop half): the desktop shell document — carrying the
-    valid per-boot `?shell=` token — gets the eval-capable variant for
-    the pywebview bridge; every other response stays strict."""
-    token = desktop_client.headers["X-Shell-Token"]
-    response = desktop_client.get(f"/api/v1/profiles?shell={token}")
+    """H2 (desktop half): the server-set HttpOnly marker cookie bound to the
+    live shell/session gets the eval-capable variant; a request without it
+    (or with a query-shaped marker) stays strict."""
+    from typing import Any, cast
+
+    desktop_any = cast(Any, desktop_client)
+    app = desktop_any.app
+    kit = app.state.auth
+    response = desktop_client.get("/api/v1/profiles")
     assert response.headers["content-security-policy"] == DESKTOP_CSP
     _assert_baseline(dict(response.headers))
-    # Same boot, no marker: strict again.
-    strict = desktop_client.get("/api/v1/profiles")
+    shell = kit.shell_bootstrap.shell_token_value
+    strict_client = AnonymousTestClient(
+        app,
+        headers={
+            "Cookie": f"{desktop_any.session_cookie}; sa_shell={shell}",
+            "X-Profile-Id": desktop_client.headers["X-Profile-Id"],
+        },
+    )
+    strict = strict_client.get("/api/v1/profiles?shell=not-the-marker")
     assert strict.headers["content-security-policy"] == WEB_CSP
 
 

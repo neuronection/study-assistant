@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from conftest import AnonymousTestClient
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from nx_auth import AuthConfig
@@ -39,7 +40,10 @@ def test_register_login_refresh_me_over_study_adapters(raw_client: TestClient) -
     # TestClient.app is untyped on the anonymous alias; the app carries
     # the kit config whose cookie prefix names the CSRF echo cookie.
     kit_cfg = raw_client.app.state.auth.config  # type: ignore[attr-defined]
-    rotated = raw_client.post("/api/v1/auth/refresh", headers=csrf_headers(raw_client, kit_cfg))
+    rotated = raw_client.post(
+        "/api/v1/auth/refresh",
+        headers={**csrf_headers(raw_client, kit_cfg), "Origin": "http://testserver"},
+    )
     assert rotated.status_code == 200
     out = raw_client.post("/api/v1/auth/logout", headers=csrf_headers(raw_client, kit_cfg))
     assert out.status_code == 200
@@ -62,16 +66,21 @@ def test_desktop_instance_boots_open_and_exchange_provisions_owner(
     assert isinstance(app, FastAPI)
     factory = app.state.session_factory
     assert StudyInstanceStore(factory).get("auth_mode") == "open"
-    exchanged = desktop_client.post(
-        "/api/v1/auth/desktop/exchange", headers={"X-Shell-Token": "test-shell-secret"}
+    loopback = AnonymousTestClient(
+        app,
+        base_url="http://127.0.0.1:8200",
+        headers={"Host": "127.0.0.1:8200", "Origin": "http://127.0.0.1:8200"},
+        client=("127.0.0.1", 50000),
     )
-    assert exchanged.status_code == 200
+    code = app.state.auth.issue_shell_code()
+    exchanged = loopback.post("/api/v1/auth/desktop/exchange", json={"code": code})
+    assert exchanged.status_code == 200, exchanged.text
     body = exchanged.json()
     assert body["is_admin"] is True
     user = StudyUserStore(factory).get(body["id"])
     assert user is not None
     assert user.password_hash is None
-    assert desktop_client.get("/api/v1/auth/me").status_code == 200
+    assert loopback.get("/api/v1/auth/me").status_code == 200
 
 
 @pytest.mark.contract  # §18.6 — the exchange/Dim surface is shell-secret gated
@@ -92,16 +101,14 @@ def test_desktop_api_requires_shell_secret(tmp_path: Path, monkeypatch: pytest.M
         "the computed §11 value must reach the kit config (S11)"
     )
     with TestClient(app) as unauthenticated:
-        # Health is a public liveness probe (Docker HEALTHCHECK / release
-        # smoke) — deliberately exempt from the shell gate; no owner data.
+        # Public health and exact pre-login instance config skip the shell
+        # gate (no owner data); ordinary session routes stay gated.
         assert unauthenticated.get("/api/v1/health").status_code == 200
-        assert unauthenticated.get("/api/v1/instance/config").status_code == 403
-        wrong = unauthenticated.get("/api/v1/instance/config", headers={"X-Shell-Token": "nope"})
-        assert wrong.status_code == 403
-        ok = unauthenticated.get(
-            "/api/v1/instance/config", headers={"X-Shell-Token": "test-shell-secret"}
-        )
-        assert ok.status_code == 200
+        assert unauthenticated.get("/api/v1/instance/config").status_code == 200
+        assert unauthenticated.get("/api/v1/profiles").status_code == 403
+        shell = kit.shell_bootstrap.shell_token_value
+        with_shell = AnonymousTestClient(app, headers={"Cookie": f"sa_shell={shell}"})
+        assert with_shell.get("/api/v1/profiles").status_code == 401
 
 
 @pytest.mark.contract  # ADR-0023 — shell-less desktop dev leaves the gate open

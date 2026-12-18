@@ -9,12 +9,10 @@ dev = [
 [tool.uv.sources]
 # Family auth kit — git-SHA pin (bridge while the PyPI org is pending):
 # github, not PyPI (the bare name is squat-able there and the package
-# does not exist yet). `aa2922c` is auth-kit 0.9.0 on origin/main: the
-# password step-up mechanism (`PasswordStepUpVerifier`, `StepUpProofStore`,
-# `POST /auth/step-up`, `Depends(require_step_up(action))`) and the closed
-# action set extended with `AI_CONFIG` and `PERSONA_ADMIN`; it also carries
-# the device-fact session store, `/me/sessions/revoke-others`, the last-admin
-# deletion guard and the transactional admin-trust seam.
+# does not exist yet). `484f785` is the merged auth-kit H0 foundation
+# (plans 258 T2.1/T2.2/T2.3): closed route classes + cookie shell bootstrap,
+# native-device/MCP OAuth module and configured public origin. Plan 258 T3.1
+# pins this merged SHA; remote MCP stays default-off in Study.
 # Dev loop for kit work: `uv pip install -e ../auth-kit` after `uv sync`
 # (a sync reverts to the pinned copy). Phase 0.8 (PyPI): drop this entry.
-neuronection-auth-kit = { git = "https://github.com/neuronection/auth-kit", rev = "aa2922c01322891cd99e80be6952b62796a41ce4" }
+neuronection-auth-kit = { git = "https://github.com/neuronection/auth-kit", rev = "484f7855114bd3f879761e17fe2ba2c312756c11" }

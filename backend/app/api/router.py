@@ -29,6 +29,8 @@ from . import (
     jobs,
     lectures,
     materials,
+    mcp_clients,
+    mcp_server,
     me_profile,
     media,
     nodes,
@@ -58,6 +60,8 @@ from .deprecations import deprecation_headers
 api_router = APIRouter()
 api_router.include_router(health.router)
 api_router.include_router(instance.router)
+api_router.include_router(mcp_server.router)
+api_router.include_router(mcp_clients.router)
 api_router.include_router(jobs.router)
 api_router.include_router(materials.router)
 api_router.include_router(materials.blobs_router)

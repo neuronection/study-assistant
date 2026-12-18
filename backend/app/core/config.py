@@ -119,6 +119,12 @@ class Settings(BaseSettings):
     # bare commands. Empty = stdio disabled (fail-closed); health's
     # allowlist is the family reference. No shell, no inline code.
     mcp_stdio_allowed_commands: str = ""
+    # Plan 258 H0: hosted OAuth/remote MCP mounts stay off. A true value is
+    # rejected at boot rather than pretending remote support exists.
+    mcp_remote_enabled: bool = False
+    # Local stdio harness credential (opaque per-binding token). Read only by
+    # the stdio adapter; never logged or placed in URLs.
+    mcp_binding_token: str | None = None
     config_dir: Path = Field(default_factory=default_config_dir)
     data_dir: Path = Field(default_factory=resolve_data_dir)
     spa_dist: Path | None = None

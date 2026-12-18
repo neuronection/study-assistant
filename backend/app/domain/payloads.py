@@ -968,6 +968,30 @@ class AuditDetails(TypedDict, total=False):
     is_active: str
 
 
+class McpAuditDetails(TypedDict, total=False):
+    """Strictly redacted MCP audit details (ids/refs/enums/hashes only).
+
+    Never carries raw arguments, user content, titles, free text or secrets;
+    free-text inputs are represented only by a length and sha256 digest.
+    """
+
+    action: str
+    client_kind: str
+    node_id: str
+    course_id: str
+    node_id_sha256: str
+    course_id_sha256: str
+    include_children: bool
+    scope: str
+    max_chunks: int
+    query_length: int
+    query_sha256: str
+    client_id_sha256: str
+    reason: str
+    count: int
+    epoch: int
+
+
 PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "activation_events.props": "ActivationProps",
     "audit_events.details": "AuditDetails",
@@ -978,6 +1002,15 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "notifications.payload": "NotificationPayload",
     "notifications.recipients": "StringList",
     "step_up_proofs.methods": "StringList",
+    "mcp_bindings.scopes": "StringList",
+    "mcp_bindings.allowed_course_ids": "StringList",
+    "mcp_bindings.allowed_node_ids": "StringList",
+    "mcp_grants.allowed_course_ids": "StringList",
+    "mcp_grants.allowed_node_ids": "StringList",
+    "mcp_pairing_codes.scopes": "StringList",
+    "mcp_pairing_codes.allowed_course_ids": "StringList",
+    "mcp_pairing_codes.allowed_node_ids": "StringList",
+    "mcp_audit.details": "McpAuditDetails",
     "notifications.source_ref": "NotificationSourceRef",
     "activities.generated_from": "ActivityGeneratedFrom",
     "exam_papers.document": "PaperDocument",
@@ -1090,6 +1123,7 @@ PAYLOAD_TYPES: dict[str, object] = {
     "ActivationProps": ActivationProps,
     "ActivityConfig": ActivityConfig,
     "ActivityGeneratedFrom": ActivityGeneratedFrom,
+    "McpAuditDetails": McpAuditDetails,
     "AnswerResponse": AnswerResponse,
     "CalendarLinkOptions": CalendarLinkOptions,
     "AttemptMeta": AttemptMeta,

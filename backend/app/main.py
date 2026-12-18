@@ -242,6 +242,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         telemetry: QueryRollupRecorder = app.state.retrieval_telemetry
         telemetry.start()
         app.state.evidence_approvals.start_sweeper()
+        # Plan 258 T3.1: ensure the MCP epoch/restore marker is ready
+        # (fail-closed; bumps/revokes before serving on restore mismatch).
+        from .services.mcp.bindings import ensure_epoch_ready
+
+        app.state.mcp_epoch = ensure_epoch_ready(
+            app.state.session_factory,
+            data_dir=app.state.settings.data_dir,
+            initialize_if_missing=True,
+        )
         # /ready flips green only after boot completed (plan 64 §1.4):
         # sessions, sweeps, schedulers and the checkpointer are all up.
         app.state.boot_complete = True
@@ -272,6 +281,8 @@ def create_app(
     describer: GatewayDescriber | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    if settings.mcp_remote_enabled:
+        raise RuntimeError("MCP remote/OAuth is not supported in H0; keep MCP_REMOTE_ENABLED=false")
     settings.ensure_dirs()
     setup_logging(settings.log_level)
     core_dumps_disabled = disable_core_dumps()
@@ -325,6 +336,20 @@ def create_app(
         lifespan=lifespan,
         docs_url="/api/docs" if settings.debug else None,
     )
+
+    from .services.mcp.bindings import McpError
+
+    @app.exception_handler(McpError)
+    async def _mcp_error(request: Request, exc: McpError) -> JSONResponse:
+        detail: dict[str, Any] = {"code": exc.code, "message": exc.detail}
+        request_id = _request_id(request)
+        if request_id is not None:
+            detail["request_id"] = request_id
+        return JSONResponse(
+            status_code=exc.status,
+            content={"detail": detail},
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.exception_handler(TrashBusyError)
     async def _trash_busy_error(request: Request, _exc: TrashBusyError) -> JSONResponse:
@@ -473,7 +498,12 @@ def create_app(
         session_factory=app.state.session_factory,
         settings=settings,
     )
-    install_identity(app, settings, app.state.session_factory)
+    install_identity(
+        app,
+        settings,
+        app.state.session_factory,
+        spa_build=_find_spa_dist(settings) is not None,
+    )
 
     storage_config, objects = open_configured_store(settings)
     app.state.storage_config = storage_config

@@ -285,6 +285,14 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         seed_default_task_assignments(db)
         db.commit()
         count = db.execute(text("SELECT COUNT(*) FROM materials")).one()
+    # Plan 258 T3.1: a restore forces an MCP epoch bump/revocation before
+    # serving continues — old bindings/replay/pairing artifacts are rejected.
+    from ..services.mcp.bindings import recover_after_restore
+
+    recover_after_restore(
+        request.app.state.session_factory,
+        data_dir=settings.data_dir,
+    )
     if approvals is not None:
         approvals.clear()
     return {"status": "restored", "materials": int(count[0]), "blobs": len(blobs)}
