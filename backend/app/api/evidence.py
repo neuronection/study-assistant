@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from ..core.vocab import EvidenceRetention, TurnIntent, TurnMode
@@ -23,6 +23,7 @@ from ..services.platform.evidence import (
     EvidenceTooLarge,
     EvidenceUnavailable,
     create_paste_evidence,
+    create_source_selection_evidence,
     delete_owned_evidence,
     ensure_quote_mac_key,
     get_owned_evidence,
@@ -47,6 +48,7 @@ from ..services.platform.evidence_turns import (
     validated_uuid_str,
 )
 from ..services.platform.profiles import ensure_default_profile
+from ..services.source.errors import SourceError
 from .api_errors import raise_api_error
 from .deps import get_session
 
@@ -56,14 +58,38 @@ from .deps import get_session
 
 router = APIRouter(prefix="/evidence", tags=["evidence"])
 
+_NO_STORE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+
 CHAT_TASK = "chat"
 
 
+class SourceSelectionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["source_selection"]
+    material_id: str = Field(min_length=1)
+    revision_id: str = Field(min_length=1)
+    unit_key: str = Field(min_length=1, max_length=64)
+    start_byte: int
+    end_byte: int
+
+
 class EvidenceCreate(BaseModel):
-    text: str = Field(max_length=EVIDENCE_MAX_TEXT_BYTES)
+    model_config = ConfigDict(extra="forbid")
+
+    text: str | None = Field(default=None, max_length=EVIDENCE_MAX_TEXT_BYTES)
+    source_selection: SourceSelectionInput | None = None
     label: str | None = Field(default=None, max_length=EVIDENCE_MAX_LABEL_CHARS)
     retention: EvidenceRetention = EvidenceRetention.EXCERPT
     client_operation_id: str | None = Field(default=None, min_length=1, max_length=120)
+
+    @model_validator(mode="after")
+    def _exactly_one_input(self) -> EvidenceCreate:
+        if (self.text is None) == (self.source_selection is None):
+            raise ValueError("exactly one of text or source_selection is required")
+        if self.source_selection is not None and self.label is not None:
+            raise ValueError("label is not accepted with source_selection")
+        return self
 
 
 class EvidenceTextInput(BaseModel):
@@ -81,7 +107,10 @@ class EvidenceIdInput(BaseModel):
     evidence_id: str = Field(min_length=1)
 
 
-EvidenceInput = Annotated[EvidenceTextInput | EvidenceIdInput, Field(discriminator="kind")]
+EvidenceInput = Annotated[
+    EvidenceTextInput | EvidenceIdInput | SourceSelectionInput,
+    Field(discriminator="kind"),
+]
 
 
 class EvidenceOut(BaseModel):
@@ -155,12 +184,15 @@ class EvidencePreviewIn(BaseModel):
 
 
 class EvidencePreviewEvidenceOut(BaseModel):
-    source: Literal["text", "evidence_id"]
+    source: Literal["text", "evidence_id", "source_selection"]
     existing_evidence_id: str | None = None
     safe_label: str
     retention: str
     quote: str | None = None
     quote_bytes: int
+    locator: EvidenceLocator | None = None
+    source_digest: str | None = None
+    revision_key: str | None = None
 
 
 class EvidencePreviewBudgetOut(BaseModel):
@@ -240,26 +272,54 @@ class EvidencePreviewOut(BaseModel):
 @router.post("", response_model=EvidenceOut, status_code=201)
 def create_evidence(
     body: EvidenceCreate,
+    request: Request,
     session: Session = Depends(get_session),
 ) -> EvidenceOut:
     profile = ensure_default_profile(session)
     try:
-        row = create_paste_evidence(
-            session,
-            profile_id=profile.id,
-            text=body.text,
-            label=body.label,
-            retention=body.retention,
-            client_operation_id=body.client_operation_id,
-        )
+        if body.source_selection is not None:
+            selection = body.source_selection
+            row = create_source_selection_evidence(
+                session,
+                profile_id=profile.id,
+                material_id=selection.material_id,
+                revision_id=selection.revision_id,
+                unit_key=selection.unit_key,
+                start_byte=selection.start_byte,
+                end_byte=selection.end_byte,
+                retention=body.retention,
+                blobs=request.app.state.blobs,
+                settings=request.app.state.settings,
+                client_operation_id=body.client_operation_id,
+            )
+        else:
+            assert body.text is not None
+            row = create_paste_evidence(
+                session,
+                profile_id=profile.id,
+                text=body.text,
+                label=body.label,
+                retention=body.retention,
+                client_operation_id=body.client_operation_id,
+            )
+    except SourceError as error:
+        raise_api_error(request, error.status_code, error.error_code, error.message)
     except EvidenceTooLarge as error:
-        raise HTTPException(status_code=413, detail=str(error)) from error
+        raise HTTPException(
+            status_code=413, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     except EvidenceConflict as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+        raise HTTPException(
+            status_code=409, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     except EvidenceUnavailable as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise HTTPException(
+            status_code=503, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     except EvidenceError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(
+            status_code=422, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     session.commit()
     return _out(row)
 
@@ -320,6 +380,13 @@ def preview_evidence(
                 text=payload.get("text"),
                 label=payload.get("label"),
                 evidence_id=payload.get("evidence_id"),
+                material_id=payload.get("material_id"),
+                revision_id=payload.get("revision_id"),
+                unit_key=payload.get("unit_key"),
+                start_byte=payload.get("start_byte"),
+                end_byte=payload.get("end_byte"),
+                blobs=request.app.state.blobs,
+                settings=request.app.state.settings,
             )
             question_canonical = body.question.strip()
             theory_result = None
@@ -503,8 +570,11 @@ def get_evidence(
     try:
         row = get_owned_evidence(session, evidence_id=evidence_id, profile_id=profile.id)
     except EvidenceNotFound as error:
-        raise HTTPException(status_code=404, detail="evidence not found") from error
+        raise HTTPException(
+            status_code=404, detail="evidence not found", headers=_NO_STORE_HEADERS
+        ) from error
     response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     return _out(row)
 
 

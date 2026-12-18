@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from app.core.config import Settings
 from app.domain.models import Course, DocumentAnchor, Material, Profile, User
 from app.main import create_app
+from app.services.source.revisions import record_material_revision
 
 
 @contextmanager
@@ -30,19 +31,32 @@ def _course(client: TestClient) -> str:
     return str(response.json()["id"])
 
 
-def _owned_material(app: FastAPI, profile_id: str, course_id: str) -> str:
+def _owned_material(
+    app: FastAPI,
+    profile_id: str,
+    course_id: str,
+    *,
+    kind: str = "code",
+    filename: str = "owned.py",
+    data: bytes = b"print(1)\n",
+) -> tuple[str, str]:
     with app.state.session_factory() as session:
+        blob = app.state.blobs.put(data, session=session)
         material = Material(
             profile_id=profile_id,
             course_id=course_id,
-            kind="txt",
+            kind=kind,
             title="Owned",
-            filename="owned.txt",
+            filename=filename,
+            blob_sha=blob.sha256,
             status="ready",
         )
         session.add(material)
+        session.flush()
+        revision = record_material_revision(session, material=material, blob_sha=blob.sha256)
+        assert revision is not None
         session.commit()
-        return str(material.id)
+        return str(material.id), str(revision.id)
 
 
 def _foreign_material(app: FastAPI) -> str:
@@ -59,14 +73,31 @@ def _foreign_material(app: FastAPI) -> str:
         material = Material(
             profile_id=profile.id,
             course_id=course.id,
-            kind="txt",
+            kind="code",
             title="Foreign",
-            filename="foreign.txt",
+            filename="foreign.py",
             status="ready",
         )
         session.add(material)
         session.commit()
         return str(material.id)
+
+
+def _source_anchor_body(
+    revision_id: str,
+    *,
+    anchor_kind: str = "code_range",
+    unit_key: str = "code",
+    start_byte: int = 0,
+    end_byte: int = 5,
+) -> dict[str, Any]:
+    return {
+        "anchor_kind": anchor_kind,
+        "revision_id": revision_id,
+        "unit_key": unit_key,
+        "start_byte": start_byte,
+        "end_byte": end_byte,
+    }
 
 
 def _source_payload(revision_id: str) -> dict[str, Any]:
@@ -89,98 +120,110 @@ def _source_payload(revision_id: str) -> dict[str, Any]:
     }
 
 
-def test_source_anchor_creation_and_patch_payload_are_rejected() -> None:
-    for flags in (
-        {},
-        {"source_code_enabled": True, "source_notebook_enabled": True},
-    ):
-        with _anchor_client(**flags) as client:
-            app = client.app
-            assert isinstance(app, FastAPI)
-            profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
-            course_id = _course(client)
-            material_id = _owned_material(app, profile_id, course_id)
-            foreign_id = _foreign_material(app)
+def test_source_anchor_disabled_flag_503_after_hidden_ownership_checks() -> None:
+    with _anchor_client() as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        material_id, revision_id = _owned_material(app, profile_id, course_id)
+        foreign_id = _foreign_material(app)
 
-            for kind in ("code_range", "cell_range"):
-                rejected = client.post(
-                    f"/api/v1/materials/{material_id}/anchors",
-                    json={
-                        "anchor_kind": kind,
-                        "quote": "forged client quote",
-                        "payload": _source_payload(str(uuid.uuid4())),
-                    },
-                )
-                assert rejected.status_code == 503, rejected.text
-                assert rejected.json()["detail"]["code"] == "feature_disabled"
-                assert "quote_mac" not in rejected.json()["detail"]
+        disabled = client.post(
+            f"/api/v1/materials/{material_id}/anchors",
+            json=_source_anchor_body(revision_id),
+        )
+        assert disabled.status_code == 503, disabled.text
+        assert disabled.json()["detail"]["code"] == "feature_disabled"
+        assert disabled.headers.get("cache-control") == "no-store"
+        assert "quote_mac" not in disabled.text
 
-            malformed = client.post(
-                "/api/v1/materials/not-a-uuid/anchors",
-                json={"anchor_kind": "code_range", "payload": _source_payload(str(uuid.uuid4()))},
-            )
-            assert malformed.status_code == 404
-            assert "not-a-uuid" not in malformed.text
-            foreign = client.post(
-                f"/api/v1/materials/{foreign_id}/anchors",
-                json={"anchor_kind": "code_range", "payload": _source_payload(str(uuid.uuid4()))},
-            )
-            assert foreign.status_code == 404
-            assert foreign_id not in foreign.text
-            with app.state.session_factory() as session:
-                assert session.scalar(select(func.count()).select_from(DocumentAnchor)) == 0
+        malformed = client.post(
+            "/api/v1/materials/not-a-uuid/anchors",
+            json=_source_anchor_body(str(uuid.uuid4())),
+        )
+        assert malformed.status_code == 404
+        assert malformed.json()["detail"]["code"] == "material_not_found"
+        assert "not-a-uuid" not in malformed.text
+        foreign = client.post(
+            f"/api/v1/materials/{foreign_id}/anchors",
+            json=_source_anchor_body(str(uuid.uuid4())),
+        )
+        assert foreign.status_code == 404
+        assert foreign.json()["detail"]["code"] == "material_not_found"
+        assert foreign_id not in foreign.text
+        with app.state.session_factory() as session:
+            assert session.scalar(select(func.count()).select_from(DocumentAnchor)) == 0
 
-            legacy = client.post(
+
+def test_source_anchor_enabled_creation_rejects_client_quote_and_patch_immutability() -> None:
+    with _anchor_client(source_code_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        material_id, revision_id = _owned_material(app, profile_id, course_id)
+
+        for kind in ("code_range", "cell_range"):
+            rejected = client.post(
                 f"/api/v1/materials/{material_id}/anchors",
-                json={"anchor_kind": "card_ref", "payload": {"exercise_id": "exercise-1"}},
+                json={
+                    **_source_anchor_body(revision_id, anchor_kind=kind),
+                    "quote": "forged client quote",
+                    "payload": _source_payload(revision_id),
+                },
             )
-            assert legacy.status_code == 201, legacy.text
-            legacy_body = legacy.json()
-            assert legacy_body["anchor_kind"] == "card_ref"
-            assert "quote_mac" not in legacy_body
-            assert "mac_key_version" not in legacy_body
-            legacy_id = legacy_body["id"]
+            assert rejected.status_code == 422, rejected.text
+            assert "quote_mac" not in rejected.text
 
-            legacy_patch = client.patch(
-                f"/api/v1/anchors/{legacy_id}",
-                json={"payload": {"exercise_id": "exercise-2"}},
-            )
-            assert legacy_patch.status_code == 200, legacy_patch.text
-            assert legacy_patch.json()["payload"] == {"exercise_id": "exercise-2"}
+        legacy = client.post(
+            f"/api/v1/materials/{material_id}/anchors",
+            json={"anchor_kind": "card_ref", "payload": {"exercise_id": "exercise-1"}},
+        )
+        assert legacy.status_code == 201, legacy.text
+        legacy_body = legacy.json()
+        assert legacy_body["anchor_kind"] == "card_ref"
+        assert "quote_mac" not in legacy_body
+        assert "mac_key_version" not in legacy_body
+        legacy_id = legacy_body["id"]
 
-            with app.state.session_factory() as session:
-                source_anchor = DocumentAnchor(
-                    profile_id=profile_id,
-                    material_id=material_id,
-                    anchor_kind="code_range",
-                    payload=_source_payload(str(uuid.uuid4())),
-                    source="user",
-                )
-                session.add(source_anchor)
-                session.commit()
-                source_anchor_id = source_anchor.id
-                original_payload = dict(source_anchor.payload)
+        legacy_patch = client.patch(
+            f"/api/v1/anchors/{legacy_id}",
+            json={"payload": {"exercise_id": "exercise-2"}},
+        )
+        assert legacy_patch.status_code == 200, legacy_patch.text
+        assert legacy_patch.json()["payload"] == {"exercise_id": "exercise-2"}
 
-            rewrite = client.patch(
-                f"/api/v1/anchors/{source_anchor_id}",
-                json={"payload": {**_source_payload(str(uuid.uuid4())), "start_byte": 1}},
-            )
-            assert rewrite.status_code == 422, rewrite.text
-            assert rewrite.json()["detail"]["code"] == "anchor_payload_immutable"
-            assert rewrite.headers.get("cache-control") == "no-store"
+        created = client.post(
+            f"/api/v1/materials/{material_id}/anchors",
+            json=_source_anchor_body(revision_id),
+        )
+        assert created.status_code == 201, created.text
+        source_anchor_id = created.json()["id"]
+        assert "quote_mac" not in created.text
+        assert "mac_key_version" not in created.text
+        original_payload = dict(created.json()["payload"])
 
-            metadata_patch = client.patch(
-                f"/api/v1/anchors/{source_anchor_id}",
-                json={"color": "green", "note_md": "metadata only"},
-            )
-            assert metadata_patch.status_code == 200, metadata_patch.text
-            assert metadata_patch.json()["color"] == "green"
-            assert metadata_patch.json()["payload"] == original_payload
-            assert "quote_mac" not in metadata_patch.json()
-            assert "mac_key_version" not in metadata_patch.json()
-            with app.state.session_factory() as session:
-                stored = session.get(DocumentAnchor, source_anchor_id)
-                assert stored is not None
-                assert stored.payload == original_payload
-                assert stored.quote_mac is None
-                assert stored.mac_key_version is None
+        rewrite = client.patch(
+            f"/api/v1/anchors/{source_anchor_id}",
+            json={"payload": {**original_payload, "start_byte": 1}},
+        )
+        assert rewrite.status_code == 422, rewrite.text
+        assert rewrite.json()["detail"]["code"] == "anchor_payload_immutable"
+        assert rewrite.headers.get("cache-control") == "no-store"
+
+        metadata_patch = client.patch(
+            f"/api/v1/anchors/{source_anchor_id}",
+            json={"color": "green", "note_md": "metadata only"},
+        )
+        assert metadata_patch.status_code == 200, metadata_patch.text
+        assert metadata_patch.json()["color"] == "green"
+        assert metadata_patch.json()["payload"] == original_payload
+        assert "quote_mac" not in metadata_patch.json()
+        assert "mac_key_version" not in metadata_patch.json()
+        with app.state.session_factory() as session:
+            stored = session.get(DocumentAnchor, source_anchor_id)
+            assert stored is not None
+            assert stored.payload == original_payload
+            assert stored.quote_mac is not None
+            assert stored.mac_key_version == "v1"

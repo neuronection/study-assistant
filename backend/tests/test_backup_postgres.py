@@ -521,3 +521,172 @@ def test_mac_ring_previous_version_replay_after_backup_restore_postgres(
         if engine is not None:
             engine.dispose()
         _drop_database(base, scratch)
+
+
+def test_source_tables_anchor_mac_and_evidence_pins_backup_restore_postgres(
+    tmp_path: Path,
+) -> None:
+    from app.domain.models import (
+        Course,
+        DocumentAnchor,
+        Material,
+        SourceRevision,
+        SourceUnit,
+    )
+    from app.services.platform.evidence import quote_mac_for_text
+
+    base = make_url(DATABASE_URL)
+    scratch = f"{base.database or 'postgres'}_baksrc_{uuid.uuid4().hex[:8]}"
+    _create_database(base, scratch)
+    scratch_url = base.set(database=scratch)
+    engine: Engine | None = None
+    try:
+        alembic_cfg = Config("alembic.ini")
+        alembic_cfg.set_main_option(
+            "sqlalchemy.url", scratch_url.render_as_string(hide_password=False)
+        )
+        command.upgrade(alembic_cfg, "head")
+        engine = create_engine(scratch_url, poolclass=NullPool)
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        quote = "print('pg-source-backup')"
+        quote_mac, mac_version = quote_mac_for_text(quote)
+        unit_text = "print('pg-source-backup')\n"
+        with factory() as session:
+            user = User(
+                email=f"pg-baksrc-{uuid.uuid4().hex[:8]}@test.local",
+                password_hash=None,
+            )
+            session.add(user)
+            session.flush()
+            profile = Profile(user_id=user.id, name="Default", is_default=True)
+            session.add(profile)
+            session.flush()
+            course = Course(profile_id=profile.id, title="PG source backup")
+            session.add(course)
+            session.flush()
+            material = Material(
+                profile_id=profile.id,
+                course_id=course.id,
+                kind="code",
+                title="PG source",
+                filename="pg.py",
+                status="ready",
+            )
+            session.add(material)
+            session.flush()
+            revision = SourceRevision(
+                profile_id=profile.id,
+                material_id=material.id,
+                revision_key="pg-revision-key",
+                format_id="code",
+                projector_version="1",
+                projection_status="ready",
+                truncated=False,
+            )
+            session.add(revision)
+            session.flush()
+            encoded = unit_text.encode()
+            import hashlib
+
+            session.add(
+                SourceUnit(
+                    revision_id=revision.id,
+                    unit_key="code",
+                    profile_id=profile.id,
+                    ordinal=0,
+                    kind="code",
+                    text=unit_text,
+                    byte_length=len(encoded),
+                    source_digest=hashlib.sha256(encoded).hexdigest(),
+                    line_starts=[0, len(encoded)],
+                    line_count=2,
+                )
+            )
+            anchor = DocumentAnchor(
+                profile_id=profile.id,
+                material_id=material.id,
+                anchor_kind="code_range",
+                quote=quote,
+                quote_mac=quote_mac,
+                mac_key_version=mac_version,
+                payload={
+                    "coordinate_space": "source",
+                    "format_id": "code",
+                    "revision_id": str(revision.id),
+                    "revision_key": "pg-revision-key",
+                    "unit_key": "code",
+                    "unit_kind": "code",
+                    "source_digest": hashlib.sha256(encoded).hexdigest(),
+                    "start_byte": 0,
+                    "end_byte": len(quote.encode()),
+                    "start_utf16": 0,
+                    "end_utf16": len(quote),
+                    "line_start": 1,
+                    "line_end": 2,
+                    "column_start": 0,
+                    "column_end": len(quote),
+                },
+                color="yellow",
+                source="user",
+            )
+            session.add(anchor)
+            session.flush()
+            evidence = StudyEvidence(
+                profile_id=profile.id,
+                material_id=material.id,
+                revision_id=revision.id,
+                anchor_id=anchor.id,
+                evidence_kind="material",
+                format_id="code",
+                safe_label="pg.py:1",
+                retention="excerpt",
+                quote=quote,
+                quote_mac=quote_mac,
+                mac_key_version=mac_version,
+                locator_schema_version=2,
+                locator=anchor.payload,
+                verification_state="exact",
+                created_via="study_ui",
+            )
+            session.add(evidence)
+            session.commit()
+            revision_id = revision.id
+            anchor_id = anchor.id
+            evidence_id = evidence.id
+        blobs_dir = tmp_path / "blobs"
+        blobs_dir.mkdir()
+        url = engine.url.render_as_string(hide_password=False)
+        package = build_backup(tmp_path / "unused.sqlite3", blobs_dir, database_url=url)
+        database, _blobs = read_archive(package)
+        assert database.kind == DB_KIND_POSTGRES
+        with factory() as session:
+            session.execute(delete(StudyEvidence))
+            session.execute(delete(DocumentAnchor))
+            session.execute(delete(SourceUnit))
+            session.execute(delete(SourceRevision))
+            session.commit()
+        restore_database_pg(url, database.data)
+        with factory() as session:
+            restored_revision = session.get(SourceRevision, revision_id)
+            assert restored_revision is not None
+            restored_unit = session.scalar(select(SourceUnit))
+            assert restored_unit is not None and restored_unit.text == unit_text
+            restored_anchor = session.get(DocumentAnchor, anchor_id)
+            assert restored_anchor is not None
+            assert restored_anchor.quote_mac == quote_mac
+            assert restored_anchor.mac_key_version == mac_version
+            restored_evidence = session.get(StudyEvidence, evidence_id)
+            assert restored_evidence is not None
+            assert restored_evidence.revision_id == revision_id
+            assert restored_evidence.anchor_id == anchor_id
+            assert restored_evidence.quote_mac == quote_mac
+            assert restored_evidence.locator_schema_version == 2
+            assert verify_quote_text(
+                restored_evidence.quote or "",
+                restored_evidence.quote_mac or "",
+                restored_evidence.mac_key_version or "",
+            )
+    finally:
+        if engine is not None:
+            engine.dispose()
+        _drop_database(base, scratch)

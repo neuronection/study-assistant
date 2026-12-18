@@ -57,6 +57,12 @@ class InvalidLimit(SourceError):
     message = "invalid limit"
 
 
+class SourceRevisionStale(SourceError):
+    status_code = 409
+    error_code = "source_revision_stale"
+    message = "source revision is stale"
+
+
 class SourceRefused(SourceError):
     status_code = 409
     error_code = "source_refused"
@@ -65,6 +71,18 @@ class SourceRefused(SourceError):
     def __init__(self, refusal_code: str | None = None) -> None:
         self.refusal_code = refusal_code
         super().__init__(type(self).message)
+
+
+class SourceSelectionTooLarge(SourceError):
+    status_code = 413
+    error_code = "evidence_too_large"
+    message = "selection exceeds 65536 UTF-8 bytes"
+
+
+class SourceSelectionInvalidText(SourceError):
+    status_code = 422
+    error_code = "validation_error"
+    message = "source selection text is invalid"
 
 
 class SourceRefusal(SourceError):

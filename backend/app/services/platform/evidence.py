@@ -1656,6 +1656,154 @@ def create_material_excerpt_evidence(
     return evidence
 
 
+def canonical_source_selection_bytes(
+    *,
+    material_id: str,
+    revision_id: str,
+    unit_key: str,
+    start_byte: int,
+    end_byte: int,
+    retention: EvidenceRetention | str,
+) -> bytes:
+    parsed = _parse_retention(retention)
+    return canonical_operation_bytes(
+        {
+            "kind": "source_selection",
+            "material_id": material_id,
+            "revision_id": revision_id,
+            "unit_key": unit_key,
+            "start_byte": start_byte,
+            "end_byte": end_byte,
+            "retention": parsed.value,
+        }
+    )
+
+
+def create_source_selection_evidence(
+    session: Session,
+    *,
+    profile_id: str,
+    material_id: str,
+    revision_id: str,
+    unit_key: str,
+    start_byte: int,
+    end_byte: int,
+    retention: EvidenceRetention | str = EvidenceRetention.EXCERPT,
+    created_via: EvidenceCreatedVia | str = EvidenceCreatedVia.STUDY_UI,
+    blobs: Any = None,
+    settings: Any = None,
+    client_operation_id: str | None = None,
+) -> StudyEvidence:
+    """Create source-aware evidence from a server-resolved selection.
+
+    Client quote/label/locator/digest input is forbidden; the stored quote,
+    locator v2, unit-level digest and keyed selection MAC come from the
+    current immutable source revision and project lazily when needed.
+    """
+    from ..source.selection import resolve_source_selection
+
+    parsed_retention = _parse_retention(retention)
+    try:
+        parsed_created_via = (
+            created_via
+            if isinstance(created_via, EvidenceCreatedVia)
+            else EvidenceCreatedVia(str(created_via))
+        )
+    except ValueError as error:
+        raise EvidenceError("invalid created_via") from error
+    resolved = resolve_source_selection(
+        session,
+        blobs=blobs,
+        settings=settings,
+        profile_id=profile_id,
+        material_id=material_id,
+        revision_id=revision_id,
+        unit_key=unit_key,
+        start_byte=start_byte,
+        end_byte=end_byte,
+    )
+    validate_evidence_targets(session, profile_id=profile_id, material_id=resolved.material_id)
+    quote = resolved.quote if parsed_retention is EvidenceRetention.EXCERPT else None
+    quote_mac: str | None = None
+    mac_key_version: str | None = None
+    verification_state: str | None = None
+    locator: dict[str, Any] | None = resolved.locator
+    if parsed_retention is EvidenceRetention.EXCERPT:
+        quote_mac = resolved.quote_mac
+        mac_key_version = resolved.mac_key_version
+        verification_state = resolved.verification_state
+    elif parsed_retention is EvidenceRetention.REDACTED:
+        locator = None
+    values = {
+        "profile_id": profile_id,
+        "evidence_kind": EvidenceKind.MATERIAL.value,
+        "material_id": resolved.material_id,
+        "revision_id": resolved.revision_id,
+        "format_id": resolved.format_id,
+        "safe_label": resolved.safe_label,
+        "retention": parsed_retention.value,
+        "quote": quote,
+        "quote_mac": quote_mac,
+        "mac_key_version": mac_key_version,
+        "locator_schema_version": 2,
+        "locator": locator,
+        "verification_state": verification_state,
+        "created_via": parsed_created_via.value,
+    }
+    if client_operation_id is None:
+        evidence = StudyEvidence(**values)
+        session.add(evidence)
+        session.flush()
+        return evidence
+    canonical = canonical_source_selection_bytes(
+        material_id=resolved.material_id,
+        revision_id=resolved.revision_id,
+        unit_key=resolved.unit_key,
+        start_byte=resolved.start_byte,
+        end_byte=resolved.end_byte,
+        retention=parsed_retention,
+    )
+    existing = _find_operation_ledger(
+        session, profile_id=profile_id, client_operation_id=client_operation_id
+    )
+    if existing is not None:
+        return _verify_ledger_replay(
+            session, existing=existing, canonical_bytes=canonical, profile_id=profile_id
+        )
+    digest, version = request_mac_for_payload(canonical)
+    evidence = StudyEvidence(**values)
+    try:
+        with session.begin_nested():
+            session.add(evidence)
+            session.flush()
+            session.add(
+                OperationLedger(
+                    profile_id=profile_id,
+                    action=EVIDENCE_CREATE_ACTION,
+                    client_operation_id=client_operation_id,
+                    request_digest=digest,
+                    request_mac_version=version,
+                    status=OperationStatus.COMPLETED.value,
+                    result_kind=OperationResultKind.EVIDENCE.value,
+                    result_id=evidence.id,
+                    expires_at=operation_ledger_expires_at(),
+                )
+            )
+            session.flush()
+    except IntegrityError as error:
+        if evidence in session:
+            session.expunge(evidence)
+        existing = _find_operation_ledger(
+            session, profile_id=profile_id, client_operation_id=client_operation_id
+        )
+        if existing is None:
+            raise EvidenceUnavailable("idempotent operation could not be completed") from error
+        return _verify_ledger_replay(
+            session, existing=existing, canonical_bytes=canonical, profile_id=profile_id
+        )
+    return evidence
+
+
 def evidence_binding_snapshot(row: StudyEvidence) -> dict[str, Any]:
     return {
         "evidence_id": row.id,

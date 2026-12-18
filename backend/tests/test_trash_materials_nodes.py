@@ -299,3 +299,76 @@ def test_node_restore_respects_depth_cap(client: TestClient) -> None:
         titles = [entry["title"] for entry in tree_after]
         assert "A" in titles
         assert titles.count("B") == 0
+
+
+def test_material_source_rows_and_anchor_registry_round_trip(tmp_path: Any) -> None:
+    from pathlib import Path
+
+    from sqlalchemy import select
+
+    from app.domain.models import SourceRevision, SourceUnit
+    from app.services.platform.trash import _TABLE_REGISTRY
+
+    assert {"source_revisions", "source_units", "document_anchors"} <= set(_TABLE_REGISTRY)
+    app = create_app(
+        Settings(
+            data_dir=Path(tmp_path),
+            log_level="WARNING",
+            source_code_enabled=True,
+            source_notebook_enabled=True,
+        ),
+        gateway=Scripted(),
+        embedder=NoAI(),  # type: ignore[arg-type]
+        describer=NoAI(),  # type: ignore[arg-type]
+    )
+    client = TestClient(app)
+    with client:
+        course = make_course(client, "Source trash")
+        uploaded = client.post(
+            "/api/v1/materials",
+            params={"course_id": course},
+            files={"file": ("trace.py", b"value = 42\n", "text/x-python")},
+        )
+        assert uploaded.status_code == 200, uploaded.text
+        material_id = str(uploaded.json()["material"]["id"])
+        wait_ready(client, material_id)
+        projected = client.get(f"/api/v1/materials/{material_id}/source")
+        assert projected.status_code == 200, projected.text
+        revision_id = projected.json()["revision_id"]
+        anchor = client.post(
+            f"/api/v1/materials/{material_id}/anchors",
+            json={
+                "anchor_kind": "code_range",
+                "revision_id": revision_id,
+                "unit_key": "code",
+                "start_byte": 0,
+                "end_byte": 5,
+            },
+        )
+        assert anchor.status_code == 201, anchor.text
+        anchor_id = anchor.json()["id"]
+
+        deleted = client.delete(f"/api/v1/materials/{material_id}")
+        assert deleted.status_code == 200, deleted.text
+        item_id = deleted.json()["deleted_item_id"]
+        with app.state.session_factory() as db:
+            assert db.get(SourceRevision, revision_id) is None
+            assert list(db.scalars(select(SourceUnit))) == []
+        restored = client.post(f"/api/v1/deleted-items/{item_id}/restore")
+        assert restored.status_code == 200, restored.text
+        body = restored.json()
+        assert body["status"] == "restored"
+        new_material_id = body["material_id"]
+        assert new_material_id is not None
+        with app.state.session_factory() as db:
+            revision = db.get(SourceRevision, revision_id)
+            assert revision is not None
+            assert revision.material_id == new_material_id
+            unit = db.scalars(select(SourceUnit).where(SourceUnit.revision_id == revision_id)).one()
+            assert unit.text == "value = 42\n"
+        fetched = client.get(f"/api/v1/anchors/{anchor_id}")
+        assert fetched.status_code == 200, fetched.text
+        assert fetched.json()["quote"] == "value"
+        source = client.get(f"/api/v1/materials/{new_material_id}/source")
+        assert source.status_code == 200, source.text
+        assert source.json()["projection_status"] == "ready"

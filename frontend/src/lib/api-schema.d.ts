@@ -10094,8 +10094,9 @@ export interface components {
             label?: string | null;
             /** @default excerpt */
             retention: components["schemas"]["EvidenceRetention"];
+            source_selection?: components["schemas"]["SourceSelectionInput"] | null;
             /** Text */
-            text: string;
+            text?: string | null;
         };
         /** EvidenceIdInput */
         EvidenceIdInput: {
@@ -10237,19 +10238,24 @@ export interface components {
         EvidencePreviewEvidenceOut: {
             /** Existing Evidence Id */
             existing_evidence_id?: string | null;
+            locator?: components["schemas"]["EvidenceLocator"] | null;
             /** Quote */
             quote?: string | null;
             /** Quote Bytes */
             quote_bytes: number;
             /** Retention */
             retention: string;
+            /** Revision Key */
+            revision_key?: string | null;
             /** Safe Label */
             safe_label: string;
             /**
              * Source
              * @enum {string}
              */
-            source: "text" | "evidence_id";
+            source: "text" | "evidence_id" | "source_selection";
+            /** Source Digest */
+            source_digest?: string | null;
         };
         /** EvidencePreviewHistoryOut */
         EvidencePreviewHistoryOut: {
@@ -10269,7 +10275,7 @@ export interface components {
             /** Exclude Chunk Ids */
             exclude_chunk_ids?: string[];
             /** Input */
-            input: components["schemas"]["EvidenceTextInput"] | components["schemas"]["EvidenceIdInput"];
+            input: components["schemas"]["EvidenceTextInput"] | components["schemas"]["EvidenceIdInput"] | components["schemas"]["SourceSelectionInput"];
             intent: components["schemas"]["TurnIntent"];
             mode: components["schemas"]["TurnMode"];
             /**
@@ -11753,7 +11759,7 @@ export interface components {
             /** Evidence Ids */
             evidence_ids?: string[] | null;
             /** Input */
-            input?: (components["schemas"]["EvidenceTextInput"] | components["schemas"]["EvidenceIdInput"]) | null;
+            input?: (components["schemas"]["EvidenceTextInput"] | components["schemas"]["EvidenceIdInput"] | components["schemas"]["SourceSelectionInput"]) | null;
             /** @default ask */
             intent: components["schemas"]["TurnIntent"];
             /** @default continue */
@@ -15769,6 +15775,26 @@ export interface components {
             /** Prompt */
             prompt: string;
         };
+        /** SourceAnchorCreateIn */
+        SourceAnchorCreateIn: {
+            /** Anchor Kind */
+            anchor_kind: string;
+            /**
+             * Color
+             * @default yellow
+             */
+            color: string;
+            /** End Byte */
+            end_byte: number;
+            /** Note Md */
+            note_md?: string | null;
+            /** Revision Id */
+            revision_id: string;
+            /** Start Byte */
+            start_byte: number;
+            /** Unit Key */
+            unit_key: string;
+        };
         /** SourceBrowseOut */
         SourceBrowseOut: {
             /** Enabled */
@@ -15939,6 +15965,24 @@ export interface components {
             supports_backup: boolean;
             /** Url Required */
             url_required: boolean;
+        };
+        /** SourceSelectionInput */
+        SourceSelectionInput: {
+            /** End Byte */
+            end_byte: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "source_selection";
+            /** Material Id */
+            material_id: string;
+            /** Revision Id */
+            revision_id: string;
+            /** Start Byte */
+            start_byte: number;
+            /** Unit Key */
+            unit_key: string;
         };
         /** SourceSliceOut */
         SourceSliceOut: {
@@ -27025,7 +27069,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AnchorCreateIn"];
+                "application/json": components["schemas"]["SourceAnchorCreateIn"] | components["schemas"]["AnchorCreateIn"];
             };
         };
         responses: {
