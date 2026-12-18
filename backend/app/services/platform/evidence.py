@@ -228,6 +228,7 @@ EVIDENCE_LINK_TABLES: tuple[EvidenceLinkTable, ...] = (
 )
 EVIDENCE_ORPHAN_SWEEP_BATCH_SIZE = 500
 _TRASH_EVIDENCE_SCAN_LIMIT = 10_000
+_TRASH_EVIDENCE_PROFILE_SCAN_LIMIT = 50_000
 _TRASH_EVIDENCE_ROW_BATCH_SIZE = 100
 
 
@@ -918,8 +919,20 @@ def _trash_payload_unreadable() -> TrashSnapshotUnreadable:
     return TrashSnapshotUnreadable("trash snapshot payload is unreadable")
 
 
-def _evidence_ids_from_trash_payload(entity_type: Any, payload: Any, profile_id: str) -> set[str]:
-    """Collect evidence ids referenced by one active trash snapshot (fail closed)."""
+def _scan_trash_payload_evidence_ids(
+    entity_type: Any,
+    payload: Any,
+    profile_id: str,
+    *,
+    profile_scanned: int,
+) -> tuple[set[str], int]:
+    """Collect ids and count evidence-bearing rows for one trash snapshot.
+
+    Raises content-free ``TrashSnapshotUnreadable`` as soon as either the
+    per-snapshot cap or this profile's cumulative evidence-row cap is exceeded,
+    before the caller updates its protected-id set. Node snapshots and
+    non-evidence tables are never interpreted or counted.
+    """
     found: set[str] = set()
     if not isinstance(entity_type, str):
         raise _trash_payload_unreadable()
@@ -928,7 +941,7 @@ def _evidence_ids_from_trash_payload(entity_type: Any, payload: Any, profile_id:
     if entity_type == "node":
         # Node snapshots are tree/course structure and carry no evidence tables
         # or embedded evidence rows by design.
-        return found
+        return found, 0
     tables = payload.get("tables")
     if not isinstance(tables, dict):
         raise _trash_payload_unreadable()
@@ -942,6 +955,10 @@ def _evidence_ids_from_trash_payload(entity_type: Any, payload: Any, profile_id:
         nonlocal scanned
         if scanned >= _TRASH_EVIDENCE_SCAN_LIMIT:
             raise TrashSnapshotUnreadable("trash snapshot exceeds evidence scan limit")
+        if profile_scanned + scanned >= _TRASH_EVIDENCE_PROFILE_SCAN_LIMIT:
+            raise TrashSnapshotUnreadable(
+                "trash evidence scan exceeds per-profile cumulative limit"
+            )
         scanned += 1
 
     for table_name, rows in tables.items():
@@ -973,6 +990,14 @@ def _evidence_ids_from_trash_payload(entity_type: Any, payload: Any, profile_id:
             if evidence_id is None:
                 raise _trash_payload_unreadable()
             found.add(evidence_id)
+    return found, scanned
+
+
+def _evidence_ids_from_trash_payload(entity_type: Any, payload: Any, profile_id: str) -> set[str]:
+    """Collect evidence ids referenced by one active trash snapshot (fail closed)."""
+    found, _scanned = _scan_trash_payload_evidence_ids(
+        entity_type, payload, profile_id, profile_scanned=0
+    )
     return found
 
 
@@ -984,12 +1009,15 @@ def collect_trash_referenced_evidence_ids(
     Only ids in registered link tables and embedded ``evidence_rows`` are
     collected, profile-checked per snapshot, validated as bounded UUID strings
     and streamed in row batches. Malformed/changed evidence-bearing payloads
+    or a profile exceeding the per-snapshot / cumulative per-profile scan cap
     raise ``TrashSnapshotUnreadable`` so the sweep fails closed instead of
     deleting evidence a snapshot still needs; valid node snapshots and
     pre-embedding snapshots without embedded rows are accepted. Both
     pre-embedding snapshots
     (link rows only) and new snapshots (embedded rows) are protected until the
-    trash item is purged or expires.
+    trash item is purged or expires. Cumulative counters are keyed by
+    ``item_profile`` even for an unfiltered collection so one profile never
+    consumes another profile's budget.
     """
     statement = (
         select(DeletedItem.entity_type, DeletedItem.profile_id, DeletedItem.payload)
@@ -1000,13 +1028,22 @@ def collect_trash_referenced_evidence_ids(
     if profile_id is not None:
         statement = statement.where(DeletedItem.profile_id == profile_id)
     protected: set[str] = set()
+    profile_scanned: dict[str, int] = {}
     rows = session.execute(statement)
     try:
         for row in rows:
             entity_type, item_profile, payload = row[0], row[1], row[2]
             if not isinstance(item_profile, str) or not item_profile:
                 raise _trash_payload_unreadable()
-            protected.update(_evidence_ids_from_trash_payload(entity_type, payload, item_profile))
+            scanned_before = profile_scanned.get(item_profile, 0)
+            found, scanned = _scan_trash_payload_evidence_ids(
+                entity_type,
+                payload,
+                item_profile,
+                profile_scanned=scanned_before,
+            )
+            profile_scanned[item_profile] = scanned_before + scanned
+            protected.update(found)
     finally:
         rows.close()
     return protected
@@ -1149,8 +1186,12 @@ def _recheck_orphan_evidence_ids(
     return list(session.scalars(statement))
 
 
+def _monotonic() -> float:
+    return time.monotonic()
+
+
 def _sweep_remaining_timeout_ms(deadline: float) -> int:
-    remaining = deadline - time.monotonic()
+    remaining = deadline - _monotonic()
     if remaining <= 0:
         return 0
     return max(1, int(remaining * 1000))
@@ -1201,7 +1242,7 @@ def purge_orphan_evidence(
     deleted = 0
     try:
         acquire_trash_evidence_lock(session, timeout_ms=TRASH_EVIDENCE_LOCK_TIMEOUT_MS)
-        deadline = time.monotonic() + EVIDENCE_ORPHAN_SWEEP_LOCK_DEADLINE_MS / 1000.0
+        deadline = _monotonic() + EVIDENCE_ORPHAN_SWEEP_LOCK_DEADLINE_MS / 1000.0
         grace_cutoff = utcnow() - timedelta(seconds=grace_seconds)
         if not _apply_sweep_statement_timeout(session, deadline, is_postgres=is_postgres):
             return 0
