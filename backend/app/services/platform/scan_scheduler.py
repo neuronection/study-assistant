@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from ...core.config import Settings
 from ...core.vocab import WsTopic
 from ...domain.models import Material, MaterialSource
 from ...jobs.runner import JobRunner
@@ -32,10 +33,12 @@ class ScanScheduler:
         daily_briefs: Callable[[], int] | None = None,
         evidence_sweep: Callable[[], int] | None = None,
         ledger_sweep: Callable[[], int] | None = None,
+        settings: Settings | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._blobs = blobs
         self._jobs = jobs
+        self._settings = settings
         self._publish = publish
         self._interval = interval_sec
         self._startup_delay = startup_delay_sec
@@ -192,7 +195,7 @@ class ScanScheduler:
     def _scan_one(self, profile_id: str, source_id: str) -> dict[str, int] | None:
         try:
             with self._session_factory() as session:
-                service = SourcesService(session, self._blobs)
+                service = SourcesService(session, self._blobs, settings=self._settings)
                 stats = service.scan(profile_id, source_id).stats
                 pending = list(
                     session.scalars(

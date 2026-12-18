@@ -121,6 +121,8 @@ step_attempts :: record
 study_evidence :: record
 study_goals :: record
 solve_entries :: record
+source_revisions :: record
+source_units :: operational
 studio_artifacts :: record
 study_sessions :: record
 task_assignments :: record

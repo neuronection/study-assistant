@@ -50,7 +50,12 @@ def build_job_runner(app: FastAPI) -> JobRunner:
         app.state.session_factory,
         app.state.bus,
         handlers={
-            JobType.INGEST: make_ingest_handler(app.state.blobs, app.state.ocr, app.state.gateway),
+            JobType.INGEST: make_ingest_handler(
+                app.state.blobs,
+                app.state.ocr,
+                app.state.gateway,
+                settings_provider=lambda: app.state.settings,
+            ),
             JobType.POSTPROCESS: make_postprocess_handler(
                 app.state.embedder.embed, app.state.describer.describe
             ),

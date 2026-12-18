@@ -5874,6 +5874,14 @@
             "title": "Chunk Id",
             "type": "string"
           },
+          "column_end": {
+            "title": "Column End",
+            "type": "integer"
+          },
+          "column_start": {
+            "title": "Column Start",
+            "type": "integer"
+          },
           "coordinate_space": {
             "title": "Coordinate Space",
             "type": "string"
@@ -5882,20 +5890,64 @@
             "title": "End",
             "type": "integer"
           },
+          "end_byte": {
+            "title": "End Byte",
+            "type": "integer"
+          },
+          "end_utf16": {
+            "title": "End Utf16",
+            "type": "integer"
+          },
+          "format_id": {
+            "title": "Format Id",
+            "type": "string"
+          },
           "line": {
             "title": "Line",
+            "type": "integer"
+          },
+          "line_end": {
+            "title": "Line End",
+            "type": "integer"
+          },
+          "line_start": {
+            "title": "Line Start",
             "type": "integer"
           },
           "page": {
             "title": "Page",
             "type": "integer"
           },
+          "revision_id": {
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "revision_key": {
+            "title": "Revision Key",
+            "type": "string"
+          },
+          "source_digest": {
+            "title": "Source Digest",
+            "type": "string"
+          },
           "start": {
             "title": "Start",
             "type": "integer"
           },
+          "start_byte": {
+            "title": "Start Byte",
+            "type": "integer"
+          },
+          "start_utf16": {
+            "title": "Start Utf16",
+            "type": "integer"
+          },
           "unit_key": {
             "title": "Unit Key",
+            "type": "string"
+          },
+          "unit_kind": {
+            "title": "Unit Kind",
             "type": "string"
           }
         },
@@ -9643,7 +9695,9 @@
           "html",
           "audio",
           "video",
-          "link"
+          "link",
+          "code",
+          "notebook"
         ],
         "title": "MaterialKind",
         "type": "string"
@@ -23300,6 +23354,32 @@
         "title": "SourceBrowseOut",
         "type": "object"
       },
+      "SourceCapabilitiesOut": {
+        "properties": {
+          "outputs_hidden": {
+            "default": false,
+            "title": "Outputs Hidden",
+            "type": "boolean"
+          },
+          "read_only": {
+            "default": true,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "selection": {
+            "default": true,
+            "title": "Selection",
+            "type": "boolean"
+          },
+          "symbols": {
+            "default": false,
+            "title": "Symbols",
+            "type": "boolean"
+          }
+        },
+        "title": "SourceCapabilitiesOut",
+        "type": "object"
+      },
       "SourceIn": {
         "properties": {
           "course_id": {
@@ -23631,6 +23711,64 @@
         "title": "SourceProviderOut",
         "type": "object"
       },
+      "SourceSliceOut": {
+        "properties": {
+          "end_byte": {
+            "title": "End Byte",
+            "type": "integer"
+          },
+          "eof": {
+            "title": "Eof",
+            "type": "boolean"
+          },
+          "locator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceLocator"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision_id": {
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "revision_key": {
+            "title": "Revision Key",
+            "type": "string"
+          },
+          "start_byte": {
+            "title": "Start Byte",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "unit_byte_length": {
+            "title": "Unit Byte Length",
+            "type": "integer"
+          },
+          "unit_key": {
+            "title": "Unit Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision_id",
+          "revision_key",
+          "unit_key",
+          "start_byte",
+          "end_byte",
+          "unit_byte_length",
+          "eof",
+          "text"
+        ],
+        "title": "SourceSliceOut",
+        "type": "object"
+      },
       "SourceSubdirOut": {
         "properties": {
           "name": {
@@ -23642,6 +23780,127 @@
           "name"
         ],
         "title": "SourceSubdirOut",
+        "type": "object"
+      },
+      "SourceSummaryOut": {
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/SourceCapabilitiesOut"
+          },
+          "format_id": {
+            "title": "Format Id",
+            "type": "string"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "projection_status": {
+            "title": "Projection Status",
+            "type": "string"
+          },
+          "projector_version": {
+            "title": "Projector Version",
+            "type": "string"
+          },
+          "refusal_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refusal Code"
+          },
+          "revision_id": {
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "revision_key": {
+            "title": "Revision Key",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/SourceUnitSummaryOut"
+            },
+            "title": "Units",
+            "type": "array"
+          }
+        },
+        "required": [
+          "material_id",
+          "revision_id",
+          "revision_key",
+          "format_id",
+          "projector_version",
+          "projection_status",
+          "truncated",
+          "capabilities",
+          "units"
+        ],
+        "title": "SourceSummaryOut",
+        "type": "object"
+      },
+      "SourceUnitSummaryOut": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "line_count": {
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "unit_key": {
+            "title": "Unit Key",
+            "type": "string"
+          },
+          "unit_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Kind"
+          }
+        },
+        "required": [
+          "unit_key",
+          "ordinal",
+          "kind",
+          "bytes",
+          "line_count"
+        ],
+        "title": "SourceUnitSummaryOut",
         "type": "object"
       },
       "SpeakIn": {
@@ -42885,6 +43144,145 @@
         "summary": "Reingest Material",
         "tags": [
           "materials"
+        ]
+      }
+    },
+    "/api/v1/materials/{material_id}/source": {
+      "get": {
+        "operationId": "get_material_source_api_v1_materials__material_id__source_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Material Source",
+        "tags": [
+          "source"
+        ]
+      }
+    },
+    "/api/v1/materials/{material_id}/source/units/{unit_key}": {
+      "get": {
+        "operationId": "get_material_source_unit_api_v1_materials__material_id__source_units__unit_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "unit_key",
+            "required": true,
+            "schema": {
+              "title": "Unit Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Start",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": 16384,
+              "title": "Count",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSliceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Material Source Unit",
+        "tags": [
+          "source"
         ]
       }
     },

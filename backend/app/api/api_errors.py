@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, NoReturn
 
 from fastapi import HTTPException, Request
@@ -28,9 +29,14 @@ def raise_api_error(
     status_code: int,
     code: str,
     message: str,
+    *,
+    extra_headers: Mapping[str, str] | None = None,
 ) -> NoReturn:
+    headers = {"Cache-Control": "no-store"}
+    if extra_headers:
+        headers.update(extra_headers)
     raise HTTPException(
         status_code=status_code,
         detail=api_error_detail(request, code, message),
-        headers={"Cache-Control": "no-store"},
+        headers=headers,
     )

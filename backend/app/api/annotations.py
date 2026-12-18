@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,8 @@ from ..domain.models import DocumentAnchor
 from ..services.content.annotations import (
     AnchorConflict,
     AnchorNotFound,
+    AnchorPayloadImmutable,
+    AnchorSourceUnsupported,
     create_anchor,
     delete_anchor,
     get_anchor,
@@ -18,6 +20,7 @@ from ..services.content.annotations import (
     update_anchor,
 )
 from ..services.platform.profiles import ensure_default_profile
+from .api_errors import raise_api_error
 from .deps import get_session
 
 router = APIRouter(tags=["annotations"])
@@ -94,6 +97,7 @@ def list_material_anchors(
 def create_material_anchor(
     material_id: str,
     body: AnchorCreateIn,
+    request: Request,
     session: Session = Depends(get_session),
 ) -> AnchorOut:
     profile = ensure_default_profile(session)
@@ -112,6 +116,8 @@ def create_material_anchor(
         )
     except AnchorNotFound as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
+    except AnchorSourceUnsupported:
+        raise_api_error(request, 503, "feature_disabled", "source anchors are not available")
     except AnchorConflict as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except AnchorPayloadError as error:
@@ -137,6 +143,7 @@ def get_anchor_endpoint(
 def patch_anchor(
     anchor_id: str,
     body: AnchorPatchIn,
+    request: Request,
     session: Session = Depends(get_session),
 ) -> AnchorOut:
     profile = ensure_default_profile(session)
@@ -151,6 +158,10 @@ def patch_anchor(
         )
     except AnchorNotFound as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
+    except AnchorPayloadImmutable:
+        raise_api_error(
+            request, 422, "anchor_payload_immutable", "source anchor payload is immutable"
+        )
     except AnchorPayloadError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     session.commit()

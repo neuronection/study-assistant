@@ -531,6 +531,7 @@ def create_app(
         daily_briefs=lambda: run_daily_briefs(app.state.session_factory),
         evidence_sweep=_evidence_sweep_pass,
         ledger_sweep=_ledger_sweep_pass,
+        settings=settings,
     )
     app.state.external_scans = ExternalSourceScheduler(
         app.state.session_factory,

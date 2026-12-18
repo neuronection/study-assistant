@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import Column, Engine, create_engine, event, insert
 from sqlalchemy.exc import IntegrityError
 
+from app.core.vocab import SourceRefusalCode
 from app.domain import (
     models,  # noqa: F401
     schema_contract,
@@ -70,6 +71,11 @@ def _row_values(table_name: str, column: str, value: str) -> dict[str, Any]:
     if table_name in {"ai_personas", "ai_persona_defaults"} and values.get("scope") == "user":
         values.setdefault("user_id", uuid4().hex)
         values.setdefault("scope_ref", uuid4().hex)
+    if table_name == "source_revisions":
+        if column == "refusal_code":
+            values["projection_status"] = "refused"
+        elif values.get("projection_status") == "refused":
+            values.setdefault("refusal_code", next(iter(SourceRefusalCode)).value)
     return values
 
 

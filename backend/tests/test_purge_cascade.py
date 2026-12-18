@@ -8,6 +8,7 @@ AI telemetry, audit, blobs, trash snapshots) have no user-course rows in
 this fixture either, so the comparison is literal for all 65 tables.
 """
 
+import hashlib
 from datetime import date
 
 from fastapi import FastAPI
@@ -32,6 +33,7 @@ from app.domain.models import (
     Course,
     CourseDefaultTaskAssignment,
     CourseTaskAssignment,
+    DocumentAnchor,
     Exercise,
     ExerciseSession,
     ExerciseStep,
@@ -59,12 +61,16 @@ from app.domain.models import (
     QuizHelpEvent,
     QuizmeAnswer,
     ReviewLog,
+    SourceRevision,
+    SourceUnit,
     StepAttempt,
+    StudyEvidence,
     StudySession,
     utcnow,
 )
 from app.services.knowledge.courses import purge_course
 from app.services.knowledge.tree import TreeService
+from app.services.platform.evidence import purge_orphan_evidence
 from app.storage.db import Base
 
 BLOCK = [{"type": "text", "md": "sweep"}]
@@ -158,6 +164,80 @@ def _seed_everything(session: Session, profile_id: str, course_id: str, root_id:
     session.add(MaterialDrawing(material_id=material.id, strokes=STROKES))
     session.add(MaterialImage(material_id=material.id))
     session.add(MaterialLink(course_id=course_id, node_id=root_id, material_id=material.id))
+    revision = SourceRevision(
+        profile_id=profile_id,
+        material_id=material.id,
+        revision_key="sweep-revision",
+        format_id="code",
+        projector_version="1",
+        projection_status="ready",
+        truncated=False,
+    )
+    session.add(revision)
+    session.flush()
+    session.add(
+        SourceUnit(
+            revision_id=revision.id,
+            unit_key="code",
+            profile_id=profile_id,
+            ordinal=0,
+            kind="code",
+            text="sweep",
+            byte_length=5,
+            source_digest=hashlib.sha256(b"sweep").hexdigest(),
+            line_starts=[0],
+            line_count=1,
+        )
+    )
+    source_payload = {
+        "coordinate_space": "source",
+        "format_id": "code",
+        "revision_id": revision.id,
+        "revision_key": revision.revision_key,
+        "unit_key": "code",
+        "source_digest": hashlib.sha256(b"sweep").hexdigest(),
+        "start_byte": 0,
+        "end_byte": 5,
+        "start_utf16": 0,
+        "end_utf16": 5,
+        "line_start": 1,
+        "line_end": 2,
+        "column_start": 0,
+        "column_end": 5,
+        "unit_kind": "code",
+    }
+    code_anchor = DocumentAnchor(
+        profile_id=profile_id,
+        material_id=material.id,
+        anchor_kind="code_range",
+        payload=source_payload,
+        source="user",
+    )
+    cell_anchor = DocumentAnchor(
+        profile_id=profile_id,
+        material_id=material.id,
+        anchor_kind="cell_range",
+        payload={**source_payload, "format_id": "notebook", "unit_kind": "notebook_code"},
+        source="user",
+    )
+    session.add_all([code_anchor, cell_anchor])
+    session.flush()
+    session.add(
+        StudyEvidence(
+            profile_id=profile_id,
+            material_id=material.id,
+            anchor_id=code_anchor.id,
+            revision_id=revision.id,
+            evidence_kind="material",
+            format_id="code",
+            safe_label="sweep",
+            quote="sweep",
+            quote_mac="0" * 64,
+            mac_key_version="v1",
+            locator_schema_version=2,
+            locator={},
+        )
+    )
 
     folder = MaterialFolder(
         profile_id=profile_id,
@@ -283,6 +363,9 @@ def test_course_purge_returns_every_table_to_baseline(client: TestClient) -> Non
         course_row = session.get(Course, course_id)
         assert course_row is not None
         purge_course(session, course_row)
+        # Evidence targets are SET NULL on material delete by design; the
+        # periodic orphan sweep is the bound cleanup that returns the table.
+        purge_orphan_evidence(session, profile_id=profile_id, grace_seconds=0)
         session.commit()
 
     with factory() as session:

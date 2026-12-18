@@ -215,6 +215,8 @@ class MaterialKind(StrVocab):
     AUDIO = "audio"
     VIDEO = "video"
     LINK = "link"
+    CODE = "code"
+    NOTEBOOK = "notebook"
 
 
 class MaterialStatus(StrVocab):
@@ -248,6 +250,42 @@ class AnchorKind(StrVocab):
     TIME_RANGE = "time_range"
     TRANSCRIPT_SPAN = "transcript_span"
     CARD_REF = "card_ref"
+    CODE_RANGE = "code_range"
+    CELL_RANGE = "cell_range"
+
+
+class SourceFormat(StrVocab):
+    CODE = "code"
+    NOTEBOOK = "notebook"
+
+
+class SourceProjectionStatus(StrVocab):
+    PENDING = "pending"
+    READY = "ready"
+    REFUSED = "refused"
+
+
+class SourceRefusalCode(StrVocab):
+    UNSUPPORTED_FORMAT = "unsupported_format"
+    FILE_TOO_LARGE = "file_too_large"
+    BINARY_OR_UNDECODABLE = "binary_or_undecodable"
+    UNSAFE_TEXT = "unsafe_text"
+    MALFORMED_NOTEBOOK = "malformed_notebook"
+    DUPLICATE_KEY = "duplicate_key"
+    DEPTH_EXCEEDED = "depth_exceeded"
+    TOO_MANY_CELLS = "too_many_cells"
+    CELL_TOO_LARGE = "cell_too_large"
+    LINE_INDEX_EXCEEDED = "line_index_exceeded"
+    PROJECTED_TOO_LARGE = "projected_too_large"
+    NOTEBOOK_TIMEOUT = "notebook_timeout"
+    PROJECTION_FAILED = "projection_failed"
+
+
+class SourceUnitKind(StrVocab):
+    CODE = "code"
+    NOTEBOOK_CODE = "notebook_code"
+    NOTEBOOK_MARKDOWN = "notebook_markdown"
+    NOTEBOOK_RAW = "notebook_raw"
 
 
 class AnchorSource(StrVocab):
@@ -275,6 +313,8 @@ def applicable_extraction_modes(kind: MaterialKind) -> tuple[ExtractionMode, ...
         return (ExtractionMode.AUTO, ExtractionMode.TEXT, ExtractionMode.OCR)
     if kind == MaterialKind.IMAGE:
         return (ExtractionMode.AUTO, ExtractionMode.OCR)
+    if kind in (MaterialKind.CODE, MaterialKind.NOTEBOOK):
+        return (ExtractionMode.AUTO, ExtractionMode.TEXT)
     return (ExtractionMode.AUTO,)
 
 

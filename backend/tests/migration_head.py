@@ -4,4 +4,4 @@ The chain is one squashed baseline, so every head assertion imports this
 constant instead of carrying a literal (the pre-squash drift this replaces).
 """
 
-HEAD_REVISION = "0050_operation_ledger_expires_at"
+HEAD_REVISION = "0051_source_revisions"

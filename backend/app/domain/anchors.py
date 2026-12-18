@@ -1,12 +1,33 @@
+import re
 from typing import Any, cast
 
-from ..core.vocab import AnchorKind
+from ..core.vocab import AnchorKind, SourceFormat, SourceUnitKind
 from .payloads import AnchorPayload
 
 
 class AnchorPayloadError(ValueError):
     pass
 
+
+_SOURCE_PAYLOAD_KEYS = frozenset(
+    {
+        "coordinate_space",
+        "format_id",
+        "revision_id",
+        "revision_key",
+        "unit_key",
+        "source_digest",
+        "start_byte",
+        "end_byte",
+        "start_utf16",
+        "end_utf16",
+        "line_start",
+        "line_end",
+        "column_start",
+        "column_end",
+        "unit_kind",
+    }
+)
 
 ANCHOR_PAYLOAD_KEYS: dict[AnchorKind, frozenset[str]] = {
     AnchorKind.TEXT_RANGE: frozenset({"version_id", "start", "end", "occurrence"}),
@@ -15,7 +36,56 @@ ANCHOR_PAYLOAD_KEYS: dict[AnchorKind, frozenset[str]] = {
     AnchorKind.TIME_RANGE: frozenset({"start_ms", "end_ms"}),
     AnchorKind.TRANSCRIPT_SPAN: frozenset({"segment_ids"}),
     AnchorKind.CARD_REF: frozenset({"exercise_id"}),
+    AnchorKind.CODE_RANGE: _SOURCE_PAYLOAD_KEYS,
+    AnchorKind.CELL_RANGE: _SOURCE_PAYLOAD_KEYS,
 }
+
+_HEX_DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _string(payload: dict[str, Any], key: str, *, max_length: int) -> str:
+    value = _require(payload, key)
+    if not isinstance(value, str) or not value or len(value) > max_length:
+        raise AnchorPayloadError(f"anchor payload '{key}' must be a bounded string")
+    return value
+
+
+def _integer(payload: dict[str, Any], key: str, *, minimum: int = 0) -> int:
+    value = _require(payload, key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise AnchorPayloadError(f"anchor payload '{key}' is invalid")
+    return value
+
+
+def _validate_source_payload(payload: dict[str, Any]) -> None:
+    if _string(payload, "coordinate_space", max_length=16) != "source":
+        raise AnchorPayloadError("anchor payload 'coordinate_space' must be 'source'")
+    format_id = _string(payload, "format_id", max_length=20)
+    if format_id not in SourceFormat.values():
+        raise AnchorPayloadError("anchor payload 'format_id' is invalid")
+    _string(payload, "revision_id", max_length=64)
+    _string(payload, "revision_key", max_length=128)
+    _string(payload, "unit_key", max_length=64)
+    digest = _string(payload, "source_digest", max_length=64)
+    if not _HEX_DIGEST_RE.fullmatch(digest):
+        raise AnchorPayloadError("anchor payload 'source_digest' must be 64 lowercase hex")
+    unit_kind = _string(payload, "unit_kind", max_length=30)
+    if unit_kind not in SourceUnitKind.values():
+        raise AnchorPayloadError("anchor payload 'unit_kind' is invalid")
+    start_byte = _integer(payload, "start_byte")
+    end_byte = _integer(payload, "end_byte")
+    if end_byte <= start_byte:
+        raise AnchorPayloadError("anchor source byte range is invalid")
+    start_utf16 = _integer(payload, "start_utf16")
+    end_utf16 = _integer(payload, "end_utf16")
+    if end_utf16 <= start_utf16:
+        raise AnchorPayloadError("anchor source UTF-16 range is invalid")
+    line_start = _integer(payload, "line_start", minimum=1)
+    line_end = _integer(payload, "line_end", minimum=1)
+    if line_end <= line_start:
+        raise AnchorPayloadError("anchor source line range is invalid")
+    _integer(payload, "column_start")
+    _integer(payload, "column_end")
 
 
 def _require(payload: dict[str, Any], key: str) -> Any:
@@ -122,6 +192,8 @@ def validate_anchor(kind: AnchorKind, payload: dict[str, Any]) -> AnchorPayload:
         exercise_id = _require(payload, "exercise_id")
         if not isinstance(exercise_id, str) or not exercise_id:
             raise AnchorPayloadError("anchor card reference is invalid")
+    elif kind in (AnchorKind.CODE_RANGE, AnchorKind.CELL_RANGE):
+        _validate_source_payload(payload)
     return cast(AnchorPayload, payload)
 
 

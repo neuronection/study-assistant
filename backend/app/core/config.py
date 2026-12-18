@@ -232,6 +232,10 @@ class Settings(BaseSettings):
     # previous versions remain verification-readable until censused out.
     evidence_mac_active_version: str = "v1"
     evidence_mac_previous_versions: str = ""
+    # Source revision projectors ship dark (plan 115/118): both flags default
+    # false and gate upload, accepted suffixes, reingest, ingest and /source.
+    source_code_enabled: bool = False
+    source_notebook_enabled: bool = False
 
     # --- §8 key pins (optional — generated 0600 auth_keys.json when
     # unset; all three or none, resolved through KeyRing.load_for).

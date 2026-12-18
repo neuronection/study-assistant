@@ -28,6 +28,8 @@ class DocumentAnchor(Base):
     anchor_kind: Mapped[str] = mapped_column(String(20))
     page: Mapped[int | None] = mapped_column(Integer)
     quote: Mapped[str | None] = mapped_column(Text)
+    quote_mac: Mapped[str | None] = mapped_column(String(64))
+    mac_key_version: Mapped[str | None] = mapped_column(String(20))
     payload: Mapped[AnchorPayload] = mapped_column(JSON)
     color: Mapped[str] = mapped_column(String(20), default="yellow")
     note_md: Mapped[str | None] = mapped_column(Text)

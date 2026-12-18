@@ -45,6 +45,7 @@ from . import (
     search,
     skills,
     solve,
+    source,
     sources,
     storage,
     studio,
@@ -60,6 +61,7 @@ api_router.include_router(instance.router)
 api_router.include_router(jobs.router)
 api_router.include_router(materials.router)
 api_router.include_router(materials.blobs_router)
+api_router.include_router(source.router)
 api_router.include_router(media.router)
 api_router.include_router(lectures.router)
 api_router.include_router(annotations.router)

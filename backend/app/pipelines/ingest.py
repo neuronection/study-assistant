@@ -1,9 +1,11 @@
+from collections.abc import Callable
 from typing import Any, cast
 
 import fitz
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import LLMGateway, TaskUnassigned
+from ..core.config import Settings, get_settings
 from ..core.vocab import (
     ExtractionMode,
     MaterialKind,
@@ -11,7 +13,7 @@ from ..core.vocab import (
     PreprocessMode,
     ProvenanceKind,
 )
-from ..domain.models import Chunk, Extraction, Material, MaterialIndexCard
+from ..domain.models import Blob, Chunk, Extraction, Material, MaterialIndexCard
 from ..domain.payloads import MaterialProvenance
 from ..jobs.cancellation import (
     JobCancelled,
@@ -24,6 +26,13 @@ from ..ocr.base import OcrEngine
 from ..services.content.annotations import reanchor_material
 from ..services.content.materials import extraction_to_blocks
 from ..services.retrieval.chunk_profile import chunk_texts_for_space
+from ..services.source.detect import source_format_enabled, source_format_for_kind
+from ..services.source.errors import SourceRefusal
+from ..services.source.limits import (
+    SOURCE_MAX_CODE_FILE_BYTES,
+    SOURCE_MAX_NOTEBOOK_FILE_BYTES,
+)
+from ..services.source.projectors.code import canonical_code_text
 from ..storage.blobs import BlobStore
 from ..storage.fts import sync_material_fts
 from .convert import (
@@ -146,7 +155,11 @@ def _format_duration(seconds: float) -> str:
 
 
 def make_ingest_handler(
-    blobs: BlobStore, ocr: OcrEngine | None = None, gateway: LLMGateway | None = None
+    blobs: BlobStore,
+    ocr: OcrEngine | None = None,
+    gateway: LLMGateway | None = None,
+    *,
+    settings_provider: Callable[[], Settings] | None = None,
 ) -> JobHandler:
     def handler(session: Session, job: Any, report: ProgressReporter) -> None:
         payload = cast(IngestPayload, job.payload or {})
@@ -165,6 +178,32 @@ def make_ingest_handler(
             preprocess = PreprocessMode(payload.get("preprocess") or PreprocessMode.AUTO.value)
         except ValueError as error:
             raise JobError(f"ingest payload has invalid preprocess mode: {error}") from error
+
+        format_id = source_format_for_kind(material.kind)
+        if format_id is not None:
+            settings = settings_provider() if settings_provider is not None else get_settings()
+            if not source_format_enabled(format_id, settings):
+                material.status = MaterialStatus.PENDING
+                session.commit()
+                report(100, "disabled")
+                return
+            cap = (
+                SOURCE_MAX_CODE_FILE_BYTES
+                if material.kind == MaterialKind.CODE
+                else SOURCE_MAX_NOTEBOOK_FILE_BYTES
+            )
+            known_sizes: list[int] = []
+            if material.blob_sha is not None:
+                blob_row = session.get(Blob, material.blob_sha)
+                if blob_row is not None and blob_row.size is not None:
+                    known_sizes.append(int(blob_row.size))
+            if material.file_size is not None:
+                known_sizes.append(int(material.file_size))
+            if any(size > cap for size in known_sizes):
+                material.status = MaterialStatus.READY
+                session.commit()
+                report(100, "done")
+                return
 
         material.status = MaterialStatus.PROCESSING
         session.commit()
@@ -222,6 +261,7 @@ def make_ingest_handler(
             markdown: str = ""
             converted_kind: str | None = None
             store: ImageStore | None = None
+            source_refused = False
             if material.kind == MaterialKind.PDF:
                 if mode == ExtractionMode.TEXT:
                     report(30, "extracting pdf text")
@@ -326,6 +366,21 @@ def make_ingest_handler(
                 _store_extraction(
                     session, material, extractor="native", markdown=markdown, pages=None
                 )
+            elif material.kind == MaterialKind.CODE:
+                report(60, "building extraction")
+                try:
+                    markdown = canonical_code_text(data, max_bytes=SOURCE_MAX_CODE_FILE_BYTES)
+                except SourceRefusal:
+                    source_refused = True
+                    markdown = ""
+                else:
+                    _store_extraction(
+                        session,
+                        material,
+                        extractor="source",
+                        markdown=markdown,
+                        pages=None,
+                    )
             elif material.kind == MaterialKind.IMAGE:
                 mime = material.mime or "image/png"
                 markdown = ocr_images([(data, mime)], 20, 60)
@@ -405,17 +460,20 @@ def make_ingest_handler(
             )
             store.enqueue_ocr_jobs(session)
 
-        report(80, "indexing")
-        _sync_fts(session, material, markdown)
-        ensure_target_exists(session, Material, str(material_id), "material")
-        material.status = MaterialStatus.READY
-        from ..jobs.runner import JobRunner
+        if not source_refused:
+            report(80, "indexing")
+            _sync_fts(session, material, markdown)
+            ensure_target_exists(session, Material, str(material_id), "material")
+            material.status = MaterialStatus.READY
+            from ..jobs.runner import JobRunner
 
-        JobRunner.enqueue(
-            session,
-            "postprocess",
-            {"material_id": material.id},
-        )
+            JobRunner.enqueue(
+                session,
+                "postprocess",
+                {"material_id": material.id},
+            )
+        else:
+            material.status = MaterialStatus.READY
         session.commit()
         report(100, "done")
 

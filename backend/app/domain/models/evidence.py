@@ -86,7 +86,15 @@ class StudyEvidence(Base):
     anchor_id: Mapped[str | None] = mapped_column(
         _UUID, ForeignKey("document_anchors.id", ondelete="SET NULL"), index=True
     )
-    revision_id: Mapped[str | None] = mapped_column(_UUID, index=True)
+    revision_id: Mapped[str | None] = mapped_column(
+        _UUID,
+        ForeignKey(
+            "source_revisions.id",
+            ondelete="SET NULL",
+            name="fk_study_evidence_revision_id",
+        ),
+        index=True,
+    )
     evidence_kind: Mapped[str] = mapped_column(String(20))
     format_id: Mapped[str | None] = mapped_column(String(40))
     safe_label: Mapped[str] = mapped_column(String(300))

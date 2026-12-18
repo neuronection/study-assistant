@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from ...core.config import Settings
 from ...core.vocab import MaterialStatus, SourcePreset
 from ...domain.models import (
     Course,
@@ -23,6 +24,13 @@ from ...domain.models import (
     utcnow,
 )
 from ...storage.blobs import BlobStore
+from ..source.detect import (
+    CURATED_CODE_SUFFIXES,
+    source_format_enabled,
+    source_format_for_kind,
+)
+from ..source.errors import SourceFeatureDisabled
+from ..source.revisions import record_material_revision
 from .drawings import blocks_md, md_to_blocks, note_search_text
 from .materials import UnsupportedMaterialError, detect_kind
 from .notes import normalize_tags, save_note_body
@@ -50,6 +58,7 @@ DEFAULT_GLOBS = (
     "*.webm",
     "*.mp4",
     "*.mpeg",
+    *(f"*{suffix}" for suffix in CURATED_CODE_SUFFIXES),
 )
 
 MAX_BROWSE_DEPTH = 32
@@ -161,9 +170,22 @@ def _vault_tags(meta: dict[str, Any]) -> list[str]:
 
 
 class SourcesService:
-    def __init__(self, session: Session, blobs: BlobStore) -> None:
+    def __init__(
+        self,
+        session: Session,
+        blobs: BlobStore,
+        *,
+        settings: Settings | None = None,
+    ) -> None:
         self._session = session
         self._blobs = blobs
+        self._settings = settings
+
+    def _format_enabled(self, kind: str) -> bool:
+        format_id = source_format_for_kind(kind)
+        if format_id is None:
+            return True
+        return source_format_enabled(format_id, self._settings)
 
     def _get(self, profile_id: str, source_id: str) -> MaterialSource:
         source = self._session.get(MaterialSource, source_id)
@@ -420,6 +442,8 @@ class SourcesService:
         if not _matches_globs(target.name, list(source.include_globs or DEFAULT_GLOBS)):
             raise SourcesError("file type is excluded by this source's filters")
         kind = detect_kind(target.name)
+        if not self._format_enabled(kind):
+            raise SourceFeatureDisabled()
         content_hash = _content_hash(target)
         duplicate = self._session.scalars(
             select(Material).where(
@@ -470,11 +494,19 @@ class SourcesService:
             material = known.get(key)
             if material is None:
                 try:
-                    detect_kind(path.name)
+                    detected_kind = detect_kind(path.name)
                 except UnsupportedMaterialError as error:
                     stats["skipped"] += 1
                     skipped.append(f"{path.name}: unsupported type ({error.suffix})")
                     continue
+                if not self._format_enabled(detected_kind):
+                    stats["skipped"] += 1
+                    skipped.append(f"{path.name}: source format disabled")
+                    continue
+            elif not self._format_enabled(material.kind):
+                stats["skipped"] += 1
+                skipped.append(f"{path.name}: source format disabled")
+                continue
             if material is not None and material.status == MaterialStatus.MISSING:
                 material.status = MaterialStatus.PENDING
                 material.file_mtime = stat.st_mtime
@@ -782,6 +814,8 @@ class SourcesService:
     ) -> Material:
         if kind is None:
             kind = detect_kind(path.name)
+        if not self._format_enabled(kind):
+            raise SourceFeatureDisabled()
         sha = self._store_blob(path)
         material = Material(
             profile_id=profile_id,
@@ -801,10 +835,12 @@ class SourcesService:
         )
         self._session.add(material)
         self._session.flush()
+        record_material_revision(self._session, material=material, blob_sha=sha)
         return material
 
     def _new_version(self, material: Material, path: Path, stat: Any, content_hash: str) -> None:
         sha = self._store_blob(path)
+        record_material_revision(self._session, material=material, blob_sha=sha)
         material.blob_sha = sha
         material.content_hash = content_hash
         material.file_mtime = stat.st_mtime

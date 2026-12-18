@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from typing import Any, cast
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +16,14 @@ class AnchorNotFound(LookupError):
 
 
 class AnchorConflict(RuntimeError):
+    pass
+
+
+class AnchorSourceUnsupported(RuntimeError):
+    """Source-kind anchors wait for server resolution and keyed MAC support."""
+
+
+class AnchorPayloadImmutable(AnchorPayloadError):
     pass
 
 
@@ -71,7 +80,11 @@ def latest_extraction(session: Session, material_id: str) -> Extraction | None:
 
 
 def _material(session: Session, material_id: str, profile_id: str) -> Material:
-    material = session.get(Material, material_id)
+    try:
+        normalized = str(UUID(material_id))
+    except (AttributeError, TypeError, ValueError):
+        raise AnchorNotFound("material not found") from None
+    material = session.get(Material, normalized)
     if material is None or material.profile_id != profile_id:
         raise AnchorNotFound("material not found")
     return material
@@ -95,6 +108,8 @@ def create_anchor(
         kind = AnchorKind(anchor_kind)
     except ValueError:
         raise AnchorPayloadError(f"unknown anchor kind '{anchor_kind}'") from None
+    if kind in (AnchorKind.CODE_RANGE, AnchorKind.CELL_RANGE):
+        raise AnchorSourceUnsupported("source anchors are not available")
     if kind is AnchorKind.TEXT_RANGE:
         if not quote or not quote.strip():
             raise AnchorPayloadError("a text highlight needs a quote")
@@ -185,7 +200,10 @@ def update_anchor(
 ) -> DocumentAnchor:
     anchor = get_anchor(session, profile_id=profile_id, anchor_id=anchor_id)
     kind = AnchorKind(anchor.anchor_kind)
-    if payload is not None:
+    if kind in (AnchorKind.CODE_RANGE, AnchorKind.CELL_RANGE):
+        if payload is not None:
+            raise AnchorPayloadImmutable("source anchor payload is immutable")
+    elif payload is not None:
         anchor.payload = validate_anchor(kind, payload)
     if color is not None:
         anchor.color = color

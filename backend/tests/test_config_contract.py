@@ -391,3 +391,13 @@ def test_factory_knob_fixture_names_are_settings_fields() -> None:
         "— a field was renamed; update _KNOB_FIELD_VALUES and the §16 "
         "mirror fields in app/core/config.py together."
     )
+
+
+def test_source_format_flags_default_false(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SA_SOURCE_CODE_ENABLED", raising=False)
+    monkeypatch.delenv("SA_SOURCE_NOTEBOOK_ENABLED", raising=False)
+    settings = settings_from_env_file(None)
+    assert Settings.model_fields["source_code_enabled"].default is False
+    assert Settings.model_fields["source_notebook_enabled"].default is False
+    assert settings.source_code_enabled is False
+    assert settings.source_notebook_enabled is False
