@@ -546,6 +546,94 @@ describe('NotebookSourceView', () => {
     expect(getSourceSlice.mock.calls.length).toBe(cellCount)
   })
 
+  test('retry stays within the four-slice concurrency cap while other cells are in flight', async () => {
+    const cellCount = 5
+    const texts: Record<string, string> = {}
+    const units = Array.from({ length: cellCount }, (_, index) => {
+      const text = `retry body ${index}`
+      texts[`cell-${String(index).padStart(4, '0')}`] = text
+      return unit(index, 'notebook_code', utf8Length(text), 1)
+    })
+    const pendingResolvers = new Map<string, Array<() => void>>()
+    let inFlight = 0
+    let maxInFlight = 0
+    let failedOnce = false
+    getSourceSlice.mockImplementation(
+      (_materialId: string, unitKey: string) => {
+        const text = texts[unitKey] ?? ''
+        const bytes = utf8Length(text)
+        if (unitKey === 'cell-0003' && !failedOnce) {
+          failedOnce = true
+          return Promise.reject(new Error('synthetic slice failure'))
+        }
+        inFlight += 1
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        return new Promise((resolveSlice) => {
+          const list = pendingResolvers.get(unitKey) ?? []
+          list.push(() => {
+            inFlight -= 1
+            resolveSlice({
+              revision_id: 'rev-1',
+              revision_key: 'sha-1',
+              unit_key: unitKey,
+              start_byte: 0,
+              end_byte: bytes,
+              unit_byte_length: bytes,
+              eof: true,
+              text,
+              locator: null,
+            })
+          })
+          pendingResolvers.set(unitKey, list)
+        })
+      },
+    )
+    renderNotebook(notebookSummary(units))
+    const failedCell = await screen.findByTestId(
+      'notebook-cell-error-cell-0003',
+    )
+    expect(failedCell).toHaveTextContent(
+      'The source could not be loaded. Check your connection and try again.',
+    )
+    await waitFor(() => expect(getSourceSlice).toHaveBeenCalledTimes(5))
+    expect(inFlight).toBe(4)
+    expect(maxInFlight).toBe(4)
+
+    fireEvent.click(
+      failedCell.querySelector('button') as HTMLButtonElement,
+    )
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(getSourceSlice).toHaveBeenCalledTimes(5)
+    expect(inFlight).toBe(4)
+    expect(maxInFlight).toBe(4)
+
+    const totalToResolve = cellCount
+    for (let resolvedCount = 0; resolvedCount < totalToResolve; resolvedCount += 1) {
+      await waitFor(() => {
+        expect(
+          Array.from(pendingResolvers.values()).some(
+            (resolvers) => resolvers.length > 0,
+          ),
+        ).toBe(true)
+      })
+      const entry = Array.from(pendingResolvers.entries()).find(
+        ([, resolvers]) => resolvers.length > 0,
+      )
+      const resolver = entry?.[1].shift()
+      await act(async () => {
+        resolver?.()
+      })
+    }
+    await waitFor(() =>
+      expect(screen.getAllByTestId('code-source-view')).toHaveLength(cellCount),
+    )
+    expect(failedOnce).toBe(true)
+    expect(maxInFlight).toBe(4)
+    expect(getSourceSlice).toHaveBeenCalledTimes(6)
+  })
+
   test('shows the localized empty-notebook state without slice requests', async () => {
     renderNotebook(notebookSummary([]))
     expect(await screen.findByTestId('notebook-empty')).toHaveTextContent(

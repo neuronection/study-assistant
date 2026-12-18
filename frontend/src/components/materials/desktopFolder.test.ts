@@ -1,6 +1,13 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import type { MaterialUploadController } from '@/components/materials/materialUpload'
+import { MaterialUploadFeedback } from '@/components/materials/MaterialUploadFeedback'
+import {
+  useMaterialUpload,
+  type MaterialUploadController,
+} from '@/components/materials/materialUpload'
 import {
   desktopFolderMode,
   fetchDesktopDropItems,
@@ -8,6 +15,22 @@ import {
   pickFolder,
   uploadDesktopFolder,
 } from './desktopFolder'
+
+const uploadMaterial = vi.fn()
+const getAcceptedTypes = vi.fn()
+const listFoldersMock = vi.fn()
+const createFolderMock = vi.fn()
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>()
+  return {
+    ...actual,
+    uploadMaterial: (...args: unknown[]) => uploadMaterial(...args),
+    getAcceptedTypes: (...args: unknown[]) => getAcceptedTypes(...args),
+    listFolders: (...args: unknown[]) => listFoldersMock(...args),
+    createFolder: (...args: unknown[]) => createFolderMock(...args),
+  }
+})
 
 function controller(): MaterialUploadController {
   return {
@@ -62,6 +85,93 @@ describe('desktopFolderMode', () => {
 })
 
 describe('uploadDesktopFolder', () => {
+  test('notebook folders require whole-file confirmation and surface the warning', async () => {
+    getAcceptedTypes.mockResolvedValue({
+      suffixes: ['.pdf', '.ipynb'],
+      accept: '.pdf,.ipynb',
+    })
+    listFoldersMock.mockResolvedValue([])
+    createFolderMock.mockResolvedValue({
+      id: '1',
+      name: 'folder',
+      path: 'folder',
+      course_id: '1',
+      parent_id: null,
+      source_id: null,
+      created_at: '2026-08-01T00:00:00Z',
+    })
+    uploadMaterial.mockResolvedValue({
+      material: { id: '9', title: 'desk', kind: 'notebook', status: 'pending' },
+      job_id: null,
+      deduped: false,
+      warnings: [{ code: 'notebook_whole_file_upload', limit_mb: null, file_mb: null }],
+    })
+    installBridge('/tmp/notebooks')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/desktop/folder')) {
+          return okResponse({
+            path: '/tmp/notebooks',
+            files: [
+              {
+                path: '/tmp/notebooks/desk.ipynb',
+                rel: 'desk.ipynb',
+                size: 2,
+                mtime: 100,
+              },
+            ],
+          })
+        }
+        return fileResponse('{}')
+      }),
+    )
+    let held: MaterialUploadController | null = null
+    function Harness() {
+      const upload = useMaterialUpload({ courseId: '1' })
+      held = upload
+      return createElement(MaterialUploadFeedback, { upload })
+    }
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    render(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(Harness),
+      ),
+    )
+    await act(async () => {
+      await uploadDesktopFolder(held as MaterialUploadController)
+    })
+    expect(
+      await screen.findByRole('dialog', { name: 'Upload whole notebook file?' }),
+    ).toBeVisible()
+    expect(uploadMaterial).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upload' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Upload whole notebook file?' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(uploadMaterial).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await uploadDesktopFolder(held as MaterialUploadController)
+    })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Upload whole notebook' }),
+    )
+    await waitFor(() => expect(uploadMaterial).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('upload-warning')).toHaveTextContent(
+      'desk.ipynb: whole notebook file uploaded',
+    )
+    expect(screen.getByTestId('upload-warning')).toHaveTextContent(
+      'outputs are hidden and cannot be selected',
+    )
+  })
+
   test('no-op when cancelled', async () => {
     installBridge(null)
     const upload = controller()

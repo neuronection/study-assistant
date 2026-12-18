@@ -56,7 +56,7 @@ function NotebookCell({
   unit: SourceUnitSummaryOut
   loadEnabled: boolean
   onLoadSettled: (unitKey: string) => void
-  onRetry: (unitKey: string) => void
+  onRetry: (unitKey: string) => boolean
   onQuoteSelection?: (text: string) => boolean | Promise<boolean>
   quotePending: boolean
   onReloadSource?: () => void
@@ -64,6 +64,7 @@ function NotebookCell({
   const { t } = useTranslation()
   const headingId = useId()
   const textRef = useRef<HTMLElement | null>(null)
+  const retryPendingRef = useRef(false)
   const emptyCell = unit.bytes === 0
   const textQuery = useQuery({
     queryKey: [
@@ -93,6 +94,24 @@ function NotebookCell({
     textQuery.isSuccess,
     unit.unit_key,
   ])
+
+  useEffect(() => {
+    if (emptyCell || !loadEnabled || !retryPendingRef.current) {
+      return
+    }
+    retryPendingRef.current = false
+    void textQuery.refetch()
+  }, [emptyCell, loadEnabled, textQuery])
+
+  const retryCell = () => {
+    if (onRetry(unit.unit_key)) {
+      void textQuery.refetch()
+      return
+    }
+    // Queued behind the concurrency cap: refetch only once a slot promotes
+    // this cell to active (loadEnabled becomes true).
+    retryPendingRef.current = true
+  }
   const text = textQuery.data ?? ''
   const mapping = useMemo(() => buildSourceMapping(text), [text])
   const typeLabel = t(cellTypeKey(unit))
@@ -148,10 +167,7 @@ function NotebookCell({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              onRetry(unit.unit_key)
-              void textQuery.refetch()
-            }}
+            onClick={retryCell}
           >
             {t('source.retry')}
           </Button>
@@ -278,20 +294,21 @@ export function NotebookSourceView({
     setActiveCells(new Set(activeCellsRef.current))
   }, [])
 
-  const handleCellRetry = useCallback((unitKey: string) => {
+  const handleCellRetry = useCallback((unitKey: string): boolean => {
     if (activeCellsRef.current.has(unitKey)) {
-      return
+      return true
     }
     if (activeCellsRef.current.size >= NOTEBOOK_CELL_FETCH_CONCURRENCY) {
       cellQueueRef.current = [
         unitKey,
         ...cellQueueRef.current.filter((key) => key !== unitKey),
       ]
-      return
+      return false
     }
     cellQueueRef.current = cellQueueRef.current.filter((key) => key !== unitKey)
     activeCellsRef.current.add(unitKey)
     setActiveCells(new Set(activeCellsRef.current))
+    return true
   }, [])
 
   useEffect(() => {
