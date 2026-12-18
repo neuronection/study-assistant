@@ -62,7 +62,11 @@ from ..services.knowledge.courses import CourseError, StructureService
 from ..services.knowledge.tree import TreeError, TreeService
 from ..services.platform.generation_language import language_for_generation
 from ..services.platform.profiles import ensure_default_profile
+from ..services.source.detect import source_format_enabled, source_format_for_kind
+from ..services.source.errors import SourceFeatureDisabled
+from ..services.source.revisions import ensure_current_revision
 from ..storage.object_storage import ObjectNotFound, StorageError
+from .api_errors import raise_api_error
 from .courses_schemas import ViaFolderOut
 from .deps import content_disposition, get_session, storage_http_exception
 from .schemas import (
@@ -138,7 +142,7 @@ class MaterialBatchDeriveOut(BaseModel):
 
 
 REINGESTABLE_KINDS = frozenset(
-    {"pdf", "md", "txt", "image", "docx", "pptx", "epub", "html", "audio", "video"}
+    {"pdf", "md", "txt", "image", "docx", "pptx", "epub", "html", "audio", "video", "code"}
 )
 
 
@@ -275,14 +279,17 @@ async def upload_material(
             mime=file.content_type,
             course_id=course_id,
             folder_id=folder_id,
+            settings=request.app.state.settings,
         )
+    except SourceFeatureDisabled:
+        raise_api_error(request, 503, "feature_disabled", "source format is disabled")
     except UnsupportedMaterialError as error:
         raise HTTPException(
             status_code=422,
             detail={
                 "reason": "unsupported_type",
                 "suffix": error.suffix,
-                "accepted": accepted_suffixes(),
+                "accepted": accepted_suffixes(request.app.state.settings),
             },
         ) from error
     except StorageError as error:
@@ -320,8 +327,8 @@ class AcceptedTypesOut(BaseModel):
 
 
 @router.get("/accepted", response_model=AcceptedTypesOut)
-def accepted_types() -> AcceptedTypesOut:
-    suffixes = accepted_suffixes()
+def accepted_types(request: Request) -> AcceptedTypesOut:
+    suffixes = accepted_suffixes(request.app.state.settings)
     return AcceptedTypesOut(suffixes=suffixes, accept=",".join(suffixes))
 
 
@@ -1095,6 +1102,9 @@ def reingest_material(
     material = service.get(material_id, profile_id=profile.id)
     if material is None:
         raise HTTPException(status_code=404, detail="material not found")
+    format_id = source_format_for_kind(material.kind)
+    if format_id is not None and not source_format_enabled(format_id, request.app.state.settings):
+        raise_api_error(request, 503, "feature_disabled", "source format is disabled")
     if material.kind not in REINGESTABLE_KINDS:
         raise HTTPException(
             status_code=422, detail=f"material kind '{material.kind}' cannot be re-ingested"
@@ -1105,16 +1115,17 @@ def reingest_material(
     applicable = applicable_extraction_modes(MaterialKind(material.kind))
     if mode not in applicable:
         allowed = ", ".join(item.value for item in applicable)
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                f"extraction mode '{mode.value}' is not applicable to kind '{material.kind}' "
-                f"(allowed: {allowed})"
-            ),
+        message = (
+            f"extraction mode '{mode.value}' is not applicable to kind '{material.kind}' "
+            f"(allowed: {allowed})"
         )
+        if format_id is not None:
+            raise_api_error(request, 422, "extraction_mode_not_applicable", message)
+        raise HTTPException(status_code=422, detail=message)
     preprocess = (
         PreprocessMode.AUTO if options is None or options.preprocess is None else options.preprocess
     )
+    ensure_current_revision(session, material)
     job_id = service.queue_ingest(
         material,
         request.app.state.jobs,

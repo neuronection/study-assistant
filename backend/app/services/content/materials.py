@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from ...core.config import Settings
 from ...core.limits import MAX_UPLOAD_BYTES
 from ...core.urls import normalize_url
 from ...core.vocab import DeriveOutcome, MaterialKind
@@ -31,6 +32,13 @@ from ...storage.blobs import BlobStore
 from ...storage.fts import delete_material_fts, sync_material_fts
 from ...storage.object_storage import ObjectTooLarge
 from ...storage.vector_store import StudyVectorStore
+from ..source.detect import (
+    CURATED_CODE_SUFFIXES,
+    source_format_enabled,
+    source_format_for_kind,
+)
+from ..source.errors import SourceFeatureDisabled
+from ..source.revisions import record_material_revision
 from .discovery import revert_suggestions_for_material
 from .drawings import (
     apply_drawing_view,
@@ -51,6 +59,7 @@ KIND_BY_SUFFIX: dict[str, str] = {
     ".md": MaterialKind.MD,
     ".markdown": MaterialKind.MD,
     ".txt": MaterialKind.TXT,
+    **dict.fromkeys(CURATED_CODE_SUFFIXES, MaterialKind.CODE),
 }
 
 CONVERTIBLE_SUFFIXES: dict[str, str] = {
@@ -82,9 +91,15 @@ class UnsupportedMaterialError(ValueError):
         self.suffix = suffix
 
 
-def accepted_suffixes() -> list[str]:
+def accepted_suffixes(settings: Settings | None = None) -> list[str]:
     merged = {**KIND_BY_SUFFIX, **CONVERTIBLE_SUFFIXES, **AV_SUFFIXES}
-    return sorted(merged)
+    allowed: list[str] = []
+    for suffix, kind in merged.items():
+        format_id = source_format_for_kind(kind)
+        if format_id is not None and not source_format_enabled(format_id, settings):
+            continue
+        allowed.append(suffix)
+    return sorted(allowed)
 
 
 def read_av_metadata(data: bytes) -> tuple[float | None, int | None]:
@@ -165,6 +180,7 @@ class MaterialsService:
         course_id: str,
         folder_id: str | None = None,
         dedup_exclude_id: str | None = None,
+        settings: Settings | None = None,
     ) -> tuple[Material, bool]:
         if len(data) > MAX_UPLOAD_BYTES:
             raise ObjectTooLarge("file exceeds upload size limit")
@@ -182,6 +198,9 @@ class MaterialsService:
             if folder.source_id is not None:
                 raise ValueError("cannot upload into a linked folder")
         kind = detect_kind(filename)
+        format_id = source_format_for_kind(kind)
+        if format_id is not None and not source_format_enabled(format_id, settings):
+            raise SourceFeatureDisabled()
         duration_sec: float | None = None
         bitrate_kbps: int | None = None
         if kind in (MaterialKind.AUDIO, MaterialKind.VIDEO):
@@ -208,6 +227,7 @@ class MaterialsService:
         )
         self._session.add(material)
         self._session.flush()
+        record_material_revision(self._session, material=material, blob_sha=sha256.sha256)
         return material, False
 
     def create_text(

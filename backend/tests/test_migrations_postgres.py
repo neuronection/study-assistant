@@ -2176,3 +2176,282 @@ def test_orphan_sweep_simulated_57014_mid_batch_zero_committed_deletions_postgre
         assert calls["count"] == 2
         with factory() as session:
             assert set(session.scalars(select(StudyEvidence.id))) == set(orphan_ids)
+
+
+def test_source_migration_postgres() -> None:
+    """0051 source revisions/units, evidence FK, anchor columns and kinds round-trip."""
+    from app.domain.models import DocumentAnchor, SourceRevision, SourceUnit
+
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "0050_operation_ledger_expires_at")
+        _user_id, profile_id = _seed_profile_pg(engine, prefix="pg-source")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        with factory() as session:
+            course = Course(profile_id=profile_id, title="PG source")
+            session.add(course)
+            session.flush()
+            material = Material(
+                profile_id=profile_id,
+                course_id=course.id,
+                kind="md",
+                title="Existing",
+                filename="existing.md",
+                status="ready",
+            )
+            session.add(material)
+            session.commit()
+            material_id = material.id
+            course_id = course.id
+        anchor_id = str(uuid.uuid4())
+        evidence_id = str(uuid.uuid4())
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO document_anchors "
+                    "(id, profile_id, material_id, anchor_kind, payload, color, source, "
+                    " created_at, updated_at) "
+                    "VALUES (:id, :profile_id, :material_id, 'card_ref', "
+                    " CAST(:payload AS json), 'yellow', 'user', now(), now())"
+                ),
+                {
+                    "id": uuid.UUID(anchor_id),
+                    "profile_id": uuid.UUID(profile_id),
+                    "material_id": uuid.UUID(material_id),
+                    "payload": '{"exercise_id": "pg-exercise"}',
+                },
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO study_evidence "
+                    "(id, profile_id, material_id, anchor_id, revision_id, evidence_kind, "
+                    " safe_label, retention, quote, locator_schema_version, locator, "
+                    " created_via, created_at) "
+                    "VALUES (:id, :profile_id, :material_id, :anchor_id, :revision_id, "
+                    " 'material', 'Existing evidence', 'excerpt', 'keep', 1, "
+                    " CAST(:locator AS jsonb), 'study_ui', now())"
+                ),
+                {
+                    "id": uuid.UUID(evidence_id),
+                    "profile_id": uuid.UUID(profile_id),
+                    "material_id": uuid.UUID(material_id),
+                    "anchor_id": uuid.UUID(anchor_id),
+                    "revision_id": "not-a-uuid",
+                    "locator": '{"coordinate_space": "chunk", "chunk_id": "c1"}',
+                },
+            )
+
+        command.upgrade(alembic_cfg, "head")
+        assert _relation_exists(engine, "source_revisions")
+        assert _relation_exists(engine, "source_units")
+        anchor_columns = _columns(engine, "document_anchors")
+        assert anchor_columns["quote_mac"]["is_nullable"] == "YES"
+        assert anchor_columns["mac_key_version"]["is_nullable"] == "YES"
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM pg_constraint "
+                "WHERE conname = 'fk_study_evidence_revision_id'",
+            )
+            == 1
+        )
+        fk_def = _scalar(
+            engine,
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'fk_study_evidence_revision_id'",
+        )
+        assert "source_revisions(id)" in str(fk_def)
+        assert "ON DELETE SET NULL" in str(fk_def)
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_study_evidence_revision_id'",
+            )
+            == 1
+        )
+        assert (
+            _scalar(engine, "SELECT count(*) FROM study_evidence WHERE revision_id IS NOT NULL")
+            == 0
+        )
+        assert (
+            _rows(
+                engine,
+                "SELECT id, locator FROM study_evidence",
+            )[0]["locator"]["coordinate_space"]
+            == "chunk"
+        )
+        kind_check = _scalar(
+            engine,
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'ck_materials_kind_allowed'",
+        )
+        assert "code" in str(kind_check)
+        assert "notebook" in str(kind_check)
+        anchor_check = _scalar(
+            engine,
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'ck_document_anchors_anchor_kind_allowed'",
+        )
+        assert "code_range" in str(anchor_check)
+        assert "cell_range" in str(anchor_check)
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM pg_constraint WHERE conname = 'uq_materials_id_profile'",
+            )
+            == 1
+        )
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_source_units_profile_id'",
+            )
+            == 1
+        )
+
+        with factory() as session:
+            code_material = Material(
+                profile_id=profile_id,
+                course_id=course_id,
+                kind="code",
+                title="Code",
+                filename="code.py",
+                status="ready",
+            )
+            notebook_material = Material(
+                profile_id=profile_id,
+                course_id=course_id,
+                kind="notebook",
+                title="Notebook",
+                filename="notebook.ipynb",
+                status="ready",
+            )
+            session.add_all([code_material, notebook_material])
+            session.flush()
+            revision = SourceRevision(
+                profile_id=profile_id,
+                material_id=code_material.id,
+                revision_key="pg-rev",
+                format_id="code",
+                projector_version="1",
+                projection_status="ready",
+                truncated=False,
+            )
+            session.add(revision)
+            session.flush()
+            digest = "b" * 64
+            session.add(
+                SourceUnit(
+                    revision_id=revision.id,
+                    unit_key="code",
+                    profile_id=profile_id,
+                    ordinal=0,
+                    kind="code",
+                    text="print",
+                    byte_length=5,
+                    source_digest=digest,
+                    line_starts=[0],
+                    line_count=1,
+                )
+            )
+            source_payload = {
+                "coordinate_space": "source",
+                "format_id": "code",
+                "revision_id": revision.id,
+                "revision_key": "pg-rev",
+                "unit_key": "code",
+                "source_digest": digest,
+                "start_byte": 0,
+                "end_byte": 5,
+                "start_utf16": 0,
+                "end_utf16": 5,
+                "line_start": 1,
+                "line_end": 2,
+                "column_start": 0,
+                "column_end": 5,
+                "unit_kind": "code",
+            }
+            code_anchor = DocumentAnchor(
+                profile_id=profile_id,
+                material_id=code_material.id,
+                anchor_kind="code_range",
+                payload=source_payload,
+                source="user",
+            )
+            cell_anchor = DocumentAnchor(
+                profile_id=profile_id,
+                material_id=notebook_material.id,
+                anchor_kind="cell_range",
+                payload={**source_payload, "format_id": "notebook", "unit_kind": "notebook_code"},
+                source="user",
+            )
+            session.add_all([code_anchor, cell_anchor])
+            session.flush()
+            session.add(
+                StudyEvidence(
+                    profile_id=profile_id,
+                    material_id=code_material.id,
+                    anchor_id=code_anchor.id,
+                    revision_id=revision.id,
+                    evidence_kind="material",
+                    format_id="code",
+                    safe_label="code.py:1",
+                    quote="print",
+                    locator_schema_version=2,
+                    locator=source_payload,
+                )
+            )
+            session.commit()
+            code_material_id = code_material.id
+
+        command.downgrade(alembic_cfg, "0050_operation_ledger_expires_at")
+        assert not _relation_exists(engine, "source_units")
+        assert not _relation_exists(engine, "source_revisions")
+        assert "quote_mac" not in _columns(engine, "document_anchors")
+        assert "mac_key_version" not in _columns(engine, "document_anchors")
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM pg_constraint "
+                "WHERE conname = 'fk_study_evidence_revision_id'",
+            )
+            == 0
+        )
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_study_evidence_revision_id'",
+            )
+            == 1
+        )
+        downgraded = {
+            str(row["id"]): (str(row["kind"]), str(row["status"]))
+            for row in _rows(engine, "SELECT id, kind, status FROM materials")
+        }
+        assert downgraded[code_material_id][0] == "txt"
+        assert downgraded[code_material_id][1] == "missing"
+        assert "code" not in str(
+            _scalar(
+                engine,
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conname = 'ck_materials_kind_allowed'",
+            )
+        )
+        assert (
+            _scalar(
+                engine,
+                "SELECT count(*) FROM document_anchors "
+                "WHERE anchor_kind IN ('code_range', 'cell_range')",
+            )
+            == 0
+        )
+        assert (
+            _scalar(engine, "SELECT count(*) FROM study_evidence WHERE revision_id IS NOT NULL")
+            >= 1
+        )
+
+        command.upgrade(alembic_cfg, "head")
+        assert _relation_exists(engine, "source_revisions")
+        assert (
+            _scalar(engine, "SELECT count(*) FROM study_evidence WHERE revision_id IS NOT NULL")
+            == 0
+        )

@@ -295,6 +295,7 @@ class MaterialFolder(Base):
 class Material(Base):
     __tablename__ = "materials"
     __table_args__ = (
+        UniqueConstraint("id", "profile_id", name="uq_materials_id_profile"),
         Index("ix_materials_course_status", "course_id", "status"),
         Index(
             "ix_materials_starred",

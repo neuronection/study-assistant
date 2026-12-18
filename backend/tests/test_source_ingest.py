@@ -1,0 +1,492 @@
+import hashlib
+import os
+import tempfile
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select, text
+
+from app.core.config import Settings
+from app.core.ids import hex_id
+from app.domain.models import (
+    Blob,
+    Chunk,
+    Extraction,
+    Job,
+    Material,
+    SourceRevision,
+    SourceUnit,
+)
+from app.main import create_app
+from app.pipelines.ingest import make_ingest_handler
+from app.services.content.sources import SourcesService
+from app.services.source.errors import SourceFeatureDisabled
+from app.services.source.limits import SOURCE_MAX_CODE_FILE_BYTES
+from app.storage.blobs import BlobStore
+
+
+@contextmanager
+def _source_client(**flags: Any) -> Iterator[TestClient]:
+    tmp = Path(tempfile.mkdtemp(prefix="sa-source-ingest-"))
+    settings = Settings(data_dir=tmp, log_level="WARNING", **flags)
+    app = create_app(settings)
+    with TestClient(app) as client:
+        yield client
+
+
+def _course(client: TestClient) -> str:
+    response = client.post("/api/v1/courses", json={"title": "Ingest"})
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+def _wait_settled(client: TestClient, material_id: str) -> str:
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        detail = client.get(f"/api/v1/materials/{material_id}")
+        if detail.status_code == 200 and detail.json()["material"]["status"] in ("ready", "failed"):
+            return str(detail.json()["material"]["status"])
+        time.sleep(0.05)
+    raise AssertionError("material never settled")
+
+
+def _seed_material(
+    app: FastAPI,
+    *,
+    profile_id: str,
+    course_id: str,
+    kind: str = "code",
+    filename: str = "sample.py",
+    data: bytes = b"print(1)\n",
+    size_override: int | None = None,
+    status: str = "pending",
+) -> str:
+    with app.state.session_factory() as session:
+        blob = app.state.blobs.put(data, session=session)
+        if size_override is not None:
+            row = session.get(Blob, blob.sha256)
+            assert row is not None
+            row.size = size_override
+        material = Material(
+            profile_id=profile_id,
+            course_id=course_id,
+            kind=kind,
+            title=Path(filename).stem,
+            filename=filename,
+            blob_sha=blob.sha256,
+            status=status,
+        )
+        session.add(material)
+        session.commit()
+        return str(material.id)
+
+
+def _handler_result(
+    app: FastAPI,
+    *,
+    material_id: str,
+    settings_provider: Any,
+    blobs: BlobStore | None = None,
+) -> None:
+    handler = make_ingest_handler(
+        blobs or app.state.blobs,
+        settings_provider=settings_provider,
+    )
+    job: Any = SimpleNamespace(id="source-job", payload={"material_id": material_id})
+    with app.state.session_factory() as session:
+        handler(session, job, lambda *args: None)
+
+
+def test_code_upload_ready_ingest_extraction_no_failed() -> None:
+    content = b"\xef\xbb\xbfdef answer():\r\n    return 42\r\n"
+    with _source_client(source_code_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        course_id = _course(client)
+        uploaded = client.post(
+            "/api/v1/materials",
+            params={"course_id": course_id},
+            files={"file": ("answer.py", content, "text/x-python")},
+        )
+        assert uploaded.status_code == 200, uploaded.text
+        body = uploaded.json()
+        assert body["material"]["kind"] == "code"
+        material_id = body["material"]["id"]
+        with app.state.session_factory() as session:
+            revision = session.scalars(
+                select(SourceRevision).where(SourceRevision.material_id == material_id)
+            ).one()
+            assert revision.projection_status == "pending"
+            assert revision.revision_key == hashlib.sha256(content).hexdigest()
+            assert revision.format_id == "code"
+        assert _wait_settled(client, material_id) == "ready"
+        assert (
+            client.get(f"/api/v1/materials/{material_id}").json()["material"]["status"] != "failed"
+        )
+        detail = client.get(f"/api/v1/materials/{material_id}").json()
+        extraction = detail["extraction"]
+        assert extraction is not None
+        assert extraction["extractor"] == "source"
+        assert extraction["markdown"] == "def answer():\r\n    return 42\r\n"
+        with app.state.session_factory() as session:
+            extraction_ids = list(
+                session.scalars(select(Extraction.id).where(Extraction.material_id == material_id))
+            )
+            assert len(extraction_ids) == 1
+            assert session.scalar(
+                select(func.count())
+                .select_from(Chunk)
+                .where(Chunk.extraction_id.in_(extraction_ids))
+            )
+
+
+def test_source_upload_disabled_flag_503_no_material_blob_and_accepted_suffix_omitted() -> None:
+    with _source_client() as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        course_id = _course(client)
+        accepted = client.get("/api/v1/materials/accepted").json()
+        assert ".py" not in accepted["suffixes"]
+        assert ".ipynb" not in accepted["suffixes"]
+        response = client.post(
+            "/api/v1/materials",
+            params={"course_id": course_id},
+            files={"file": ("hidden-name.py", b"print(1)\n", "text/x-python")},
+        )
+        assert response.status_code == 503
+        assert response.json()["detail"]["code"] == "feature_disabled"
+        assert "hidden-name.py" not in response.text
+        with app.state.session_factory() as session:
+            assert session.scalar(select(func.count()).select_from(Material)) == 0
+            assert session.scalar(select(func.count()).select_from(Blob)) == 0
+            assert session.scalar(select(func.count()).select_from(SourceRevision)) == 0
+
+
+def test_ipynb_rejected_unsupported_before_s2n() -> None:
+    for flags in ({}, {"source_notebook_enabled": True}):
+        with _source_client(**flags) as client:
+            course_id = _course(client)
+            assert ".ipynb" not in client.get("/api/v1/materials/accepted").json()["suffixes"]
+            response = client.post(
+                "/api/v1/materials",
+                params={"course_id": course_id},
+                files={"file": ("lesson.ipynb", b"{}", "application/json")},
+            )
+            assert response.status_code == 422
+            assert response.json()["detail"]["reason"] == "unsupported_type"
+            assert response.json()["detail"]["suffix"] == ".ipynb"
+
+
+def test_code_reingest_disabled_flag_503() -> None:
+    with _source_client() as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        material_id = _seed_material(
+            app,
+            profile_id=profile_id,
+            course_id=course_id,
+            data=b"print('stored')\n",
+            status="ready",
+        )
+        response = client.post(f"/api/v1/materials/{material_id}/reingest")
+        assert response.status_code == 503
+        assert response.json()["detail"]["code"] == "feature_disabled"
+        with app.state.session_factory() as session:
+            ingest_jobs = list(session.scalars(select(Job).where(Job.type == "ingest")))
+            assert ingest_jobs == []
+
+
+def test_code_reingest_enabled_mode_rules_and_revision_hook() -> None:
+    with _source_client(source_code_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        material_id = _seed_material(
+            app,
+            profile_id=profile_id,
+            course_id=course_id,
+            data=b"print('stored')\n",
+            status="ready",
+        )
+        ok = client.post(f"/api/v1/materials/{material_id}/reingest", json={"mode": "text"})
+        assert ok.status_code == 200, ok.text
+        with app.state.session_factory() as session:
+            revisions = list(
+                session.scalars(
+                    select(SourceRevision).where(SourceRevision.material_id == material_id)
+                )
+            )
+            assert len(revisions) == 1
+            assert revisions[0].projection_status == "pending"
+        denied = client.post(f"/api/v1/materials/{material_id}/reingest", json={"mode": "ocr"})
+        assert denied.status_code == 422
+        assert denied.json()["detail"]["code"] == "extraction_mode_not_applicable"
+        assert "allowed" in denied.json()["detail"]["message"]
+        assert _wait_settled(client, material_id) == "ready"
+
+
+def test_ingest_flag_flip_leaves_pending_no_extraction() -> None:
+    with _source_client(source_code_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        data = b"print('flip')\n"
+        material_id = _seed_material(
+            app,
+            profile_id=profile_id,
+            course_id=course_id,
+            data=data,
+            status="pending",
+        )
+        state = {"enabled": False}
+
+        def provider() -> Settings:
+            return cast(
+                Settings,
+                app.state.settings.model_copy(update={"source_code_enabled": state["enabled"]}),
+            )
+
+        _handler_result(app, material_id=material_id, settings_provider=provider)
+        with app.state.session_factory() as session:
+            material = session.get(Material, material_id)
+            assert material is not None
+            assert material.status == "pending"
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Extraction)
+                    .where(Extraction.material_id == material_id)
+                )
+                == 0
+            )
+            assert session.scalar(select(func.count()).select_from(Chunk)) == 0
+            assert (
+                session.scalar(
+                    text("SELECT count(*) FROM material_fts WHERE material_id = :id"),
+                    {"id": hex_id(material_id)},
+                )
+                == 0
+            )
+            assert session.scalar(select(func.count()).select_from(SourceUnit)) == 0
+
+        state["enabled"] = True
+        _handler_result(app, material_id=material_id, settings_provider=provider)
+        with app.state.session_factory() as session:
+            material = session.get(Material, material_id)
+            assert material is not None
+            assert material.status == "ready"
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Extraction)
+                    .where(Extraction.material_id == material_id)
+                )
+                == 1
+            )
+            assert session.scalar(select(func.count()).select_from(SourceUnit)) == 0
+
+
+def test_source_oversize_preload_check_before_blobs_get_no_extraction_chunks_fts() -> None:
+    with _source_client(source_code_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        material_id = _seed_material(
+            app,
+            profile_id=profile_id,
+            course_id=course_id,
+            data=b"print('small representation')\n",
+            size_override=SOURCE_MAX_CODE_FILE_BYTES + 1,
+            status="pending",
+        )
+        calls: list[str] = []
+
+        class GuardedBlobs:
+            def get(self, sha256: str) -> bytes | None:
+                calls.append(sha256)
+                raise AssertionError("oversized source blob must never be loaded")
+
+        _handler_result(
+            app,
+            material_id=material_id,
+            settings_provider=lambda: app.state.settings,
+            blobs=GuardedBlobs(),  # type: ignore[arg-type]
+        )
+        assert calls == []
+        with app.state.session_factory() as session:
+            material = session.get(Material, material_id)
+            assert material is not None
+            assert material.status == "ready"
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Extraction)
+                    .where(Extraction.material_id == material_id)
+                )
+                == 0
+            )
+            assert session.scalar(select(func.count()).select_from(Chunk)) == 0
+            assert (
+                session.scalar(
+                    text("SELECT count(*) FROM material_fts WHERE material_id = :id"),
+                    {"id": hex_id(material_id)},
+                )
+                == 0
+            )
+            assert session.scalar(select(func.count()).select_from(Extraction)) == 0
+
+
+def test_code_ingest_bom_crlf_invalid_utf8_refusal_no_failed() -> None:
+    with _source_client(source_code_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        course_id = _course(client)
+        valid = client.post(
+            "/api/v1/materials",
+            params={"course_id": course_id},
+            files={
+                "file": (
+                    "bom.py",
+                    b"\xef\xbb\xbfline_one\r\nline_two\r",
+                    "text/x-python",
+                )
+            },
+        )
+        assert valid.status_code == 200, valid.text
+        valid_id = valid.json()["material"]["id"]
+        assert _wait_settled(client, valid_id) == "ready"
+        valid_detail = client.get(f"/api/v1/materials/{valid_id}").json()
+        assert valid_detail["extraction"]["extractor"] == "source"
+        assert valid_detail["extraction"]["markdown"] == "line_one\r\nline_two\r"
+
+        refused = client.post(
+            "/api/v1/materials",
+            params={"course_id": course_id},
+            files={"file": ("bad.py", b"\xff\xfe\x00bad", "text/x-python")},
+        )
+        assert refused.status_code == 200, refused.text
+        refused_id = refused.json()["material"]["id"]
+        assert _wait_settled(client, refused_id) == "ready"
+        refused_detail = client.get(f"/api/v1/materials/{refused_id}").json()
+        assert refused_detail["material"]["status"] == "ready"
+        assert refused_detail["extraction"] is None
+        with app.state.session_factory() as session:
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Extraction)
+                    .where(Extraction.material_id == refused_id)
+                )
+                == 0
+            )
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Chunk)
+                    .join(Extraction, Chunk.extraction_id == Extraction.id)
+                    .where(Extraction.material_id == refused_id)
+                )
+                == 0
+            )
+            assert (
+                session.scalar(
+                    text("SELECT count(*) FROM material_fts WHERE material_id = :id"),
+                    {"id": hex_id(refused_id)},
+                )
+                == 0
+            )
+
+
+def test_source_revision_hooks_version_replacement_and_source_sync_gating(tmp_path: Path) -> None:
+    folder = tmp_path / "linked"
+    folder.mkdir()
+    initial = b"print('v1')\n"
+    (folder / "sample.py").write_bytes(initial)
+    with _source_client(source_code_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        with app.state.session_factory() as session:
+            service = SourcesService(session, app.state.blobs, settings=app.state.settings)
+            source = service.create_source(
+                profile_id,
+                label="Code",
+                path=str(folder),
+                course_id=course_id,
+                include_globs=["*.py"],
+            )
+            report = service.scan(profile_id, source.id)
+            assert report.stats["new"] == 1
+            material = session.scalars(
+                select(Material).where(Material.source_id == source.id)
+            ).one()
+            material_id = material.id
+            old_sha = material.blob_sha
+            assert old_sha == hashlib.sha256(initial).hexdigest()
+            old_revisions = list(
+                session.scalars(
+                    select(SourceRevision).where(SourceRevision.material_id == material_id)
+                )
+            )
+            assert [revision.revision_key for revision in old_revisions] == [old_sha]
+
+            updated = b"print('v2')\n"
+            target = folder / "sample.py"
+            target.write_bytes(updated)
+            future = time.time() + 10
+            os.utime(target, (future, future))
+            service.scan(profile_id, source.id)
+            session.refresh(material)
+            assert material.blob_sha == hashlib.sha256(updated).hexdigest()
+            revisions = list(
+                session.scalars(
+                    select(SourceRevision)
+                    .where(SourceRevision.material_id == material_id)
+                    .order_by(SourceRevision.created_at)
+                )
+            )
+            assert {revision.revision_key for revision in revisions} == {
+                old_sha,
+                hashlib.sha256(updated).hexdigest(),
+            }
+            assert all(revision.projection_status == "pending" for revision in revisions)
+            session.commit()
+
+            disabled_settings = app.state.settings.model_copy(update={"source_code_enabled": False})
+            disabled_folder = tmp_path / "disabled"
+            disabled_folder.mkdir()
+            (disabled_folder / "nope.py").write_bytes(b"print('no')\n")
+            disabled_service = SourcesService(session, app.state.blobs, settings=disabled_settings)
+            disabled_source = disabled_service.create_source(
+                profile_id,
+                label="Disabled",
+                path=str(disabled_folder),
+                course_id=course_id,
+                include_globs=["*.py"],
+            )
+            disabled_report = disabled_service.scan(profile_id, disabled_source.id)
+            assert disabled_report.stats["new"] == 0
+            assert disabled_report.stats["skipped"] == 1
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Material)
+                    .where(Material.source_id == disabled_source.id)
+                )
+                == 0
+            )
+            with pytest.raises(SourceFeatureDisabled):
+                disabled_service.ingest_file(profile_id, disabled_source.id, "nope.py")

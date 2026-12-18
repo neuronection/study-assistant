@@ -252,6 +252,12 @@ from .retrieval import (
 from .retrieval import (
     VectorSpace as VectorSpace,
 )
+from .source import (
+    SourceRevision as SourceRevision,
+)
+from .source import (
+    SourceUnit as SourceUnit,
+)
 from .study import (
     ActivationEventRow as ActivationEventRow,
 )

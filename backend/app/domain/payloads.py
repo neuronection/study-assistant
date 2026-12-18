@@ -593,6 +593,21 @@ class AnchorPayload(TypedDict, total=False):
     end_ms: int
     segment_ids: list[str]
     exercise_id: str
+    coordinate_space: str
+    format_id: str
+    revision_id: str
+    revision_key: str
+    unit_key: str
+    source_digest: str
+    start_byte: int
+    end_byte: int
+    start_utf16: int
+    end_utf16: int
+    line_start: int
+    line_end: int
+    column_start: int
+    column_end: int
+    unit_kind: str
 
 
 class CaptureMeta(TypedDict, total=False):
@@ -608,6 +623,21 @@ class CaptureMeta(TypedDict, total=False):
     note: str
 
 
+class SourceSymbol(TypedDict, total=False):
+    name: str
+    kind: str
+    start_line: int
+    end_line: int
+
+
+class SourceUnitEnrichment(TypedDict, total=False):
+    symbols: list[SourceSymbol]
+    symbols_truncated: bool
+
+
+type SourceLineStarts = list[int]
+
+
 class EvidenceLocator(TypedDict, total=False):
     coordinate_space: str
     page: int
@@ -619,6 +649,19 @@ class EvidenceLocator(TypedDict, total=False):
     line: int
     unit_key: str
     cell: str
+    format_id: str
+    revision_id: str
+    revision_key: str
+    source_digest: str
+    start_byte: int
+    end_byte: int
+    start_utf16: int
+    end_utf16: int
+    line_start: int
+    line_end: int
+    column_start: int
+    column_end: int
+    unit_kind: str
 
 
 class SuggestionMeta(TypedDict, total=False):
@@ -963,6 +1006,8 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "chat_sessions.mention_registry": "MentionRegistryList",
     "capture_staging.meta": "CaptureMeta",
     "study_evidence.locator": "EvidenceLocator",
+    "source_units.line_starts": "SourceLineStarts",
+    "source_units.enrichment": "SourceUnitEnrichment",
     "document_anchors.payload": "AnchorPayload",
     "review_filters.kinds": "StringList",
     "calendar_links.options": "CalendarLinkOptions",
@@ -1103,6 +1148,9 @@ PAYLOAD_TYPES: dict[str, object] = {
     "BundleHistoryMap": BundleHistoryMap,
     "CaptureMeta": CaptureMeta,
     "EvidenceLocator": EvidenceLocator,
+    "SourceLineStarts": SourceLineStarts,
+    "SourceUnitEnrichment": SourceUnitEnrichment,
+    "SourceSymbol": SourceSymbol,
     "AnchorPayload": AnchorPayload,
     "SolveResult": SolveResult,
     "PaperDocument": PaperDocument,

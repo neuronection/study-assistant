@@ -4806,6 +4806,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/materials/{material_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Material Source */
+        get: operations["get_material_source_api_v1_materials__material_id__source_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/materials/{material_id}/source/units/{unit_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Material Source Unit */
+        get: operations["get_material_source_unit_api_v1_materials__material_id__source_units__unit_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/materials/{material_id}/study-state": {
         parameters: {
             query?: never;
@@ -10096,18 +10130,44 @@ export interface components {
             char_start?: number;
             /** Chunk Id */
             chunk_id?: string;
+            /** Column End */
+            column_end?: number;
+            /** Column Start */
+            column_start?: number;
             /** Coordinate Space */
             coordinate_space?: string;
             /** End */
             end?: number;
+            /** End Byte */
+            end_byte?: number;
+            /** End Utf16 */
+            end_utf16?: number;
+            /** Format Id */
+            format_id?: string;
             /** Line */
             line?: number;
+            /** Line End */
+            line_end?: number;
+            /** Line Start */
+            line_start?: number;
             /** Page */
             page?: number;
+            /** Revision Id */
+            revision_id?: string;
+            /** Revision Key */
+            revision_key?: string;
+            /** Source Digest */
+            source_digest?: string;
             /** Start */
             start?: number;
+            /** Start Byte */
+            start_byte?: number;
+            /** Start Utf16 */
+            start_utf16?: number;
             /** Unit Key */
             unit_key?: string;
+            /** Unit Kind */
+            unit_kind?: string;
         };
         /** EvidenceOut */
         EvidenceOut: {
@@ -11332,7 +11392,7 @@ export interface components {
          * MaterialKind
          * @enum {string}
          */
-        MaterialKind: "pdf" | "image" | "md" | "txt" | "doc" | "docx" | "pptx" | "epub" | "html" | "audio" | "video" | "link";
+        MaterialKind: "pdf" | "image" | "md" | "txt" | "doc" | "docx" | "pptx" | "epub" | "html" | "audio" | "video" | "link" | "code" | "notebook";
         /** MaterialLinkInfoOut */
         MaterialLinkInfoOut: {
             /** Auto Assigned */
@@ -15741,6 +15801,29 @@ export interface components {
             /** Uningested */
             uningested: components["schemas"]["UningestedFileOut"][];
         };
+        /** SourceCapabilitiesOut */
+        SourceCapabilitiesOut: {
+            /**
+             * Outputs Hidden
+             * @default false
+             */
+            outputs_hidden: boolean;
+            /**
+             * Read Only
+             * @default true
+             */
+            read_only: boolean;
+            /**
+             * Selection
+             * @default true
+             */
+            selection: boolean;
+            /**
+             * Symbols
+             * @default false
+             */
+            symbols: boolean;
+        };
         /** SourceIn */
         SourceIn: {
             /** Course Id */
@@ -15857,10 +15940,69 @@ export interface components {
             /** Url Required */
             url_required: boolean;
         };
+        /** SourceSliceOut */
+        SourceSliceOut: {
+            /** End Byte */
+            end_byte: number;
+            /** Eof */
+            eof: boolean;
+            locator?: components["schemas"]["EvidenceLocator"] | null;
+            /** Revision Id */
+            revision_id: string;
+            /** Revision Key */
+            revision_key: string;
+            /** Start Byte */
+            start_byte: number;
+            /** Text */
+            text: string;
+            /** Unit Byte Length */
+            unit_byte_length: number;
+            /** Unit Key */
+            unit_key: string;
+        };
         /** SourceSubdirOut */
         SourceSubdirOut: {
             /** Name */
             name: string;
+        };
+        /** SourceSummaryOut */
+        SourceSummaryOut: {
+            capabilities: components["schemas"]["SourceCapabilitiesOut"];
+            /** Format Id */
+            format_id: string;
+            /** Material Id */
+            material_id: string;
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Projection Status */
+            projection_status: string;
+            /** Projector Version */
+            projector_version: string;
+            /** Refusal Code */
+            refusal_code?: string | null;
+            /** Revision Id */
+            revision_id: string;
+            /** Revision Key */
+            revision_key: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Units */
+            units: components["schemas"]["SourceUnitSummaryOut"][];
+        };
+        /** SourceUnitSummaryOut */
+        SourceUnitSummaryOut: {
+            /** Bytes */
+            bytes: number;
+            /** Kind */
+            kind: string;
+            /** Line Count */
+            line_count: number;
+            /** Ordinal */
+            ordinal: number;
+            /** Unit Key */
+            unit_key: string;
+            /** Unit Kind */
+            unit_kind?: string | null;
         };
         /** SpeakIn */
         SpeakIn: {
@@ -27526,6 +27668,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MaterialUploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_material_source_api_v1_materials__material_id__source_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_material_source_unit_api_v1_materials__material_id__source_units__unit_key__get: {
+        parameters: {
+            query?: {
+                start?: number;
+                count?: number;
+            };
+            header?: never;
+            path: {
+                material_id: string;
+                unit_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSliceOut"];
                 };
             };
             /** @description Validation Error */
