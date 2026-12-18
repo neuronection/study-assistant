@@ -57,18 +57,24 @@ vi.mock('./MaterialDetailBody', () => ({
   DETAIL_TABS: ['extraction', 'original', 'side-by-side'],
   MaterialDetailBody: ({
     materialId,
+    activeTab,
     onQuoteSelection,
     onClose,
     quotePending,
   }: {
     materialId: string
+    activeTab?: string
     onQuoteSelection?: (text: string) => boolean | Promise<boolean>
     onClose?: () => void
     quotePending?: boolean
   }) => {
     capturedQuotePending = quotePending
     return (
-      <div data-testid="study-material-body" data-quote-pending={String(quotePending === true)}>
+      <div
+        data-testid="study-material-body"
+        data-quote-pending={String(quotePending === true)}
+        data-active-tab={activeTab}
+      >
         <p data-testid="extracted-line">The chain rule states that $(fg)' = f'g + fg'$ holds.</p>
         material:{materialId}
         {onClose ? <span data-testid="pane-close-threaded" /> : null}
@@ -142,6 +148,44 @@ describe('SplitStudyPane', () => {
     expect(await screen.findByTestId('study-material-body')).toBeInTheDocument()
     expect(await screen.findByTestId('study-note-editor')).toHaveTextContent('note:42')
     expect(screen.getByRole('separator')).toBeInTheDocument()
+  })
+
+  test('source materials open on the source tab in the split pane with and without extraction', async () => {
+    for (const kind of ['code', 'notebook']) {
+      getMaterial.mockResolvedValueOnce({
+        material: {
+          ...MATERIAL.material,
+          kind,
+          mime: kind === 'code' ? 'text/x-python' : 'application/json',
+        },
+        extraction: { id: '1', version: 1, extractor: 'source', markdown: 'x', blocks: [] },
+      })
+      const first = renderPane()
+      await waitFor(async () =>
+        expect(await screen.findByTestId('study-material-body')).toHaveAttribute(
+          'data-active-tab',
+          'source',
+        ),
+      )
+      first.unmount()
+
+      getMaterial.mockResolvedValueOnce({
+        material: {
+          ...MATERIAL.material,
+          kind,
+          mime: kind === 'code' ? 'text/x-python' : 'application/json',
+        },
+        extraction: null,
+      })
+      const second = renderPane()
+      await waitFor(async () =>
+        expect(await screen.findByTestId('study-material-body')).toHaveAttribute(
+          'data-active-tab',
+          'source',
+        ),
+      )
+      second.unmount()
+    }
   })
 
   test('no pane-level title band — the material header is the pane header (plan 62-B)', async () => {

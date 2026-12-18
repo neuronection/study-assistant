@@ -40,6 +40,9 @@ vi.mock('./ExtractionView', () => ({
 vi.mock('./OriginalView', () => ({
   OriginalView: () => <div data-testid="original-view" />,
 }))
+vi.mock('@/features/source/SourceView', () => ({
+  SourceView: () => <div data-testid="source-view" />,
+}))
 vi.mock('./ExtractionHistoryDialog', () => ({
   ExtractionHistoryDialog: () => <div data-testid="extraction-history-dialog" />,
 }))
@@ -682,6 +685,71 @@ describe('MaterialDetailBody text-file tabs', () => {
     expect(
       screen.queryByRole('button', { name: 'Material description' })
     ).not.toBeInTheDocument()
+  })
+
+  test('code materials default to source, hide extraction with and without an extraction row, and show read-only actions', async () => {
+    for (const extraction of [
+      null,
+      {
+        id: '1',
+        material_id: '5',
+        version: 2,
+        extractor: 'source',
+        markdown: 'body',
+        blocks: [{ type: 'text', md: 'body' }],
+      },
+    ]) {
+      getMaterial.mockResolvedValue({
+        ...MATERIAL,
+        material: {
+          ...MATERIAL.material,
+          kind: 'code',
+          mime: 'text/x-python',
+        },
+        extraction,
+      })
+      const view = renderBody({ activeTab: 'extraction' })
+      expect(await screen.findByTestId('source-view')).toBeInTheDocument()
+      expect(screen.queryByTestId('extraction-view')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('original-view')).not.toBeInTheDocument()
+      expect(screen.getByText('Read-only · Study view')).toBeInTheDocument()
+      const open = screen.getByRole('button', { name: 'Open in VS Code' })
+      expect(open).toBeDisabled()
+      expect(screen.getByText(/does not connect to VS Code/)).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Open in Jupyter' }),
+      ).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Switch view' })).toHaveTextContent(
+        'Source',
+      )
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Switch view' }))
+      expect(
+        screen.getByRole('menuitemcheckbox', { name: 'Source' }),
+      ).toHaveAttribute('aria-checked', 'true')
+      expect(screen.queryByRole('menuitemcheckbox', { name: 'Extraction' })).not.toBeInTheDocument()
+      view.unmount()
+    }
+  })
+
+  test('notebook materials default to source and disable the local-only Jupyter action', async () => {
+    getMaterial.mockResolvedValue({
+      ...MATERIAL,
+      material: {
+        ...MATERIAL.material,
+        kind: 'notebook',
+        mime: 'application/json',
+      },
+      extraction: null,
+    })
+    renderBody({ activeTab: 'original' })
+    expect(await screen.findByTestId('source-view')).toBeInTheDocument()
+    expect(screen.queryByTestId('extraction-view')).not.toBeInTheDocument()
+    expect(screen.getByText('Read-only · Study view')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open in Jupyter' })).toBeDisabled()
+    expect(
+      screen.getByText(/does not connect to Jupyter/),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('original-view')).not.toBeInTheDocument()
   })
 
   test('non-text materials use the same view dropdown with the three views (plan 62-E)', async () => {

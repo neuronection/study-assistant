@@ -16,6 +16,10 @@ vi.mock('@/lib/api', async (importOriginal) => {
   }
 })
 
+vi.mock('@/features/source/SourceView', () => ({
+  SourceView: () => <div data-testid="source-view" />,
+}))
+
 const createObjectURL = vi.fn(() => 'blob:pdf-object')
 const revokeObjectURL = vi.fn()
 
@@ -67,6 +71,59 @@ describe('OriginalView', () => {
 
     view.unmount()
     await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:pdf-object'))
+  })
+
+  test.each([
+    ['code', 'text/x-python'],
+    ['notebook', 'application/json'],
+  ])('%s materials render the lazy SourceView and never fetch /blobs/{sha}', async (kind, mime) => {
+    getMaterial.mockResolvedValue({
+      material: {
+        id: 'm1',
+        title: 'source',
+        kind,
+        mime,
+        blob_sha: 'b'.repeat(64),
+        course_id: '3',
+      },
+    })
+    renderView()
+    expect(await screen.findByTestId('source-view')).toBeInTheDocument()
+    expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['code', 'application/pdf'],
+    ['notebook', 'application/pdf'],
+  ])('%s materials with PDF mime still never fetch /blobs/{sha}', async (kind, mime) => {
+    getMaterial.mockResolvedValue({
+      material: {
+        id: 'm1',
+        title: 'source',
+        kind,
+        mime,
+        blob_sha: 'c'.repeat(64),
+        course_id: '3',
+      },
+    })
+    renderView()
+    expect(await screen.findByTestId('source-view')).toBeInTheDocument()
+    expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  test('source materials without a blob sha still render the SourceView', async () => {
+    getMaterial.mockResolvedValue({
+      material: {
+        id: 'm1',
+        title: 'source',
+        kind: 'code',
+        mime: 'text/x-python',
+        blob_sha: null,
+      },
+    })
+    renderView()
+    expect(await screen.findByTestId('source-view')).toBeInTheDocument()
+    expect(apiFetch).not.toHaveBeenCalled()
   })
 
   test('falls back to the original-file link when the PDF fetch fails', async () => {

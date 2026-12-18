@@ -699,7 +699,10 @@
       "confirmRedactedIrreversible": "La redacción no se puede deshacer. La cita almacenada, el MAC de la cita, los datos de verificación y el localizador de origen se eliminan del registro activo. La etiqueta de origen y los enlaces de destino se conservan. Las copias de seguridad, exportaciones, instantáneas de papelera, copias independientes, capturas/grabaciones del sistema operativo y capturas del portapapeles no se borran ni se impiden.",
       "refreshEvidence": "Actualizar evidencia",
       "refreshingEvidence": "Actualizando evidencia…",
-      "evidenceRefreshed": "Evidencia actualizada."
+      "evidenceRefreshed": "Evidencia actualizada.",
+      "legacyLocator": "Localizador heredado (sin resolver)",
+      "chipStale": "La fuente cambió",
+      "chipMissing": "Falta la fuente"
     },
     "selection": {
       "freshSessionTitle": "Chat de selección",
@@ -878,7 +881,7 @@
         "theory_course_required": "Find theory requiere un curso.",
         "payload_too_large": "La solicitud es demasiado grande.",
         "evidence_too_large": "La selección es demasiado grande para guardarla.",
-        "feature_disabled": "Las funciones de IA de selección están desactivadas en este servidor.",
+        "feature_disabled": "Esta función está deshabilitada en este servidor.",
         "unauthorized": "Tu sesión caducó. Inicia sesión de nuevo.",
         "forbidden": "No tienes acceso a esta acción.",
         "request_failed": "La solicitud falló. Inténtalo de nuevo.",
@@ -891,8 +894,18 @@
         "server_error": "Error del servidor — el resultado es desconocido. Reintenta para comprobarlo.",
         "invalid_response": "Respuesta inesperada del servidor — el resultado es desconocido.",
         "gateway_error": "Error de puerta de enlace — el resultado es desconocido. Reintenta.",
-        "generic": "Algo salió mal. Inténtalo de nuevo."
-      }
+        "generic": "Algo salió mal. Inténtalo de nuevo.",
+        "source_revision_stale": "La fuente cambió desde esta selección. Recarga la fuente actual y vuelve a seleccionar.",
+        "invalid_source_range": "El rango de fuente seleccionado no es válido. Vuelve a seleccionar el texto.",
+        "source_not_found": "Esta fuente ya no está disponible.",
+        "material_not_found": "Este material ya no está disponible.",
+        "invalid_cursor": "No se pudo cargar la página de la fuente. Recarga la fuente.",
+        "projection_busy": "La fuente aún se está preparando. Inténtalo de nuevo en un momento."
+      },
+      "sourceChanged": "La fuente cambió",
+      "reloadSource": "Recargar fuente actual",
+      "previewServerQuote": "Extracto resuelto por el servidor",
+      "previewLocator": "Localizador: {{locator}}"
     }
   },
   "print": {
@@ -1327,7 +1340,13 @@
       "tooLarge": "La selección es demasiado grande — elige como máximo {{max}} bytes.",
       "useSelected": "Usar texto seleccionado",
       "surfaceHint": "Texto extraído de solo lectura. Pulsa Menú o Mayús+F10 para acciones de selección o elige Seleccionar con teclado."
-    }
+    },
+    "tab_source": "Fuente",
+    "readOnlyBadge": "Solo lectura · Vista de estudio",
+    "openInVsCode": "Abrir en VS Code",
+    "openInJupyter": "Abrir en Jupyter",
+    "editorUnavailableCode": "Acción solo local — esta vista de estudio no se conecta a VS Code ni ejecuta herramientas locales.",
+    "editorUnavailableNotebook": "Acción solo local — esta vista de estudio no se conecta a Jupyter ni ejecuta cuadernos."
   },
   "home": {
     "emptyCourses": "Aún no hay cursos. Los materiales y su procesamiento llegarán en la fase 1.",
@@ -4939,5 +4958,70 @@
     "library": "Seleccione un archivo para abrirlo junto a sus apuntes; arrastre el separador para ajustar el tamaño de los paneles.",
     "review": "Califique con las teclas 1–4 o la barra espaciadora. El calendario se actualiza después de cada respuesta.",
     "practice": "Cambie de sección para alternar entre los conjuntos de preguntas, las tarjetas de estudio y los exámenes de práctica."
+  },
+  "source": {
+    "regionLabel": "Vista de fuente de solo lectura",
+    "codeTextLabel": "Texto del código fuente",
+    "summary": "{{format}} · {{lines}} líneas · Solo lectura",
+    "loading": "Cargando fuente…",
+    "loadingSlices": "Cargando texto de la fuente…",
+    "pending": "Preparando la proyección de la fuente…",
+    "busy": "La fuente aún se está preparando. Inténtalo de nuevo en un momento.",
+    "disabled": "Este formato de fuente está deshabilitado en este servidor.",
+    "notFound": "Esta fuente no está disponible.",
+    "offline": "No se pudo cargar la fuente. Comprueba la conexión e inténtalo de nuevo.",
+    "error": "No se pudo cargar la fuente.",
+    "retry": "Reintentar",
+    "unsupportedFormat": "Este formato de fuente no es compatible con este visor.",
+    "notebookUnavailable": "La vista previa de notebooks no está disponible en esta compilación.",
+    "empty": "Esta fuente está vacía.",
+    "refusedTitle": "No se puede mostrar esta fuente",
+    "selectionHelp": "Texto de la fuente de solo lectura. Selecciona texto o usa el diálogo de selección por teclado.",
+    "invalidRange": "Esa selección divide un salto de línea y no se puede guardar. Selecciona caracteres completos.",
+    "selectionInvalid": "Esta selección no es válida para la fuente.",
+    "selectionTooLarge": "Esta selección es demasiado grande: el límite es de {{max}} bytes.",
+    "keyboardButton": "Seleccionar con teclado",
+    "rangeAnnouncement": "Líneas {{startLine}} a {{endLine}} seleccionadas · {{bytes}} bytes · Solo lectura",
+    "formats": {
+      "code": "Código",
+      "notebook": "Notebook"
+    },
+    "keyboard": {
+      "title": "Seleccionar fuente con teclado",
+      "description": "{{format}} · {{lines}} líneas · Solo lectura. Elige un rango de líneas o una subcadena única de esta fuente.",
+      "modeLabel": "Modo de selección",
+      "modeLines": "Rango de líneas",
+      "modeSubstring": "Subcadena única",
+      "startLine": "Línea inicial",
+      "endLine": "Línea final",
+      "substringLabel": "Texto a seleccionar",
+      "substringPlaceholder": "Introduce texto que aparezca exactamente una vez",
+      "boundsError": "Introduce números de línea entre 1 y {{max}}.",
+      "orderError": "La línea final debe ser igual o posterior a la inicial.",
+      "notFoundError": "Ese texto no aparece en esta fuente.",
+      "notUniqueError": "Ese texto aparece más de una vez. Introduce una subcadena única más larga.",
+      "emptySelection": "Elige una selección no vacía.",
+      "rangeSummary": "Líneas {{startLine}}–{{endLine}} · {{bytes}} bytes · Solo lectura",
+      "substringSummary": "Línea {{line}} · {{bytes}} bytes · Solo lectura",
+      "noSelection": "Aún no hay una selección válida.",
+      "useSelection": "Usar selección",
+      "cancel": "Cancelar"
+    },
+    "refusals": {
+      "unsupported_format": "Este formato de fuente no es compatible.",
+      "file_too_large": "Este archivo es demasiado grande para mostrarlo en la vista de estudio.",
+      "binary_or_undecodable": "Este archivo no se puede leer como texto UTF-8.",
+      "unsafe_text": "Este archivo contiene caracteres que no se pueden mostrar de forma segura.",
+      "malformed_notebook": "No se pudo leer este notebook de forma segura.",
+      "duplicate_key": "Esta fuente contiene claves JSON duplicadas.",
+      "depth_exceeded": "Esta fuente está demasiado anidada para leerla de forma segura.",
+      "too_many_cells": "Este notebook tiene demasiadas celdas.",
+      "cell_too_large": "Una celda del notebook es demasiado grande.",
+      "line_index_exceeded": "Este archivo tiene demasiadas líneas.",
+      "projected_too_large": "Esta fuente es demasiado grande para mostrarla.",
+      "notebook_timeout": "Se agotó el tiempo al leer este notebook.",
+      "projection_failed": "No se pudo proyectar esta fuente.",
+      "generic": "No se puede mostrar esta fuente."
+    }
   }
 }

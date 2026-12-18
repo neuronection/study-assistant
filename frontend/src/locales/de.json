@@ -684,7 +684,10 @@
       "confirmRedactedIrreversible": "Die Redigierung kann nicht rückgängig gemacht werden. Das gespeicherte Zitat, der Zitat-MAC, die Verifizierungsdaten und der Quell-Locator werden aus dem aktiven Eintrag entfernt. Die Quellbezeichnung und die Zielverknüpfungen bleiben erhalten. Sicherungen, Exporte, Papierkorb-Snapshots, unabhängige Kopien, OS-Screenshots/Aufnahmen und Zwischenablage-Aufnahmen werden nicht gelöscht oder verhindert.",
       "refreshEvidence": "Evidenz aktualisieren",
       "refreshingEvidence": "Evidenz wird aktualisiert…",
-      "evidenceRefreshed": "Evidenz aktualisiert."
+      "evidenceRefreshed": "Evidenz aktualisiert.",
+      "legacyLocator": "Alter Fundort (unaufgelöst)",
+      "chipStale": "Quelle geändert",
+      "chipMissing": "Quelle fehlt"
     },
     "selection": {
       "freshSessionTitle": "Auswahl-Chat",
@@ -862,7 +865,7 @@
         "theory_course_required": "Find theory erfordert einen Kurs.",
         "payload_too_large": "Die Anfrage ist zu groß.",
         "evidence_too_large": "Die Auswahl ist zu groß zum Speichern.",
-        "feature_disabled": "Auswahl-KI-Funktionen sind auf diesem Server deaktiviert.",
+        "feature_disabled": "Diese Funktion ist auf diesem Server deaktiviert.",
         "unauthorized": "Deine Sitzung ist abgelaufen. Melde dich erneut an.",
         "forbidden": "Du hast keinen Zugriff auf diese Aktion.",
         "request_failed": "Die Anfrage ist fehlgeschlagen. Versuche es erneut.",
@@ -875,8 +878,18 @@
         "server_error": "Serverfehler — Ergebnis unbekannt. Wiederhole sicher.",
         "invalid_response": "Unerwartete Serverantwort — Ergebnis unbekannt.",
         "gateway_error": "Gateway-Fehler — Ergebnis unbekannt. Wiederhole sicher.",
-        "generic": "Etwas ist schiefgelaufen. Versuche es erneut."
-      }
+        "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
+        "source_revision_stale": "Die Quelle hat sich seit dieser Auswahl geändert. Lade die aktuelle Quelle neu und wähle erneut.",
+        "invalid_source_range": "Der gewählte Quellbereich ist ungültig. Wähle den Text erneut.",
+        "source_not_found": "Diese Quelle ist nicht mehr verfügbar.",
+        "material_not_found": "Dieses Material ist nicht mehr verfügbar.",
+        "invalid_cursor": "Die Quellseite konnte nicht geladen werden. Lade die Quelle neu.",
+        "projection_busy": "Die Quelle wird noch vorbereitet. Versuche es gleich noch einmal."
+      },
+      "sourceChanged": "Quelle geändert",
+      "reloadSource": "Aktuelle Quelle neu laden",
+      "previewServerQuote": "Vom Server aufgelöster Auszug",
+      "previewLocator": "Fundort: {{locator}}"
     }
   },
   "print": {
@@ -1300,7 +1313,13 @@
       "tooLarge": "Auswahl ist zu groß — höchstens {{max}} Bytes wählen.",
       "useSelected": "Auswahltext verwenden",
       "surfaceHint": "Schreibgeschützter extrahierter Text. Drücke Menü oder Umschalt+F10 für Auswahlaktionen oder wähle Mit Tastatur auswählen."
-    }
+    },
+    "tab_source": "Quelle",
+    "readOnlyBadge": "Nur Lesen · Lernansicht",
+    "openInVsCode": "In VS Code öffnen",
+    "openInJupyter": "In Jupyter öffnen",
+    "editorUnavailableCode": "Nur lokale Aktion — diese Lernansicht verbindet sich nicht mit VS Code und führt keine lokalen Werkzeuge aus.",
+    "editorUnavailableNotebook": "Nur lokale Aktion — diese Lernansicht verbindet sich nicht mit Jupyter und führt keine Notebooks aus."
   },
   "home": {
     "title": "Heute",
@@ -4844,5 +4863,70 @@
     "library": "Wähle eine Datei, um sie neben deinen Notizen zu öffnen; ziehe den Trenner zum Anpassen.",
     "review": "Bewerte mit 1–4 oder Leertaste. Der Plan aktualisiert sich nach jeder Antwort.",
     "practice": "Wechsle die Segmente für Fragensets, Karteikarten und Probeklausuren."
+  },
+  "source": {
+    "regionLabel": "Quellansicht (nur Lesen)",
+    "codeTextLabel": "Quellcode-Text",
+    "summary": "{{format}} · {{lines}} Zeilen · Nur Lesen",
+    "loading": "Quelle wird geladen…",
+    "loadingSlices": "Quelltext wird geladen…",
+    "pending": "Quellprojektion wird vorbereitet…",
+    "busy": "Die Quelle wird noch vorbereitet. Versuche es gleich noch einmal.",
+    "disabled": "Dieses Quellformat ist auf diesem Server deaktiviert.",
+    "notFound": "Diese Quelle ist nicht verfügbar.",
+    "offline": "Die Quelle konnte nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
+    "error": "Die Quelle konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "unsupportedFormat": "Dieses Quellformat wird in dieser Ansicht nicht unterstützt.",
+    "notebookUnavailable": "Notebook-Vorschau ist in diesem Build nicht verfügbar.",
+    "empty": "Diese Quelle ist leer.",
+    "refusedTitle": "Diese Quelle kann nicht angezeigt werden",
+    "selectionHelp": "Quelltext nur lesbar. Text markieren oder den Tastatur-Auswahldialog nutzen.",
+    "invalidRange": "Diese Auswahl teilt einen Zeilenumbruch und kann nicht gespeichert werden. Wähle ganze Zeichen.",
+    "selectionInvalid": "Diese Auswahl ist für die Quelle ungültig.",
+    "selectionTooLarge": "Diese Auswahl ist zu groß — das Limit sind {{max}} Bytes.",
+    "keyboardButton": "Mit Tastatur auswählen",
+    "rangeAnnouncement": "Zeilen {{startLine}} bis {{endLine}} ausgewählt · {{bytes}} Bytes · Nur Lesen",
+    "formats": {
+      "code": "Code",
+      "notebook": "Notebook"
+    },
+    "keyboard": {
+      "title": "Quelle mit Tastatur auswählen",
+      "description": "{{format}} · {{lines}} Zeilen · Nur Lesen. Wähle einen Zeilenbereich oder einen eindeutigen Teilstring aus dieser Quelle.",
+      "modeLabel": "Auswahlmodus",
+      "modeLines": "Zeilenbereich",
+      "modeSubstring": "Eindeutiger Teilstring",
+      "startLine": "Startzeile",
+      "endLine": "Endzeile",
+      "substringLabel": "Auszuwählender Text",
+      "substringPlaceholder": "Text eingeben, der genau einmal vorkommt",
+      "boundsError": "Zeilen zwischen 1 und {{max}} eingeben.",
+      "orderError": "Die Endzeile muss bei oder nach der Startzeile liegen.",
+      "notFoundError": "Dieser Text kommt in der Quelle nicht vor.",
+      "notUniqueError": "Dieser Text kommt mehrfach vor. Gib einen längeren eindeutigen Teilstring ein.",
+      "emptySelection": "Wähle eine nicht leere Auswahl.",
+      "rangeSummary": "Zeilen {{startLine}}–{{endLine}} · {{bytes}} Bytes · Nur Lesen",
+      "substringSummary": "Zeile {{line}} · {{bytes}} Bytes · Nur Lesen",
+      "noSelection": "Noch keine gültige Auswahl.",
+      "useSelection": "Auswahl übernehmen",
+      "cancel": "Abbrechen"
+    },
+    "refusals": {
+      "unsupported_format": "Dieses Quellformat wird nicht unterstützt.",
+      "file_too_large": "Diese Datei ist zu groß für die Lernansicht.",
+      "binary_or_undecodable": "Diese Datei ist nicht als UTF-8-Text lesbar.",
+      "unsafe_text": "Diese Datei enthält Zeichen, die nicht sicher angezeigt werden können.",
+      "malformed_notebook": "Dieses Notebook konnte nicht sicher gelesen werden.",
+      "duplicate_key": "Diese Quelle enthält doppelte JSON-Schlüssel.",
+      "depth_exceeded": "Diese Quelle ist zu tief verschachtelt, um sicher gelesen zu werden.",
+      "too_many_cells": "Dieses Notebook hat zu viele Zellen.",
+      "cell_too_large": "Eine Notebook-Zelle ist zu groß.",
+      "line_index_exceeded": "Diese Datei hat zu viele Zeilen.",
+      "projected_too_large": "Diese Quelle ist zu groß zum Anzeigen.",
+      "notebook_timeout": "Das Lesen dieses Notebooks hat zu lange gedauert.",
+      "projection_failed": "Diese Quelle konnte nicht projiziert werden.",
+      "generic": "Diese Quelle kann nicht angezeigt werden."
+    }
   }
 }

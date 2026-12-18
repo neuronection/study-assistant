@@ -15,6 +15,7 @@ import {
   listCourses,
   previewEvidence,
   type ChatSession,
+  type EvidenceInput,
   type EvidencePreviewOut,
   type TurnIntent,
   type TurnMode,
@@ -29,6 +30,10 @@ import {
   sanitizeSelectionLabel,
   SELECTION_MAX_TEXT_BYTES,
 } from '@/lib/selectionLabel'
+import {
+  toSourceSelectionPayload,
+  type SourceSelectionRef,
+} from '@/lib/sourceLocator'
 import {
   SelectionSendTimeoutError,
   classifyPreviewFailure,
@@ -51,6 +56,7 @@ export interface SelectionComposerSource {
   courseId: string | null
   nodeId: string | null
   extractionVersion?: number | null
+  source?: SourceSelectionRef | null
 }
 
 export interface UseSelectionComposerOptions {
@@ -121,6 +127,34 @@ function sameSessionTarget(
   )
 }
 
+function sourcePreviewEchoMatches(
+  preview: EvidencePreviewOut,
+  source: SourceSelectionRef | null,
+): boolean {
+  if (source === null) {
+    return true
+  }
+  const evidence = preview.evidence
+  if (evidence.source !== 'source_selection') {
+    return false
+  }
+  if (evidence.revision_key !== source.revisionKey) {
+    return false
+  }
+  const locator = evidence.locator
+  if (locator === null || locator === undefined) {
+    return false
+  }
+  return (
+    locator.coordinate_space === 'source' &&
+    locator.revision_id === source.revisionId &&
+    locator.revision_key === source.revisionKey &&
+    locator.unit_key === source.unitKey &&
+    locator.start_byte === source.startByte &&
+    locator.end_byte === source.endByte
+  )
+}
+
 export function useSelectionComposer({
   open,
   selectionText,
@@ -178,6 +212,17 @@ export function useSelectionComposer({
 
   const selectionOversized = isSelectionOversized(selectionText)
   const safeLabel = sanitizeSelectionLabel(source.title, DEFAULT_EVIDENCE_LABEL)
+  const sourceSelection = source.source ?? null
+
+  const buildSelectionInput = useCallback(
+    (textLabel: string): EvidenceInput => {
+      if (sourceSelection !== null) {
+        return toSourceSelectionPayload(sourceSelection)
+      }
+      return { kind: 'text', text: selectionText, label: textLabel }
+    },
+    [selectionText, sourceSelection],
+  )
 
   const courses = useQuery({
     queryKey: ['courses'],
@@ -403,6 +448,12 @@ export function useSelectionComposer({
     source.materialId,
     source.nodeId,
     source.title,
+    sourceSelection?.materialId,
+    sourceSelection?.revisionId,
+    sourceSelection?.revisionKey,
+    sourceSelection?.unitKey,
+    sourceSelection?.startByte,
+    sourceSelection?.endByte,
     selectionText,
     abandonRetry,
   ])
@@ -710,11 +761,7 @@ export function useSelectionComposer({
             chat_session_id: session.id,
             mode: useMode,
             intent: useIntent,
-            input: {
-              kind: 'text',
-              text: selectionText,
-              label: safeLabel,
-            },
+            input: buildSelectionInput(safeLabel),
             retention: 'excerpt',
             question,
             ...(useIntent === 'theory' && useExcluded.length > 0
@@ -740,7 +787,8 @@ export function useSelectionComposer({
             response.node_id ?? null,
             expectedNode,
             treeStateRef.current.rootId,
-          )
+          ) &&
+          sourcePreviewEchoMatches(response, sourceSelection)
         if (!echoMatches) {
           approvalTokenRef.current = null
           operationIdRef.current = null
@@ -798,11 +846,12 @@ export function useSelectionComposer({
       mode,
       nodeId,
       question,
+      buildSelectionInput,
       recoverStaleAttempt,
       safeLabel,
       selectionOversized,
-      selectionText,
       sessions,
+      sourceSelection,
       t,
     ],
   )
@@ -964,6 +1013,9 @@ export function useSelectionComposer({
     ) {
       return false
     }
+    if (!sourcePreviewEchoMatches(preview, sourceSelection)) {
+      return false
+    }
     if (mode === 'fresh') {
       const cached = freshSessionRef.current
       if (cached === null) {
@@ -1043,11 +1095,7 @@ export function useSelectionComposer({
       content: preview.question,
       mode: preview.mode as TurnMode,
       intent: preview.intent as TurnIntent,
-      input: {
-        kind: 'text',
-        text: selectionText,
-        label: preview.evidence.safe_label,
-      },
+      input: buildSelectionInput(preview.evidence.safe_label),
       retention: 'excerpt',
       approval_token: token,
       client_operation_id: operationIdRef.current,
@@ -1069,13 +1117,13 @@ export function useSelectionComposer({
     handleSendFailure(outcome, 1)
   }, [
     activePublicId,
+    buildSelectionInput,
     composerId,
     finishAccepted,
     handleSendFailure,
     phase,
     preview,
     previewEchoValid,
-    selectionText,
     sendSelectionTurn,
   ])
 

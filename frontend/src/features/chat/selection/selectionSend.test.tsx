@@ -752,4 +752,46 @@ describe('selection turn transport and provider', () => {
       expect(screen.queryByRole('button', { name: 'Retry send' })).not.toBeInTheDocument(),
     )
   })
+
+  test('retry snapshot preserves source_selection fields and never adds client quote or label', async () => {
+    sendChatMessage
+      .mockRejectedValueOnce(new TypeError('network'))
+      .mockResolvedValueOnce(accepted())
+    const sourceRequest: SelectionTurnRequest = {
+      ...request,
+      input: {
+        kind: 'source_selection',
+        material_id: 'm1',
+        revision_id: 'rev-1',
+        unit_key: 'code',
+        start_byte: 6,
+        end_byte: 10,
+      },
+    }
+    const { result } = renderProvider()
+    const box: { outcome?: SelectionSendOutcome } = {}
+    await act(async () => {
+      box.outcome = await result.current.sendSelectionTurn(sourceRequest)
+    })
+    if (box.outcome?.status !== 'failed') throw new Error('expected failure')
+    const recordId = box.outcome.recordId as string
+    await act(async () => {
+      const retried = await result.current.retrySelectionSend(recordId)
+      expect(retried?.status).toBe('accepted')
+    })
+    expect(sendChatMessage).toHaveBeenCalledTimes(2)
+    for (const call of sendChatMessage.mock.calls) {
+      const options = call[3] as { input: Record<string, unknown> }
+      expect(options.input).toEqual({
+        kind: 'source_selection',
+        material_id: 'm1',
+        revision_id: 'rev-1',
+        unit_key: 'code',
+        start_byte: 6,
+        end_byte: 10,
+      })
+      expect(options.input).not.toHaveProperty('text')
+      expect(options.input).not.toHaveProperty('label')
+    }
+  })
 })

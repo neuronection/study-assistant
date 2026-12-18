@@ -68,6 +68,11 @@ const DEFINITIVE_CODES = new Set([
   'payload_too_large',
   'evidence_too_large',
   'feature_disabled',
+  'source_revision_stale',
+  'invalid_source_range',
+  'source_not_found',
+  'material_not_found',
+  'invalid_cursor',
   'unauthorized',
   'forbidden',
   'request_failed',
@@ -78,6 +83,7 @@ const TRANSIENT_CODES = new Set([
   'evidence_unavailable',
   'preview_rate_limited',
   'approval_capacity',
+  'projection_busy',
 ])
 
 const AMBIGUOUS_CODES = new Set([

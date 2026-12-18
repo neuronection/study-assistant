@@ -10,6 +10,7 @@ import { TargetNodeSelect } from '@/features/library/TargetNodeSelect'
 import type { TurnIntent } from '@/lib/api'
 import { trapDialogTab } from '@/lib/dialogFocus'
 import { THEORY_MAX_EXCLUDED_CHUNKS } from '@/lib/selectionLabel'
+import { formatLocatorSummary } from '@/lib/sourceLocator'
 import {
   useSelectionComposer,
   type SelectionComposerSource,
@@ -18,17 +19,14 @@ import { selectionErrorKey } from './selectionErrors'
 
 const INTENTS: TurnIntent[] = ['ask', 'explain', 'quiz', 'theory']
 
-function locatorSummary(locator: Record<string, unknown> | null | undefined): string | null {
-  if (locator === null || locator === undefined) {
-    return null
-  }
-  const parts: string[] = []
-  if (typeof locator.coordinate_space === 'string') parts.push(locator.coordinate_space)
-  if (typeof locator.chunk_id === 'string') parts.push(`chunk ${locator.chunk_id}`)
-  if (typeof locator.page === 'number') parts.push(`p. ${locator.page}`)
-  if (typeof locator.line === 'number') parts.push(`line ${locator.line}`)
-  if (typeof locator.cell === 'string') parts.push(`cell ${locator.cell}`)
-  return parts.length > 0 ? parts.join(' · ') : null
+function locatorSummary(
+  locator: Record<string, unknown> | null | undefined,
+  options: { label?: string | null; filename?: string | null } = {},
+): string | null {
+  return formatLocatorSummary(
+    locator as Parameters<typeof formatLocatorSummary>[0],
+    options,
+  )
 }
 
 export function SelectionComposer({
@@ -39,6 +37,7 @@ export function SelectionComposer({
   onClose,
   onManualQuote,
   onManualCard,
+  onReloadSource,
 }: {
   open: boolean
   selectionText: string
@@ -47,6 +46,7 @@ export function SelectionComposer({
   onClose: (sent: boolean) => void
   onManualQuote?: () => void
   onManualCard?: () => void
+  onReloadSource?: () => void
 }) {
   const { t } = useTranslation()
   const titleId = useId()
@@ -334,7 +334,23 @@ export function SelectionComposer({
         ) : null}
         {composer.phase === 'error' && composer.previewError !== null ? (
           <div role="alert" className="border-danger/40 bg-danger/10 flex flex-col gap-1 rounded-md border p-2 text-xs">
+            {composer.previewError.code === 'source_revision_stale' ? (
+              <p className="font-semibold">{t('chat.selection.sourceChanged')}</p>
+            ) : null}
             <p>{t(selectionErrorKey(composer.previewError.code))}</p>
+            {composer.previewError.code === 'source_revision_stale' &&
+            onReloadSource !== undefined ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  onReloadSource()
+                  close()
+                }}
+              >
+                {t('chat.selection.reloadSource')}
+              </Button>
+            ) : null}
             {composer.previewError.code === 'provider_unavailable' ? (
               providerSettingsLink
             ) : null}
@@ -355,7 +371,23 @@ export function SelectionComposer({
         ) : null}
         {composer.phase === 'error' && composer.sendError !== null ? (
           <div role="alert" className="border-danger/40 bg-danger/10 flex flex-col gap-1 rounded-md border p-2 text-xs">
+            {composer.sendError.failure.code === 'source_revision_stale' ? (
+              <p className="font-semibold">{t('chat.selection.sourceChanged')}</p>
+            ) : null}
             <p>{t(selectionErrorKey(composer.sendError.failure.code))}</p>
+            {composer.sendError.failure.code === 'source_revision_stale' &&
+            onReloadSource !== undefined ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  onReloadSource()
+                  close()
+                }}
+              >
+                {t('chat.selection.reloadSource')}
+              </Button>
+            ) : null}
             {composer.sendError.failure.code === 'provider_unavailable'
               ? providerSettingsLink
               : null}
@@ -464,6 +496,32 @@ export function SelectionComposer({
                 {t('chat.selection.disclosure.retention')}
               </p>
             </div>
+            {preview.evidence.source === 'source_selection' ? (
+              <div
+                className="bg-subtle border-border flex flex-col gap-1 rounded-md border p-2"
+                data-testid="source-preview-evidence"
+              >
+                <p className="text-muted-foreground text-[11px] font-medium">
+                  {t('chat.selection.previewServerQuote')}
+                </p>
+                <p className="font-medium">{preview.evidence.safe_label}</p>
+                {(() => {
+                  const locator = locatorSummary(preview.evidence.locator, {
+                    label: preview.evidence.safe_label,
+                  })
+                  return locator !== null ? (
+                    <p className="text-muted-foreground text-[11px]">
+                      {t('chat.selection.previewLocator', { locator })}
+                    </p>
+                  ) : null
+                })()}
+                {preview.evidence.quote ? (
+                  <p className="max-h-32 overflow-y-auto text-xs whitespace-pre-wrap break-words">
+                    {preview.evidence.quote}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {preview.intent === 'theory' && theory !== null ? (
               <div className="flex flex-col gap-2">
                 <h3 className="text-xs font-semibold">
@@ -521,7 +579,9 @@ export function SelectionComposer({
                 {passages.length > 0 ? (
                   <ul className="flex flex-col gap-2">
                     {passages.map((passage) => {
-                      const locator = locatorSummary(passage.locator)
+                      const locator = locatorSummary(passage.locator, {
+                        label: passage.safe_label ?? passage.title,
+                      })
                       const nodes = passage.linked_nodes ?? []
                       const concepts = passage.linked_concepts ?? []
                       const capReached =

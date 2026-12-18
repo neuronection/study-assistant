@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
 import { SELECTION_MAX_TEXT_BYTES, utf8ByteLength } from '@/lib/selectionLabel'
+import type { SourceSelectionRef } from '@/lib/sourceLocator'
 
 export interface SelectionSourceContext {
   materialId: string
@@ -13,6 +14,7 @@ export interface SelectionSourceContext {
   hasOpenNote?: boolean
   noteId?: string | null
   quoteBlockedReasonKey?: string | null
+  source?: SourceSelectionRef | null
 }
 
 export interface ActiveSelection {

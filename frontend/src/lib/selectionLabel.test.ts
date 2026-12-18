@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
   DEFAULT_EVIDENCE_LABEL,
   SELECTION_MAX_TEXT_BYTES,
+  SOURCE_SELECTION_MAX_BYTES,
   formatCopyReference,
   formatEvidenceCopyReference,
   formatSourceQuoteMarkdown,
@@ -56,6 +57,8 @@ describe('selectionLabel', () => {
 
   test('UTF-8 byte length and truncation respect multibyte boundaries', () => {
     expect(utf8ByteLength('é')).toBe(2)
+    expect(SOURCE_SELECTION_MAX_BYTES).toBe(65536)
+    expect(SOURCE_SELECTION_MAX_BYTES).toBe(SELECTION_MAX_TEXT_BYTES)
     expect(isSelectionOversized('a'.repeat(SELECTION_MAX_TEXT_BYTES + 1))).toBe(true)
     const bounded = truncateUtf8Bytes('é'.repeat(20), 7)
     expect(bounded.truncated).toBe(true)

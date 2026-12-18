@@ -12,6 +12,7 @@ import {
 
 import { MaterialDetailBody, type DetailTab } from './MaterialDetailBody'
 import { MaterialDetailDrawer } from './MaterialDetailDrawer'
+import { defaultMaterialTab, isSourceMaterial } from './textMaterial'
 import { LazyNoteEditor } from '../notes/LazyNoteEditor'
 
 export type StudyTarget = string
@@ -90,7 +91,7 @@ export function SplitStudyPane({
 }) {
   const { t } = useTranslation()
   const wide = useWideLayout()
-  const [tab, setTab] = useState<DetailTab>('extraction')
+  const [tab, setTab] = useState<DetailTab | null>(null)
   const [noteId, setNoteId] = useState<string | null>(study === 'new' ? null : study)
   const [pct, setPct] = useState<number>(() => readSplit(courseId) ?? 50)
   const insertRef = useRef<StudyInsertApi | null>(null)
@@ -101,6 +102,14 @@ export function SplitStudyPane({
     queryKey: ['material', materialId],
     queryFn: () => getMaterial(materialId),
   })
+  const material = detail.data?.material
+  useEffect(() => {
+    setTab(null)
+  }, [materialId])
+  const activeTab: DetailTab =
+    material !== undefined && isSourceMaterial(material)
+      ? 'source'
+      : (tab ?? defaultMaterialTab(material))
   const links = useQuery({
     queryKey: ['material-links', materialId],
     queryFn: () => getMaterialLinks(materialId),
@@ -259,7 +268,7 @@ export function SplitStudyPane({
           >
             <MaterialDetailBody
               materialId={materialId}
-              activeTab={tab}
+              activeTab={activeTab}
               onTabChange={setTab}
               onClose={onClose}
               closeLabel={t('common.close')}

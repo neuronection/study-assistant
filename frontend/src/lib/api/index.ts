@@ -95,6 +95,16 @@ export type {
 
 export { getNotifications } from './notifications'
 
+export type {
+  SourceCapabilitiesOut,
+  SourceSelectionInput as SourceSelectionPayload,
+  SourceSliceOut,
+  SourceSummaryOut,
+  SourceUnitSummaryOut,
+} from './source'
+
+export { getSourceSlice, getSourceSummary } from './source'
+
 export { getFsrsSettings, getStudyNext, updateFsrsSettings } from './study'
 
 export type {
@@ -142,6 +152,7 @@ export {
   approveChatProposal,
   askAboutExerciseSession,
   askAboutQuestion,
+  cloneSelectionInput,
   createChatSession,
   deleteChatSession,
   dismissChatProposal,
@@ -224,11 +235,13 @@ export type {
   EvidenceInput,
   EvidenceLinkOut,
   EvidenceLinksOut,
+  EvidenceLocator,
   EvidenceOut,
   EvidencePreviewIn,
   EvidencePreviewOut,
   EvidenceRetention,
   EvidenceRetentionUpdateIn,
+  SourceSelectionInput,
   TheoryPassageOut,
   TheoryPreviewOut,
 } from './evidence'

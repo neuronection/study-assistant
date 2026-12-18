@@ -1087,7 +1087,13 @@
       "tooLarge": "Sélection trop volumineuse — choisissez au maximum {{max}} octets.",
       "useSelected": "Utiliser le texte sélectionné",
       "surfaceHint": "Texte extrait en lecture seule. Appuyez sur Menu ou Maj+F10 pour les actions de sélection, ou choisissez Sélectionner au clavier."
-    }
+    },
+    "tab_source": "Source",
+    "readOnlyBadge": "Lecture seule · Vue d’étude",
+    "openInVsCode": "Ouvrir dans VS Code",
+    "openInJupyter": "Ouvrir dans Jupyter",
+    "editorUnavailableCode": "Action locale uniquement — cette vue d’étude ne se connecte pas à VS Code et n’exécute pas d’outils locaux.",
+    "editorUnavailableNotebook": "Action locale uniquement — cette vue d’étude ne se connecte pas à Jupyter et n’exécute pas de notebooks."
   },
   "materialPicker": {
     "add_one": "Ajouter un support",
@@ -3677,7 +3683,10 @@
       "confirmRedactedIrreversible": "Le caviardage est irréversible. La citation stockée, le MAC de citation, les données de vérification et le localisateur source sont effacés de l'enregistrement actif. Le libellé source et les liens cibles sont conservés. Les sauvegardes, exports, instantanés de corbeille, copies indépendantes, captures/enregistrements de l'OS et captures du presse-papiers ne sont ni effacés ni empêchés.",
       "refreshEvidence": "Actualiser la preuve",
       "refreshingEvidence": "Actualisation de la preuve…",
-      "evidenceRefreshed": "Preuve actualisée."
+      "evidenceRefreshed": "Preuve actualisée.",
+      "legacyLocator": "Localisateur hérité (non résolu)",
+      "chipStale": "Source modifiée",
+      "chipMissing": "Source manquante"
     },
     "selection": {
       "freshSessionTitle": "Chat de sélection",
@@ -3856,7 +3865,7 @@
         "theory_course_required": "Find theory exige un cours.",
         "payload_too_large": "La requête est trop volumineuse.",
         "evidence_too_large": "La sélection est trop volumineuse à enregistrer.",
-        "feature_disabled": "Les fonctions IA de sélection sont désactivées sur ce serveur.",
+        "feature_disabled": "Cette fonctionnalité est désactivée sur ce serveur.",
         "unauthorized": "Votre session a expiré. Reconnectez-vous.",
         "forbidden": "Vous n'avez pas accès à cette action.",
         "request_failed": "La requête a échoué. Réessayez.",
@@ -3869,8 +3878,18 @@
         "server_error": "Erreur serveur — résultat inconnu. Réessayez pour vérifier.",
         "invalid_response": "Réponse serveur inattendue — résultat inconnu.",
         "gateway_error": "Erreur de passerelle — résultat inconnu. Réessayez pour vérifier.",
-        "generic": "Une erreur est survenue. Réessayez."
-      }
+        "generic": "Une erreur est survenue. Réessayez.",
+        "source_revision_stale": "La source a changé depuis cette sélection. Rechargez la source actuelle et sélectionnez à nouveau.",
+        "invalid_source_range": "La plage source sélectionnée n’est pas valide. Sélectionnez à nouveau le texte.",
+        "source_not_found": "Cette source n’est plus disponible.",
+        "material_not_found": "Ce support n’est plus disponible.",
+        "invalid_cursor": "La page source n’a pas pu être chargée. Rechargez la source.",
+        "projection_busy": "La source est encore en préparation. Réessayez dans un instant."
+      },
+      "sourceChanged": "Source modifiée",
+      "reloadSource": "Recharger la source actuelle",
+      "previewServerQuote": "Extrait résolu par le serveur",
+      "previewLocator": "Localisateur : {{locator}}"
     }
   },
   "captureInbox": {
@@ -4939,5 +4958,70 @@
     "deviceVoice": "Voix de l’appareil",
     "noBrowserVoice": "La synthèse vocale n’est pas disponible dans ce navigateur.",
     "browserVoiceFailed": "La lecture avec la voix de l’appareil a échoué."
+  },
+  "source": {
+    "regionLabel": "Vue source en lecture seule",
+    "codeTextLabel": "Texte du code source",
+    "summary": "{{format}} · {{lines}} lignes · Lecture seule",
+    "loading": "Chargement de la source…",
+    "loadingSlices": "Chargement du texte source…",
+    "pending": "Préparation de la projection source…",
+    "busy": "La source est encore en préparation. Réessayez dans un instant.",
+    "disabled": "Ce format source est désactivé sur ce serveur.",
+    "notFound": "Cette source n’est pas disponible.",
+    "offline": "La source n’a pas pu être chargée. Vérifiez la connexion et réessayez.",
+    "error": "La source n’a pas pu être chargée.",
+    "retry": "Réessayer",
+    "unsupportedFormat": "Ce format source n’est pas pris en charge dans cette visionneuse.",
+    "notebookUnavailable": "L’aperçu des notebooks n’est pas disponible dans cette version.",
+    "empty": "Cette source est vide.",
+    "refusedTitle": "Impossible d’afficher cette source",
+    "selectionHelp": "Texte source en lecture seule. Sélectionnez du texte ou utilisez la boîte de sélection au clavier.",
+    "invalidRange": "Cette sélection coupe un saut de ligne et ne peut pas être enregistrée. Sélectionnez des caractères entiers.",
+    "selectionInvalid": "Cette sélection n’est pas valide pour la source.",
+    "selectionTooLarge": "Cette sélection est trop grande — la limite est de {{max}} octets.",
+    "keyboardButton": "Sélectionner au clavier",
+    "rangeAnnouncement": "Lignes {{startLine}} à {{endLine}} sélectionnées · {{bytes}} octets · Lecture seule",
+    "formats": {
+      "code": "Code",
+      "notebook": "Notebook"
+    },
+    "keyboard": {
+      "title": "Sélectionner une source au clavier",
+      "description": "{{format}} · {{lines}} lignes · Lecture seule. Choisissez une plage de lignes ou une sous-chaîne unique de cette source.",
+      "modeLabel": "Mode de sélection",
+      "modeLines": "Plage de lignes",
+      "modeSubstring": "Sous-chaîne unique",
+      "startLine": "Ligne de début",
+      "endLine": "Ligne de fin",
+      "substringLabel": "Texte à sélectionner",
+      "substringPlaceholder": "Saisissez un texte qui apparaît exactement une fois",
+      "boundsError": "Saisissez des numéros de ligne entre 1 et {{max}}.",
+      "orderError": "La ligne de fin doit être égale ou après la ligne de début.",
+      "notFoundError": "Ce texte n’apparaît pas dans cette source.",
+      "notUniqueError": "Ce texte apparaît plusieurs fois. Saisissez une sous-chaîne unique plus longue.",
+      "emptySelection": "Choisissez une sélection non vide.",
+      "rangeSummary": "Lignes {{startLine}}–{{endLine}} · {{bytes}} octets · Lecture seule",
+      "substringSummary": "Ligne {{line}} · {{bytes}} octets · Lecture seule",
+      "noSelection": "Aucune sélection valide pour l’instant.",
+      "useSelection": "Utiliser la sélection",
+      "cancel": "Annuler"
+    },
+    "refusals": {
+      "unsupported_format": "Ce format source n’est pas pris en charge.",
+      "file_too_large": "Ce fichier est trop volumineux pour la vue d’étude.",
+      "binary_or_undecodable": "Ce fichier n’est pas lisible comme texte UTF-8.",
+      "unsafe_text": "Ce fichier contient des caractères qui ne peuvent pas être affichés en sécurité.",
+      "malformed_notebook": "Ce notebook n’a pas pu être lu en sécurité.",
+      "duplicate_key": "Cette source contient des clés JSON en double.",
+      "depth_exceeded": "Cette source est trop imbriquée pour être lue en sécurité.",
+      "too_many_cells": "Ce notebook contient trop de cellules.",
+      "cell_too_large": "Une cellule du notebook est trop grande.",
+      "line_index_exceeded": "Ce fichier contient trop de lignes.",
+      "projected_too_large": "Cette source est trop volumineuse pour être affichée.",
+      "notebook_timeout": "La lecture de ce notebook a expiré.",
+      "projection_failed": "Cette source n’a pas pu être projetée.",
+      "generic": "Cette source ne peut pas être affichée."
+    }
   }
 }

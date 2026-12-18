@@ -367,6 +367,43 @@ describe('ManualCardDialog', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cards-due'] })
   })
 
+  test('source selections send source_selection to evidence API without client text or label', async () => {
+    renderDialog({
+      source: {
+        materialId: 'm1',
+        title: 'main.py',
+        courseId: '3',
+        nodeId: null,
+        source: {
+          materialId: 'm1',
+          revisionId: 'rev-1',
+          revisionKey: 'sha-1',
+          unitKey: 'code',
+          startByte: 6,
+          endByte: 10,
+        },
+      },
+    })
+    fireEvent.change(screen.getByLabelText('Back'), { target: { value: 'answer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create card' }))
+    await waitFor(() => expect(createFlashcard).toHaveBeenCalled())
+    expect(createEvidence).toHaveBeenCalledWith({
+      source_selection: {
+        kind: 'source_selection',
+        material_id: 'm1',
+        revision_id: 'rev-1',
+        unit_key: 'code',
+        start_byte: 6,
+        end_byte: 10,
+      },
+      retention: 'excerpt',
+      client_operation_id: expect.stringMatching(/^sel-/),
+    })
+    const body = createEvidence.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(body).not.toHaveProperty('text')
+    expect(body).not.toHaveProperty('label')
+  })
+
   test('shows retention help and sends the chosen retention', async () => {
     renderDialog()
     fireEvent.change(screen.getByLabelText('Retention'), {
