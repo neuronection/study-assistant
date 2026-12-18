@@ -685,7 +685,7 @@
       "refreshEvidence": "Evidenz aktualisieren",
       "refreshingEvidence": "Evidenz wird aktualisiert…",
       "evidenceRefreshed": "Evidenz aktualisiert.",
-      "legacyLocator": "Alter Fundort (unaufgelöst)",
+      "v1Locator": "Alter Fundort (unaufgelöst)",
       "chipStale": "Quelle geändert",
       "chipMissing": "Quelle fehlt"
     },

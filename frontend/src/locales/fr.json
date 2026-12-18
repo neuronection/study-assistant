@@ -3684,7 +3684,7 @@
       "refreshEvidence": "Actualiser la preuve",
       "refreshingEvidence": "Actualisation de la preuve…",
       "evidenceRefreshed": "Preuve actualisée.",
-      "legacyLocator": "Localisateur hérité (non résolu)",
+      "v1Locator": "Localisateur hérité (non résolu)",
       "chipStale": "Source modifiée",
       "chipMissing": "Source manquante"
     },

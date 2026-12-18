@@ -700,7 +700,7 @@
       "refreshEvidence": "Actualizar evidencia",
       "refreshingEvidence": "Actualizando evidencia…",
       "evidenceRefreshed": "Evidencia actualizada.",
-      "legacyLocator": "Localizador heredado (sin resolver)",
+      "v1Locator": "Localizador heredado (sin resolver)",
       "chipStale": "La fuente cambió",
       "chipMissing": "Falta la fuente"
     },

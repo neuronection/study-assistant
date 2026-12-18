@@ -90,11 +90,11 @@ function locatorText(evidence: EvidenceOut): string | null {
   })
 }
 
-type ChipSourceState = 'legacy' | 'stale' | 'missing' | 'current' | null
+type ChipSourceState = 'v1' | 'stale' | 'missing' | 'current' | null
 
 function useSourceChipState(evidence: EvidenceOut): ChipSourceState {
   const locator = evidence.locator
-  const legacy =
+  const isV1 =
     locator !== null &&
     locator !== undefined &&
     evidence.locator_schema_version !== 2 &&
@@ -111,8 +111,8 @@ function useSourceChipState(evidence: EvidenceOut): ChipSourceState {
     retry: false,
     staleTime: 30000,
   })
-  if (legacy) {
-    return 'legacy'
+  if (isV1) {
+    return 'v1'
   }
   if (!isV2) {
     return null
@@ -153,7 +153,7 @@ function useSourceChipState(evidence: EvidenceOut): ChipSourceState {
 }
 
 function sourceStateKey(state: ChipSourceState): string | null {
-  if (state === 'legacy') return 'chat.evidence.legacyLocator'
+  if (state === 'v1') return 'chat.evidence.v1Locator'
   if (state === 'stale') return 'chat.evidence.chipStale'
   if (state === 'missing') return 'chat.evidence.chipMissing'
   return null

@@ -685,7 +685,7 @@
       "refreshEvidence": "Ανανέωση τεκμηρίωσης",
       "refreshingEvidence": "Ανανέωση τεκμηρίωσης…",
       "evidenceRefreshed": "Η τεκμηρίωση ανανεώθηκε.",
-      "legacyLocator": "Παλαιός εντοπισμός (μη επιλυμένος)",
+      "v1Locator": "Παλαιός εντοπισμός (μη επιλυμένος)",
       "chipStale": "Η πηγή άλλαξε",
       "chipMissing": "Η πηγή λείπει"
     },

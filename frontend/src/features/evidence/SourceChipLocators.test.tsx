@@ -101,7 +101,7 @@ describe('source locator chips', () => {
     expect(await screen.findByText('Source missing')).toBeInTheDocument()
   })
 
-  test('labels v1 legacy chips unresolved without auto-relinking or summary fetches', () => {
+  test('labels v1 chips unresolved without auto-relinking or summary fetches', () => {
     renderChips([
       link({
         locator_schema_version: 1,

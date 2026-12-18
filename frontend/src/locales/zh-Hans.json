@@ -3496,7 +3496,7 @@
       "refreshEvidence": "刷新证据",
       "refreshingEvidence": "正在刷新证据…",
       "evidenceRefreshed": "证据已刷新。",
-      "legacyLocator": "旧版定位（未解析）",
+      "v1Locator": "旧版定位（未解析）",
       "chipStale": "源码已更改",
       "chipMissing": "源码缺失"
     },
