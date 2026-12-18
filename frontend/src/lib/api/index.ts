@@ -1003,6 +1003,29 @@ export {
   updateMcpServer,
 } from './mcp-servers'
 
+export type {
+  McpAuditEntry,
+  McpBinding,
+  McpBindingToken,
+  McpClientKind,
+  McpPairRequest,
+  McpPairResult,
+  McpScope,
+  McpServerDescriptor,
+} from './mcp-clients'
+
+export {
+  getMcpServerDescriptor,
+  listMcpClientAudit,
+  listMcpClients,
+  MCP_CLIENT_KINDS,
+  MCP_H0_SCOPES,
+  MCP_SCOPE_VALUES,
+  pairMcpClient,
+  revokeMcpClient,
+  rotateMcpClient,
+} from './mcp-clients'
+
 export type { DiagramHotspot, ExerciseOrderingItem } from './hand-types'
 export { HAND_TYPE_REGISTER } from './hand-types'
 
