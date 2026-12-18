@@ -755,6 +755,34 @@ def test_retention_legacy_json_null_locator_redaction(client: TestClient) -> Non
         assert ledger.result_id == with_operation["id"]
 
 
+def test_retention_replay_refreshes_stale_loaded_row(client: TestClient) -> None:
+    """A replay must not return the caller's earlier identity-map row."""
+    evidence = _create_evidence(client, "Stale replay target")
+    factory = _factory(client)
+    with factory() as stale_session:
+        stale = stale_session.get(StudyEvidence, evidence["id"])
+        assert stale is not None
+        assert stale.retention == "excerpt"
+        profile_id = stale.profile_id
+        with factory() as winner:
+            evidence_service.update_evidence_retention(
+                winner,
+                profile_id=profile_id,
+                evidence_id=evidence["id"],
+                retention="reference_only",
+                client_operation_id="stale-replay-op",
+            )
+            winner.commit()
+        replayed = evidence_service.update_evidence_retention(
+            stale_session,
+            profile_id=profile_id,
+            evidence_id=evidence["id"],
+            retention="reference_only",
+            client_operation_id="stale-replay-op",
+        )
+        assert replayed.retention == "reference_only"
+
+
 def test_retention_concurrent_same_operation(client: TestClient) -> None:
     evidence = _create_evidence(client, "Concurrent retention target")
     statuses: list[int] = []

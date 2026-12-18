@@ -449,32 +449,43 @@ shape and never exposing MAC fields.
   single-item purge take no lock because they only reduce snapshot protection.
   Standalone unreferenced evidence is retained for the explicit 1-hour grace
   window (`EVIDENCE_STANDALONE_GRACE_SECONDS = 3600`) before the sweep deletes
-  it; linked or trash-protected rows are never deleted. A profile-scoped sweep
-  raises before any delete; the scheduled global sweep isolates an unreadable
-  evidence-bearing snapshot per profile, leaves that profile's evidence intact
-  for the cycle, sweeps other profiles, and logs one content-free
+  it; linked or trash-protected rows are never deleted. Collection enforces the
+  10,000 per-snapshot scan cap plus a 50,000 cumulative per-profile per-sweep
+  evidence-row budget keyed by `item_profile` (raised content-free before the
+  protected set is updated or any delete runs). A profile-scoped sweep raises
+  before any delete; the scheduled global sweep isolates an unreadable or
+  over-budget profile, leaves that profile's evidence intact for the cycle,
+  sweeps other profiles, and logs one content-free
   `evidence_sweep_failed error_type=TrashSnapshotUnreadable` warning. Valid
   node snapshots and legacy pre-embedding snapshots without `evidence_rows` do
   not abort.
-- **Operator remediation for malformed active snapshots.** A malformed or
-  oversized evidence-bearing active trash snapshot (bad `tables`/`evidence_rows`
-  shape, non-dict or malformed link/embedded row, wrong profile, invalid UUID,
-  or exceeding the 10,000 evidence-bearing-row scan cap) fails closed for its
-  profile on every sweep cycle until that snapshot is repaired, purged or
-  expires. Inspect, restore or delete the offending trash item through the
-  existing trash paths, or let its 7-day TTL expire, then confirm the next
-  sweep succeeds. Logs carry only the exception class, never ids or payloads;
-  do not weaken scanning to a partial pass. Many individually under-cap
-  snapshots in one profile can consume the shared 15 s cycle budget and delay
-  deletion for other profiles (safe: evidence is retained, never over-deleted);
-  monitor the warning/backlog.
-- **Verification limits.** PostgreSQL-specific lock/timeout/deadlock, DML-only
-  role, migration `0050`, backup/restore and sentinel-dump tests skip locally
-  when `SA_TEST_DATABASE_URL` is unset; a local exit-0 skip is not a PostgreSQL
-  pass. The CI `postgres-gated` job with disposable PostgreSQL 16+pgvector
-  (and `pg_restore` for the sentinel twin) is required evidence before relying
-  on those claims. See [testing.md](testing.md) for the temporary DML-role
-  fixture and skip gates.
+- **Operator remediation for malformed or over-budget active snapshots.** A
+  malformed or oversized evidence-bearing active trash snapshot (bad
+  `tables`/`evidence_rows` shape, non-dict or malformed link/embedded row, wrong
+  profile, invalid UUID, exceeding the 10,000-row per-snapshot evidence scan
+  cap, or a profile whose active snapshots together exceed the 50,000
+  cumulative per-profile per-sweep scan budget) fails closed for its profile
+  until that snapshot is repaired, purged or expires. The cumulative counter is
+  keyed by `item_profile` and fresh per sweep cycle, so profiles never consume
+  each other's budget; a profile-scoped sweep raises before any delete, and the
+  global sweep isolates the affected profile with one content-free warning and
+  zero cross-profile over-deletion. Inspect, restore or purge the offending
+  snapshot through the existing trash paths (or let its 7-day TTL expire) to
+  reduce the profile's cumulative scan count, then confirm the next sweep
+  succeeds. Logs carry only the exception class, never ids or payloads; do not
+  weaken scanning to a partial pass. Monitor the warning/backlog: a large but
+  valid profile can still consume the shared 15 s cycle budget and delay
+  deletion for other profiles (safe retention, never over-deletion).
+- **Verification limits.** PostgreSQL-specific lock/timeout/deadline, DML-only
+  role, migration `0050`, backup/restore, MAC previous-version replay/restore
+  and sentinel-dump tests skip locally when `SA_TEST_DATABASE_URL` is unset; a
+  local skip is not a PostgreSQL pass. Plan 117 adds service-level PG twins for
+  MAC previous-version replay, trash-snapshot restore MAC verification, the
+  15 s elapsed-deadline sweep loop and backup-restore MAC replay alongside the
+  existing SQLite suites; the CI `postgres-gated` job with disposable
+  PostgreSQL 16+pgvector (and `pg_restore` for the sentinel twin) is required
+  evidence before relying on those claims. See [testing.md](testing.md) for the
+  temporary DML-role fixture and skip gates.
 
 ## TLS
 

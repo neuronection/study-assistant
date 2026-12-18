@@ -12,6 +12,7 @@ import time
 import uuid
 import zipfile
 from collections.abc import Iterator
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -26,7 +27,11 @@ from sqlalchemy.pool import NullPool
 
 from alembic import command
 from app.ai.graphs.checkpointer import prune_checkpoints
+from app.core import config as app_config
+from app.core import secrets as secret_store
+from app.core.config import Settings
 from app.domain.models import OperationLedger, Profile, StudyEvidence, User
+from app.services.platform import evidence as evidence_service
 from app.services.platform.backup import (
     DB_KIND_POSTGRES,
     DB_NAME,
@@ -38,7 +43,13 @@ from app.services.platform.backup import (
     read_archive,
     restore_database_pg,
 )
-from app.services.platform.evidence import purge_expired_operation_ledger
+from app.services.platform.evidence import (
+    EvidenceUnavailable,
+    create_paste_evidence,
+    purge_expired_operation_ledger,
+    verify_quote_text,
+    verify_request_mac,
+)
 
 # gate-allow: DATABASE_URL (module local; the env read is SA_TEST_DATABASE_URL)
 DATABASE_URL = os.environ.get("SA_TEST_DATABASE_URL", "")
@@ -364,6 +375,149 @@ def test_operation_ledger_backup_restore_expiry_semantics_postgres(tmp_path: Pat
             session.commit()
             assert session.scalar(select(OperationLedger)) is None
     finally:
+        if engine is not None:
+            engine.dispose()
+        _drop_database(base, scratch)
+
+
+_MAC_SLOT_REFS = (
+    "evidence:request-mac:v1",
+    "evidence:request-mac:v2",
+    "evidence:quote-mac:v1",
+    "evidence:quote-mac:v2",
+)
+
+
+def _capture_mac_slots() -> dict[str, str | None]:
+    return {ref: secret_store.get_secret(ref) for ref in _MAC_SLOT_REFS}
+
+
+def _restore_mac_slots(originals: dict[str, str | None]) -> None:
+    for ref, original in originals.items():
+        if original is None:
+            with suppress(Exception):
+                secret_store.delete_secret(ref)
+        else:
+            secret_store.set_secret(ref, original)
+
+
+def _rotate_mac_config_backup(
+    monkeypatch: pytest.MonkeyPatch, *, active: str, previous: str
+) -> Settings:
+    settings = app_config.get_settings()
+    rotated = Settings.model_validate(
+        {
+            **settings.model_dump(),
+            "evidence_mac_active_version": active,
+            "evidence_mac_previous_versions": previous,
+        }
+    )
+    monkeypatch.setattr("app.core.config.get_settings", lambda: rotated)
+    evidence_service.reset_request_mac_key_cache()
+    return rotated
+
+
+def test_mac_ring_previous_version_replay_after_backup_restore_postgres(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    originals = _capture_mac_slots()
+    base = make_url(DATABASE_URL)
+    scratch = f"{base.database or 'postgres'}_bakmac_{uuid.uuid4().hex[:8]}"
+    _create_database(base, scratch)
+    scratch_url = base.set(database=scratch)
+    engine: Engine | None = None
+    try:
+        alembic_cfg = Config("alembic.ini")
+        alembic_cfg.set_main_option(
+            "sqlalchemy.url", scratch_url.render_as_string(hide_password=False)
+        )
+        command.upgrade(alembic_cfg, "head")
+        engine = create_engine(scratch_url, poolclass=NullPool)
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        text_value = "PG backup restore MAC replay quote"
+        label = "PG backup MAC replay"
+        client_operation_id = "pg-backup-mac-replay-op"
+        with factory() as session:
+            user = User(
+                email=f"pg-bakmac-{uuid.uuid4().hex[:8]}@test.local",
+                password_hash=None,
+            )
+            session.add(user)
+            session.flush()
+            profile = Profile(user_id=user.id, name="Default", is_default=True)
+            session.add(profile)
+            session.flush()
+            evidence = create_paste_evidence(
+                session,
+                profile_id=profile.id,
+                text=text_value,
+                label=label,
+                client_operation_id=client_operation_id,
+            )
+            session.commit()
+            profile_id = profile.id
+            evidence_id = evidence.id
+            quote = evidence.quote or ""
+            quote_mac = evidence.quote_mac
+            assert quote_mac is not None
+            assert evidence.mac_key_version == "v1"
+        blobs_dir = tmp_path / "blobs"
+        blobs_dir.mkdir()
+        url = engine.url.render_as_string(hide_password=False)
+        package = build_backup(tmp_path / "unused.sqlite3", blobs_dir, database_url=url)
+        database, _blobs = read_archive(package)
+        assert database.kind == DB_KIND_POSTGRES
+        with factory() as session:
+            session.execute(delete(OperationLedger))
+            session.execute(delete(StudyEvidence))
+            session.commit()
+        restore_database_pg(url, database.data)
+        with factory() as session:
+            ledger = session.scalar(
+                select(OperationLedger).where(
+                    OperationLedger.client_operation_id == client_operation_id
+                )
+            )
+            assert ledger is not None
+            assert ledger.result_id == evidence_id
+            assert ledger.request_mac_version == "v1"
+            restored = session.get(StudyEvidence, evidence_id)
+            assert restored is not None
+            assert restored.quote_mac == quote_mac
+            assert restored.mac_key_version == "v1"
+        _rotate_mac_config_backup(monkeypatch, active="v2", previous="v1")
+        assert secret_store.get_secret("evidence:request-mac:v2") is None
+        assert secret_store.get_secret("evidence:quote-mac:v2") is None
+        with factory() as session:
+            replay = create_paste_evidence(
+                session,
+                profile_id=profile_id,
+                text=text_value,
+                label=label,
+                client_operation_id=client_operation_id,
+            )
+            session.commit()
+            assert replay.id == evidence_id
+        with factory() as session:
+            ledgers = list(session.scalars(select(OperationLedger)))
+            assert len(ledgers) == 1
+            ledger = ledgers[0]
+            assert ledger.result_id == evidence_id
+            assert ledger.request_mac_version == "v1"
+            rows = list(session.scalars(select(StudyEvidence)))
+            assert [row.id for row in rows] == [evidence_id]
+            restored = rows[0]
+            assert restored.quote_mac == quote_mac
+            assert restored.mac_key_version == "v1"
+            assert verify_quote_text(quote, restored.quote_mac or "", "v1") is True
+            assert verify_quote_text(quote, quote_mac, "v9") is False
+            assert verify_quote_text(quote, "0" * 64, "v1") is False
+        with pytest.raises(EvidenceUnavailable):
+            verify_request_mac(b"{}", "0" * 64, "v9")
+        assert secret_store.get_secret("evidence:request-mac:v2") is None
+        assert secret_store.get_secret("evidence:quote-mac:v2") is None
+    finally:
+        _restore_mac_slots(originals)
         if engine is not None:
             engine.dispose()
         _drop_database(base, scratch)

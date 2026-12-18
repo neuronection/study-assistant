@@ -411,11 +411,16 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   plus `-wal`/`-shm` sidecars, backup export archive members and application
   logs; the PostgreSQL-gated twin asserts absence from decoded `pg_restore`
   output of the backup `database.dump` plus application logs, with synthetic
-  positive-control rows proving both scans reach stored text. Untested sinks
-  remain PostgreSQL on-disk data/WAL internals, OS/access logs, swap/core
-  dumps, Desktop `.bak` files, browser storage, external copies, screenshots
-  and clipboard; no unqualified "never in PostgreSQL/logs" claim and no
-  durability or erasure claim for memory is made.
+  positive-control rows proving both scans reach stored text. Plan 117 adds
+  service-level PostgreSQL-gated twins for MAC previous-version replay,
+  trash-snapshot restore MAC verification, the 15 s elapsed-deadline sweep loop
+  and backup-restore MAC replay; they skip locally when `SA_TEST_DATABASE_URL`
+  is unset (a local skip is not a PostgreSQL pass) and CI `postgres-gated`
+  execution is required evidence. Untested sinks remain PostgreSQL on-disk
+  data/WAL internals, OS/access logs, swap/core dumps, Desktop `.bak` files,
+  browser storage, external copies, screenshots and clipboard; no unqualified
+  "never in PostgreSQL/logs" claim and no durability or erasure claim for
+  memory is made.
 - **Single-process topology.** The store is per-process; multi-worker
   deployments must set `SA_EVIDENCE_APPROVAL_STORE=disabled` (and
   `evidence_selection_enabled`/`evidence_theory_enabled` gate the new flows
@@ -525,14 +530,18 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   node snapshots (dict payload, no evidence tables) and legacy pre-embedding
   snapshots without `evidence_rows` are accepted. Missing/non-dict `tables`,
   non-list tables/`evidence_rows`, non-dict/foreign-profile/malformed-uuid
-  evidence-bearing rows, or exceeding the 10,000 evidence-bearing-row scan cap
-  raise `TrashSnapshotUnreadable` (content-free). A profile-scoped sweep raises
-  before any delete and rolls back (zero deletions); the scheduled global sweep
-  isolates that failure per profile, leaves the affected profile's evidence
-  untouched for the cycle, sweeps other profiles normally, and logs one
-  content-free `evidence_sweep_failed error_type=TrashSnapshotUnreadable`
-  warning. A valid oversized snapshot therefore blocks only its own profile
-  until purged or expired. Every sweep and trash-writer transaction acquires the
+  evidence-bearing rows, exceeding the 10,000-row per-snapshot evidence scan
+  cap, or exceeding the 50,000 cumulative per-profile per-sweep scan budget
+  (counters keyed by `item_profile`, fresh per sweep cycle) raise
+  `TrashSnapshotUnreadable` (content-free) before the protected set is updated
+  or any delete runs. A profile-scoped sweep raises before any delete and rolls
+  back (zero deletions); the scheduled global sweep isolates that failure per
+  profile, leaves the affected profile's evidence untouched for the cycle,
+  sweeps other profiles normally, and logs one content-free
+  `evidence_sweep_failed error_type=TrashSnapshotUnreadable` warning. A
+  malformed or over-budget snapshot therefore blocks only its own profile until
+  purged or expired; node and non-evidence rows are neither interpreted nor
+  counted. Every sweep and trash-writer transaction acquires the
   transaction-scoped PostgreSQL advisory lock (`pg_advisory_xact_lock`; two
   fixed keys derived from `STUD`/`TRAS`) first — available to the DML-only
   application role without a new grant or DDL — and re-acquires it
@@ -831,6 +840,22 @@ data (blobs, database rows) is deleted by either change.
   DOM/ARIA; only the request id may appear in the existing details disclosure.
   Legacy void return props were removed from the selection/quote handlers and
   callers typecheck.
+- **Full-quote query defense and selection binding (plan 117).** The
+  `['evidence', id]` full-quote queryFn applies the shared per-QueryClient
+  fail-closed override sanitizer (`sanitizeFailClosedEvidence`) after
+  `getEvidence`, so mounted and late/refetched responses strip quote,
+  truncation/bytes, locator and verification state for an overridden id while
+  preserving unrelated rows; overrides stay rank- and QueryClient-isolated.
+  Recorded minor defense-in-depth residual: the queryFn does not itself reject
+  a response whose `data.id` differs from the requested `evidence.id` (an
+  override still applies only to its own id). Root/unassigned fresh sessions
+  bind the canonical course-root node only after course and node-target checks,
+  pending anchors are cleared/invalidated if the tree resolves to a non-root
+  child, an empty tree keeps send disabled, continue-mode echoes bind the active
+  metadata node, and superseded/aborted previews never mutate newer state.
+  Standalone `run_backend.py` requires a non-empty contained `E2E_RUN_DIR` under
+  the temp root and validates lexical then realpath containment of data/config/
+  env/DB paths before reading them (escaped or symlinked targets rejected).
 - **Out of app control / remaining limits:** OS screenshots/recording, clipboard
   managers and device-level capture are outside the application's control; this
   layer does not claim to prevent them. Retention clearing applies to active

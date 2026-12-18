@@ -76,13 +76,48 @@ interface PreviewAttempt {
   activeMetaNodeId: string | null
 }
 
+interface FreshSessionCache {
+  session: ChatSession
+  courseId: string
+  pendingTreeAnchor: boolean
+}
+
+/**
+ * Normalize a target node id against the loaded course root. An explicit root
+ * id and `null` (root/unassigned) are equivalent only once the root id is
+ * known; while the tree is pending comparison stays exact (fail-closed).
+ */
+export function normalizeNodeTarget(
+  nodeId: string | null | undefined,
+  rootId: string | null,
+): string | null {
+  const target = nodeId ?? null
+  if (rootId === null) {
+    return target
+  }
+  return target === rootId ? null : target
+}
+
+export function sameNodeTarget(
+  a: string | null | undefined,
+  b: string | null | undefined,
+  rootId: string | null,
+): boolean {
+  if (rootId === null) {
+    return (a ?? null) === (b ?? null)
+  }
+  return normalizeNodeTarget(a, rootId) === normalizeNodeTarget(b, rootId)
+}
+
 function sameSessionTarget(
   session: ChatSession,
   courseId: string,
   nodeId: string | null,
+  rootId: string | null,
 ): boolean {
   return (
-    session.course_id === courseId && (session.node_id ?? null) === (nodeId ?? null)
+    session.course_id === courseId &&
+    sameNodeTarget(session.node_id ?? null, nodeId ?? null, rootId)
   )
 }
 
@@ -133,7 +168,7 @@ export function useSelectionComposer({
   const previewSeqRef = useRef(0)
   const approvalTokenRef = useRef<string | null>(null)
   const operationIdRef = useRef<string | null>(null)
-  const freshSessionRef = useRef<ChatSession | null>(null)
+  const freshSessionRef = useRef<FreshSessionCache | null>(null)
   const mountedRef = useRef(true)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -161,14 +196,47 @@ export function useSelectionComposer({
   })
   const rootId = tree.data?.[0]?.id ?? null
   const treeReady = courseId === null ? false : tree.data !== undefined
+  const treeStateRef = useRef({ rootId, treeReady })
+  treeStateRef.current = { rootId, treeReady }
   useEffect(() => {
     if (!open || tree.data === undefined || nodeId === null) {
       return
     }
-    if (tree.data[0]?.id === nodeId) {
+    if (rootId !== null && sameNodeTarget(nodeId, null, rootId)) {
       setNodeId(null)
     }
-  }, [open, tree.data, nodeId])
+  }, [open, tree.data, nodeId, rootId])
+  useEffect(() => {
+    if (!open || !treeReady) {
+      return
+    }
+    const cached = freshSessionRef.current
+    if (cached === null || !cached.pendingTreeAnchor) {
+      return
+    }
+    if (
+      rootId !== null &&
+      sameNodeTarget(cached.session.node_id ?? null, rootId, rootId)
+    ) {
+      freshSessionRef.current = { ...cached, pendingTreeAnchor: false }
+      return
+    }
+    freshSessionRef.current = null
+    if (!mountedRef.current) {
+      return
+    }
+    previewAbortRef.current?.abort()
+    previewAbortRef.current = null
+    previewSeqRef.current += 1
+    approvalTokenRef.current = null
+    operationIdRef.current = null
+    setFreshSession(null)
+    setPreview(null)
+    setPreviewPassageCount(0)
+    setPreviewError(null)
+    setSendError(null)
+    setPhase((current) => (current === 'sending' ? current : 'idle'))
+  }, [open, treeReady, rootId])
 
   const activeSessionId = activeChat.sessionId ?? storeSession?.id ?? null
   const activeMeta = activeSessionId
@@ -211,9 +279,13 @@ export function useSelectionComposer({
     if (!treeReady) {
       return 'chat.selection.continue.loadingTree'
     }
-    const activeNode = activeMeta.node_id ?? rootId
-    const targetNode = nodeId ?? rootId
-    if (activeNode !== targetNode) {
+    if (
+      !sameNodeTarget(
+        activeMeta.node_id ?? null,
+        nodeId ?? null,
+        rootId,
+      )
+    ) {
       return 'chat.selection.continue.nodeMismatch'
     }
     return null
@@ -456,12 +528,35 @@ export function useSelectionComposer({
       const current = targetRef.current
       return (
         current.courseId === attempt.courseId &&
-        (current.nodeId ?? null) === (attempt.nodeId ?? null) &&
+        sameNodeTarget(
+          current.nodeId ?? null,
+          attempt.nodeId ?? null,
+          treeStateRef.current.rootId,
+        ) &&
         current.mode === attempt.mode &&
         current.intent === attempt.intent &&
         (attempt.mode !== 'continue' ||
           current.activeSessionId === attempt.activeSessionId)
       )
+    },
+    [],
+  )
+
+  const recoverStaleAttempt = useCallback(
+    (attempt: PreviewAttempt, controller: AbortController) => {
+      if (
+        previewSeqRef.current !== attempt.seq ||
+        controller.signal.aborted ||
+        !mountedRef.current
+      ) {
+        return
+      }
+      approvalTokenRef.current = null
+      operationIdRef.current = null
+      setPreview(null)
+      setPreviewError(null)
+      setPreviewPassageCount(0)
+      setPhase((current) => (current === 'previewing' ? 'idle' : current))
     },
     [],
   )
@@ -516,12 +611,30 @@ export function useSelectionComposer({
       try {
         let session: ChatSession
         if (useMode === 'fresh') {
-          const cached = freshSessionRef.current
+          const { rootId: currentRootId } = treeStateRef.current
+          const cachedEntry = freshSessionRef.current
+          let reuseCached = false
           if (
-            cached !== null &&
-            sameSessionTarget(cached, courseId, attempt.nodeId)
+            cachedEntry !== null &&
+            cachedEntry.courseId === courseId &&
+            cachedEntry.session.course_id === courseId
           ) {
-            session = cached
+            if (currentRootId === null && attempt.nodeId === null) {
+              reuseCached = cachedEntry.pendingTreeAnchor
+            } else if (currentRootId === null) {
+              reuseCached =
+                (cachedEntry.session.node_id ?? null) === attempt.nodeId
+            } else {
+              reuseCached = sameSessionTarget(
+                cachedEntry.session,
+                courseId,
+                attempt.nodeId,
+                currentRootId,
+              )
+            }
+          }
+          if (reuseCached && cachedEntry !== null) {
+            session = cachedEntry.session
           } else {
             const created = await createChatSession(
               courseId,
@@ -529,9 +642,54 @@ export function useSelectionComposer({
               t('chat.selection.freshSessionTitle'),
             )
             if (!isAttemptCurrent(attempt, controller)) {
+              recoverStaleAttempt(attempt, controller)
               return
             }
-            freshSessionRef.current = created
+            const latest = treeStateRef.current
+            const courseMatches = created.course_id === courseId
+            let nodeBindingOk = false
+            if (attempt.nodeId !== null) {
+              nodeBindingOk = sameNodeTarget(
+                created.node_id ?? null,
+                attempt.nodeId,
+                latest.rootId,
+              )
+            } else if (latest.rootId !== null) {
+              nodeBindingOk =
+                (created.node_id ?? null) === null ||
+                created.node_id === latest.rootId
+            } else {
+              nodeBindingOk = true
+            }
+            if (!courseMatches || !nodeBindingOk) {
+              freshSessionRef.current = null
+              approvalTokenRef.current = null
+              operationIdRef.current = null
+              if (mountedRef.current) {
+                setFreshSession(null)
+                setPreview(null)
+                setPreviewPassageCount(0)
+                setPreviewError({
+                  kind: 'definitive',
+                  code: 'validation_error',
+                  status: 0,
+                  requestId: null,
+                  retryAfterSeconds: null,
+                  resetSession: false,
+                })
+                setPhase('error')
+              }
+              return
+            }
+            const pendingTreeAnchor =
+              attempt.nodeId === null &&
+              latest.rootId === null &&
+              !latest.treeReady
+            freshSessionRef.current = {
+              session: created,
+              courseId,
+              pendingTreeAnchor,
+            }
             if (mountedRef.current) {
               setFreshSession(created)
             }
@@ -544,6 +702,7 @@ export function useSelectionComposer({
           } as ChatSession
         }
         if (!isAttemptCurrent(attempt, controller)) {
+          recoverStaleAttempt(attempt, controller)
           return
         }
         const response = await previewEvidence(
@@ -565,16 +724,23 @@ export function useSelectionComposer({
           { signal: controller.signal },
         )
         if (!isAttemptCurrent(attempt, controller)) {
+          recoverStaleAttempt(attempt, controller)
           return
         }
         const expectedNode =
-          useMode === 'fresh' ? attempt.nodeId : attempt.activeMetaNodeId
+          useMode === 'fresh'
+            ? (session.node_id ?? null)
+            : attempt.activeMetaNodeId
         const echoMatches =
           response.chat_session_id === session.id &&
           response.course_id === attempt.courseId &&
           response.mode === useMode &&
           response.intent === useIntent &&
-          (response.node_id ?? null) === (expectedNode ?? null)
+          sameNodeTarget(
+            response.node_id ?? null,
+            expectedNode,
+            treeStateRef.current.rootId,
+          )
         if (!echoMatches) {
           approvalTokenRef.current = null
           operationIdRef.current = null
@@ -597,6 +763,10 @@ export function useSelectionComposer({
         setPhase('ready')
       } catch (error) {
         if (isAbortError(error) || controller.signal.aborted || previewSeqRef.current !== seq) {
+          return
+        }
+        if (!isAttemptCurrent(attempt, controller)) {
+          recoverStaleAttempt(attempt, controller)
           return
         }
         const failure = classifyPreviewFailure(error)
@@ -628,6 +798,7 @@ export function useSelectionComposer({
       mode,
       nodeId,
       question,
+      recoverStaleAttempt,
       safeLabel,
       selectionOversized,
       selectionText,
@@ -794,9 +965,29 @@ export function useSelectionComposer({
       return false
     }
     if (mode === 'fresh') {
-      return (
-        freshSessionRef.current?.id === preview.chat_session_id &&
-        (preview.node_id ?? null) === (nodeId ?? null)
+      const cached = freshSessionRef.current
+      if (cached === null) {
+        return false
+      }
+      const cachedSession = cached.session
+      if (
+        cachedSession.id !== preview.chat_session_id ||
+        cached.courseId !== courseId ||
+        !sameSessionTarget(cachedSession, courseId, nodeId ?? null, rootId)
+      ) {
+        return false
+      }
+      const rootTarget =
+        cached.pendingTreeAnchor ||
+        normalizeNodeTarget(nodeId ?? null, rootId) === null ||
+        normalizeNodeTarget(cachedSession.node_id ?? null, rootId) === null
+      if (rootTarget && !(treeReady && rootId !== null)) {
+        return false
+      }
+      return sameNodeTarget(
+        preview.node_id ?? null,
+        cachedSession.node_id ?? null,
+        rootId,
       )
     }
     return (
@@ -804,7 +995,12 @@ export function useSelectionComposer({
       activeMeta !== null &&
       preview.chat_session_id === activeSessionId &&
       activeMeta.course_id === courseId &&
-      (preview.node_id ?? null) === (activeMeta.node_id ?? null)
+      sameNodeTarget(activeMeta.node_id ?? null, nodeId ?? null, rootId) &&
+      sameNodeTarget(
+        preview.node_id ?? null,
+        activeMeta.node_id ?? null,
+        rootId,
+      )
     )
   })()
 
@@ -832,8 +1028,8 @@ export function useSelectionComposer({
     const sessionId = preview.chat_session_id
     const sessionPublicId =
       preview.mode === 'fresh'
-        ? freshSessionRef.current?.id === sessionId
-          ? freshSessionRef.current.public_id
+        ? freshSessionRef.current?.session.id === sessionId
+          ? freshSessionRef.current.session.public_id
           : null
         : activePublicId
     setPhase('sending')

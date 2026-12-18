@@ -12,7 +12,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -20,13 +20,16 @@ import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from filelock import FileLock
-from sqlalchemy import create_engine, delete, select, text
+from sqlalchemy import create_engine, delete, event, select, text
 from sqlalchemy.engine import Engine, RowMapping, make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 from alembic import command
+from app.core import config as app_config
+from app.core import secrets as secret_store
+from app.core.config import Settings
 from app.domain.models import (
     ChatMessage,
     ChatMessageEvidence,
@@ -54,10 +57,12 @@ from app.services.platform.evidence import (
     TrashBusyError,
     TrashLockTimeout,
     acquire_trash_evidence_lock,
+    create_paste_evidence,
     link_note_evidence,
     purge_orphan_evidence,
     run_orphan_evidence_sweep,
     update_evidence_retention,
+    verify_quote_text,
 )
 from app.storage import vectors
 from app.storage.vector_contract import content_hash, space_key
@@ -1876,3 +1881,298 @@ def test_mac_rotation_census_queries_cover_ledger_evidence_and_trash_payloads_po
         assert ledger_counts == {"v1": 2, "v2": 1}
         assert evidence_counts == {"v1": 2, "v2": 1}
         assert trash_counts == {"v1": 1, "v2": 1}
+
+
+_MAC_SLOT_REFS = (
+    "evidence:request-mac:v1",
+    "evidence:request-mac:v2",
+    "evidence:quote-mac:v1",
+    "evidence:quote-mac:v2",
+)
+
+
+def _capture_mac_slots() -> dict[str, str | None]:
+    return {ref: secret_store.get_secret(ref) for ref in _MAC_SLOT_REFS}
+
+
+def _restore_mac_slots(originals: dict[str, str | None]) -> None:
+    for ref, original in originals.items():
+        if original is None:
+            with suppress(Exception):
+                secret_store.delete_secret(ref)
+        else:
+            secret_store.set_secret(ref, original)
+
+
+def _rotate_mac_config_pg(
+    monkeypatch: pytest.MonkeyPatch, *, active: str, previous: str
+) -> Settings:
+    settings = app_config.get_settings()
+    rotated = Settings.model_validate(
+        {
+            **settings.model_dump(),
+            "evidence_mac_active_version": active,
+            "evidence_mac_previous_versions": previous,
+        }
+    )
+    monkeypatch.setattr("app.core.config.get_settings", lambda: rotated)
+    evidence_service.reset_request_mac_key_cache()
+    return rotated
+
+
+def test_mac_ring_previous_version_replay_service_postgres(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    originals = _capture_mac_slots()
+    try:
+        with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+            command.upgrade(alembic_cfg, "head")
+            _user_id, profile_id = _seed_profile_pg(engine, prefix="pg-mac-replay")
+            factory = sessionmaker(bind=engine, expire_on_commit=False)
+            text_value = "PG rotating ledger replay proof"
+            label = "PG MAC replay"
+            client_operation_id = "pg-mac-replay-op"
+            with factory() as session:
+                created = create_paste_evidence(
+                    session,
+                    profile_id=profile_id,
+                    text=text_value,
+                    label=label,
+                    client_operation_id=client_operation_id,
+                )
+                session.commit()
+                original_id = created.id
+            evidence_service.reset_request_mac_key_cache()
+            _rotate_mac_config_pg(monkeypatch, active="v2", previous="v1")
+            assert secret_store.get_secret("evidence:request-mac:v2") is None
+            assert secret_store.get_secret("evidence:quote-mac:v2") is None
+            with factory() as session:
+                replay = create_paste_evidence(
+                    session,
+                    profile_id=profile_id,
+                    text=text_value,
+                    label=label,
+                    client_operation_id=client_operation_id,
+                )
+                session.commit()
+                assert replay.id == original_id
+            with factory() as session:
+                rows = list(session.scalars(select(StudyEvidence)))
+                assert [row.id for row in rows] == [original_id]
+                ledgers = list(session.scalars(select(OperationLedger)))
+                assert len(ledgers) == 1
+                ledger = ledgers[0]
+                assert ledger.result_id == original_id
+                assert ledger.request_mac_version == "v1"
+                assert ledger.action == "evidence.create"
+            assert secret_store.get_secret("evidence:request-mac:v2") is None
+            assert secret_store.get_secret("evidence:quote-mac:v2") is None
+    finally:
+        _restore_mac_slots(originals)
+
+
+def test_mac_ring_previous_version_verifies_after_trash_snapshot_restore_postgres(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    originals = _capture_mac_slots()
+    try:
+        with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+            command.upgrade(alembic_cfg, "head")
+            _user_id, profile_id = _seed_profile_pg(engine, prefix="pg-mac-trash")
+            factory = sessionmaker(bind=engine, expire_on_commit=False)
+            with factory() as session:
+                course = Course(profile_id=profile_id, title="PG trash MAC course")
+                session.add(course)
+                session.flush()
+                note = Note(
+                    profile_id=profile_id,
+                    course_id=course.id,
+                    title="PG trash MAC note",
+                    body=[{"type": "text", "md": "Body"}],
+                )
+                session.add(note)
+                session.flush()
+                evidence = create_paste_evidence(
+                    session,
+                    profile_id=profile_id,
+                    text="PG trash MAC quote proof",
+                    label="PG trash MAC",
+                )
+                link_note_evidence(
+                    session,
+                    profile_id=profile_id,
+                    note_id=note.id,
+                    evidence_ids=[evidence.id],
+                )
+                item_id = trash.snapshot(
+                    session,
+                    "note",
+                    note.id,
+                    "PG trash MAC snapshot",
+                    profile_id,
+                )
+                session.commit()
+                evidence_id = evidence.id
+                note_id = note.id
+                quote = evidence.quote or ""
+                quote_mac = evidence.quote_mac
+                version = evidence.mac_key_version
+                assert quote_mac is not None
+                assert version == "v1"
+            with factory() as session:
+                item = session.get(DeletedItem, item_id)
+                assert item is not None
+                embedded = item.payload["evidence_rows"]
+                assert any(
+                    row["id"] == evidence_id and row["mac_key_version"] == "v1" for row in embedded
+                )
+                session.execute(delete(NoteEvidence).where(NoteEvidence.note_id == note_id))
+                note_row = session.get(Note, note_id)
+                assert note_row is not None
+                session.delete(note_row)
+                evidence_row = session.get(StudyEvidence, evidence_id)
+                assert evidence_row is not None
+                session.delete(evidence_row)
+                session.commit()
+                assert session.get(StudyEvidence, evidence_id) is None
+            _rotate_mac_config_pg(monkeypatch, active="v2", previous="v1")
+            assert secret_store.get_secret("evidence:quote-mac:v2") is None
+            with factory() as session:
+                item = session.get(DeletedItem, item_id)
+                assert item is not None
+                assert trash.restore(session, item) == "note"
+                session.commit()
+            with factory() as session:
+                assert session.get(Note, note_id) is not None
+                restored = session.get(StudyEvidence, evidence_id)
+                assert restored is not None
+                assert restored.quote == quote
+                assert restored.quote_mac == quote_mac
+                assert restored.mac_key_version == "v1"
+                assert verify_quote_text(quote, restored.quote_mac or "", "v1") is True
+                assert verify_quote_text(quote, quote_mac, "v9") is False
+                assert verify_quote_text(quote, "0" * 64, "v1") is False
+                assert verify_quote_text(quote + " tampered", quote_mac, "v1") is False
+            assert secret_store.get_secret("evidence:quote-mac:v2") is None
+            assert secret_store.get_secret("evidence:request-mac:v2") is None
+    finally:
+        _restore_mac_slots(originals)
+
+
+def test_orphan_sweep_elapsed_deadline_stops_between_batches_postgres(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        _user_id, profile_id = _seed_profile_pg(engine, prefix="pg-sweep-deadline")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        old = datetime.now(UTC) - timedelta(hours=2)
+        with factory() as session:
+            orphan_ids: list[str] = []
+            for index in range(5):
+                row = _seed_evidence_pg(
+                    session,
+                    profile_id=profile_id,
+                    label=f"PG deadline orphan {index}",
+                    created_at=old,
+                )
+                orphan_ids.append(row.id)
+            session.commit()
+        timeouts: list[int] = []
+
+        def _capture_timeout(
+            conn: Any,
+            cursor: Any,
+            statement: str,
+            parameters: Any,
+            context: Any,
+            executemany: bool,
+        ) -> None:
+            del conn, cursor, parameters, context, executemany
+            if "SET LOCAL statement_timeout" in statement:
+                milliseconds = statement.split("'")[1]
+                assert milliseconds.endswith("ms")
+                timeouts.append(int(milliseconds.removesuffix("ms")))
+
+        event.listen(engine, "before_cursor_execute", _capture_timeout)
+        clock = {"now": 0.0}
+
+        def _fake_monotonic() -> float:
+            value = clock["now"]
+            clock["now"] += 2.0
+            return value
+
+        monkeypatch.setattr(evidence_service, "_monotonic", _fake_monotonic)
+        budget_ms = evidence_service.EVIDENCE_ORPHAN_SWEEP_LOCK_DEADLINE_MS
+        try:
+            with factory() as session:
+                deleted = purge_orphan_evidence(
+                    session,
+                    profile_id=profile_id,
+                    batch_size=1,
+                    grace_seconds=0,
+                )
+                session.commit()
+        finally:
+            event.remove(engine, "before_cursor_execute", _capture_timeout)
+        assert deleted == 2
+        assert 0 < deleted < len(orphan_ids)
+        assert deleted <= evidence_service.EVIDENCE_ORPHAN_SWEEP_MAX_BATCHES
+        assert timeouts
+        assert all(value >= 1 for value in timeouts)
+        assert all(value <= budget_ms for value in timeouts)
+        assert timeouts == sorted(timeouts, reverse=True)
+        assert any(value < budget_ms for value in timeouts)
+        assert len(timeouts) >= 4
+        with factory() as session:
+            survivors = set(session.scalars(select(StudyEvidence.id)))
+        assert len(survivors) == len(orphan_ids) - deleted
+        assert survivors < set(orphan_ids)
+
+
+def test_orphan_sweep_simulated_57014_mid_batch_zero_committed_deletions_postgres(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FakeOrig(Exception):
+        def __init__(self, *, sqlstate: str) -> None:
+            super().__init__("statement timeout")
+            self.sqlstate = sqlstate
+
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "head")
+        _user_id, profile_id = _seed_profile_pg(engine, prefix="pg-sweep-57014")
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        old = datetime.now(UTC) - timedelta(hours=2)
+        with factory() as session:
+            orphan_ids: list[str] = []
+            for index in range(3):
+                row = _seed_evidence_pg(
+                    session,
+                    profile_id=profile_id,
+                    label=f"PG 57014 orphan {index}",
+                    created_at=old,
+                )
+                orphan_ids.append(row.id)
+            session.commit()
+        original_recheck = evidence_service._recheck_orphan_evidence_ids
+        calls = {"count": 0}
+
+        def failing_recheck(
+            session: Any, candidate_ids: Any, target_profile: str | None
+        ) -> list[str]:
+            calls["count"] += 1
+            if calls["count"] == 2:
+                raise OperationalError("SELECT 1", {}, _FakeOrig(sqlstate="57014"))
+            return original_recheck(session, candidate_ids, target_profile)
+
+        monkeypatch.setattr(evidence_service, "_recheck_orphan_evidence_ids", failing_recheck)
+        with factory() as session, pytest.raises(TrashLockTimeout):
+            purge_orphan_evidence(
+                session,
+                profile_id=profile_id,
+                batch_size=1,
+                grace_seconds=0,
+            )
+        assert calls["count"] == 2
+        with factory() as session:
+            assert set(session.scalars(select(StudyEvidence.id))) == set(orphan_ids)

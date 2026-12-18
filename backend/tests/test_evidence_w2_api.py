@@ -36,6 +36,7 @@ from app.ai.widgets import CHAT_WIDGET_DOC
 from app.api.chat import make_chat_turn_handler
 from app.core.config import Settings
 from app.core.events import EventBus
+from app.core.vocab import JobStatus, WsTopic
 from app.domain.models import (
     AuthSession,
     ChatMessage,
@@ -3120,3 +3121,15 @@ def test_chat_turn_job_fails_closed_on_credential_failure(
     assert flow_failed
     assert flow_failed[-1]["code"] == "turn_error"
     assert sentinel_value not in str(flow_failed[-1])
+    failed_jobs = [payload for topic, payload in bus.events if topic == WsTopic.jobs(job.id)]
+    assert len(failed_jobs) == 1
+    failed_job = failed_jobs[0]
+    assert failed_job["stage"] == "failed"
+    assert failed_job["status"] == JobStatus.FAILED
+    assert "provider credential is unavailable" in failed_job["error"]
+    assert "api_key=***" in failed_job["error"]
+    assert sentinel_value not in failed_job["error"]
+    assert sentinel_value not in str(failed_job)
+    assert all(sentinel_value not in str(payload) for _topic, payload in bus.events)
+    assert sentinel_value not in str(state)
+    assert sentinel_value not in caplog.text

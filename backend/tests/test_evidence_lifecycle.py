@@ -1978,6 +1978,206 @@ def test_valid_oversized_trash_snapshot_blocks_only_own_profile_sweep(
         assert db.get(StudyEvidence, orphan_b_id) is None
 
 
+def test_trash_scan_cumulative_per_profile_cap_blocks_only_own_profile_sweep(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    profile_a = client.get("/api/v1/profiles").json()[0]["id"]
+    profile_b = client.post("/api/v1/profiles", json={"name": "Cumulative B"}).json()["id"]
+    sentinel = "CUMULATIVE-SCAN-SENTINEL"
+    old = datetime.now(UTC) - timedelta(hours=2)
+    now = datetime.now(UTC)
+    evidence_ids = [str(uuid.uuid4()) for _ in range(4)]
+    tracked_ids: set[str] = set(evidence_ids)
+    with _factory(client)() as db:
+        orphan_a = _orphan_evidence(db, profile_a, f"{sentinel} orphan A", created_at=old)
+        orphan_b = _orphan_evidence(db, profile_b, f"{sentinel} orphan B", created_at=old)
+        orphan_a_id, orphan_b_id = orphan_a.id, orphan_b.id
+        tracked_ids.update({orphan_a_id, orphan_b_id})
+        non_evidence_rows = [
+            {"profile_id": profile_a, "id": str(uuid.uuid4()), "title": sentinel} for _ in range(6)
+        ]
+        snapshot_a_one = DeletedItem(
+            profile_id=profile_a,
+            entity_type="note",
+            title=f"{sentinel} snapshot A1",
+            payload=cast(
+                Any,
+                {
+                    "tables": {
+                        "note_evidence": [
+                            {"profile_id": profile_a, "evidence_id": evidence_ids[0]},
+                            {"profile_id": profile_a, "evidence_id": evidence_ids[1]},
+                        ],
+                        "notes": non_evidence_rows,
+                    }
+                },
+            ),
+            deleted_at=now,
+            purge_after=now + timedelta(days=1),
+        )
+        snapshot_a_two = DeletedItem(
+            profile_id=profile_a,
+            entity_type="note",
+            title=f"{sentinel} snapshot A2",
+            payload=cast(
+                Any,
+                {
+                    "tables": {"notes": non_evidence_rows},
+                    "evidence_rows": [
+                        {"profile_id": profile_a, "id": evidence_ids[2]},
+                        {"profile_id": profile_a, "id": evidence_ids[3]},
+                    ],
+                },
+            ),
+            deleted_at=now,
+            purge_after=now + timedelta(days=1),
+        )
+        snapshot_b_non_evidence = DeletedItem(
+            profile_id=profile_b,
+            entity_type="note",
+            title=f"{sentinel} snapshot B notes",
+            payload=cast(Any, {"tables": {"notes": non_evidence_rows}}),
+            deleted_at=now,
+            purge_after=now + timedelta(days=1),
+        )
+        snapshot_b_node = DeletedItem(
+            profile_id=profile_b,
+            entity_type="node",
+            title=f"{sentinel} snapshot B node",
+            payload=cast(
+                Any,
+                {
+                    "tables": {
+                        "note_evidence": [
+                            {"profile_id": profile_b, "evidence_id": str(uuid.uuid4())}
+                            for _ in range(6)
+                        ]
+                    },
+                    "sentinel": sentinel,
+                },
+            ),
+            deleted_at=now,
+            purge_after=now + timedelta(days=1),
+        )
+        db.add_all([snapshot_a_one, snapshot_a_two, snapshot_b_non_evidence, snapshot_b_node])
+        db.commit()
+        snapshot_item_ids = {
+            snapshot_a_one.id,
+            snapshot_a_two.id,
+            snapshot_b_non_evidence.id,
+            snapshot_b_node.id,
+        }
+        tracked_ids.update(snapshot_item_ids)
+    monkeypatch.setattr(evidence_service, "_TRASH_EVIDENCE_PROFILE_SCAN_LIMIT", 3)
+    with _factory(client)() as db, pytest.raises(evidence_service.TrashSnapshotUnreadable) as error:
+        evidence_service.purge_orphan_evidence(db, profile_id=profile_a, grace_seconds=0)
+    assert sentinel not in str(error.value)
+    for tracked_id in tracked_ids:
+        assert tracked_id not in str(error.value)
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_a_id) is not None
+        assert db.get(StudyEvidence, orphan_b_id) is not None
+    with caplog.at_level(logging.WARNING):
+        assert _app(client).state.scans.scan_evidence_sweep() == 1
+    warnings = [r for r in caplog.records if "evidence_sweep_failed" in r.getMessage()]
+    assert len(warnings) == 1
+    assert "error_type=TrashSnapshotUnreadable" in warnings[0].getMessage()
+    assert sentinel not in caplog.text
+    for tracked_id in tracked_ids:
+        assert tracked_id not in caplog.text
+    with _factory(client)() as db:
+        assert db.get(StudyEvidence, orphan_a_id) is not None
+        assert db.get(StudyEvidence, orphan_b_id) is None
+        assert all(db.get(DeletedItem, item_id) is not None for item_id in snapshot_item_ids)
+
+
+def test_trash_scan_cumulative_cap_is_per_profile_without_profile_filter(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    profile_a = client.get("/api/v1/profiles").json()[0]["id"]
+    profile_b = client.post("/api/v1/profiles", json={"name": "Per-profile C"}).json()["id"]
+    now = datetime.now(UTC)
+    a_ids = [str(uuid.uuid4()) for _ in range(2)]
+    b_ids = [str(uuid.uuid4()) for _ in range(2)]
+    later_a_ids = [str(uuid.uuid4()) for _ in range(2)]
+    with _factory(client)() as db:
+        db.add_all(
+            [
+                DeletedItem(
+                    profile_id=profile_a,
+                    entity_type="note",
+                    title="Per-profile A one",
+                    payload=cast(
+                        Any,
+                        {
+                            "tables": {},
+                            "evidence_rows": [
+                                {"profile_id": profile_a, "id": evidence_id}
+                                for evidence_id in a_ids
+                            ],
+                        },
+                    ),
+                    deleted_at=now,
+                    purge_after=now + timedelta(days=1),
+                ),
+                DeletedItem(
+                    profile_id=profile_b,
+                    entity_type="note",
+                    title="Per-profile B one",
+                    payload=cast(
+                        Any,
+                        {
+                            "tables": {},
+                            "evidence_rows": [
+                                {"profile_id": profile_b, "id": evidence_id}
+                                for evidence_id in b_ids
+                            ],
+                        },
+                    ),
+                    deleted_at=now,
+                    purge_after=now + timedelta(days=1),
+                ),
+            ]
+        )
+        db.commit()
+    monkeypatch.setattr(evidence_service, "_TRASH_EVIDENCE_PROFILE_SCAN_LIMIT", 3)
+    with _factory(client)() as db:
+        collected = evidence_service.collect_trash_referenced_evidence_ids(db)
+    assert collected == set(a_ids) | set(b_ids)
+    with _factory(client)() as db:
+        db.add(
+            DeletedItem(
+                profile_id=profile_a,
+                entity_type="note",
+                title="Per-profile A over",
+                payload=cast(
+                    Any,
+                    {
+                        "tables": {},
+                        "evidence_rows": [
+                            {"profile_id": profile_a, "id": evidence_id}
+                            for evidence_id in later_a_ids
+                        ],
+                    },
+                ),
+                deleted_at=now,
+                purge_after=now + timedelta(days=1),
+            )
+        )
+        db.commit()
+    with _factory(client)() as db, pytest.raises(evidence_service.TrashSnapshotUnreadable) as error:
+        evidence_service.collect_trash_referenced_evidence_ids(db)
+    for evidence_id in [*a_ids, *b_ids, *later_a_ids]:
+        assert evidence_id not in str(error.value)
+    with _factory(client)() as db:
+        b_collected = evidence_service.collect_trash_referenced_evidence_ids(
+            db, profile_id=profile_b
+        )
+    assert b_collected == set(b_ids)
+
+
 def test_partial_mid_sweep_statement_timeout_rolls_back_all_deletions(
     client: TestClient, profile_id: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
