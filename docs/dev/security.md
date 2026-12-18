@@ -696,8 +696,9 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   rejected) and is server-resolved for preview, manual `POST /api/v1/evidence`
   and chat approval send. Resolution enforces ownership, enabled format,
   current revision (`409 source_revision_stale`), unit/range UTF-8 and CRLF
-  boundaries (`422 invalid_source_range`), the 65,536-byte selection/slice cap
-  (`413 evidence_too_large`), refusal/conflict typing, `validate_evidence_text`
+  boundaries (`422 invalid_source_range`), the 65,536-byte selection cap
+  (`413 evidence_too_large`; slice `count` over the cap is
+  `422 invalid_source_range`), refusal/conflict typing, `validate_evidence_text`
   and bounded deterministic safe labels (`filename:line` or
   `filename#cell-NNNN`, fallback `material`, ≤300 chars). Locator schema v2
   carries `coordinate_space:"source"`, format, revision id/key, unit key/kind,

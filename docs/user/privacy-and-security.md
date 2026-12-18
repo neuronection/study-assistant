@@ -117,8 +117,9 @@ when the operator enables the source-format flags (both default off):
   reinterpreted as source offsets; chips for legacy locators are shown honestly
   without automatic relinking.
 - **Isolation and honest limits.** Notebook parsing runs locally in a separate
-  bounded child process with memory/CPU/wall-clock limits, scrubbed environment
-  and discarded stderr; it performs no network or code execution. That
+  bounded child process with a wall-clock timeout (plus memory/CPU rlimits where
+  the platform supports them), scrubbed environment and discarded stderr; it
+  performs no network or code execution. That
   isolation is process-grade — the host's shared process baseline does not
   kernel-deny network. The viewer is read-only (badge **Read-only · Study
   view**); “Open in VS Code”/“Open in Jupyter” are disabled local-only actions
