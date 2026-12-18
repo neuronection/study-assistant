@@ -77,6 +77,55 @@ Model output is treated as a suggestion, not a fact:
 - **Fetched content is untrusted.** Pages imported from the web are converted to
   plain markdown; scripts are never executed.
 
+## Code and notebook source files
+
+Code files and Jupyter notebooks (`.ipynb`) can be viewed read-only inside Study
+when the operator enables the source-format flags (both default off):
+`SA_SOURCE_CODE_ENABLED` and `SA_SOURCE_NOTEBOOK_ENABLED`.
+
+- **No execution or active content.** Opening a source file runs only local
+  parsing; Study does not execute code or notebook cells, connect to a kernel,
+  run a language server or load remote content. Notebook cells render as plain
+  source text; HTML, SVG, Markdown and attachments are never rendered, and
+  notebook outputs, `execution_count`, metadata and original cell IDs are not
+  shown or selectable. The exact notebook notice is **“Outputs are hidden for privacy. Output selection is not available in this preview.”**
+- **Whole-file notebook storage.** Uploading a notebook stores the entire file
+  — including outputs and attachments — in the content-addressed blob store and
+  in backups/exports, because there is no local stripping step yet. Study
+  discloses this before upload and asks you to confirm; cancelling stops the
+  upload. Only cell source is projected for display, search and citations.
+  Redacting or deleting evidence does not erase the stored original notebook
+  blob or its copies in backups/exports.
+- **What is stored for source views.** The app stores bounded source-only
+  projections (`source_units.text` — code bytes without a leading UTF-8 BOM, or
+  each cell's source text) with digests and line indexes so citations and
+  slices are exact and can be rebuilt. Those projections never include
+  notebook outputs, attachments, metadata, `execution_count` or original cell
+  IDs; notebook unit keys are local cell numbers (`cell-0000`, …). Leak-marker
+  tests check that planted outputs do not appear in stored projections,
+  extraction, search, chat previews, database dumps or export metadata, while
+  the original whole-file blob (and backup/export `blobs/`) intentionally keeps
+  the uploaded bytes.
+- **Selection and retention.** Selecting code or cell source sends only the
+  material, revision, cell/unit and byte range; the server resolves the quote,
+  label, locator and keyed verification MAC. Evidence kept as an excerpt stores
+  the quote and locator (with the selection MAC); reference-only keeps the
+  locator without the quote or selection MAC; redacted clears the quote,
+  locator and MAC from the active stored row. As elsewhere, backups, exports,
+  trash snapshots and independent copies are not erased by retention changes.
+  Existing legacy chunk/text locators remain readable unchanged and are never
+  reinterpreted as source offsets; chips for legacy locators are shown honestly
+  without automatic relinking.
+- **Isolation and honest limits.** Notebook parsing runs locally in a separate
+  bounded child process with a wall-clock timeout (plus memory/CPU rlimits where
+  the platform supports them), scrubbed environment and discarded stderr; it
+  performs no network or code execution. That
+  isolation is process-grade — the host's shared process baseline does not
+  kernel-deny network. The viewer is read-only (badge **Read-only · Study
+  view**); “Open in VS Code”/“Open in Jupyter” are disabled local-only actions
+  and no Desktop intake, external MCP, repository/git support or automatic
+  relinking is provided.
+
 ## Network exposure
 
 The backend binds to `127.0.0.1` (loopback) only. In the Docker deployment it

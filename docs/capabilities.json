@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "study",
-  "updated": "2026-11-25",
+  "updated": "2026-12-18",
   "capabilities": [
     {
       "id": "material-to-practice",
@@ -484,6 +484,24 @@
         {
           "kind": "guide",
           "href": "docs/study/user/features"
+        }
+      ],
+      "platforms": [
+        "web",
+        "desktop"
+      ]
+    },
+    {
+      "id": "source-view",
+      "verb": "Read code and notebooks read-only and select passages with citations",
+      "summary": "Code files and notebook cell source open in a read-only line-numbered view with keyboard selection and source-aware citations; notebook outputs are hidden. Operator flags default off.",
+      "category": "discover",
+      "status": "beta",
+      "order": 46,
+      "links": [
+        {
+          "kind": "guide",
+          "href": "docs/study/user/library"
         }
       ],
       "platforms": [

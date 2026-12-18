@@ -134,6 +134,51 @@ cards; entering one scopes everything to it.
   nothing is processed twice. The same file in a second course is a separate
   material (bytes stored once on disk).
 
+## Code and notebook source files
+
+Optional source materials let you read code and Jupyter notebooks inside Study
+without leaving the library. They are **off by default**: an operator must
+enable `SA_SOURCE_CODE_ENABLED` (code files) or `SA_SOURCE_NOTEBOOK_ENABLED`
+(`.ipynb`) first. While a format is disabled its suffixes do not appear in
+upload pickers, and uploads/re-ingests are refused with a clear disabled
+message.
+
+- **Code files** use a curated set of common source suffixes (`.py`, `.pyi`,
+  `.js`/`.jsx`, `.ts`/`.tsx`, `.java`/`.kt`/`.kts`, C/C++/C#/Go/Rust/Ruby/PHP/
+  Swift/shell/SQL/R/Lua/Scala/Perl/Objective-C). They open in a read-only,
+  line-numbered plain-text view (no syntax-highlighting dependency) with a
+  **Read-only · Study view** badge. Select lines or text with mouse/keyboard
+  and use the normal study actions (Ask about this, Quote into note, Make a
+  card, Copy reference); previews show the server-resolved quote and label.
+- **Notebooks (`.ipynb`, nbformat 4)** show cells by local cell key
+  (`cell-0000`, …) with plain source text only. Cell outputs, attachments,
+  metadata, execution counts and original notebook cell IDs are never shown
+  or selectable; the viewer states **“Outputs are hidden for privacy. Output selection is not available in this preview.”**
+  Selection is limited to one
+  cell at a time (cross-cell selections show a notice; empty cells cannot be
+  selected), and the keyboard dialog/live regions mirror the code view.
+- **Whole-file notebook upload warning.** Because there is no local stripping
+  step yet, choosing an enabled `.ipynb` opens a confirmation explaining that
+  the whole notebook file — including cell outputs and attachments — is stored
+  on the server, while only cell source is displayed and outputs are hidden and
+  cannot be selected. **Cancel** stops the upload; **Continue** uploads and
+  keeps the warning visible in the upload feedback. The original notebook blob
+  stays in storage and backups by design.
+- **Read-only only.** Study does not execute code or notebook cells, connect
+  to a kernel or language server, load remote content, or edit files; the
+  **Open in VS Code** / **Open in Jupyter** actions are disabled local-only
+  actions with an explanatory label. Source materials open on the **Source**
+  tab by default and do not offer an extraction/original/raw tab.
+- **Selections, stale sources and limits.** Source selections carry a pinned
+  material revision, cell/unit and byte range; the server resolves the quote,
+  safe label and locator (v2), and selections splitting a line ending or UTF-8
+  character show the localized invalid-range message. If the source material
+  is replaced by a new version, an old selection/preview shows **Source
+  changed** with a reload/current-source action instead of a fake citation.
+  Selections are capped at 65,536 UTF-8 bytes and large files/notebooks have
+  honest “too large”/refusal states. Existing legacy v1 locator chips stay
+  readable and unresolved without automatic relinking.
+
 ## Capture from the camera
 
 The New menu (＋) has **Take photo…** — on a phone this opens the camera, on a

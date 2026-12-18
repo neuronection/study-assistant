@@ -163,11 +163,16 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
 - **fsrs_settings / course_fsrs_overrides** (0022): retention,
   max interval, daily new/review caps, leech threshold/action, sibling burying
   and load balancing; profile row required for changes, course row nullable.
-- **document_anchors** (0021): `profile_id`, nullable
+- **document_anchors** (0021; source kinds 0051): `profile_id`, nullable
   `material_id` (cascade), `anchor_kind` (`text_range|pdf_quad|image_region|
-  time_range|transcript_span|card_ref`), `page`, `quote`, `payload`
-  (`AnchorPayload`), `color`, `note_md`, `source` (`user|ai|import`),
-  timestamps and `orphaned_at` (honest state after an extraction edit).
+  time_range|transcript_span|card_ref|code_range|cell_range`), `page`, `quote`,
+  `payload` (`AnchorPayload`), `quote_mac?` / `mac_key_version?` (0051;
+  nullable for legacy non-source anchors, required and verified read-only for
+  source `code_range`/`cell_range` anchors, never serialized), `color`,
+  `note_md`, `source` (`user|ai|import`), timestamps and `orphaned_at` (honest
+  state after an extraction edit). Source anchors are revision/unit/range
+  pinned, have no label field, reject payload PATCH (`anchor_payload_immutable`)
+  and `reanchor_material` touches only text/PDF anchors.
 - **capture_staging** (0020): `profile_id`, `source_kind`
   (`upload|camera|clipboard|drop|share|clipper`), `status`
   (`staged|committed|discarded|expired`), filename/mime/blob_sha/byte_size,
@@ -180,7 +185,9 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
   `revoked_at`.
 - **materials**: id, profile_id, course_id (**required** — every material is owned
   by exactly one course; no global library), folder_id?, kind
-  (pdf/image/md/txt/doc), title, blob_sha, filename, mime, pages, language, status
+  (pdf/image/md/txt/doc/docx/pptx/epub/html/audio/video/link/code/notebook;
+  0051 adds `code`/`notebook` and `UNIQUE (id, profile_id)` for composite
+  revision FKs), title, blob_sha, filename, mime, pages, language, status
   (pending/processing/ready/failed), content_hash, phash?, source/external fields
   (for future linked folders) — index (course_id, status); upload dedup is
   per (profile, course, content_hash)
@@ -225,6 +232,40 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
   reading_minutes, difficulty
 - **material_study_state**: id, material_id + profile_id unique, status
   (unread/reading/studied), progress, last_opened_at
+
+### Source revisions and projections (plan 118)
+
+- **source_revisions** (0051, lifecycle `record`): id, profile_id, material_id
+  (composite `(material_id, profile_id)` CASCADE FK to `materials(id, profile_id)`),
+  revision_key (blob sha today), original_blob_sha? (RESTRICT FK to `blobs`;
+  keeps prior reference-aware blobs alive), format_id (`code|notebook`),
+  projector_version, projection_status (`pending|ready|refused`), refusal_code?,
+  truncated (false for MVP; no partial units), created_at; unique
+  `(material_id, revision_key, projector_version)` and `(id, profile_id)`,
+  indexes `(profile_id)` and `(material_id, created_at)`. Revisions are written
+  before `materials.blob_sha` changes on create/version/reingest and lazily on a
+  source read; new revisions start pending until first bounded projection.
+  `truncated` records the future clipping contract; over-limit input refuses
+  atomically. `projection_busy` is a retryable route 503, never a persisted
+  refusal code.
+- **source_units** (0051, lifecycle `operational`, deterministic rebuild):
+  composite PK `(revision_id, unit_key)`, profile_id (direct index +
+  composite CASCADE FK to `source_revisions(id, profile_id)`), ordinal, kind
+  (`code|notebook_code|notebook_markdown|notebook_raw`), canonical source-only
+  `text`, `byte_length`, unit-level `source_digest`, `line_starts` (0-based
+  UTF-8 byte offsets relative to `text`), `line_count`, nullable `enrichment`
+  (bounded `.py` `symbols`/`symbols_truncated`; notebook `cell_count`
+  manifest); unique `(revision_id, ordinal)`. Code has one `code` unit equal to
+  canonical BOM-stripped blob text (single UTF-8 BOM stripped, CRLF/CR/LF
+  preserved); notebooks have one unit per cell with text = cell `source`
+  joined with `""` and snapshot-local ordinal key `cell-{ordinal:04d}` (never
+  preserved notebook ids). Units are bounded by code 512 KiB / notebook 16 MiB /
+  500 cells / 256 KiB per cell / 1 MiB total projected / 100,000 line-index
+  entries / 500 Python symbols and never contain outputs, attachments,
+  metadata, `execution_count`, active content or preserved ids. All offsets are
+  unit-relative; integrity validation (`sha256(text) == source_digest`, byte
+  length, line starts/count, notebook manifest) and lazy deterministic
+  re-projection cover missing/tampered/restored units.
 
 ### Courses & node tree
 - **courses**: id, profile_id, title, description, subject, level, goals, tags,
@@ -478,6 +519,19 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
   window (`EVIDENCE_STANDALONE_GRACE_SECONDS = 3600`, validated non-negative
   integer; linked/trash-protected rows keep priority), so fresh unreferenced
   evidence is deliberately retained for that hour.
+- **Source-aware evidence (plan 118):** `study_evidence.revision_id` is a
+  single-column SET NULL FK to `source_revisions.id` (0051; preserves
+  `ix_study_evidence_revision_id`); source `excerpt` evidence stores quote,
+  locator schema v2 (`coordinate_space:"source"` with unit-relative line/byte/
+  UTF-16 fields and unit-level `source_digest`, never a selection digest) and
+  keyed selection `quote_mac`/`mac_key_version`; `reference_only` keeps the
+  unit-level locator with `quote IS NULL` and no MAC/key version; `redacted`
+  clears quote/locator/MAC/key version. `source_selection` inputs carry only
+  material/revision/unit/byte range and are resolved server-side; legacy v1
+  chunk/text locators remain readable through `LegacyLocatorAdapter` and are
+  never reinterpreted. Source anchors (`code_range`/`cell_range`) key their
+  selection MAC in the `document_anchors` columns; there is no anchor label
+  field.
 
 ## Derived structures (not in Alembic)
 
@@ -531,6 +585,24 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
 
 ## Migration notes
 
+- **0051_source_revisions (plan 118):** adds `source_revisions` (`record`) and
+  `source_units` (`operational`), `materials UNIQUE (id, profile_id)` plus the
+  widened `materials.kind` CHECK (`code`, `notebook`), clears pre-existing/
+  unparseable `study_evidence.revision_id` values before adding
+  `fk_study_evidence_revision_id` (`SET NULL`; preserves
+  `ix_study_evidence_revision_id`), adds nullable
+  `document_anchors.quote_mac`/`mac_key_version` and widens anchor kinds with
+  `code_range`/`cell_range` plus the payload CHECK. Downgrade is lossy and
+  ordered: drop the evidence FK (keep the index), map `code|notebook` materials
+  to `kind='txt'`/`status='missing'` (blob/title retained, no extraction
+  rewrite), delete `code_range`/`cell_range` anchors, restore the narrowed
+  material/anchor CHECKs, drop anchor MAC columns, drop `source_units` then
+  `source_revisions` and `uq_materials_id_profile`; v2 evidence rows/quotes stay
+  readable but their locators remain unresolved. Upgrade→downgrade→upgrade
+  round-trips on SQLite from a prior-`0050` copy, with a PostgreSQL-gated twin
+  that skips locally without `SA_TEST_DATABASE_URL` (a local skip is not a
+  pass; CI `postgres-gated` is required). Source format flags remain default
+  false.
 - **0036_course_language**: adds nullable
   `courses.language` (String(10)). `NULL` inherits the profile default,
   `'auto'` forces content-derived language for the course (short-circuiting the

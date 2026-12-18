@@ -376,6 +376,116 @@ hard-deletes expired snapshots from the active store. Snapshots embed quote/MAC
 fields and remain independent copies until that TTL; backup archives are outside
 the active-store retention claim.
 
+## Source revisions and source-aware evidence (plan 118)
+
+- **Revision and unit schema.** Migration `0051_source_revisions` revises
+  `0050_operation_ledger_expires_at` and adds immutable `source_revisions`
+  (`record`) and deterministic `source_units` (`operational`).
+  `source_revisions` is profile-scoped with a composite
+  `(material_id, profile_id)` CASCADE FK to `materials(id, profile_id)` (using
+  `uq_materials_id_profile`), nullable `original_blob_sha` RESTRICT FK to
+  `blobs.sha256`, `revision_key` (`blob_sha` today), closed `format_id`
+  (`code|notebook`), `projector_version`, closed `projection_status`
+  (`pending|ready|refused`), nullable closed `refusal_code`, `truncated`
+  (false for MVP; no partial units) and unique
+  `(material_id, revision_key, projector_version)` / `(id, profile_id)`.
+  `source_units` has composite PK `(revision_id, unit_key)`, direct
+  `profile_id` index and composite CASCADE FK to
+  `source_revisions(id, profile_id)`, unique `(revision_id, ordinal)`, closed
+  `kind` (`code|notebook_code|notebook_markdown|notebook_raw`), canonical
+  source-only `text` NOT NULL, `byte_length`, unit-level `source_digest`
+  (SHA-256 of `text` UTF-8 bytes; never computed for a selection),
+  `line_starts`, `line_count` and nullable typed `enrichment` (bounded Python
+  `symbols` for `.py`, `symbols_truncated`, projector `cell_count` manifest).
+  `projection_busy` is a retryable route 503, never a persisted refusal code.
+  Both tables cascade on material/profile purge.
+- **Study evidence revision pin and anchor keying.** `study_evidence.revision_id`
+  becomes a single-column FK to `source_revisions.id` ON DELETE SET NULL named
+  `fk_study_evidence_revision_id`; the pre-existing
+  `ix_study_evidence_revision_id` index from `0047` is preserved untouched
+  (asserted in upgrade/downgrade tests). Upgrade first clears pre-existing
+  unparseable/orphan pins; downgrade drops only the FK and leaves values
+  unresolved as required. `document_anchors` gains nullable `quote_mac` (64)
+  and `mac_key_version` (20) columns plus `code_range`/`cell_range` kinds and
+  widened payload validation; legacy non-source anchors keep nullable MACs
+  unchanged, while source anchor reads require a keyed selection MAC under a
+  readable version and a payload that still matches the owned revision/unit/
+  range (fail-closed `409 anchor_integrity_invalid` otherwise). Anchors have
+  no `safe_label` field; source anchors validate only `validate_evidence_text`
+  and store no client quote/payload, reject payload PATCH (`422
+  anchor_payload_immutable`), keep `quote_mac`/`mac_key_version` out of
+  `AnchorOut`/list responses and never call `find_quote`.
+  `reanchor_material` continues to touch only text/PDF anchors.
+- **Unit-relative coordinates and locator schema v2.** Every canonical unit's
+  `source_units.text` is the exact byte base for all offsets:
+  `byte_length = len(text UTF-8)`, `source_digest = SHA-256(text UTF-8)`,
+  `line_starts` is the sorted 0-based UTF-8 byte offset list of line starts
+  (`[0]` for empty text; a trailing terminator yields a final empty line).
+  Canonical text strips at most one leading UTF-8 BOM (original blob untouched;
+  UTF-16/UTF-32 BOM rejected); code is one `code` unit equal to canonical
+  BOM-stripped blob text (CRLF/CR/LF preserved), notebook is one unit per cell
+  whose text is the cell `source` string/list joined with `""` (never raw
+  JSON, outputs, attachments, metadata, `execution_count`, active content or
+  preserved notebook ids). Line terminators are `\r\n`, `\n` or lone `\r`;
+  ranges must sit on UTF-8 character boundaries and may not split `\r\n`.
+  Lines are 1-based, columns are 0-based UTF-16 code-unit offsets excluding the
+  terminator, and `line_end` is the exclusive line index after the last
+  selected line (`line_start + 1` for one line); `column_end` is the UTF-16
+  column on `line_end - 1` (the last selected line), never on `line_end`.
+  Locator schema v2 carries `coordinate_space:"source"`, `format_id`,
+  `revision_id`/`revision_key`, `unit_key`/`unit_kind`, `source_digest`
+  (unit-level), start/end byte and UTF-16 offsets and line/column fields; new
+  source evidence/anchors always write v2 and only an `excerpt` keeps the
+  keyed selection MAC (`reference_only` keeps the unit-level locator with
+  `quote IS NULL` and no MAC/key version; `redacted` clears
+  quote/locator/MAC/key version). Empty EOF slices return `locator:null` and
+  empty selections are rejected. `LegacyLocatorAdapter` reads v1 locators
+  unchanged with an explicit prior-format flag and never reinterprets
+  chunk/extraction offsets as source bytes; legacy text/chunk evidence and
+  anchors remain readable v1.
+- **Integrity, lazy rebuild and snapshot/backup contract.** Source reads treat
+  `source_units` as untrusted: stored digest, byte length, kind/ordinal/unit-key
+  shape, line starts/count and notebook cell-count manifest are validated;
+  missing or tampered units (including a deleted trailing cell) are discarded
+  and re-projected lazily from the retained original blob under the same caps
+  and bounded projection gate, yielding byte-identical source text, digest and
+  locator. A notebook's projected units carry a persisted
+  `enrichment.cell_count` manifest; manifest-less legacy units are trusted
+  contiguously on summary reads and repaired lazily when a missing
+  valid-pattern cell is requested by slice/selection, restoring the manifest
+  metadata; out-of-range keys proven absent by the manifest return hidden 404
+  without spawning, while in-range missing slices/selections force bounded
+  re-projection. Valid zero-cell notebooks are one projection while the
+  process count cache is warm and pay one bounded confirmation after
+  cache reset/restart before remaining stable. Material trash snapshots
+  include `source_revisions`, `source_units`, `document_anchors` (with MAC
+  columns) and material/anchor-linked `study_evidence` rows; restore re-links
+  `material_id`/`revision_id`/`anchor_id` pins without touching quote/locator/
+  MAC, rejects cross-profile rows, and restores source-bearing snapshots as a
+  new material (bypassing content-hash dedup/merge). Legacy snapshots without
+  source tables keep existing behaviour and accept explicit loss: evidence pins
+  stay NULL/unresolved, old anchors are absent, lazy `ensure_current_revision`
+  creates a new revision and never silently re-pins. Backups are full
+  SQLite/PostgreSQL snapshots plus blobs, so both new tables (including
+  source-only `source_units.text`) and anchor MAC columns are included;
+  restored units are untrusted and validated/re-projected lazily. The original
+  whole notebook file (including outputs/attachments/metadata) remains in blob
+  storage, backups and course-export `blobs/` by design and is disclosed before
+  upload; `source_units.text` and every projection/API/UI surface contain no
+  outputs, attachments, metadata, `execution_count` or preserved cell ids.
+- **Lossy downgrade.** `alembic downgrade 0050_operation_ledger_expires_at`
+  drops the evidence revision FK (keeping `ix_study_evidence_revision_id`),
+  maps `kind IN ('code','notebook')` materials to `kind='txt'` /
+  `status='missing'` (blob/title retained, no extraction rewrite), deletes
+  `code_range`/`cell_range` anchors before restoring the narrowed material/
+  anchor kind CHECKs, drops anchor MAC columns, then drops `source_units`,
+  `source_revisions` and `uq_materials_id_profile`. Evidence rows/quotes and v2
+  locator JSON stay unresolved for the downgraded UI; no bulk reprocess. Back up
+  before downgrade; restore requires matching schema/version. Source format
+  flags remain default false and gate upload/accepted-suffix/source-sync/
+  reingest/ingest/view/selection/rollback as documented in
+  [deployment.md](deployment.md) and [security.md](security.md).
+
 ## Inventory
 
 <!-- schema-inventory:start -->
