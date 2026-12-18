@@ -55,6 +55,9 @@ from .tool_registry import STUDY_TOOL_ALLOWLIST
 SESSION = sessionmaker[Session]
 EPOCH_KEY = "current"
 EPOCH_MARKER_FILENAME = "mcp_epoch_marker.json"
+EXCHANGE_DENIAL_RETENTION_SECONDS = 3600
+EXCHANGE_DENIAL_COALESCE_SECONDS = 60
+MAX_EXCHANGE_DENIAL_AUDITS = 50
 PAIRING_TTL_SECONDS = 300
 MAX_PAIRING_TTL_SECONDS = 300
 MIN_PAIRING_TTL_SECONDS = 30
@@ -202,6 +205,18 @@ def _write_marker_file(data_dir: Path, *, marker: str, epoch: int) -> None:
 
 def _new_marker() -> str:
     return secrets.token_urlsafe(32)
+
+
+def invalidate_restore_marker(data_dir: Path) -> None:
+    """Durably force a restore-marker mismatch on the next boot/ensure.
+
+    Removing the deployment marker makes an initialized restored DB fail
+    ``ensure_epoch_ready`` closed (missing marker ⇒ epoch bump + revocation),
+    even if the restored DB's own marker/epoch matches the running process.
+    """
+    path = marker_path(data_dir)
+    path.unlink(missing_ok=True)
+    path.with_name(path.name + ".tmp").unlink(missing_ok=True)
 
 
 def _record_revocation(
@@ -532,6 +547,74 @@ def record_audit(
         created_at=_now(now),
     )
     session.add(row)
+    session.flush()
+    return row
+
+
+def record_exchange_denial(
+    session: Session,
+    *,
+    client_id: str,
+    client_kind: str,
+    reason: str,
+    now: datetime | None = None,
+) -> McpAudit | None:
+    """Bounded/coalesced redacted denial audit for pairing exchange.
+
+    - prunes exchange denial rows older than the retention window;
+    - coalesces repeated ``rate_limited`` denials per client identity within
+      the coalesce window;
+    - caps the total retained exchange-denial rows so a flood cannot grow the
+      audit table without bound; never stores code/thumbprint.
+    """
+    current = _now(now)
+    digest = sha256_hex(client_id)
+    filters = (
+        McpAudit.tool == "mcp.pairing.exchange",
+        McpAudit.outcome == McpAuditOutcome.DENIED.value,
+        McpAudit.created_via == McpAuditVia.EXCHANGE.value,
+    )
+    existing = list(
+        session.scalars(
+            select(McpAudit)
+            .where(*filters)
+            .order_by(McpAudit.created_at.desc(), McpAudit.id.desc())
+        )
+    )
+    retention_cutoff = current - timedelta(seconds=EXCHANGE_DENIAL_RETENTION_SECONDS)
+    expired = [row.id for row in existing if _as_utc(row.created_at) < retention_cutoff]
+    if expired:
+        session.execute(delete(McpAudit).where(McpAudit.id.in_(expired)))
+        expired_set = set(expired)
+        existing = [row for row in existing if row.id not in expired_set]
+    if reason == "rate_limited":
+        coalesce_cutoff = current - timedelta(seconds=EXCHANGE_DENIAL_COALESCE_SECONDS)
+        for row in existing:
+            if _as_utc(row.created_at) < coalesce_cutoff:
+                continue
+            details = row.details if isinstance(row.details, dict) else {}
+            if (
+                details.get("reason") == "rate_limited"
+                and details.get("client_id_sha256") == digest
+            ):
+                return None
+    row = record_audit(
+        session,
+        created_via=McpAuditVia.EXCHANGE,
+        tool="mcp.pairing.exchange",
+        outcome=McpAuditOutcome.DENIED,
+        details={
+            "client_kind": client_kind,
+            "client_id_sha256": digest,
+            "reason": reason[:80],
+        },
+        now=current,
+    )
+    retained = [row.id, *[item.id for item in existing]]
+    if len(retained) > MAX_EXCHANGE_DENIAL_AUDITS:
+        session.execute(
+            delete(McpAudit).where(McpAudit.id.in_(retained[MAX_EXCHANGE_DENIAL_AUDITS:]))
+        )
     session.flush()
     return row
 

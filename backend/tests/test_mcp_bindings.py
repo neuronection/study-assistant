@@ -394,6 +394,82 @@ def test_exchange_failed_attempts_audited_and_rate_limited(tmp_path: Any) -> Non
         assert thumbprint not in serialized
 
 
+def test_exchange_denial_audits_are_coalesced_pruned_and_bounded(
+    client: TestClient,
+) -> None:
+    app = cast(FastAPI, client.app)
+    now = datetime.now(UTC)
+    with app.state.session_factory() as session:
+        old_row = binding_service.record_exchange_denial(
+            session,
+            client_id="old-client-sentinel",
+            client_kind="harness",
+            reason="invalid pairing code",
+            now=now - timedelta(hours=2),
+        )
+        assert old_row is not None
+        session.commit()
+        first = binding_service.record_exchange_denial(
+            session,
+            client_id="rate-client-sentinel",
+            client_kind="harness",
+            reason="rate_limited",
+            now=now,
+        )
+        assert first is not None
+        session.commit()
+        for step in range(1, 6):
+            duplicate = binding_service.record_exchange_denial(
+                session,
+                client_id="rate-client-sentinel",
+                client_kind="harness",
+                reason="rate_limited",
+                now=now + timedelta(seconds=step),
+            )
+            assert duplicate is None
+            session.commit()
+        rows = list(
+            session.scalars(
+                select(McpAudit).where(
+                    McpAudit.tool == "mcp.pairing.exchange",
+                    McpAudit.outcome == "denied",
+                    McpAudit.created_via == "exchange",
+                )
+            )
+        )
+        assert old_row.id not in {row.id for row in rows}
+        rate_rows = [
+            row
+            for row in rows
+            if (row.details or {}).get("reason") == "rate_limited"
+            and (row.details or {}).get("client_id_sha256")
+            == binding_service.sha256_hex("rate-client-sentinel")
+        ]
+        assert len(rate_rows) == 1
+        for index in range(binding_service.MAX_EXCHANGE_DENIAL_AUDITS + 20):
+            binding_service.record_exchange_denial(
+                session,
+                client_id=f"flood-client-{index}",
+                client_kind="harness",
+                reason="invalid pairing code",
+                now=now + timedelta(seconds=10 + index),
+            )
+        session.commit()
+        rows = list(
+            session.scalars(
+                select(McpAudit).where(
+                    McpAudit.tool == "mcp.pairing.exchange",
+                    McpAudit.outcome == "denied",
+                    McpAudit.created_via == "exchange",
+                )
+            )
+        )
+        assert len(rows) <= binding_service.MAX_EXCHANGE_DENIAL_AUDITS
+        serialized = str([row.details for row in rows])
+        assert "rate-client-sentinel" not in serialized
+        assert "flood-client-" not in serialized
+
+
 def test_grant_profile_mismatch_and_execution_recheck(client: TestClient) -> None:
     app = cast(FastAPI, client.app)
     profile_id = _profile_id(client)

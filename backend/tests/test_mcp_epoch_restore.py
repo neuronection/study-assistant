@@ -409,7 +409,9 @@ def test_backup_restore_recovery_failure_fails_closed(
     app = create_app(_settings(tmp_path))
     with TestClient(app) as client:
         profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
-        token, _binding_id = mint_binding_token(app, profile_id=profile_id)
+        token, binding_id = mint_binding_token(app, profile_id=profile_id)
+        old_cookie = client.headers["Cookie"]
+        old_epoch = app.state.mcp_epoch.epoch
         package = build_backup(app.state.settings.db_path, app.state.blobs)
 
         def _fail_recovery(*args: Any, **kwargs: Any) -> Any:
@@ -423,16 +425,24 @@ def test_backup_restore_recovery_failure_fails_closed(
         assert failed.status_code == 503, failed.text
         assert failed.json()["detail"]["code"] == "mcp_restore_unavailable"
         assert app.state.mcp_store_ready is False
+        assert not marker_path(tmp_path).exists()
         assert app.state.auth.machine_verifier(None, token) is None
-        pair = client.post(
-            "/api/v1/me/mcp-clients/pair",
-            json={
-                "client_id": "after-failed-restore",
-                "client_kind": "harness",
-                "scopes": ["study.read"],
-            },
+        # Every management route is gated fail-closed while recovery failed.
+        assert client.get("/api/v1/me/mcp-clients").status_code == 503
+        assert client.get("/api/v1/me/mcp-clients/audit").status_code == 503
+        assert (
+            client.post(
+                "/api/v1/me/mcp-clients/pair",
+                json={
+                    "client_id": "after-failed-restore",
+                    "client_kind": "harness",
+                    "scopes": ["study.read"],
+                },
+            ).status_code
+            == 503
         )
-        assert pair.status_code == 503, pair.text
+        assert client.post(f"/api/v1/me/mcp-clients/{binding_id}/rotate").status_code == 503
+        assert client.post(f"/api/v1/me/mcp-clients/{binding_id}/revoke").status_code == 503
         loopback = AnonymousTestClient(
             app,
             base_url="http://127.0.0.1:8200",
@@ -451,6 +461,25 @@ def test_backup_restore_recovery_failure_fails_closed(
             },
         )
         assert exchange.status_code == 503, exchange.text
+
+    # Restart without an on-disk marker forces a restore bump/revocation
+    # before serving; old MCP token and old web session are both rejected.
+    restarted = create_app(_settings(tmp_path))
+    with TestClient(restarted) as _client:
+        pass
+    assert restarted.state.mcp_store_ready is True
+    assert restarted.state.mcp_epoch.epoch > old_epoch
+    assert restarted.state.auth.machine_verifier(None, token) is None
+    old_session_client = AnonymousTestClient(restarted, headers={"Cookie": old_cookie})
+    assert old_session_client.get("/api/v1/auth/me").status_code == 401
+    with restarted.state.session_factory() as session:
+        binding = session.get(McpBinding, binding_id)
+        assert binding is not None and binding.revoked_at is not None
+        try:
+            binding_service.verify_binding_token(session, token)
+            raise AssertionError("old token must stay rejected after failed-restore restart")
+        except binding_service.McpError as error:
+            assert error.code == "unauthorized"
 
 
 def test_recover_after_restore_force_bumps(tmp_path: Path) -> None:

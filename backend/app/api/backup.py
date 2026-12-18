@@ -239,7 +239,13 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         approvals.clear()
     # Fail closed for MCP serving for the whole swap/recovery window; only a
     # completed recovery re-enables machine verification/pairing/exchange.
+    # Durably invalidate the on-disk restore marker before touching the DB so
+    # a failed recovery (or crash/restart before recovery) forces the next
+    # ensure_epoch_ready() to bump/revoke even if the restored row matches.
+    from ..services.mcp.bindings import invalidate_restore_marker
+
     request.app.state.mcp_store_ready = False
+    invalidate_restore_marker(settings.data_dir)
     request.app.state.engine.dispose()
     if target_pg is not None:
         # server mode: the dump goes through `pg_restore --clean --if-exists`
@@ -292,7 +298,7 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
     # session/refresh invalidation) before serving continues — old bindings,
     # replay/pairing/receipt/payload artifacts and auth refresh/session
     # families are rejected.
-    from ..services.mcp.bindings import recover_after_restore
+    from ..services.mcp.bindings import invalidate_restore_marker, recover_after_restore
 
     try:
         recover_after_restore(
@@ -301,8 +307,10 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         )
     except Exception as error:
         # Recovery failure after the DB swap must stay fail-closed: MCP
-        # verifier/pairing/exchange remain disabled until a successful boot.
+        # verifier/pairing/exchange remain disabled until a successful boot,
+        # and the missing marker forces the next boot to bump/revoke.
         request.app.state.mcp_store_ready = False
+        invalidate_restore_marker(settings.data_dir)
         raise HTTPException(
             status_code=503,
             detail={

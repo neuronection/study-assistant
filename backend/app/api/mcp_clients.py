@@ -8,7 +8,6 @@ no session authority) and returns a per-binding opaque token in JSON only.
 
 from __future__ import annotations
 
-import hashlib
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -19,7 +18,7 @@ from nx_auth.principal import Principal
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from ..core.vocab import McpAuditOutcome, McpAuditVia, McpClientKind
+from ..core.vocab import McpClientKind
 from ..domain.models import McpAudit, McpBinding, McpEpoch
 from ..services.mcp import bindings as binding_service
 from ..services.mcp.bindings import (
@@ -28,7 +27,6 @@ from ..services.mcp.bindings import (
     McpStoreUnavailable,
     list_audit,
     list_bindings,
-    record_audit,
 )
 from ..services.platform.profiles import (
     get_or_create_default,
@@ -189,16 +187,11 @@ def _record_exchange_denial(
 ) -> None:
     """Best-effort bounded denial audit; never records code/thumbprint."""
     try:
-        record_audit(
+        binding_service.record_exchange_denial(
             session,
-            created_via=McpAuditVia.EXCHANGE,
-            tool="mcp.pairing.exchange",
-            outcome=McpAuditOutcome.DENIED,
-            details={
-                "client_kind": client_kind,
-                "client_id_sha256": hashlib.sha256(client_id.encode("utf-8")).hexdigest(),
-                "reason": reason[:80],
-            },
+            client_id=client_id,
+            client_kind=client_kind,
+            reason=reason,
         )
         session.commit()
     except Exception:
@@ -227,9 +220,11 @@ def _resolve_pair_profile(
 
 @router.get("", response_model=list[McpBindingOut])
 def get_bindings(
+    request: Request,
     principal: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> list[dict[str, Any]]:
+    _require_store_ready(request)
     bindings = list_bindings(session, user_id=principal.user_id)
     return [_binding_out(session, binding) for binding in bindings]
 
@@ -321,11 +316,13 @@ def exchange_pairing_code(
 
 @router.get("/audit", response_model=list[McpAuditOut])
 def get_audit(
+    request: Request,
     principal: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
     binding_id: str | None = Query(default=None, max_length=64),
     limit: int = Query(default=100, ge=1, le=200),
 ) -> list[dict[str, Any]]:
+    _require_store_ready(request)
     rows = list_audit(session, user_id=principal.user_id, binding_id=binding_id, limit=limit)
     return [_audit_out(row) for row in rows]
 
@@ -333,9 +330,11 @@ def get_audit(
 @router.post("/{binding_id}/rotate", response_model=McpTokenOut)
 def rotate(
     binding_id: str,
+    request: Request,
     principal: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> JSONResponse:
+    _require_store_ready(request)
     binding, token = binding_service.rotate_binding(
         session, user_id=principal.user_id, binding_id=binding_id
     )
@@ -356,9 +355,11 @@ def rotate(
 @router.post("/{binding_id}/revoke", response_model=McpBindingOut)
 def revoke(
     binding_id: str,
+    request: Request,
     principal: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> JSONResponse:
+    _require_store_ready(request)
     binding = binding_service.revoke_binding(
         session, user_id=principal.user_id, binding_id=binding_id
     )
