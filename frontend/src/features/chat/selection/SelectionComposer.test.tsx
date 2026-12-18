@@ -1479,4 +1479,158 @@ describe('SelectionComposer', () => {
       secretQuestion,
     )
   })
+
+  test('source selection preview shows server quote and stale revision shows Source changed with reload', async () => {
+    const onReloadSource = vi.fn()
+    previewEvidence.mockRejectedValueOnce(
+      new ApiError('stale', 409, null, { code: 'source_revision_stale' }),
+    )
+    const { onClose, unmount } = renderComposer({
+      source: {
+        ...SOURCE,
+        materialId: 'm1',
+        title: 'main.py',
+        extractionVersion: null,
+        source: {
+          materialId: 'm1',
+          revisionId: 'rev-1',
+          revisionKey: 'sha-1',
+          unitKey: 'code',
+          startByte: 6,
+          endByte: 10,
+        },
+      },
+      onReloadSource,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(await screen.findByText('Source changed')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'The source changed since this selection. Reload the current source and select again.',
+      ),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reload current source' }))
+    expect(onReloadSource).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledWith(false)
+    unmount()
+
+    previewEvidence.mockResolvedValueOnce(
+      previewOut({
+        evidence: {
+          source: 'source_selection',
+          safe_label: 'main.py:2',
+          retention: 'excerpt',
+          quote: 'server quote text',
+          quote_bytes: 17,
+          revision_key: 'sha-1',
+          source_digest: 'digest',
+          locator: {
+            coordinate_space: 'source',
+            format_id: 'code',
+            revision_key: 'sha-1',
+            unit_key: 'code',
+            start_byte: 6,
+            end_byte: 10,
+            line_start: 2,
+            line_end: 3,
+          },
+        },
+      }),
+    )
+    renderComposer({
+      source: {
+        ...SOURCE,
+        materialId: 'm1',
+        title: 'main.py',
+        extractionVersion: null,
+        source: {
+          materialId: 'm1',
+          revisionId: 'rev-1',
+          revisionKey: 'sha-1',
+          unitKey: 'code',
+          startByte: 6,
+          endByte: 10,
+        },
+      },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    const previewBlock = await screen.findByTestId('source-preview-evidence')
+    expect(previewBlock).toHaveTextContent('Server-resolved excerpt')
+    expect(previewBlock).toHaveTextContent('main.py:2')
+    expect(previewBlock).toHaveTextContent('main.py:2@sha-1')
+    expect(previewBlock).toHaveTextContent('server quote text')
+  })
+
+  test('theory passage locators format v2 locators and keep legacy wording', async () => {
+    previewEvidence.mockResolvedValueOnce(
+      theoryPreview({
+        theory: {
+          retrieval_status: 'ok',
+          degraded_reason: null,
+          excluded_count: 0,
+          omitted_due_to_budget: 0,
+          passages: [
+            {
+              handle: 'p1',
+              chunk_id: 'c1',
+              material_id: 'm1',
+              title: 'main.py',
+              safe_label: 'main.py:2',
+              locator: {
+                coordinate_space: 'source',
+                format_id: 'code',
+                revision_key: 'sha-1',
+                unit_key: 'code',
+                line_start: 2,
+                line_end: 3,
+              },
+              excerpt: 'code excerpt',
+              truncated: false,
+              verification_state: 'exact',
+              linked_nodes: [],
+              linked_concepts: [],
+            },
+            {
+              handle: 'p2',
+              chunk_id: 'c2',
+              material_id: 'm2',
+              title: 'analysis.ipynb',
+              safe_label: 'analysis.ipynb',
+              locator: {
+                coordinate_space: 'source',
+                format_id: 'notebook',
+                revision_key: 'sha-2',
+                unit_key: 'cell-0004',
+                line_start: 1,
+                line_end: 2,
+              },
+              excerpt: 'cell excerpt',
+              truncated: false,
+              verification_state: 'exact',
+              linked_nodes: [],
+              linked_concepts: [],
+            },
+            {
+              handle: 'p3',
+              chunk_id: 'chunk-3',
+              material_id: 'm3',
+              title: 'Notes',
+              safe_label: 'Notes',
+              locator: { coordinate_space: 'chunk', chunk_id: 'chunk-3' },
+              excerpt: 'legacy excerpt',
+              truncated: false,
+              verification_state: 'exact',
+              linked_nodes: [],
+              linked_concepts: [],
+            },
+          ],
+        },
+      }),
+    )
+    renderComposer({ initialIntent: 'theory' })
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(await screen.findByText('main.py:2@sha-1')).toBeInTheDocument()
+    expect(screen.getByText('analysis.ipynb#cell-0004')).toBeInTheDocument()
+    expect(screen.getByText('chunk · chunk chunk-3')).toBeInTheDocument()
+  })
 })

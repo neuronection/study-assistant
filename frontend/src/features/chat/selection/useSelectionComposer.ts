@@ -15,6 +15,7 @@ import {
   listCourses,
   previewEvidence,
   type ChatSession,
+  type EvidenceInput,
   type EvidencePreviewOut,
   type TurnIntent,
   type TurnMode,
@@ -29,6 +30,10 @@ import {
   sanitizeSelectionLabel,
   SELECTION_MAX_TEXT_BYTES,
 } from '@/lib/selectionLabel'
+import {
+  toSourceSelectionPayload,
+  type SourceSelectionRef,
+} from '@/lib/sourceLocator'
 import {
   SelectionSendTimeoutError,
   classifyPreviewFailure,
@@ -51,6 +56,7 @@ export interface SelectionComposerSource {
   courseId: string | null
   nodeId: string | null
   extractionVersion?: number | null
+  source?: SourceSelectionRef | null
 }
 
 export interface UseSelectionComposerOptions {
@@ -178,6 +184,17 @@ export function useSelectionComposer({
 
   const selectionOversized = isSelectionOversized(selectionText)
   const safeLabel = sanitizeSelectionLabel(source.title, DEFAULT_EVIDENCE_LABEL)
+  const sourceSelection = source.source ?? null
+
+  const buildSelectionInput = useCallback(
+    (textLabel: string): EvidenceInput => {
+      if (sourceSelection !== null) {
+        return toSourceSelectionPayload(sourceSelection)
+      }
+      return { kind: 'text', text: selectionText, label: textLabel }
+    },
+    [selectionText, sourceSelection],
+  )
 
   const courses = useQuery({
     queryKey: ['courses'],
@@ -403,6 +420,12 @@ export function useSelectionComposer({
     source.materialId,
     source.nodeId,
     source.title,
+    sourceSelection?.materialId,
+    sourceSelection?.revisionId,
+    sourceSelection?.revisionKey,
+    sourceSelection?.unitKey,
+    sourceSelection?.startByte,
+    sourceSelection?.endByte,
     selectionText,
     abandonRetry,
   ])
@@ -710,11 +733,7 @@ export function useSelectionComposer({
             chat_session_id: session.id,
             mode: useMode,
             intent: useIntent,
-            input: {
-              kind: 'text',
-              text: selectionText,
-              label: safeLabel,
-            },
+            input: buildSelectionInput(safeLabel),
             retention: 'excerpt',
             question,
             ...(useIntent === 'theory' && useExcluded.length > 0
@@ -798,10 +817,10 @@ export function useSelectionComposer({
       mode,
       nodeId,
       question,
+      buildSelectionInput,
       recoverStaleAttempt,
       safeLabel,
       selectionOversized,
-      selectionText,
       sessions,
       t,
     ],
@@ -964,6 +983,30 @@ export function useSelectionComposer({
     ) {
       return false
     }
+    if (sourceSelection !== null) {
+      if (preview.evidence.source !== 'source_selection') {
+        return false
+      }
+      if (
+        typeof preview.evidence.revision_key === 'string' &&
+        preview.evidence.revision_key !== sourceSelection.revisionKey
+      ) {
+        return false
+      }
+      const locator = preview.evidence.locator
+      if (locator !== null && locator !== undefined) {
+        if (
+          (typeof locator.unit_key === 'string' &&
+            locator.unit_key !== sourceSelection.unitKey) ||
+          (typeof locator.start_byte === 'number' &&
+            locator.start_byte !== sourceSelection.startByte) ||
+          (typeof locator.end_byte === 'number' &&
+            locator.end_byte !== sourceSelection.endByte)
+        ) {
+          return false
+        }
+      }
+    }
     if (mode === 'fresh') {
       const cached = freshSessionRef.current
       if (cached === null) {
@@ -1043,11 +1086,7 @@ export function useSelectionComposer({
       content: preview.question,
       mode: preview.mode as TurnMode,
       intent: preview.intent as TurnIntent,
-      input: {
-        kind: 'text',
-        text: selectionText,
-        label: preview.evidence.safe_label,
-      },
+      input: buildSelectionInput(preview.evidence.safe_label),
       retention: 'excerpt',
       approval_token: token,
       client_operation_id: operationIdRef.current,
@@ -1069,13 +1108,13 @@ export function useSelectionComposer({
     handleSendFailure(outcome, 1)
   }, [
     activePublicId,
+    buildSelectionInput,
     composerId,
     finishAccepted,
     handleSendFailure,
     phase,
     preview,
     previewEchoValid,
-    selectionText,
     sendSelectionTurn,
   ])
 

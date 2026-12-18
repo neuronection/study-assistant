@@ -22,6 +22,10 @@ import {
   sanitizeSelectionLabel,
   utf8ByteLength,
 } from '@/lib/selectionLabel'
+import {
+  toSourceSelectionPayload,
+  type SourceSelectionRef,
+} from '@/lib/sourceLocator'
 import { classifyManualFailure, selectionErrorKey } from './selectionErrors'
 
 export interface ManualCardSource {
@@ -30,6 +34,7 @@ export interface ManualCardSource {
   courseId?: string | null
   nodeId?: string | null
   extractionVersion?: number | null
+  source?: SourceSelectionRef | null
 }
 
 type Phase =
@@ -109,6 +114,7 @@ export function ManualCardDialog({
   const existingEvidenceLabel = existingEvidence?.safe_label ?? null
   const sourceNodeId = source?.nodeId ?? null
   const sourceTitle = source?.title ?? null
+  const sourceSelection = source?.source ?? null
 
   useEffect(() => {
     if (!open) {
@@ -234,12 +240,20 @@ export function ManualCardDialog({
       return evidenceId
     }
     try {
-      const created = await createEvidence({
-        text,
-        label,
-        retention,
-        client_operation_id: clientOperationId,
-      })
+      const created = await createEvidence(
+        sourceSelection !== null
+          ? {
+              source_selection: toSourceSelectionPayload(sourceSelection),
+              retention,
+              client_operation_id: clientOperationId,
+            }
+          : {
+              text,
+              label,
+              retention,
+              client_operation_id: clientOperationId,
+            },
+      )
       setEvidenceId(created.id)
       return created.id
     } catch (error) {
@@ -319,12 +333,20 @@ export function ManualCardDialog({
     }
     setProvenanceBusy(true)
     try {
-      const created = await createEvidence({
-        text,
-        label,
-        retention,
-        client_operation_id: clientOperationId,
-      })
+      const created = await createEvidence(
+        sourceSelection !== null
+          ? {
+              source_selection: toSourceSelectionPayload(sourceSelection),
+              retention,
+              client_operation_id: clientOperationId,
+            }
+          : {
+              text,
+              label,
+              retention,
+              client_operation_id: clientOperationId,
+            },
+      )
       setEvidenceId(created.id)
       setProvenanceSaved(true)
       setErrorCode(null)

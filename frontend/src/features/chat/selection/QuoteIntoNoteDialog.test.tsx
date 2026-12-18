@@ -64,6 +64,40 @@ describe('QuoteIntoNoteDialog', () => {
     createNote.mockResolvedValue({ id: 'note-1', title: 'Quote — Limits notes' })
   })
 
+  test('source selections send source_selection to evidence API without client text or label', async () => {
+    renderDialog({
+      source: {
+        ...SOURCE,
+        materialId: 'm1',
+        source: {
+          materialId: 'm1',
+          revisionId: 'rev-1',
+          revisionKey: 'sha-1',
+          unitKey: 'code',
+          startByte: 6,
+          endByte: 10,
+        },
+      },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Insert quote' }))
+    await waitFor(() => expect(createEvidence).toHaveBeenCalledTimes(1))
+    expect(createEvidence).toHaveBeenCalledWith({
+      source_selection: {
+        kind: 'source_selection',
+        material_id: 'm1',
+        revision_id: 'rev-1',
+        unit_key: 'code',
+        start_byte: 6,
+        end_byte: 10,
+      },
+      retention: 'excerpt',
+      client_operation_id: expect.stringMatching(/^sel-/),
+    })
+    const body = createEvidence.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(body).not.toHaveProperty('text')
+    expect(body).not.toHaveProperty('label')
+  })
+
   test('open-note flow creates evidence, links it then inserts the quote once', async () => {
     const { onInsertQuote, client } = renderDialog()
     const invalidate = vi.spyOn(client, 'invalidateQueries')

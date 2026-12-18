@@ -1,21 +1,33 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { apiFetch, blobUrl, getMaterial } from '@/lib/api'
+import { isSourceMaterial, isTextMaterial } from './textMaterial'
 
-export function OriginalView({ materialId }: { materialId: string }) {
+const LazySourceView = lazy(() =>
+  import('@/features/source/SourceView').then((module) => ({
+    default: module.SourceView,
+  })),
+)
+
+export function OriginalView({
+  materialId,
+  materialTitle,
+  courseId,
+}: {
+  materialId: string
+  materialTitle?: string
+  courseId?: string | null
+}) {
   const { t } = useTranslation()
   const { data } = useQuery({
     queryKey: ['material', materialId],
     queryFn: () => getMaterial(materialId),
   })
   const material = data?.material
-  const isText =
-    material !== undefined &&
-    (material.mime?.startsWith('text/') ||
-      material.kind === 'txt' ||
-      material.kind === 'md')
+  const isSource = material !== undefined && isSourceMaterial(material)
+  const isText = material !== undefined && isTextMaterial(material)
   const text = useQuery({
     queryKey: ['material-text', materialId, material?.blob_sha ?? ''],
     queryFn: async () => {
@@ -64,6 +76,21 @@ export function OriginalView({ materialId }: { materialId: string }) {
     }
   }, [pdfSha])
 
+  if (isSource && material) {
+    return (
+      <Suspense
+        fallback={
+          <p className="text-muted-foreground text-sm">{t('source.loading')}</p>
+        }
+      >
+        <LazySourceView
+          materialId={materialId}
+          materialTitle={materialTitle ?? material.title}
+          courseId={courseId ?? material.course_id ?? null}
+        />
+      </Suspense>
+    )
+  }
   if (!material?.blob_sha) {
     return (
       <p className="text-muted-foreground text-sm">{t('library.noOriginal')}</p>

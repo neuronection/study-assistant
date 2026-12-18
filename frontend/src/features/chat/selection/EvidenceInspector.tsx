@@ -12,12 +12,18 @@ import {
 import {
   ApiError,
   getEvidence,
+  getSourceSummary,
   isAbortError,
   normalizeEvidenceError,
   updateEvidenceRetention,
   type EvidenceLinkOut,
   type EvidenceOut,
 } from '@/lib/api'
+import {
+  formatEvidenceLocator,
+  isLegacyLocator,
+  isSourceLocator,
+} from '@/lib/sourceLocator'
 import {
   failClosedEvidence,
   failClosedEvidenceCaches,
@@ -79,23 +85,78 @@ function isAmbiguousRetentionFailure(error: ApiError): boolean {
 }
 
 function locatorText(evidence: EvidenceOut): string | null {
+  return formatEvidenceLocator(evidence.locator, {
+    label: evidence.safe_label,
+  })
+}
+
+type ChipSourceState = 'legacy' | 'stale' | 'missing' | 'current' | null
+
+function useSourceChipState(evidence: EvidenceOut): ChipSourceState {
   const locator = evidence.locator
-  if (locator === null || locator === undefined) {
+  const legacy =
+    locator !== null &&
+    locator !== undefined &&
+    evidence.locator_schema_version !== 2 &&
+    isLegacyLocator(locator)
+  const isV2 =
+    evidence.locator_schema_version === 2 &&
+    isSourceLocator(locator) &&
+    typeof evidence.material_id === 'string' &&
+    evidence.material_id.length > 0
+  const query = useQuery({
+    queryKey: ['source-summary', evidence.material_id ?? ''],
+    queryFn: () => getSourceSummary(evidence.material_id as string),
+    enabled: isV2,
+    retry: false,
+    staleTime: 30000,
+  })
+  if (legacy) {
+    return 'legacy'
+  }
+  if (!isV2) {
     return null
   }
-  const parts: string[] = []
-  if (typeof locator.coordinate_space === 'string') {
-    parts.push(locator.coordinate_space)
+  if (query.isError) {
+    const error = query.error
+    if (
+      error instanceof ApiError &&
+      (error.status === 404 ||
+        error.code === 'material_not_found' ||
+        error.code === 'source_not_found')
+    ) {
+      return 'missing'
+    }
+    return null
   }
-  if (typeof locator.chunk_id === 'string') parts.push(`chunk ${locator.chunk_id}`)
-  if (typeof locator.page === 'number') parts.push(`p. ${locator.page}`)
-  if (typeof locator.line === 'number') parts.push(`line ${locator.line}`)
-  if (typeof locator.cell === 'string') parts.push(`cell ${locator.cell}`)
-  if (typeof locator.char_start === 'number') {
-    parts.push(`chars ${locator.char_start}–${locator.char_end ?? locator.char_start}`)
+  const summary = query.data
+  if (summary === undefined) {
+    return null
   }
-  if (typeof locator.unit_key === 'string') parts.push(locator.unit_key)
-  return parts.length > 0 ? parts.join(' · ') : null
+  if (
+    evidence.revision_id !== null &&
+    evidence.revision_id !== undefined &&
+    summary.revision_id !== evidence.revision_id
+  ) {
+    return 'stale'
+  }
+  if (
+    locator !== null &&
+    locator !== undefined &&
+    typeof locator.revision_key === 'string' &&
+    locator.revision_key.length > 0 &&
+    summary.revision_key !== locator.revision_key
+  ) {
+    return 'stale'
+  }
+  return 'current'
+}
+
+function sourceStateKey(state: ChipSourceState): string | null {
+  if (state === 'legacy') return 'chat.evidence.legacyLocator'
+  if (state === 'stale') return 'chat.evidence.chipStale'
+  if (state === 'missing') return 'chat.evidence.chipMissing'
+  return null
 }
 
 function previewQuote(evidence: EvidenceOut): {
@@ -113,6 +174,39 @@ function previewQuote(evidence: EvidenceOut): {
   return { text: bounded.text, truncated: bounded.truncated }
 }
 
+function EvidenceChip({
+  link,
+  onOpen,
+}: {
+  link: EvidenceLinkOut
+  onOpen: () => void
+}) {
+  const { t } = useTranslation()
+  const status = useSourceChipState(link.evidence)
+  const statusKey = sourceStateKey(status)
+  const baseLabel = t('chat.evidence.chipLabel', {
+    handle: link.handle,
+    label: link.evidence.safe_label,
+  })
+  return (
+    <button
+      type="button"
+      className="bg-subtle text-muted-foreground hover:text-foreground focus-visible:outline-ring inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] focus-visible:outline-2"
+      aria-label={statusKey !== null ? `${baseLabel} — ${t(statusKey)}` : baseLabel}
+      onClick={onOpen}
+    >
+      <span className="font-medium">{link.handle}</span>
+      <span aria-hidden> · </span>
+      <span>{link.evidence.safe_label}</span>
+      {statusKey !== null ? (
+        <span className="border-border text-muted-foreground rounded-full border px-1 text-[10px]">
+          {t(statusKey)}
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
 export function EvidenceChips({
   links,
   allowMakeCard = true,
@@ -124,7 +218,6 @@ export function EvidenceChips({
   ariaLabel?: string
   testId?: string
 }) {
-  const { t } = useTranslation()
   const [overrides, setOverrides] = useState<Record<string, EvidenceOut>>({})
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const [activeSnapshot, setActiveSnapshot] = useState<EvidenceLinkOut | null>(
@@ -194,32 +287,20 @@ export function EvidenceChips({
         aria-label={ariaLabel}
         data-testid={testId}
       >
-        {renderedLinks.map((link) => {
-          const key = `${link.handle}:${link.evidence.id}`
-          return (
-            <button
-              key={key}
-              type="button"
-              className="bg-subtle text-muted-foreground hover:text-foreground focus-visible:outline-ring rounded-full px-2 py-0.5 text-[11px] focus-visible:outline-2"
-              aria-label={t('chat.evidence.chipLabel', {
+        {renderedLinks.map((link) => (
+          <EvidenceChip
+            key={`${link.handle}:${link.evidence.id}`}
+            link={link}
+            onOpen={() => {
+              setActiveKey(`${link.handle}:${link.evidence.id}`)
+              setActiveSnapshot({
                 handle: link.handle,
-                label: link.evidence.safe_label,
-              })}
-              onClick={() => {
-                setActiveKey(key)
-                setActiveSnapshot({
-                  handle: link.handle,
-                  ordinal: link.ordinal,
-                  evidence: failClosedEvidence(link.evidence),
-                })
-              }}
-            >
-              <span className="font-medium">{link.handle}</span>
-              <span aria-hidden> · </span>
-              <span>{link.evidence.safe_label}</span>
-            </button>
-          )
-        })}
+                ordinal: link.ordinal,
+                evidence: failClosedEvidence(link.evidence),
+              })
+            }}
+          />
+        ))}
       </div>
       {activeLink !== null ? (
         <EvidenceInspectorDialog
@@ -276,6 +357,8 @@ export function EvidenceInspectorDialog({
   const activeRequestRef = useRef<AbortController | null>(null)
   const evidenceIdRef = useRef(link.evidence.id)
   const [evidence, setEvidence] = useState<EvidenceOut>(link.evidence)
+  const sourceChipState = useSourceChipState(evidence)
+  const sourceChipKey = sourceStateKey(sourceChipState)
   const [loadFull, setLoadFull] = useState(false)
   const [copied, setCopied] = useState(false)
   const [makeCardOpen, setMakeCardOpen] = useState(false)
@@ -796,6 +879,11 @@ export function EvidenceInspectorDialog({
             </span>{' '}
             <span>{locator ?? t('chat.evidence.noLocator')}</span>
           </p>
+          {sourceChipKey !== null ? (
+            <p role="status" className="text-warning text-[11px]">
+              {t(sourceChipKey)}
+            </p>
+          ) : null}
         </div>
         <div className="bg-subtle border-border rounded-md border p-2">
           {fullLoaded ? (

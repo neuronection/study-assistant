@@ -9,8 +9,28 @@ import {
 type Schemas = components['schemas']
 
 export type EvidenceOut = Schemas['EvidenceOut']
+export type EvidenceLocator = Schemas['EvidenceLocator']
 export type EvidenceRetention = Schemas['EvidenceRetention']
-export type EvidenceInput = Schemas['EvidenceTextInput'] | Schemas['EvidenceIdInput']
+export type SourceSelectionInput = Schemas['SourceSelectionInput']
+export type EvidenceInput =
+  | Schemas['EvidenceTextInput']
+  | Schemas['EvidenceIdInput']
+  | SourceSelectionInput
+type EvidenceCreateInput =
+  | {
+      text: string
+      source_selection?: never
+      label?: string | null
+      retention?: EvidenceRetention
+      client_operation_id?: string | null
+    }
+  | {
+      source_selection: SourceSelectionInput
+      text?: never
+      label?: never
+      retention?: EvidenceRetention
+      client_operation_id?: string | null
+    }
 export type EvidencePreviewIn = Schemas['EvidencePreviewIn']
 export type EvidencePreviewOut = Schemas['EvidencePreviewOut']
 export type TheoryPreviewOut = Schemas['TheoryPreviewOut']
@@ -56,6 +76,9 @@ function stringDetailCode(
     if (lower.includes('course') && lower.includes('required')) {
       return 'theory_course_required'
     }
+    if (lower.includes('invalid_source_range') || lower.includes('source range')) {
+      return 'invalid_source_range'
+    }
     return 'validation_error'
   }
   if (status === 404) {
@@ -74,6 +97,13 @@ function stringDetailCode(
     return 'evidence_not_found'
   }
   if (status === 409) {
+    if (
+      lower.includes('source_revision_stale') ||
+      lower.includes('source revision') ||
+      lower.includes('source changed')
+    ) {
+      return 'source_revision_stale'
+    }
     if (lower.includes('upgrade')) {
       return 'retention_upgrade_forbidden'
     }
@@ -188,25 +218,30 @@ export function normalizeEvidenceError(
   return new ApiError('network_error', 0, null, { code: 'network_error' })
 }
 
-export async function createEvidence(body: {
-  text: string
-  label?: string | null
-  retention?: EvidenceRetention
-  client_operation_id?: string | null
-}): Promise<EvidenceOut> {
+export async function createEvidence(body: EvidenceCreateInput): Promise<EvidenceOut> {
   let response: Response
   try {
+    const payload =
+      body.source_selection !== undefined
+        ? {
+            source_selection: body.source_selection,
+            retention: body.retention ?? 'excerpt',
+            ...(body.client_operation_id !== undefined
+              ? { client_operation_id: body.client_operation_id }
+              : {}),
+          }
+        : {
+            text: body.text,
+            ...(body.label !== undefined ? { label: body.label } : {}),
+            retention: body.retention ?? 'excerpt',
+            ...(body.client_operation_id !== undefined
+              ? { client_operation_id: body.client_operation_id }
+              : {}),
+          }
     response = await apiFetch('/api/v1/evidence', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: body.text,
-        ...(body.label !== undefined ? { label: body.label } : {}),
-        retention: body.retention ?? 'excerpt',
-        ...(body.client_operation_id !== undefined
-          ? { client_operation_id: body.client_operation_id }
-          : {}),
-      }),
+      body: JSON.stringify(payload),
     })
   } catch (error) {
     throw normalizeEvidenceError(error, 'evidence')

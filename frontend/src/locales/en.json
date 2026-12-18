@@ -698,7 +698,10 @@
       "confirmRedactedIrreversible": "Redaction cannot be undone. The stored quote, quote MAC, verification data and source locator are cleared from the active record. The source label and target links are kept. Backups, exports, trash snapshots, independent copies, OS screenshots/recording and clipboard capture are not erased or prevented.",
       "refreshEvidence": "Refresh evidence",
       "refreshingEvidence": "Refreshing evidence…",
-      "evidenceRefreshed": "Evidence refreshed."
+      "evidenceRefreshed": "Evidence refreshed.",
+      "legacyLocator": "Legacy locator (unresolved)",
+      "chipStale": "Source changed",
+      "chipMissing": "Source missing"
     },
     "selection": {
       "freshSessionTitle": "Selection chat",
@@ -889,8 +892,18 @@
         "server_error": "Server error — the outcome is unknown. Retry to check safely.",
         "invalid_response": "Unexpected server response — the outcome is unknown.",
         "gateway_error": "Gateway error — the outcome is unknown. Retry to check safely.",
-        "generic": "Something went wrong. Try again."
-      }
+        "generic": "Something went wrong. Try again.",
+        "source_revision_stale": "The source changed since this selection. Reload the current source and select again.",
+        "invalid_source_range": "The selected source range is not valid. Select the text again.",
+        "source_not_found": "This source is no longer available.",
+        "material_not_found": "This material is no longer available.",
+        "invalid_cursor": "The source page could not be loaded. Reload the source.",
+        "projection_busy": "The source is still being prepared. Try again in a moment."
+      },
+      "sourceChanged": "Source changed",
+      "reloadSource": "Reload current source",
+      "previewServerQuote": "Server-resolved excerpt",
+      "previewLocator": "Locator: {{locator}}"
     }
   },
   "courses": {
@@ -1300,7 +1313,13 @@
       "tooLarge": "Selection is too large — choose at most {{max}} bytes.",
       "useSelected": "Use selected text",
       "surfaceHint": "Read-only extracted text. Press Menu or Shift+F10 for selection actions, or choose Select with keyboard."
-    }
+    },
+    "tab_source": "Source",
+    "readOnlyBadge": "Read-only · Study view",
+    "openInVsCode": "Open in VS Code",
+    "openInJupyter": "Open in Jupyter",
+    "editorUnavailableCode": "Local-only action — this Study view does not connect to VS Code or run local tools.",
+    "editorUnavailableNotebook": "Local-only action — this Study view does not connect to Jupyter or run notebooks."
   },
   "home": {
     "title": "Today",
@@ -4844,5 +4863,70 @@
     "library": "Select a file to open it beside your notes; drag the divider to resize the split view.",
     "review": "Rate with 1–4 or Space. The schedule updates after every answer.",
     "practice": "Switch segments to move between question sets, flashcards and mock papers."
+  },
+  "source": {
+    "regionLabel": "Read-only source view",
+    "codeTextLabel": "Source code text",
+    "summary": "{{format}} · {{lines}} lines · Read-only",
+    "loading": "Loading source…",
+    "loadingSlices": "Loading source text…",
+    "pending": "Preparing the source projection…",
+    "busy": "The source is still being prepared. Try again in a moment.",
+    "disabled": "This source format is disabled on this server.",
+    "notFound": "This source is not available.",
+    "offline": "The source could not be loaded. Check your connection and try again.",
+    "error": "The source could not be loaded.",
+    "retry": "Retry",
+    "unsupportedFormat": "This source format is not supported in this viewer.",
+    "notebookUnavailable": "Notebook preview is not available in this build.",
+    "empty": "This source is empty.",
+    "refusedTitle": "This source cannot be shown",
+    "selectionHelp": "Read-only source text. Select text or use the keyboard selection dialog.",
+    "invalidRange": "That selection splits a line break and cannot be saved. Select whole characters.",
+    "selectionInvalid": "This selection is not valid for the source.",
+    "selectionTooLarge": "This selection is too large — the limit is {{max}} bytes.",
+    "keyboardButton": "Select with keyboard",
+    "rangeAnnouncement": "Selected lines {{startLine}} to {{endLine}} · {{bytes}} bytes · Read-only",
+    "formats": {
+      "code": "Code",
+      "notebook": "Notebook"
+    },
+    "keyboard": {
+      "title": "Select source with keyboard",
+      "description": "{{format}} · {{lines}} lines · Read-only. Choose a line range or a unique substring from this source.",
+      "modeLabel": "Selection mode",
+      "modeLines": "Line range",
+      "modeSubstring": "Unique substring",
+      "startLine": "Start line",
+      "endLine": "End line",
+      "substringLabel": "Text to select",
+      "substringPlaceholder": "Enter text that appears exactly once",
+      "boundsError": "Enter line numbers between 1 and {{max}}.",
+      "orderError": "End line must be at or after the start line.",
+      "notFoundError": "That text does not appear in this source.",
+      "notUniqueError": "That text appears more than once. Enter a longer unique substring.",
+      "emptySelection": "Choose a non-empty selection.",
+      "rangeSummary": "Lines {{startLine}}–{{endLine}} · {{bytes}} bytes · Read-only",
+      "substringSummary": "Line {{line}} · {{bytes}} bytes · Read-only",
+      "noSelection": "No valid selection yet.",
+      "useSelection": "Use selection",
+      "cancel": "Cancel"
+    },
+    "refusals": {
+      "unsupported_format": "This source format is not supported.",
+      "file_too_large": "This file is too large to show in Study view.",
+      "binary_or_undecodable": "This file is not readable as UTF-8 text.",
+      "unsafe_text": "This file contains characters that cannot be shown safely.",
+      "malformed_notebook": "This notebook could not be read safely.",
+      "duplicate_key": "This source contains duplicate JSON keys.",
+      "depth_exceeded": "This source is nested too deeply to read safely.",
+      "too_many_cells": "This notebook has too many cells to show.",
+      "cell_too_large": "A notebook cell is too large to show.",
+      "line_index_exceeded": "This file has too many lines to show.",
+      "projected_too_large": "This source is too large to show.",
+      "notebook_timeout": "Reading this notebook timed out.",
+      "projection_failed": "This source could not be projected.",
+      "generic": "This source cannot be shown."
+    }
   }
 }

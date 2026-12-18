@@ -12,13 +12,13 @@ import { getMaterial } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
 import { listCourses } from '@/lib/api'
 import { useOriginBack } from '@/lib/origin'
+import { defaultMaterialTab, isSourceMaterial } from './textMaterial'
 
 export function MaterialDetailPage() {
   const { t } = useTranslation()
   const { materialId } = useParams({ from: '/library/$materialId' })
   const { tab, from } = useSearch({ from: '/library/$materialId' })
   const navigate = useNavigate()
-  const activeTab = DETAIL_TABS.includes(tab as DetailTab) ? (tab as DetailTab) : 'extraction'
 
   const detail = useQuery({
     queryKey: ['material', materialId],
@@ -26,6 +26,13 @@ export function MaterialDetailPage() {
   })
   const courses = useQuery({ queryKey: ['courses'], queryFn: listCourses })
   const material = detail.data?.material
+  const sourceMaterial = material !== undefined && isSourceMaterial(material)
+  const requestedTab = DETAIL_TABS.includes(tab as DetailTab)
+    ? (tab as DetailTab)
+    : null
+  const activeTab: DetailTab = sourceMaterial
+    ? 'source'
+    : (requestedTab ?? defaultMaterialTab(material))
   const course = (courses.data ?? []).find((entry) => entry.id === material?.course_id)
 
   const goBack = useOriginBack(from, '/library')

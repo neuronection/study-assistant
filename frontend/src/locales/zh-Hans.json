@@ -331,7 +331,13 @@
       "tooLarge": "所选内容过大 — 最多选择 {{max}} 字节。",
       "useSelected": "使用所选文本",
       "surfaceHint": "只读提取文本。按 Menu 或 Shift+F10 打开选择操作，或选择“用键盘选择”。"
-    }
+    },
+    "tab_source": "源码",
+    "readOnlyBadge": "只读 · 学习视图",
+    "openInVsCode": "在 VS Code 中打开",
+    "openInJupyter": "在 Jupyter 中打开",
+    "editorUnavailableCode": "仅限本地操作 — 此学习视图不会连接 VS Code，也不会运行本地工具。",
+    "editorUnavailableNotebook": "仅限本地操作 — 此学习视图不会连接 Jupyter，也不会运行笔记本。"
   },
   "materialPicker": {
     "add_other": "添加 {{count}} 份资料",
@@ -3489,7 +3495,10 @@
       "confirmRedactedIrreversible": "脱敏无法撤销。已存储的引文、引文 MAC、验证数据和来源定位信息将从活动记录中清除。来源标签和目标链接会保留。备份、导出、回收站快照、独立副本、操作系统截图/录屏以及剪贴板捕获不会被删除或阻止。",
       "refreshEvidence": "刷新证据",
       "refreshingEvidence": "正在刷新证据…",
-      "evidenceRefreshed": "证据已刷新。"
+      "evidenceRefreshed": "证据已刷新。",
+      "legacyLocator": "旧版定位（未解析）",
+      "chipStale": "源码已更改",
+      "chipMissing": "源码缺失"
     },
     "selection": {
       "freshSessionTitle": "选择对话",
@@ -3679,8 +3688,18 @@
         "server_error": "服务器错误——结果未知。请重试以安全确认。",
         "invalid_response": "服务器响应异常——结果未知。",
         "gateway_error": "网关错误——结果未知。请重试以安全确认。",
-        "generic": "发生错误，请重试。"
-      }
+        "generic": "发生错误，请重试。",
+        "source_revision_stale": "自此次选择后源码已更改。请重新加载当前源码并重新选择。",
+        "invalid_source_range": "所选源码范围无效。请重新选择文本。",
+        "source_not_found": "此源码已不可用。",
+        "material_not_found": "此材料已不可用。",
+        "invalid_cursor": "无法加载源码页。请重新加载源码。",
+        "projection_busy": "源码仍在准备中。请稍后重试。"
+      },
+      "sourceChanged": "源码已更改",
+      "reloadSource": "重新加载当前源码",
+      "previewServerQuote": "服务器解析的摘录",
+      "previewLocator": "定位：{{locator}}"
     }
   },
   "captureInbox": {
@@ -4749,5 +4768,70 @@
     "library": "选择文件即可在笔记旁打开；拖动分隔线可调整两侧窗格的大小。",
     "review": "按 1–4 数字键或空格键评分。每次作答后，复习计划都会更新。",
     "practice": "选择相应分区，即可查看题组、卡片或模拟试卷。"
+  },
+  "source": {
+    "regionLabel": "只读源码视图",
+    "codeTextLabel": "源代码文本",
+    "summary": "{{format}} · {{lines}} 行 · 只读",
+    "loading": "正在加载源码…",
+    "loadingSlices": "正在加载源码文本…",
+    "pending": "正在准备源码投影…",
+    "busy": "源码仍在准备中。请稍后重试。",
+    "disabled": "此服务器已禁用该源码格式。",
+    "notFound": "此源码不可用。",
+    "offline": "无法加载源码。请检查连接并重试。",
+    "error": "无法加载源码。",
+    "retry": "重试",
+    "unsupportedFormat": "此查看器不支持该源码格式。",
+    "notebookUnavailable": "此版本不提供笔记本预览。",
+    "empty": "此源码为空。",
+    "refusedTitle": "无法显示此源码",
+    "selectionHelp": "只读源码文本。请选择文本或使用键盘选择对话框。",
+    "invalidRange": "该选择分割了换行符，无法保存。请选择完整字符。",
+    "selectionInvalid": "该选择对此源码无效。",
+    "selectionTooLarge": "该选择过大 — 上限为 {{max}} 字节。",
+    "keyboardButton": "使用键盘选择",
+    "rangeAnnouncement": "已选择第 {{startLine}} 至 {{endLine}} 行 · {{bytes}} 字节 · 只读",
+    "formats": {
+      "code": "代码",
+      "notebook": "笔记本"
+    },
+    "keyboard": {
+      "title": "使用键盘选择源码",
+      "description": "{{format}} · {{lines}} 行 · 只读。请从此源码中选择行范围或唯一子串。",
+      "modeLabel": "选择模式",
+      "modeLines": "行范围",
+      "modeSubstring": "唯一子串",
+      "startLine": "起始行",
+      "endLine": "结束行",
+      "substringLabel": "要选择的文本",
+      "substringPlaceholder": "输入仅出现一次的文本",
+      "boundsError": "请输入 1 到 {{max}} 之间的行号。",
+      "orderError": "结束行必须不早于起始行。",
+      "notFoundError": "此源码中未找到该文本。",
+      "notUniqueError": "该文本出现多次。请输入更长的唯一子串。",
+      "emptySelection": "请选择非空范围。",
+      "rangeSummary": "第 {{startLine}}–{{endLine}} 行 · {{bytes}} 字节 · 只读",
+      "substringSummary": "第 {{line}} 行 · {{bytes}} 字节 · 只读",
+      "noSelection": "尚无有效选择。",
+      "useSelection": "使用选择",
+      "cancel": "取消"
+    },
+    "refusals": {
+      "unsupported_format": "不支持该源码格式。",
+      "file_too_large": "该文件过大，无法在学习视图中显示。",
+      "binary_or_undecodable": "该文件无法作为 UTF-8 文本读取。",
+      "unsafe_text": "该文件包含无法安全显示的字符。",
+      "malformed_notebook": "无法安全读取此笔记本。",
+      "duplicate_key": "此源码包含重复的 JSON 键。",
+      "depth_exceeded": "此源码嵌套过深，无法安全读取。",
+      "too_many_cells": "此笔记本单元格过多。",
+      "cell_too_large": "某个笔记本单元格过大。",
+      "line_index_exceeded": "该文件行数过多。",
+      "projected_too_large": "此源码过大，无法显示。",
+      "notebook_timeout": "读取此笔记本超时。",
+      "projection_failed": "无法投影此源码。",
+      "generic": "无法显示此源码。"
+    }
   }
 }

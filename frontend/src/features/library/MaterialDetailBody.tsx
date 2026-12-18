@@ -16,7 +16,7 @@ import {
   Star,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { InfoButton } from '@/components/ui/InfoButton'
@@ -50,27 +50,20 @@ import { OriginalView } from './OriginalView'
 import { RawTextView } from './RawTextView'
 import { StudyStateMenu, type StudyStatus } from './StudyStateMenu'
 import { ViewMenu } from './ViewMenu'
-import { isTextMaterial } from './textMaterial'
+import { isSourceMaterial, isTextMaterial } from './textMaterial'
+import { DETAIL_TABS, type DetailTab } from './textMaterial'
 import { MediaPlayer } from './MediaPlayer'
 import { StudyPaneHeader } from '@/components/layout/StudyPaneHeader'
 
-export type DetailTab =
-  | 'extraction'
-  | 'original'
-  | 'side-by-side'
-  | 'formatted'
-  | 'raw'
-  | 'description'
+export { DETAIL_TABS, type DetailTab }
 
-export const DETAIL_TABS: DetailTab[] = [
-  'extraction',
-  'original',
-  'side-by-side',
-  'formatted',
-  'raw',
-  'description',
-]
+const LazySourceView = lazy(() =>
+  import('@/features/source/SourceView').then((module) => ({
+    default: module.SourceView,
+  })),
+)
 
+const SOURCE_TABS: DetailTab[] = ['source']
 const TEXT_TABS: DetailTab[] = ['formatted', 'raw']
 const EXTRACTION_TABS: DetailTab[] = ['extraction', 'original', 'side-by-side']
 
@@ -184,13 +177,20 @@ export function MaterialDetailBody({
     rawStatus === 'reading' || rawStatus === 'studied' ? rawStatus : 'unread'
   const scopeNodeId =
     links.data?.find((link) => !link.is_course_level)?.node_id ?? links.data?.[0]?.node_id
+  const sourceMaterial = material !== undefined && isSourceMaterial(material)
   const textMaterial = material !== undefined && isTextMaterial(material)
-  const views = textMaterial ? TEXT_TABS : EXTRACTION_TABS
+  const views = sourceMaterial
+    ? SOURCE_TABS
+    : textMaterial
+      ? TEXT_TABS
+      : EXTRACTION_TABS
   const active: DetailTab = views.includes(activeTab)
     ? activeTab
-    : textMaterial
-      ? 'formatted'
-      : 'extraction'
+    : sourceMaterial
+      ? 'source'
+      : textMaterial
+        ? 'formatted'
+        : 'extraction'
 
   const setState = useMutation({
     mutationFn: (next: StudyStatus) => setStudyState(materialId, next),
@@ -373,6 +373,11 @@ export function MaterialDetailBody({
                 {t('library.linkChip')}
               </span>
             ) : null}
+            {sourceMaterial ? (
+              <span className="bg-subtle text-muted-foreground rounded-full px-2 py-0.5 text-[11px]">
+                {t('library.readOnlyBadge')}
+              </span>
+            ) : null}
             {course ? (
               <span className="bg-subtle text-muted-foreground rounded-full px-2 py-0.5 text-[11px]">
                 {course.title}
@@ -492,6 +497,34 @@ export function MaterialDetailBody({
         }
         primary={
           <>
+            {sourceMaterial ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled
+                  aria-describedby="source-editor-unavailable"
+                  title={t(
+                    material.kind === 'notebook'
+                      ? 'library.editorUnavailableNotebook'
+                      : 'library.editorUnavailableCode'
+                  )}
+                >
+                  {t(
+                    material.kind === 'notebook'
+                      ? 'library.openInJupyter'
+                      : 'library.openInVsCode'
+                  )}
+                </Button>
+                <span id="source-editor-unavailable" className="sr-only">
+                  {t(
+                    material.kind === 'notebook'
+                      ? 'library.editorUnavailableNotebook'
+                      : 'library.editorUnavailableCode'
+                  )}
+                </span>
+              </>
+            ) : null}
             {detail.data?.extraction ? (
               <AskAiPopover
                 material={material}
@@ -704,6 +737,23 @@ export function MaterialDetailBody({
         {material.kind === 'audio' || material.kind === 'video' ? (
           <MediaPlayer materialId={materialId} />
         ) : null}
+        {active === 'source' ? (
+          <Suspense
+            fallback={
+              <p className="text-muted-foreground text-sm">{t('source.loading')}</p>
+            }
+          >
+            <LazySourceView
+              materialId={materialId}
+              materialTitle={material.title}
+              courseId={material.course_id ?? null}
+              nodeId={scopeNodeId ?? null}
+              noteId={noteId ?? null}
+              onQuoteSelection={onQuoteSelection}
+              quotePending={quotePending}
+            />
+          </Suspense>
+        ) : null}
         {active === 'extraction' || active === 'formatted' ? (
           <ExtractionView
             materialId={materialId}
@@ -713,7 +763,7 @@ export function MaterialDetailBody({
             quotePending={quotePending}
           />
         ) : null}
-        {active === 'original' ? <OriginalView materialId={materialId} /> : null}
+        {active === 'original' && !sourceMaterial ? <OriginalView materialId={materialId} /> : null}
         {active === 'raw' ? <RawTextView materialId={materialId} /> : null}
         {active === 'side-by-side' ? (
           <div className="grid grid-cols-2 gap-4">

@@ -696,5 +696,123 @@ describe('note evidence and chat send wrapper compatibility', () => {
       approval_token: 'tok',
       client_operation_id: 'sel-op',
     })
+
+    await sendSelectionTurn({
+      sessionId: 's1',
+      content: 'explain',
+      mode: 'fresh',
+      intent: 'ask',
+      input: {
+        kind: 'source_selection',
+        material_id: 'm1',
+        revision_id: 'rev-1',
+        unit_key: 'code',
+        start_byte: 6,
+        end_byte: 10,
+      },
+      retention: 'excerpt',
+      approval_token: 'tok2',
+      client_operation_id: 'sel-op-2',
+    })
+    body = JSON.parse(String((fetchMock.mock.calls[3] as unknown as [string, RequestInit])[1].body))
+    expect(body).toEqual({
+      content: 'explain',
+      mode: 'fresh',
+      intent: 'ask',
+      input: {
+        kind: 'source_selection',
+        material_id: 'm1',
+        revision_id: 'rev-1',
+        unit_key: 'code',
+        start_byte: 6,
+        end_byte: 10,
+      },
+      retention: 'excerpt',
+      approval_token: 'tok2',
+      client_operation_id: 'sel-op-2',
+    })
+  })
+
+  test('createEvidence sends source_selection without text or label and normalizes stale/range errors', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          id: 'ev-1',
+          evidence_kind: 'material',
+          safe_label: 'main.py:1',
+          retention: 'excerpt',
+          locator_schema_version: 2,
+          created_via: 'study_ui',
+          created_at: '2026-12-18T00:00:00Z',
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { detail: { code: 'source_revision_stale', message: 'stale' } },
+          409,
+        ),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { detail: { code: 'invalid_source_range', message: 'bad range' } },
+          422,
+        ),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    await createEvidence({
+      source_selection: {
+        kind: 'source_selection',
+        material_id: 'm1',
+        revision_id: 'rev-1',
+        unit_key: 'code',
+        start_byte: 6,
+        end_byte: 10,
+      },
+      retention: 'excerpt',
+      client_operation_id: 'sel-op',
+    })
+    const sent = JSON.parse(
+      String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body),
+    )
+    expect(sent).toEqual({
+      source_selection: {
+        kind: 'source_selection',
+        material_id: 'm1',
+        revision_id: 'rev-1',
+        unit_key: 'code',
+        start_byte: 6,
+        end_byte: 10,
+      },
+      retention: 'excerpt',
+      client_operation_id: 'sel-op',
+    })
+    expect(sent).not.toHaveProperty('text')
+    expect(sent).not.toHaveProperty('label')
+
+    await expect(
+      createEvidence({
+        source_selection: {
+          kind: 'source_selection',
+          material_id: 'm1',
+          revision_id: 'rev-1',
+          unit_key: 'code',
+          start_byte: 6,
+          end_byte: 10,
+        },
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'source_revision_stale' })
+    await expect(
+      createEvidence({
+        source_selection: {
+          kind: 'source_selection',
+          material_id: 'm1',
+          revision_id: 'rev-1',
+          unit_key: 'code',
+          start_byte: 6,
+          end_byte: 10,
+        },
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'invalid_source_range' })
   })
 })

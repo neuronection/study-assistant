@@ -18,6 +18,10 @@ import {
   sanitizeSelectionLabel,
   utf8ByteLength,
 } from '@/lib/selectionLabel'
+import {
+  toSourceSelectionPayload,
+  type SourceSelectionRef,
+} from '@/lib/sourceLocator'
 import { classifyManualFailure, selectionErrorKey } from './selectionErrors'
 
 export interface QuoteSource {
@@ -26,6 +30,7 @@ export interface QuoteSource {
   courseId: string | null
   nodeId?: string | null
   extractionVersion?: number | null
+  source?: SourceSelectionRef | null
 }
 
 export interface QuoteCloseResult {
@@ -166,6 +171,7 @@ export function QuoteIntoNoteDialog({
   }
 
   const label = sanitizeSelectionLabel(source.title, DEFAULT_EVIDENCE_LABEL)
+  const sourceSelection = source.source ?? null
   const bodyMd = formatSourceQuoteMarkdown(selectionText, {
     title: source.title,
     materialId: source.materialId,
@@ -229,12 +235,20 @@ export function QuoteIntoNoteDialog({
       return evidenceId
     }
     try {
-      const created = await createEvidence({
-        text: selectionText,
-        label,
-        retention,
-        client_operation_id: clientOperationId,
-      })
+      const created = await createEvidence(
+        sourceSelection !== null
+          ? {
+              source_selection: toSourceSelectionPayload(sourceSelection),
+              retention,
+              client_operation_id: clientOperationId,
+            }
+          : {
+              text: selectionText,
+              label,
+              retention,
+              client_operation_id: clientOperationId,
+            },
+      )
       setEvidenceId(created.id)
       return created.id
     } catch (error) {

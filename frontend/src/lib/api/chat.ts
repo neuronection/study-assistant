@@ -46,6 +46,24 @@ export interface SelectionTurnPayload {
   client_operation_id: string
 }
 
+export function cloneSelectionInput(input: EvidenceInput): EvidenceInput {
+  switch (input.kind) {
+    case 'source_selection':
+      return {
+        kind: 'source_selection',
+        material_id: input.material_id,
+        revision_id: input.revision_id,
+        unit_key: input.unit_key,
+        start_byte: input.start_byte,
+        end_byte: input.end_byte,
+      }
+    case 'evidence_id':
+      return { kind: 'evidence_id', evidence_id: input.evidence_id }
+    case 'text':
+      return { kind: 'text', text: input.text, label: input.label }
+  }
+}
+
 export interface SelectionTurnAccepted {
   user_message: ChatMessage
   job_id: string
@@ -242,7 +260,7 @@ export async function sendSelectionTurn(
   return sendChatMessage(payload.sessionId, payload.content, undefined, {
     mode: payload.mode,
     intent: payload.intent,
-    input: payload.input,
+    input: cloneSelectionInput(payload.input),
     retention: payload.retention,
     approval_token: payload.approval_token,
     client_operation_id: payload.client_operation_id,
