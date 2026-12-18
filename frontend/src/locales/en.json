@@ -879,7 +879,7 @@
         "theory_course_required": "Find theory requires a course.",
         "payload_too_large": "The request is too large.",
         "evidence_too_large": "The selection is too large to save.",
-        "feature_disabled": "Selection AI features are disabled on this server.",
+        "feature_disabled": "This feature is disabled on this server.",
         "unauthorized": "Your session expired. Sign in again.",
         "forbidden": "You do not have access to this action.",
         "request_failed": "The request failed. Try again.",

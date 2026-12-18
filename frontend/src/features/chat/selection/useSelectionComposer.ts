@@ -127,6 +127,34 @@ function sameSessionTarget(
   )
 }
 
+function sourcePreviewEchoMatches(
+  preview: EvidencePreviewOut,
+  source: SourceSelectionRef | null,
+): boolean {
+  if (source === null) {
+    return true
+  }
+  const evidence = preview.evidence
+  if (evidence.source !== 'source_selection') {
+    return false
+  }
+  if (evidence.revision_key !== source.revisionKey) {
+    return false
+  }
+  const locator = evidence.locator
+  if (locator === null || locator === undefined) {
+    return false
+  }
+  return (
+    locator.coordinate_space === 'source' &&
+    locator.revision_id === source.revisionId &&
+    locator.revision_key === source.revisionKey &&
+    locator.unit_key === source.unitKey &&
+    locator.start_byte === source.startByte &&
+    locator.end_byte === source.endByte
+  )
+}
+
 export function useSelectionComposer({
   open,
   selectionText,
@@ -759,7 +787,8 @@ export function useSelectionComposer({
             response.node_id ?? null,
             expectedNode,
             treeStateRef.current.rootId,
-          )
+          ) &&
+          sourcePreviewEchoMatches(response, sourceSelection)
         if (!echoMatches) {
           approvalTokenRef.current = null
           operationIdRef.current = null
@@ -822,6 +851,7 @@ export function useSelectionComposer({
       safeLabel,
       selectionOversized,
       sessions,
+      sourceSelection,
       t,
     ],
   )
@@ -983,29 +1013,8 @@ export function useSelectionComposer({
     ) {
       return false
     }
-    if (sourceSelection !== null) {
-      if (preview.evidence.source !== 'source_selection') {
-        return false
-      }
-      if (
-        typeof preview.evidence.revision_key === 'string' &&
-        preview.evidence.revision_key !== sourceSelection.revisionKey
-      ) {
-        return false
-      }
-      const locator = preview.evidence.locator
-      if (locator !== null && locator !== undefined) {
-        if (
-          (typeof locator.unit_key === 'string' &&
-            locator.unit_key !== sourceSelection.unitKey) ||
-          (typeof locator.start_byte === 'number' &&
-            locator.start_byte !== sourceSelection.startByte) ||
-          (typeof locator.end_byte === 'number' &&
-            locator.end_byte !== sourceSelection.endByte)
-        ) {
-          return false
-        }
-      }
+    if (!sourcePreviewEchoMatches(preview, sourceSelection)) {
+      return false
     }
     if (mode === 'fresh') {
       const cached = freshSessionRef.current

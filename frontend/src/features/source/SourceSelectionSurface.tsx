@@ -15,7 +15,10 @@ import { SelectionComposer } from '@/features/chat/selection/SelectionComposer'
 import { ManualCardDialog } from '@/features/chat/selection/ManualCardDialog'
 import { QuoteIntoNoteDialog } from '@/features/chat/selection/QuoteIntoNoteDialog'
 import type { SelectionComposerSource } from '@/features/chat/selection/useSelectionComposer'
-import { formatCopyReference } from '@/lib/selectionLabel'
+import {
+  SOURCE_SELECTION_MAX_BYTES,
+  formatCopyReference,
+} from '@/lib/selectionLabel'
 import {
   selectionRangeFromUtf16,
   type SourceMapping,
@@ -524,6 +527,10 @@ export function SourceSelectionSurface({
       )
       return
     }
+    if (mapped.range.oversized) {
+      setRangeInvalidKey('source.selectionTooLarge')
+      return
+    }
     setRangeInvalidKey(null)
     const selection = buildSelection(mapped.range)
     setActiveStored(selection)
@@ -599,7 +606,7 @@ export function SourceSelectionSurface({
       </div>
       {rangeInvalidKey !== null ? (
         <p role="alert" className="text-danger mt-1 text-xs">
-          {t(rangeInvalidKey)}
+          {t(rangeInvalidKey, { max: SOURCE_SELECTION_MAX_BYTES })}
         </p>
       ) : null}
       <div className="sr-only" role="status" aria-live="polite">

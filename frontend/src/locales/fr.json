@@ -3865,7 +3865,7 @@
         "theory_course_required": "Find theory exige un cours.",
         "payload_too_large": "La requête est trop volumineuse.",
         "evidence_too_large": "La sélection est trop volumineuse à enregistrer.",
-        "feature_disabled": "Les fonctions IA de sélection sont désactivées sur ce serveur.",
+        "feature_disabled": "Cette fonctionnalité est désactivée sur ce serveur.",
         "unauthorized": "Votre session a expiré. Reconnectez-vous.",
         "forbidden": "Vous n'avez pas accès à cette action.",
         "request_failed": "La requête a échoué. Réessayez.",

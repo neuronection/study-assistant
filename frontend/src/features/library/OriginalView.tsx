@@ -41,8 +41,9 @@ export function OriginalView({
   })
   const isPdf =
     material !== undefined &&
+    !isSource &&
     (material.mime === 'application/pdf' || material.kind === 'pdf')
-  const pdfSha = isPdf ? material?.blob_sha : undefined
+  const pdfSha = !isSource && isPdf ? material?.blob_sha : undefined
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [pdfError, setPdfError] = useState(false)
 

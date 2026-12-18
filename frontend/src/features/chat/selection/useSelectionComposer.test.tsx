@@ -42,6 +42,18 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
 }))
 
+const baseLocator = {
+  coordinate_space: 'source',
+  format_id: 'code',
+  revision_id: 'rev-1',
+  revision_key: 'sha-1',
+  unit_key: 'code',
+  start_byte: 6,
+  end_byte: 10,
+  line_start: 1,
+  line_end: 2,
+}
+
 const sourceRef: SourceSelectionRef = {
   materialId: 'm1',
   revisionId: 'rev-1',
@@ -79,16 +91,7 @@ function previewOut(overrides: Record<string, unknown> = {}) {
       quote_bytes: 4,
       revision_key: 'sha-1',
       source_digest: 'digest',
-      locator: {
-        coordinate_space: 'source',
-        format_id: 'code',
-        revision_key: 'sha-1',
-        unit_key: 'code',
-        start_byte: 6,
-        end_byte: 10,
-        line_start: 1,
-        line_end: 2,
-      },
+      locator: baseLocator,
     },
     budget: {
       max_text_bytes: 65536,
@@ -221,6 +224,7 @@ describe('useSelectionComposer source selections', () => {
           revision_key: 'sha-2',
           locator: {
             ...(previewOut().evidence as { locator: Record<string, unknown> }).locator,
+            revision_id: 'rev-2',
             revision_key: 'sha-2',
           },
         },
@@ -242,6 +246,41 @@ describe('useSelectionComposer source selections', () => {
     })
     await waitFor(() => expect(result.current.preview).toBeNull())
     expect(result.current.canSend).toBe(false)
+  })
+
+  test.each([
+    ['missing locator', { locator: null }],
+    ['non-source coordinate space', { locator: { ...baseLocator, coordinate_space: 'chunk' } }],
+    ['revision_id mismatch', { locator: { ...baseLocator, revision_id: 'rev-other' } }],
+    ['revision_key mismatch', { locator: { ...baseLocator, revision_key: 'sha-other' } }],
+    ['evidence revision_key mismatch', { revision_key: 'sha-other' }],
+    ['unit mismatch', { locator: { ...baseLocator, unit_key: 'other' } }],
+    ['start mismatch', { locator: { ...baseLocator, start_byte: 4 } }],
+    ['end mismatch', { locator: { ...baseLocator, end_byte: 12 } }],
+  ] as const)('rejects a source preview with %s and clears approval', async (_name, overrides) => {
+    previewEvidence.mockResolvedValueOnce(
+      previewOut({
+        evidence: {
+          ...previewOut().evidence,
+          ...overrides,
+        },
+      }),
+    )
+    const { result } = renderComposer()
+    await waitFor(() => expect(result.current.courseId).toBe('3'))
+    await act(async () => {
+      await result.current.runPreview()
+    })
+    expect(result.current.preview).toBeNull()
+    expect(result.current.canSend).toBe(false)
+    expect(result.current.previewError).toMatchObject({
+      kind: 'definitive',
+      code: 'validation_error',
+    })
+    await act(async () => {
+      await result.current.send()
+    })
+    expect(sendChatMessage).not.toHaveBeenCalled()
   })
 
   test('stale source revision preview surfaces source_revision_stale', async () => {

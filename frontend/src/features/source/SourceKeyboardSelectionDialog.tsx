@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { restoreDialogFocus, trapDialogTab } from '@/lib/dialogFocus'
+import { SOURCE_SELECTION_MAX_BYTES } from '@/lib/selectionLabel'
 import {
   lineRangeToUtf16,
   selectionRangeFromUtf16,
@@ -85,10 +86,14 @@ export function SourceKeyboardSelectionDialog({
         return {
           ok: false,
           errorKey:
-            range.reason === 'crlf_boundary'
+            range.reason === 'crlf_boundary' ||
+            range.reason === 'invalid_boundary'
               ? 'source.invalidRange'
               : 'source.keyboard.emptySelection',
         }
+      }
+      if (range.range.oversized) {
+        return { ok: false, errorKey: 'source.selectionTooLarge' }
       }
       return { ok: true, range: range.range }
     }
@@ -112,10 +117,14 @@ export function SourceKeyboardSelectionDialog({
       return {
         ok: false,
         errorKey:
-          range.reason === 'crlf_boundary'
+          range.reason === 'crlf_boundary' ||
+          range.reason === 'invalid_boundary'
             ? 'source.invalidRange'
             : 'source.keyboard.emptySelection',
       }
+    }
+    if (range.range.oversized) {
+      return { ok: false, errorKey: 'source.selectionTooLarge' }
     }
     return { ok: true, range: range.range }
   }, [endLine, mapping, mode, startLine, substring, touched])
@@ -270,7 +279,12 @@ export function SourceKeyboardSelectionDialog({
         )}
         {errorKey !== null ? (
           <p role="alert" className="text-danger text-xs">
-            {t(errorKey, { max: mapping.lineCount })}
+            {t(errorKey, {
+              max:
+                errorKey === 'source.selectionTooLarge'
+                  ? SOURCE_SELECTION_MAX_BYTES
+                  : mapping.lineCount,
+            })}
           </p>
         ) : null}
         <p className="text-muted-foreground text-xs" role="status" aria-live="polite">
@@ -282,17 +296,12 @@ export function SourceKeyboardSelectionDialog({
           </Button>
           <Button
             size="sm"
-            disabled={result === null || !result.ok || result.range.oversized}
+            disabled={result === null || !result.ok}
             onClick={useSelection}
           >
             {t('source.keyboard.useSelection')}
           </Button>
         </div>
-        {result !== null && result.ok && result.range.oversized ? (
-          <p role="alert" className="text-danger text-xs">
-            {t('source.selectionTooLarge', { max: 65536 })}
-          </p>
-        ) : null}
       </div>
     </div>
   )

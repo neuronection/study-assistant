@@ -865,7 +865,7 @@
         "theory_course_required": "Find theory erfordert einen Kurs.",
         "payload_too_large": "Die Anfrage ist zu groß.",
         "evidence_too_large": "Die Auswahl ist zu groß zum Speichern.",
-        "feature_disabled": "Auswahl-KI-Funktionen sind auf diesem Server deaktiviert.",
+        "feature_disabled": "Diese Funktion ist auf diesem Server deaktiviert.",
         "unauthorized": "Deine Sitzung ist abgelaufen. Melde dich erneut an.",
         "forbidden": "Du hast keinen Zugriff auf diese Aktion.",
         "request_failed": "Die Anfrage ist fehlgeschlagen. Versuche es erneut.",

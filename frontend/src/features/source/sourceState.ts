@@ -1,8 +1,137 @@
-import { ApiError, type SourceSummaryOut, type SourceUnitSummaryOut } from '@/lib/api'
+import {
+  ApiError,
+  getSourceSlice,
+  type SourceSliceOut,
+  type SourceSummaryOut,
+  type SourceUnitSummaryOut,
+} from '@/lib/api'
 import { SOURCE_SELECTION_MAX_BYTES } from '@/lib/selectionLabel'
 
 export const SOURCE_SLICE_MAX_BYTES = SOURCE_SELECTION_MAX_BYTES
 export const SOURCE_SLICE_DEFAULT_BYTES = 16384
+export const SOURCE_SLICE_MAX_PAGES = 64
+export const SOURCE_SLICE_BOUNDARY_ADJUSTMENT = 4
+
+export type SourceSliceFetcher = (
+  materialId: string,
+  unitKey: string,
+  params: { start?: number; count?: number },
+  options?: { signal?: AbortSignal },
+) => Promise<SourceSliceOut>
+
+export function isInvalidSourceRangeError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.code === 'invalid_source_range' ||
+      (error.status === 422 && error.code === null))
+  )
+}
+
+function sourceIntegrityError(): ApiError {
+  return new ApiError('source response mismatch', 422, null, {
+    code: 'invalid_source_response',
+  })
+}
+
+async function fetchSliceWithBoundaryRetry(
+  fetchSlice: SourceSliceFetcher,
+  materialId: string,
+  unitKey: string,
+  start: number,
+  baseCount: number,
+  signal: AbortSignal | undefined,
+): Promise<SourceSliceOut> {
+  let lastError: unknown = null
+  for (
+    let adjustment = 0;
+    adjustment <= SOURCE_SLICE_BOUNDARY_ADJUSTMENT;
+    adjustment += 1
+  ) {
+    const count = baseCount - adjustment
+    if (count <= 0) {
+      break
+    }
+    try {
+      return await fetchSlice(
+        materialId,
+        unitKey,
+        { start, count },
+        { signal },
+      )
+    } catch (error) {
+      lastError = error
+      if (
+        adjustment === SOURCE_SLICE_BOUNDARY_ADJUSTMENT ||
+        !isInvalidSourceRangeError(error)
+      ) {
+        throw error
+      }
+    }
+  }
+  throw lastError ?? sourceIntegrityError()
+}
+
+export async function fetchSourceUnitText(
+  materialId: string,
+  summary: SourceSummaryOut,
+  unit: SourceUnitSummaryOut,
+  options: {
+    signal?: AbortSignal
+    fetchSlice?: SourceSliceFetcher
+  } = {},
+): Promise<string> {
+  const fetchSlice = options.fetchSlice ?? getSourceSlice
+  const pieces: string[] = []
+  let start = 0
+  let completed = false
+  for (let page = 0; page < SOURCE_SLICE_MAX_PAGES; page += 1) {
+    const slice = await fetchSliceWithBoundaryRetry(
+      fetchSlice,
+      materialId,
+      unit.unit_key,
+      start,
+      SOURCE_SLICE_MAX_BYTES,
+      options.signal,
+    )
+    if (
+      slice.revision_id !== summary.revision_id ||
+      slice.revision_key !== summary.revision_key ||
+      slice.unit_key !== unit.unit_key
+    ) {
+      throw sourceIntegrityError()
+    }
+    if (
+      slice.start_byte !== start ||
+      slice.end_byte < start ||
+      slice.end_byte > unit.bytes
+    ) {
+      throw sourceIntegrityError()
+    }
+    if (slice.eof && slice.end_byte !== unit.bytes) {
+      throw sourceIntegrityError()
+    }
+    if (slice.end_byte <= start) {
+      if (!slice.eof || start < unit.bytes) {
+        throw sourceIntegrityError()
+      }
+      completed = true
+      break
+    }
+    pieces.push(slice.text)
+    start = slice.end_byte
+    if (slice.eof) {
+      completed = true
+      break
+    }
+    if (start >= unit.bytes) {
+      throw sourceIntegrityError()
+    }
+  }
+  if (!completed) {
+    throw sourceIntegrityError()
+  }
+  return pieces.join('')
+}
 
 export const SOURCE_REFUSAL_CODES = [
   'unsupported_format',
@@ -77,6 +206,13 @@ export function classifySourceError(error: unknown): SourceErrorState {
     }
     if (error.status === 0 || code === 'network_error') {
       return { kind: 'offline', code: code ?? 'network_error', retryable: true }
+    }
+    if (
+      error.status >= 400 &&
+      error.status < 500 &&
+      error.status !== 429
+    ) {
+      return { kind: 'error', code, retryable: false }
     }
     return { kind: 'error', code, retryable: true }
   }

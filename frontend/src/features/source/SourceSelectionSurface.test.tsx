@@ -129,6 +129,7 @@ function previewOut(overrides: Record<string, unknown> = {}) {
       locator: {
         coordinate_space: 'source',
         format_id: 'code',
+        revision_id: 'rev-1',
         revision_key: 'sha-1',
         unit_key: 'code',
         start_byte: 6,
@@ -296,6 +297,20 @@ describe('SourceSelectionSurface', () => {
       screen.getByText('Selection is too large for saved evidence actions'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('malicious source text renders as text nodes only in the selection DOM', () => {
+    const malicious =
+      '<script>alert(1)</script><img src="https://attacker.example/x.png" onerror="alert(1)"><svg onload=alert(1)></svg><iframe src="javascript:alert(1)"></iframe> javascript:alert(1)'
+    render(<Harness text={malicious} />)
+    const code = document.querySelector('[data-source-text]') as HTMLElement
+    expect(code.textContent).toBe(malicious)
+    for (const node of Array.from(code.childNodes)) {
+      expect(node.nodeType).toBe(Node.TEXT_NODE)
+    }
+    expect(document.querySelector('script,img,iframe,svg')).toBeNull()
+    expect(listCourses).not.toHaveBeenCalled()
+    expect(previewEvidence).not.toHaveBeenCalled()
   })
 
   test('shows Source changed with reload action when preview returns stale revision', async () => {

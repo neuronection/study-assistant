@@ -523,7 +523,7 @@ describe('SelectionComposer', () => {
     renderComposer({ onManualQuote, onManualCard })
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
     expect(
-      await screen.findByText('Selection AI features are disabled on this server.'),
+      await screen.findByText('This feature is disabled on this server.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Quote into note' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Make card' })).toBeInTheDocument()
@@ -1527,6 +1527,7 @@ describe('SelectionComposer', () => {
           locator: {
             coordinate_space: 'source',
             format_id: 'code',
+            revision_id: 'rev-1',
             revision_key: 'sha-1',
             unit_key: 'code',
             start_byte: 6,

@@ -3675,7 +3675,7 @@
         "theory_course_required": "Find theory 需要课程。",
         "payload_too_large": "请求内容过大。",
         "evidence_too_large": "所选内容过大，无法保存。",
-        "feature_disabled": "此服务器已禁用选择 AI 功能。",
+        "feature_disabled": "此服务器已禁用该功能。",
         "unauthorized": "会话已过期，请重新登录。",
         "forbidden": "您无权执行此操作。",
         "request_failed": "请求失败，请重试。",

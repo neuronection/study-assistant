@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
-import { getSourceSlice, getSourceSummary } from '@/lib/api'
+import { getSourceSummary } from '@/lib/api'
 import {
   buildSourceMapping,
   stripLeadingBom,
@@ -12,8 +12,8 @@ import {
 import { CodeSourceView } from './CodeSourceView'
 import { SourceSelectionSurface } from './SourceSelectionSurface'
 import {
-  SOURCE_SLICE_MAX_BYTES,
   classifySourceError,
+  fetchSourceUnitText,
   sourceRefusalKey,
   sourceSummaryState,
   sourceUnitForView,
@@ -66,22 +66,7 @@ export function SourceView({
       if (summary === undefined || unit === null) {
         return ''
       }
-      const pieces: string[] = []
-      let start = 0
-      for (let page = 0; page < 64; page += 1) {
-        const slice = await getSourceSlice(
-          materialId,
-          unit.unit_key,
-          { start, count: SOURCE_SLICE_MAX_BYTES },
-          { signal },
-        )
-        pieces.push(slice.text)
-        if (slice.eof || slice.end_byte <= start) {
-          break
-        }
-        start = slice.end_byte
-      }
-      return pieces.join('')
+      return fetchSourceUnitText(materialId, summary, unit, { signal })
     },
     enabled: codeReady,
     retry: false,
@@ -249,7 +234,9 @@ export function SourceView({
         ? 'source.offline'
         : errorState.kind === 'busy'
           ? 'source.busy'
-          : 'source.error'
+          : errorState.code === 'invalid_source_range'
+            ? 'source.invalidRange'
+            : 'source.error'
     return (
       <div role="alert" data-testid="source-state-error">
         <p className="text-muted-foreground text-sm">{t(messageKey)}</p>

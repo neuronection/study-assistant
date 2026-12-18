@@ -11,6 +11,7 @@ import { SourceView } from './SourceView'
 
 const getSourceSummary = vi.fn()
 const getSourceSlice = vi.fn()
+const apiFetch = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -19,6 +20,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     getSourceSummary: (...args: unknown[]) =>
       getSourceSummary(...(args as [])),
     getSourceSlice: (...args: unknown[]) => getSourceSlice(...(args as [])),
+    apiFetch: (...args: unknown[]) => apiFetch(...(args as [])),
   }
 })
 
@@ -91,6 +93,7 @@ describe('SourceView', () => {
   beforeEach(() => {
     getSourceSummary.mockReset()
     getSourceSlice.mockReset()
+    apiFetch.mockReset()
   })
 
   test('shows loading while summary is pending', () => {
@@ -263,6 +266,96 @@ describe('SourceView', () => {
       await screen.findByTestId('source-state-unsupported'),
     ).toHaveTextContent('not supported in this viewer')
     expect(getSourceSlice).not.toHaveBeenCalled()
+  })
+
+  test('exhausted boundary retries surface a localized non-retryable invalid range error', async () => {
+    getSourceSummary.mockResolvedValue(summary())
+    getSourceSlice.mockRejectedValue(
+      new ApiError('invalid range', 422, null, {
+        code: 'invalid_source_range',
+      }),
+    )
+    renderSource()
+    const error = await screen.findByTestId('source-state-error')
+    expect(error).toHaveTextContent(
+      'That selection splits a line break and cannot be saved. Select whole characters.',
+    )
+    await waitFor(() => expect(getSourceSlice).toHaveBeenCalledTimes(5))
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument()
+  })
+
+  test('slice revision mismatch shows an error state without retry', async () => {
+    getSourceSummary.mockResolvedValue(summary())
+    getSourceSlice.mockResolvedValue({
+      revision_id: 'rev-2',
+      revision_key: 'sha-1',
+      unit_key: 'code',
+      start_byte: 0,
+      end_byte: 10,
+      unit_byte_length: 10,
+      eof: true,
+      text: 'line1\nline2',
+      locator: null,
+    })
+    renderSource()
+    expect(await screen.findByTestId('source-state-error')).toHaveTextContent(
+      'The source could not be loaded.',
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument()
+  })
+
+  test('malicious source text stays plain text in the viewer and selection DOM with only source slice requests', async () => {
+    const malicious =
+      '<script>alert(1)</script><img src="https://attacker.example/x.png" onerror="alert(1)"><svg onload=alert(1)></svg><iframe src="javascript:alert(1)"></iframe> javascript:alert(1)'
+    const bytes = new TextEncoder().encode(malicious).length
+    getSourceSummary.mockResolvedValue(
+      summary({
+        units: [
+          {
+            unit_key: 'code',
+            ordinal: 0,
+            kind: 'code',
+            bytes,
+            line_count: 1,
+          },
+        ],
+      }),
+    )
+    getSourceSlice.mockResolvedValue({
+      revision_id: 'rev-1',
+      revision_key: 'sha-1',
+      unit_key: 'code',
+      start_byte: 0,
+      end_byte: bytes,
+      unit_byte_length: bytes,
+      eof: true,
+      text: malicious,
+      locator: null,
+    })
+    renderSource()
+    await screen.findByTestId('code-source-view')
+    const code = document.querySelector('[data-source-text]') as HTMLElement
+    expect(code.textContent).toBe(malicious)
+    expect(document.querySelector('script,img,iframe,svg')).toBeNull()
+    expect(apiFetch).not.toHaveBeenCalled()
+
+    const range = document.createRange()
+    range.selectNodeContents(code)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    fireEvent.mouseUp(code.closest('[data-selection-surface]')!)
+    await screen.findByRole('toolbar')
+    expect(document.querySelector('script,img,iframe')).toBeNull()
+    expect(code.closest('[data-testid="code-source-view"]')?.querySelector('svg')).toBeNull()
+    expect(code.textContent).toBe(malicious)
+    expect(getSourceSummary).toHaveBeenCalledTimes(1)
+    expect(getSourceSlice).toHaveBeenCalledTimes(1)
+    expect(apiFetch).not.toHaveBeenCalled()
   })
 
   test('OriginalView and MaterialDetailBody lazy-load SourceView', () => {

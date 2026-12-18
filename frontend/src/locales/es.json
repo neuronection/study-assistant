@@ -881,7 +881,7 @@
         "theory_course_required": "Find theory requiere un curso.",
         "payload_too_large": "La solicitud es demasiado grande.",
         "evidence_too_large": "La selección es demasiado grande para guardarla.",
-        "feature_disabled": "Las funciones de IA de selección están desactivadas en este servidor.",
+        "feature_disabled": "Esta función está deshabilitada en este servidor.",
         "unauthorized": "Tu sesión caducó. Inicia sesión de nuevo.",
         "forbidden": "No tienes acceso a esta acción.",
         "request_failed": "La solicitud falló. Inténtalo de nuevo.",

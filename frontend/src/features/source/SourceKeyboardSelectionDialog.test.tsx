@@ -112,6 +112,33 @@ describe('SourceKeyboardSelectionDialog', () => {
     expect(onUseRange).toHaveBeenCalledWith(6, 10)
   })
 
+  test('rejects oversized ranges and invalid UTF-16 boundaries', () => {
+    const oversized = render(<Harness text={'x'.repeat(66000)} />)
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    expect(
+      screen.getByText('This selection is too large — the limit is 65536 bytes.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Use selection' }),
+    ).toBeDisabled()
+    oversized.unmount()
+
+    render(<Harness text={'😀x'} />)
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unique substring' }))
+    fireEvent.change(screen.getByLabelText('Text to select'), {
+      target: { value: String.fromCharCode(0xd83d) },
+    })
+    expect(
+      screen.getByText(
+        'That selection splits a line break and cannot be saved. Select whole characters.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Use selection' }),
+    ).toBeDisabled()
+  })
+
   test('Escape closes and restores focus to the opener', () => {
     render(<Harness text="alpha" />)
     const trigger = screen.getByRole('button', { name: 'open' })
