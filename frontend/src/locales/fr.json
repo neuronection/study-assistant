@@ -1740,12 +1740,6 @@
     "retrievalDrop": "Supprimer l’espace",
     "retrievalTypeSpaceName": "Saisissez {{name}} pour confirmer",
     "retrievalSpaceMeta": "{{model}} · dim {{dim}} · {{table}}",
-    "mcpTitle": "Serveur de ressources MCP",
-    "mcpHint": "Study Assistant exécute un serveur MCP en lecture seule pour permettre aux agents d’IA externes (Claude Desktop, Cursor, agents personnalisés) de consulter vos données d’étude. Lancez-le avec cette commande dans la configuration MCP de l’agent :",
-    "mcpCopy": "Copier la commande",
-    "mcpCopied": "Copié",
-    "mcpReadOnly": "La lecture seule est garantie par conception : aucun outil ne peut modifier vos données.",
-    "mcpTools": "Outils accessibles aux agents externes",
     "providersHint": "Connectez des fournisseurs d’IA. Les clés API sont stockées dans le trousseau système, jamais dans la base de données.",
     "webSearchProvidersTitle": "Fournisseurs de recherche Web",
     "webSearchHint": "Les instances de fournisseurs sont utilisées dans cet ordre par les outils de recherche SEARCH et FETCH : la première qui répond l’emporte. Les clés API sont stockées dans le trousseau système. Si la liste est vide, ces fonctionnalités restent désactivées.",
@@ -3010,6 +3004,8 @@
       "description": "Clients locaux et harness associés à Study Assistant sur ce profil. Chaque client dispose de son propre jeton, de ses portées et de ses limites.",
       "disclosure": "Un harness ou fournisseur de modèle connecté peut recevoir le contenu d’étude que vous lui accordez via ses portées. N’associez que des clients en qui vous avez confiance sur cet appareil.",
       "remoteOff": "Le MCP distant est désactivé (SA_MCP_REMOTE_ENABLED=false). Seul l’appairage local en loopback est disponible ; aucun OAuth hébergé ni point de terminaison distant n’est activé.",
+      "remoteChecking": "Vérification de la prise en charge du MCP distant…",
+      "remoteUnknown": "Impossible de vérifier la prise en charge du MCP distant. Seul l’appairage local en loopback est disponible.",
       "remoteUnavailable": "Le MCP distant n’est pas disponible dans cette version. Seul l’appairage local en loopback est disponible.",
       "localTab": "Cet appareil",
       "remoteTab": "Distant (off)",
@@ -3135,7 +3131,8 @@
         "validationTitle": "Vérifiez les champs",
         "validationBody": "Certaines valeurs n’ont pas été acceptées. Vérifiez le formulaire et réessayez.",
         "genericBody": "Le serveur a renvoyé une erreur. Réessayez ; si l’échec persiste, partagez l’ID de requête."
-      }
+      },
+      "open": "Ouvrir les clients connectés"
     }
   },
   "sources": {

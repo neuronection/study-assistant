@@ -20,6 +20,7 @@ import {
 import { ConnectedClientsErrorPanel } from './ConnectedClientsErrorPanel'
 import {
   clientKindLabel,
+  CONNECTED_CLIENTS_DIALOG_CLASS,
   parseAllowlistInput,
   validateClientId,
   validateClientLabel,
@@ -30,6 +31,7 @@ interface Props {
   pending: boolean
   error: ConnectedClientsErrorInfo | null
   descriptor: McpServerDescriptor | null
+  descriptorStatus: 'loading' | 'error' | 'ready'
   onClose: () => void
   onSubmit: (request: McpPairRequest) => void
 }
@@ -50,6 +52,7 @@ export function ConnectClientDialog({
   pending,
   error,
   descriptor,
+  descriptorStatus,
   onClose,
   onSubmit,
 }: Props) {
@@ -73,10 +76,14 @@ export function ConnectClientDialog({
   const [nodesText, setNodesText] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
 
-  const remoteEnabled = descriptor?.remote_enabled === true
-  const remoteCopy = remoteEnabled
-    ? t('settings.connectedClients.remoteUnavailable')
-    : t('settings.connectedClients.remoteOff')
+  const remoteCopy =
+    descriptorStatus === 'ready' && descriptor !== null
+      ? descriptor.remote_enabled
+        ? t('settings.connectedClients.remoteUnavailable')
+        : t('settings.connectedClients.remoteOff')
+      : descriptorStatus === 'error'
+        ? t('settings.connectedClients.remoteUnknown')
+        : t('settings.connectedClients.remoteChecking')
 
   const clientIdError =
     fieldErrors.clientId === 'required'
@@ -140,6 +147,7 @@ export function ConnectClientDialog({
       <ModalContent
         size="md"
         closeLabel={t('common.close')}
+        className={CONNECTED_CLIENTS_DIALOG_CLASS}
         data-testid="connect-client-dialog"
       >
         <ModalHeader>

@@ -11,6 +11,7 @@ import {
   ModalTitle,
 } from '@/components/ui/modal'
 import { formatDateTime } from '@/lib/format'
+import { CONNECTED_CLIENTS_DIALOG_CLASS } from './connectedClients'
 
 export type ConnectedClientSecret =
   | {
@@ -91,6 +92,7 @@ export function ConnectedClientSecretDialog({ secret, exchangePath, onClose }: P
       <ModalContent
         size="md"
         closeLabel={t('common.close')}
+        className={CONNECTED_CLIENTS_DIALOG_CLASS}
         data-testid="connected-client-secret-dialog"
       >
         <ModalHeader>

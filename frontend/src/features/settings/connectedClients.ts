@@ -38,6 +38,12 @@ export const ADMIN_DISABLED_CODES: ReadonlySet<string> = new Set([
 const PROFILE_ERROR_RE = /forbidden_profile|profile not allowed/i
 const NETWORK_ERROR_RE = /failed to fetch|networkerror|network error|load failed|fetch failed/i
 
+/** 44px hit area for the shared modal close button: ModalContent always
+ * renders its close control as a direct `button[aria-label]` child before
+ * Tailwind's `hidden` etc. can't distinguish it, so target that child. */
+export const CONNECTED_CLIENTS_DIALOG_CLASS =
+  'connected-clients-dialog [&>button[aria-label]]:inline-flex [&>button[aria-label]]:min-h-11 [&>button[aria-label]]:min-w-11 [&>button[aria-label]]:items-center [&>button[aria-label]]:justify-center'
+
 function isBrowserOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false
 }

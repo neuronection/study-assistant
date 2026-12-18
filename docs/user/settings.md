@@ -92,7 +92,9 @@ The Tools tab gathers every web-facing and indexing surface:
   its own network connections. Servers are disabled until you refresh and
   enable individual tools; each tool declares a contract (discovery or parse)
   and, for parse tools, a URL pattern. Failures are recorded honestly on the
-  row. See the [feature catalog](features.md) for details.
+  row. See the [feature catalog](features.md) for details. The
+  MCP resource server itself is managed in **Connected clients** below; this
+  card only links there.
 - **Connected clients** — pair local MCP harnesses or desktop clients for the
   read-only MCP resource server (`python -m studyassistant mcp`). Each row
   shows client kind/id, profile, scopes, course/node limits, expiry, last use

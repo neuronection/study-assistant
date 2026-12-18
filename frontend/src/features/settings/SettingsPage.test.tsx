@@ -586,7 +586,7 @@ describe('SettingsPage', () => {
 
   test('the tools connectors section deep-links via ?section=', async () => {
     await renderSettings('/settings?tab=tools&section=connectors')
-    expect((await screen.findAllByText(/mcp resource server/i)).length).toBeGreaterThan(0)
+    expect(await screen.findByTestId('mcp-connected-clients-pointer')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Integrations' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -604,7 +604,7 @@ describe('SettingsPage', () => {
 
   test('older ?tab=ai&section=mcp deep link lands on tools → Integrations', async () => {
     await renderSettings('/settings?tab=ai&section=mcp')
-    expect((await screen.findAllByText(/mcp resource server/i)).length).toBeGreaterThan(0)
+    expect(await screen.findByTestId('mcp-connected-clients-pointer')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Integrations' })).toHaveAttribute(
       'aria-selected',
       'true',

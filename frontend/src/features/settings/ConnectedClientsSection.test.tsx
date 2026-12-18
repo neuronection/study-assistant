@@ -6,6 +6,8 @@ import { axe } from 'vitest-axe'
 import * as matchers from 'vitest-axe/matchers'
 
 import { ApiError } from '@/lib/api'
+import { setActiveProfile } from '@/lib/api/client'
+import { setCurrentUser } from '@/lib/auth-session'
 import { ConnectedClientsSection } from './ConnectedClientsSection'
 
 expect.extend(matchers)
@@ -92,6 +94,17 @@ const REVOKED_BINDING = {
   status: 'revoked',
 }
 
+const STALE_BINDING = {
+  ...ACTIVE_BINDING,
+  id: 'b-4',
+  client_id: 'stale-client',
+  client_kind: 'other',
+  client_label: 'Stale Harness',
+  epoch: 1,
+  last_used_at: '2026-12-05T09:00:00Z',
+  status: 'stale',
+}
+
 const writeText = vi.fn()
 const fetchSpy = vi.fn()
 
@@ -104,6 +117,39 @@ function renderSection() {
       <ConnectedClientsSection />
     </QueryClientProvider>,
   )
+}
+
+function renderWithClient(client: QueryClient) {
+  return render(
+    <QueryClientProvider client={client}>
+      <ConnectedClientsSection />
+    </QueryClientProvider>,
+  )
+}
+
+/** Every interactive control in the connected-client dialogs must have a
+ * 44px target. The shared ModalContent close X is a direct
+ * `button[aria-label]` child and is covered by its parent's arbitrary
+ * variant classes (plus the index.css fallback). */
+function expectDialogTouchTargets(dialog: HTMLElement) {
+  expect(dialog.className).toContain('connected-clients-dialog')
+  expect(dialog.className).toContain('[&>button[aria-label]]:min-h-11')
+  expect(dialog.className).toContain('[&>button[aria-label]]:min-w-11')
+  const close = dialog.querySelector(':scope > button[aria-label]')
+  expect(close).not.toBeNull()
+  for (const control of Array.from(dialog.querySelectorAll('button'))) {
+    if (control === close) continue
+    expect(control.className).toContain('min-h-11')
+  }
+  for (const control of Array.from(
+    dialog.querySelectorAll('input, select, textarea'),
+  )) {
+    if (control instanceof HTMLInputElement && control.type === 'checkbox') {
+      expect(control.closest('label')?.className).toContain('min-h-11')
+    } else {
+      expect(control.className).toContain('min-h-11')
+    }
+  }
 }
 
 function storageSnapshot(storage: Storage) {
@@ -134,6 +180,14 @@ function setupUser(): ReturnType<typeof userEvent.setup> {
 const consoleSpies: Array<{ mockRestore: () => void; mock: { calls: unknown[][] } }> = []
 
 beforeEach(() => {
+  setCurrentUser({
+    id: 'user-a',
+    email: 'user-a@example.com',
+    full_name: 'User A',
+    is_admin: false,
+    is_active: true,
+  })
+  setActiveProfile('profile-1')
   listMcpClients.mockReset()
   getMcpServerDescriptor.mockReset().mockResolvedValue(DESCRIPTOR)
   pairMcpClient.mockReset()
@@ -161,6 +215,8 @@ afterEach(() => {
   for (const spy of consoleSpies) spy.mockRestore()
   consoleSpies.splice(0)
   vi.unstubAllGlobals()
+  setCurrentUser(null)
+  setActiveProfile(null)
   window.localStorage.clear()
   window.sessionStorage.clear()
 })
@@ -199,11 +255,142 @@ describe('ConnectedClientsSection', () => {
     expect(await screen.findByText('No client activity yet.')).toBeInTheDocument()
   })
 
+  test('scopes cached bindings and audit by user/profile and never renders the previous account while refetching', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const bindingA = {
+      ...ACTIVE_BINDING,
+      id: 'b-a',
+      client_id: 'client-a',
+      client_label: 'Account A client',
+    }
+    const auditA = {
+      id: 'a-a',
+      binding_id: 'b-a',
+      created_via: 'stdio',
+      tool: 'tool_a_private',
+      outcome: 'ok',
+      details: null,
+      created_at: '2026-12-18T09:10:00Z',
+    }
+    // Pre-populate the cache under account A's scoped keys, as if A had used
+    // this QueryClient earlier in the same tab.
+    client.setQueryData(['mcp-clients', 'user-a', 'profile-a'], [bindingA])
+    client.setQueryData(['mcp-client-audit', 'user-a', 'profile-a'], [auditA])
+
+    let resolveBindings!: (rows: unknown[]) => void
+    let resolveAudit!: (rows: unknown[]) => void
+    listMcpClients.mockReturnValue(
+      new Promise((resolve) => {
+        resolveBindings = resolve
+      }),
+    )
+    listMcpClientAudit.mockReturnValue(
+      new Promise((resolve) => {
+        resolveAudit = resolve
+      }),
+    )
+    setCurrentUser({
+      id: 'user-b',
+      email: 'user-b@example.com',
+      full_name: 'User B',
+      is_admin: false,
+      is_active: true,
+    })
+    setActiveProfile('profile-b')
+    renderWithClient(client)
+
+    expect(await screen.findByTestId('connected-clients-loading')).toBeInTheDocument()
+    expect(screen.queryByText('Account A client')).not.toBeInTheDocument()
+    expect(screen.queryByText('tool_a_private')).not.toBeInTheDocument()
+    expect(listMcpClients).toHaveBeenCalledTimes(1)
+
+    resolveBindings([
+      { ...ACTIVE_BINDING, id: 'b-b', client_id: 'client-b', client_label: 'Account B client' },
+    ])
+    expect(await screen.findByText('Account B client')).toBeInTheDocument()
+    await waitFor(() => expect(listMcpClientAudit).toHaveBeenCalled())
+    expect(screen.queryByText('Account A client')).not.toBeInTheDocument()
+
+    resolveAudit([{ ...auditA, id: 'a-b', binding_id: 'b-b', tool: 'tool_b_only' }])
+    expect(await screen.findByText('tool_b_only')).toBeInTheDocument()
+    expect(screen.queryByText('tool_a_private')).not.toBeInTheDocument()
+    expect(client.getQueryData(['mcp-clients', 'user-b', 'profile-b'])).toEqual([
+      { ...ACTIVE_BINDING, id: 'b-b', client_id: 'client-b', client_label: 'Account B client' },
+    ])
+  })
+
+  test('removes scoped bindings and audit cache on unmount', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    listMcpClients.mockResolvedValue([ACTIVE_BINDING])
+    listMcpClientAudit.mockResolvedValue([])
+    const view = renderWithClient(client)
+    await screen.findByText('Claude Code')
+    await screen.findByText('No client activity yet.')
+    expect(client.getQueryData(['mcp-clients', 'user-a', 'profile-1'])).toBeDefined()
+    expect(client.getQueryData(['mcp-client-audit', 'user-a', 'profile-1'])).toEqual([])
+    view.unmount()
+    expect(client.getQueryData(['mcp-clients', 'user-a', 'profile-1'])).toBeUndefined()
+    expect(client.getQueryData(['mcp-client-audit', 'user-a', 'profile-1'])).toBeUndefined()
+  })
+
+  test('shows neutral remote copy while the descriptor is pending, then the verified off copy', async () => {
+    const user = setupUser()
+    let resolveDescriptor!: (value: typeof DESCRIPTOR) => void
+    getMcpServerDescriptor.mockReturnValue(
+      new Promise((resolve) => {
+        resolveDescriptor = resolve
+      }),
+    )
+    listMcpClients.mockResolvedValue([])
+    renderSection()
+    expect(await screen.findByTestId('connected-clients-empty')).toBeInTheDocument()
+    const notice = screen.getByTestId('connected-clients-remote-notice')
+    expect(notice).toHaveTextContent('Checking remote MCP support…')
+    expect(notice).not.toHaveTextContent('SA_MCP_REMOTE_ENABLED=false')
+
+    await user.click(screen.getAllByRole('button', { name: 'Connect client' })[0])
+    const dialog = await screen.findByRole('dialog')
+    const hint = within(dialog).getByTestId('connected-clients-remote-hint')
+    expect(hint).toHaveTextContent('Checking remote MCP support…')
+    expect(hint).not.toHaveTextContent('SA_MCP_REMOTE_ENABLED=false')
+
+    resolveDescriptor(DESCRIPTOR)
+    await waitFor(() =>
+      expect(hint).toHaveTextContent(/SA_MCP_REMOTE_ENABLED=false/),
+    )
+    expect(notice).toHaveTextContent(/SA_MCP_REMOTE_ENABLED=false/)
+  })
+
+  test('shows neutral remote copy when the descriptor fails without claiming the env flag', async () => {
+    const user = setupUser()
+    getMcpServerDescriptor.mockRejectedValue(new Error('descriptor unavailable'))
+    listMcpClients.mockResolvedValue([])
+    renderSection()
+    const notice = await screen.findByTestId('connected-clients-remote-notice')
+    await waitFor(() =>
+      expect(notice).toHaveTextContent(
+        'Remote MCP support could not be checked. Only local loopback pairing is available.',
+      ),
+    )
+    expect(notice).not.toHaveTextContent('SA_MCP_REMOTE_ENABLED=false')
+
+    await user.click(screen.getAllByRole('button', { name: 'Connect client' })[0])
+    const dialog = await screen.findByRole('dialog')
+    const hint = within(dialog).getByTestId('connected-clients-remote-hint')
+    expect(hint).toHaveTextContent(/could not be checked/)
+    expect(hint).not.toHaveTextContent('SA_MCP_REMOTE_ENABLED=false')
+  })
+
   test('lists bindings with kind, client id, profile, scopes, limits, expiry, last use and statuses', async () => {
     listMcpClients.mockResolvedValue([
       ACTIVE_BINDING,
       EXPIRED_BINDING,
       REVOKED_BINDING,
+      STALE_BINDING,
     ])
     renderSection()
 
@@ -253,8 +440,49 @@ describe('ConnectedClientsSection', () => {
       within(revoked).getByRole('button', { name: 'Revoke Old CLI' }),
     ).toBeDisabled()
 
+    const stale = screen.getByTestId('connected-client-b-4')
+    expect(within(stale).getByText('Stale Harness')).toBeInTheDocument()
+    expect(within(stale).getByText('Other')).toBeInTheDocument()
+    expect(within(stale).getByTestId('connected-client-status-b-4')).toHaveTextContent(
+      'Stale',
+    )
+    expect(within(stale).getByText(/older server epoch/i)).toBeInTheDocument()
+    expect(
+      within(stale).getByRole('button', { name: 'Rotate token for Stale Harness' }),
+    ).toBeDisabled()
+    expect(
+      within(stale).getByRole('button', { name: 'Revoke Stale Harness' }),
+    ).toBeEnabled()
+
     expect(active.querySelectorAll('bdi').length).toBeGreaterThan(0)
     expect(active.querySelector('code')?.getAttribute('dir')).toBe('ltr')
+  })
+
+  test('renders a stale binding with stale hint, disabled rotate, focusable enabled revoke behavior', async () => {
+    const user = setupUser()
+    listMcpClients.mockResolvedValue([STALE_BINDING])
+    renderSection()
+
+    const stale = await screen.findByTestId('connected-client-b-4')
+    expect(within(stale).getByTestId('connected-client-status-b-4')).toHaveTextContent(
+      'Stale',
+    )
+    expect(within(stale).getByText(/older server epoch/i)).toBeInTheDocument()
+    const rotate = within(stale).getByRole('button', {
+      name: 'Rotate token for Stale Harness',
+    })
+    expect(rotate).toBeDisabled()
+    const revoke = within(stale).getByRole('button', {
+      name: 'Revoke Stale Harness',
+    })
+    expect(revoke).toBeEnabled()
+    revoke.focus()
+    expect(revoke).toHaveFocus()
+    await user.click(revoke)
+    const confirmDialog = await screen.findByRole('dialog')
+    expect(within(confirmDialog).getByText('Revoke this client?')).toBeInTheDocument()
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel' }))
+    expect(revokeMcpClient).not.toHaveBeenCalled()
   })
 
   test('renders only the redacted audit columns and never details or hashes', async () => {
@@ -440,7 +668,9 @@ describe('ConnectedClientsSection', () => {
     )
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Connect a client')).toBeInTheDocument()
-    expect(within(dialog).getByText(/SA_MCP_REMOTE_ENABLED=false/)).toBeInTheDocument()
+    expect(
+      await within(dialog).findByText(/SA_MCP_REMOTE_ENABLED=false/),
+    ).toBeInTheDocument()
     const remoteTab = within(dialog).getByRole('tab', { name: 'Remote (off)' })
     expect(remoteTab).toBeDisabled()
     expect(remoteTab).toHaveAttribute('aria-disabled', 'true')
@@ -468,6 +698,7 @@ describe('ConnectedClientsSection', () => {
     const secretValue = await screen.findByTestId('connected-client-secret-value')
     expect(secretValue).toHaveTextContent('PAIRING_SECRET_CODE_123')
     expect(secretValue).toHaveAttribute('dir', 'ltr')
+    expectDialogTouchTargets(screen.getByTestId('connected-client-secret-dialog'))
     expect(screen.getByRole('alert')).toHaveTextContent(/shown once/i)
     expect(screen.getByText(/never exchanges the code/i)).toBeInTheDocument()
     expect(screen.getByText(/\/api\/v1\/me\/mcp-clients\/exchange/)).toBeInTheDocument()
@@ -544,6 +775,7 @@ describe('ConnectedClientsSection', () => {
     )
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+    expectDialogTouchTargets(dialog)
     expect(within(dialog).getByLabelText('Client ID').className).toContain('min-h-11')
     expect(within(dialog).getByLabelText('Label (optional)').className).toContain(
       'min-h-11',
@@ -560,7 +792,9 @@ describe('ConnectedClientsSection', () => {
     const remoteTab = within(dialog).getByRole('tab', { name: 'Remote (off)' })
     expect(remoteTab.className).toContain('min-h-11')
     expect(remoteTab).toBeDisabled()
-    expect(within(dialog).getByText(/no hosted OAuth or remote endpoint/i)).toBeInTheDocument()
+    expect(
+      await within(dialog).findByText(/no hosted OAuth or remote endpoint/i),
+    ).toBeInTheDocument()
     expect(within(dialog).getByText(/may receive the study content/)).toBeInTheDocument()
     const readBox = within(dialog).getByRole('checkbox', { name: /Read study data/ })
     expect(readBox).toBeChecked()
@@ -601,12 +835,14 @@ describe('ConnectedClientsSection', () => {
     )
     const confirmDialog = await screen.findByRole('dialog')
     expect(within(confirmDialog).getByText("Rotate this client's token?")).toBeInTheDocument()
+    expectDialogTouchTargets(confirmDialog)
     await user.click(within(confirmDialog).getByRole('button', { name: 'Rotate token' }))
     await waitFor(() => expect(rotateMcpClient).toHaveBeenCalledWith('b-1'))
 
     const secretValue = await screen.findByTestId('connected-client-secret-value')
     expect(secretValue).toHaveTextContent('ROTATED_SECRET_TOKEN_789')
     expect(screen.getByText('New client token')).toBeInTheDocument()
+    expectDialogTouchTargets(screen.getByTestId('connected-client-secret-dialog'))
     await user.click(screen.getByRole('button', { name: 'Copy token' }))
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith('ROTATED_SECRET_TOKEN_789'),
@@ -676,6 +912,7 @@ describe('ConnectedClientsSection', () => {
     await user.click(screen.getByRole('button', { name: 'Revoke Claude Code' }))
     const confirmDialog = await screen.findByRole('dialog')
     expect(within(confirmDialog).getByText('Revoke this client?')).toBeInTheDocument()
+    expectDialogTouchTargets(confirmDialog)
     await user.click(within(confirmDialog).getByRole('button', { name: 'Revoke client' }))
     await waitFor(() => expect(revokeMcpClient).toHaveBeenCalledWith('b-1'))
     expect(await screen.findByText('Client revoked: Claude Code.')).toBeInTheDocument()

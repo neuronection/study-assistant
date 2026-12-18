@@ -1649,12 +1649,6 @@
     "retrievalDrop": "Bereich löschen",
     "retrievalTypeSpaceName": "{{name}} zur Bestätigung eingeben",
     "retrievalSpaceMeta": "{{model}} · Dim {{dim}} · {{table}}",
-    "mcpTitle": "MCP-Ressourcenserver",
-    "mcpHint": "Study Assistant betreibt einen schreibgeschützten MCP-Server, über den externe KI-Agenten (Claude Desktop, Cursor, benutzerdefinierte Agenten) deine Lerndaten durchsuchen können. Starte ihn mit diesem Befehl in der MCP-Konfiguration deines Agenten:",
-    "mcpCopy": "Befehl kopieren",
-    "mcpCopied": "Kopiert",
-    "mcpReadOnly": "Schreibgeschützt konzipiert — kein Tool kann deine Daten verändern.",
-    "mcpTools": "Für externe Agenten bereitgestellte Tools",
     "providersHint": "Verbinde KI-Anbieter — API-Schlüssel werden in deinem System-Schlüsselbund gespeichert, niemals in der Datenbank.",
     "workingDirTitle": "Arbeitsverzeichnis",
     "workingDirHint": "Hier speichert Study Assistant deine Datenbank, Dateien und Backups. Änderungen werden nach einem Neustart wirksam — die Umgebungsvariable SA_DATA_DIR hat immer Vorrang vor dieser Einstellung.",
@@ -2851,6 +2845,8 @@
       "description": "Lokale Clients und Harnesses, die mit Study Assistant für dieses Profil verbunden sind. Jeder Client erhält ein eigenes Token, eigene Bereiche und Grenzen.",
       "disclosure": "Ein verbundener Harness oder Modellanbieter kann die Lerninhalte erhalten, die du ihm über seine Bereiche freigibst. Verbinde nur Clients, denen du auf diesem Gerät vertraust.",
       "remoteOff": "Remote-MCP ist aus (SA_MCP_REMOTE_ENABLED=false). Nur lokale Loopback-Kopplung ist verfügbar; weder gehostetes OAuth noch ein Remote-Endpunkt ist aktiviert.",
+      "remoteChecking": "Remote-MCP-Unterstützung wird geprüft…",
+      "remoteUnknown": "Die Remote-MCP-Unterstützung konnte nicht geprüft werden. Nur lokale Loopback-Kopplung ist verfügbar.",
       "remoteUnavailable": "Remote-MCP ist in diesem Build nicht verfügbar. Nur lokale Loopback-Kopplung ist verfügbar.",
       "localTab": "Dieses Gerät",
       "remoteTab": "Remote (aus)",
@@ -2976,7 +2972,8 @@
         "validationTitle": "Details prüfen",
         "validationBody": "Einige Werte wurden nicht akzeptiert. Prüfe das Formular und versuche es erneut.",
         "genericBody": "Der Server hat einen Fehler zurückgegeben. Versuche es erneut; wenn es weiter fehlschlägt, teile die Anfrage-ID."
-      }
+      },
+      "open": "Verbundene Clients öffnen"
     }
   },
   "genesis": {

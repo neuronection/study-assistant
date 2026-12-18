@@ -8,7 +8,7 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
@@ -24,6 +24,7 @@ import {
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
+  getActiveProfile,
   getMcpServerDescriptor,
   listMcpClientAudit,
   listMcpClients,
@@ -35,8 +36,12 @@ import {
   type McpPairRequest,
   type McpServerDescriptor,
 } from '@/lib/api'
+import { getCurrentUser } from '@/lib/auth-session'
 import { formatDateTime } from '@/lib/format'
-import { useConfirm } from '@/lib/use-confirm'
+import {
+  ConnectedClientConfirmDialog,
+  type ConnectedClientConfirmRequest,
+} from './ConnectedClientConfirmDialog'
 import {
   ConnectedClientSecretDialog,
   type ConnectedClientSecret,
@@ -359,10 +364,15 @@ function AuditTable({
 export function ConnectedClientsSection() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [confirm, confirmElement] = useConfirm()
+  const userId = getCurrentUser()?.id ?? 'anonymous'
+  const activeProfileId = getActiveProfile() ?? 'no-profile'
+  // User/profile-scoped keys prevent a shared QueryClient from rendering the
+  // previous account's client metadata while the next account refetches.
+  const bindingsQueryKey = ['mcp-clients', userId, activeProfileId] as const
+  const auditQueryKey = ['mcp-client-audit', userId, activeProfileId] as const
 
   const bindingsQuery = useQuery({
-    queryKey: ['mcp-clients'],
+    queryKey: bindingsQueryKey,
     queryFn: listMcpClients,
     retry: false,
   })
@@ -372,11 +382,26 @@ export function ConnectedClientsSection() {
     retry: false,
   })
   const auditQuery = useQuery({
-    queryKey: ['mcp-client-audit'],
+    queryKey: auditQueryKey,
     queryFn: () => listMcpClientAudit(undefined, 50),
     enabled: bindingsQuery.isSuccess,
     retry: false,
   })
+
+  useEffect(() => {
+    return () => {
+      // Drop this account/profile's cached metadata on unmount (logout or
+      // settings navigation) so it is never retained for another session.
+      queryClient.removeQueries({
+        queryKey: ['mcp-clients', userId, activeProfileId],
+        exact: true,
+      })
+      queryClient.removeQueries({
+        queryKey: ['mcp-client-audit', userId, activeProfileId],
+        exact: true,
+      })
+    }
+  }, [queryClient, userId, activeProfileId])
 
   const [pairOpen, setPairOpen] = useState(false)
   const [pairPending, setPairPending] = useState(false)
@@ -385,10 +410,23 @@ export function ConnectedClientsSection() {
   const [actionError, setActionError] = useState<ConnectedClientsErrorInfo | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState<{ id: string; kind: 'rotate' | 'revoke' } | null>(null)
+  const [confirmRequest, setConfirmRequest] =
+    useState<ConnectedClientConfirmRequest | null>(null)
 
   const bindings = bindingsQuery.data ?? []
   const descriptor: McpServerDescriptor | null = descriptorQuery.data ?? null
-  const remoteEnabled = descriptor?.remote_enabled === true
+  const remoteCopy = descriptor
+    ? descriptor.remote_enabled
+      ? t('settings.connectedClients.remoteUnavailable')
+      : t('settings.connectedClients.remoteOff')
+    : descriptorQuery.isError
+      ? t('settings.connectedClients.remoteUnknown')
+      : t('settings.connectedClients.remoteChecking')
+  const descriptorStatus = descriptor
+    ? 'ready'
+    : descriptorQuery.isError
+      ? 'error'
+      : 'loading'
   const listError = bindingsQuery.isError
     ? classifyConnectedClientsError(bindingsQuery.error)
     : null
@@ -419,7 +457,7 @@ export function ConnectedClientsSection() {
     setPairError(null)
     try {
       const result = await pairMcpClient(request)
-      await queryClient.invalidateQueries({ queryKey: ['mcp-client-audit'] })
+      await queryClient.invalidateQueries({ queryKey: auditQueryKey })
       setPairOpen(false)
       setPairError(null)
       setNotice(null)
@@ -441,22 +479,14 @@ export function ConnectedClientsSection() {
 
   const rotateClient = async (binding: McpBinding) => {
     const client = bindingLabel(binding)
-    const ok = await confirm({
-      title: t('settings.connectedClients.rotateConfirmTitle'),
-      description: t('settings.connectedClients.rotateConfirmBody', { client }),
-      confirmLabel: t('settings.connectedClients.rotateConfirmAction'),
-      cancelLabel: t('common.cancel'),
-      destructive: true,
-    })
-    if (!ok) return
     setActionError(null)
     setNotice(null)
     setBusy({ id: binding.id, kind: 'rotate' })
     try {
       const result = await rotateMcpClient(binding.id)
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['mcp-clients'] }),
-        queryClient.invalidateQueries({ queryKey: ['mcp-client-audit'] }),
+        queryClient.invalidateQueries({ queryKey: bindingsQueryKey }),
+        queryClient.invalidateQueries({ queryKey: auditQueryKey }),
       ])
       setNotice(t('settings.connectedClients.rotatedNotice', { client }))
       setSecret({
@@ -476,22 +506,14 @@ export function ConnectedClientsSection() {
 
   const revokeClient = async (binding: McpBinding) => {
     const client = bindingLabel(binding)
-    const ok = await confirm({
-      title: t('settings.connectedClients.revokeConfirmTitle'),
-      description: t('settings.connectedClients.revokeConfirmBody', { client }),
-      confirmLabel: t('settings.connectedClients.revokeConfirmAction'),
-      cancelLabel: t('common.cancel'),
-      destructive: true,
-    })
-    if (!ok) return
     setActionError(null)
     setNotice(null)
     setBusy({ id: binding.id, kind: 'revoke' })
     try {
       await revokeMcpClient(binding.id)
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['mcp-clients'] }),
-        queryClient.invalidateQueries({ queryKey: ['mcp-client-audit'] }),
+        queryClient.invalidateQueries({ queryKey: bindingsQueryKey }),
+        queryClient.invalidateQueries({ queryKey: auditQueryKey }),
       ])
       setNotice(t('settings.connectedClients.revokedNotice', { client }))
     } catch (error) {
@@ -503,7 +525,6 @@ export function ConnectedClientsSection() {
 
   return (
     <div className="space-y-4" data-testid="connected-clients-section">
-      {confirmElement}
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -553,11 +574,7 @@ export function ConnectedClientsSection() {
             className="border-border bg-subtle flex items-start gap-2 rounded-md border p-2 text-xs"
           >
             <ShieldAlert className="text-warning mt-0.5 size-4 shrink-0" aria-hidden />
-            <p>
-              {remoteEnabled
-                ? t('settings.connectedClients.remoteUnavailable')
-                : t('settings.connectedClients.remoteOff')}
-            </p>
+            <p>{remoteCopy}</p>
           </div>
 
           {actionError ? (
@@ -620,8 +637,12 @@ export function ConnectedClientsSection() {
                       binding={binding}
                       busy={busy?.id === binding.id ? busy.kind : null}
                       blocked={busy !== null}
-                      onRotate={(item) => void rotateClient(item)}
-                      onRevoke={(item) => void revokeClient(item)}
+                      onRotate={(item) =>
+                        setConfirmRequest({ binding: item, action: 'rotate' })
+                      }
+                      onRevoke={(item) =>
+                        setConfirmRequest({ binding: item, action: 'revoke' })
+                      }
                     />
                   </li>
                 ))}
@@ -676,6 +697,7 @@ export function ConnectedClientsSection() {
           pending={pairPending}
           error={pairError}
           descriptor={descriptor}
+          descriptorStatus={descriptorStatus}
           onClose={() => {
             setPairOpen(false)
             setPairError(null)
@@ -683,6 +705,20 @@ export function ConnectedClientsSection() {
           onSubmit={(request) => void submitPair(request)}
         />
       ) : null}
+      <ConnectedClientConfirmDialog
+        pending={confirmRequest}
+        onCancel={() => setConfirmRequest(null)}
+        onConfirm={() => {
+          const request = confirmRequest
+          setConfirmRequest(null)
+          if (request === null) return
+          if (request.action === 'rotate') {
+            void rotateClient(request.binding)
+          } else {
+            void revokeClient(request.binding)
+          }
+        }}
+      />
       <ConnectedClientSecretDialog
         secret={secret}
         exchangePath={descriptor?.exchange_path ?? null}

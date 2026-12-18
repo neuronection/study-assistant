@@ -1666,12 +1666,6 @@
     "retrievalDrop": "Eliminar espacio",
     "retrievalTypeSpaceName": "Escriba {{name}} para confirmar",
     "retrievalSpaceMeta": "{{model}} · dim {{dim}} · {{table}}",
-    "mcpTitle": "Servidor de recursos MCP",
-    "mcpHint": "Study Assistant ejecuta un servidor MCP de solo lectura para que agentes de IA externos (Claude Desktop, Cursor o agentes personalizados) puedan consultar sus datos de estudio. Para iniciarlo, incluya este comando en la configuración MCP del agente:",
-    "mcpCopy": "Copiar comando",
-    "mcpCopied": "Copiado",
-    "mcpReadOnly": "Solo lectura por diseño: ninguna herramienta modifica sus datos.",
-    "mcpTools": "Herramientas disponibles para agentes externos",
     "providersHint": "Conecte proveedores de IA. Las claves de API se guardan en el keyring del sistema, nunca en la base de datos.",
     "webSearchProvidersTitle": "Proveedores de búsqueda web",
     "webSearchHint": "Las herramientas de investigación SEARCH y FETCH consultan las instancias de proveedores en el orden indicado y usan la respuesta de la primera que conteste. Las claves de API se guardan en el keyring del sistema. Si deja la lista vacía, estas funciones permanecerán desactivadas.",
@@ -2924,6 +2918,8 @@
       "description": "Clientes locales y harness conectados con Study Assistant en este perfil. Cada cliente tiene su propio token, ámbitos y límites.",
       "disclosure": "Un harness o proveedor de modelo conectado puede recibir el contenido de estudio que le concedas a través de sus ámbitos. Conecta solo clientes en los que confíes en este dispositivo.",
       "remoteOff": "El MCP remoto está desactivado (SA_MCP_REMOTE_ENABLED=false). Solo está disponible el emparejamiento local por loopback; no hay OAuth alojado ni endpoint remoto activado.",
+      "remoteChecking": "Comprobando compatibilidad con MCP remoto…",
+      "remoteUnknown": "No se pudo comprobar la compatibilidad con MCP remoto. Solo está disponible el emparejamiento local por loopback.",
       "remoteUnavailable": "El MCP remoto no está disponible en esta compilación. Solo está disponible el emparejamiento local por loopback.",
       "localTab": "Este dispositivo",
       "remoteTab": "Remoto (off)",
@@ -3049,7 +3045,8 @@
         "validationTitle": "Revisa los datos",
         "validationBody": "Algunos valores no se aceptaron. Revisa el formulario e inténtalo de nuevo.",
         "genericBody": "El servidor devolvió un error. Inténtalo de nuevo; si sigue fallando, comparte el ID de solicitud."
-      }
+      },
+      "open": "Abrir clientes conectados"
     }
   },
   "widgets": {

@@ -1635,12 +1635,6 @@
     "retrievalDrop": "Drop space",
     "retrievalTypeSpaceName": "Type {{name}} to confirm",
     "retrievalSpaceMeta": "{{model}} · dim {{dim}} · {{table}}",
-    "mcpTitle": "MCP resource server",
-    "mcpHint": "Study Assistant runs a read-only MCP server so external AI agents (Claude Desktop, Cursor, custom agents) can browse your study data. Launch it with this command in the agent's MCP configuration:",
-    "mcpCopy": "Copy command",
-    "mcpCopied": "Copied",
-    "mcpReadOnly": "Read-only by design — no tool writes to your data.",
-    "mcpTools": "Tools exposed to external agents",
     "providersHint": "Connect AI providers — API keys are stored in your system keyring, never in the database.",
     "webSearchProvidersTitle": "Web search providers",
     "webSearchHint": "Ordered provider instances the SEARCH and FETCH research tools use — the first one that answers wins. API keys are stored in your system keyring. Leave the list empty and those features stay off.",
@@ -2889,6 +2883,8 @@
       "description": "Local clients and harnesses paired with Study Assistant on this profile. Each client gets its own token, scopes and limits.",
       "disclosure": "A connected harness or model provider may receive the study content you grant it through its scopes. Only pair clients you trust on this device.",
       "remoteOff": "Remote MCP is off (SA_MCP_REMOTE_ENABLED=false). Only local loopback pairing is available; no hosted OAuth or remote endpoint is enabled.",
+      "remoteChecking": "Checking remote MCP support…",
+      "remoteUnknown": "Remote MCP support could not be checked. Only local loopback pairing is available.",
       "remoteUnavailable": "Remote MCP is not available in this build. Only local loopback pairing is available.",
       "localTab": "This device",
       "remoteTab": "Remote (off)",
@@ -3014,7 +3010,8 @@
         "validationTitle": "Check the details",
         "validationBody": "Some of the values weren't accepted. Review the form and try again.",
         "genericBody": "The server returned an error. Try again; if it keeps failing, share the request ID."
-      }
+      },
+      "open": "Open Connected clients"
     }
   },
   "blocks": {

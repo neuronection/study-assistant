@@ -8,6 +8,7 @@ import {
   revokeMcpClient,
   rotateMcpClient,
 } from './api/mcp-clients'
+import { listMcpInfo } from './api/ai'
 import {
   markProfileSettled,
   resetProfileGateForTests,
@@ -66,6 +67,26 @@ describe('connected clients API wrapper', () => {
     const fetchMock = fetchMockReturning(descriptor)
     vi.stubGlobal('fetch', fetchMock)
     await expect(getMcpServerDescriptor()).resolves.toEqual(descriptor)
+    expect(callOf(fetchMock).url).toBe('/api/v1/mcp-server/descriptor')
+  })
+
+  test('legacy listMcpInfo helper reads the canonical descriptor route', async () => {
+    const descriptor = {
+      name: 'study-assistant',
+      version: '0.18.0',
+      command: 'python -m studyassistant mcp',
+      transport: 'stdio',
+      instructions: 'local only',
+      remote_enabled: false,
+      local_only: true,
+      descriptor_path: '/api/v1/mcp-server/descriptor',
+      pairing_path: '/api/v1/me/mcp-clients/pair',
+      exchange_path: '/api/v1/me/mcp-clients/exchange',
+      tools: [],
+    }
+    const fetchMock = fetchMockReturning(descriptor)
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(listMcpInfo()).resolves.toEqual(descriptor)
     expect(callOf(fetchMock).url).toBe('/api/v1/mcp-server/descriptor')
   })
 

@@ -1609,12 +1609,6 @@
     "retrievalDrop": "删除空间",
     "retrievalTypeSpaceName": "输入 {{name}} 以确认",
     "retrievalSpaceMeta": "{{model}} · 维度 {{dim}} · {{table}}",
-    "mcpTitle": "MCP 资源服务器",
-    "mcpHint": "Study Assistant 会运行只读 MCP 服务器，供外部 AI 智能体（Claude Desktop、Cursor、自定义智能体）浏览您的学习数据。在智能体的 MCP 配置中使用以下命令启动：",
-    "mcpCopy": "复制命令",
-    "mcpCopied": "已复制",
-    "mcpReadOnly": "采用只读设计，任何工具都不会向您的数据写入内容。",
-    "mcpTools": "向外部智能体开放的工具",
     "providersHint": "连接 AI 提供商。API 密钥保存在您的系统密钥环中，不会存入数据库。",
     "webSearchProvidersTitle": "网页搜索提供商",
     "webSearchHint": "SEARCH 和 FETCH 研究工具会按列表顺序尝试各个提供商实例，收到响应后就不再尝试后续实例。API 密钥保存在您的系统密钥环中。列表为空时，这些功能不会启用。",
@@ -2856,6 +2850,8 @@
       "description": "在此配置下与 Study Assistant 配对的本地客户端和 harness。每个客户端都有自己的令牌、权限范围和限制。",
       "disclosure": "已连接的 harness 或模型提供商可能会收到您通过其权限范围授予的学习内容。只连接您在本设备上信任的客户端。",
       "remoteOff": "远程 MCP 已关闭（SA_MCP_REMOTE_ENABLED=false）。仅支持本地回环配对；未启用托管 OAuth 或远程端点。",
+      "remoteChecking": "正在检查远程 MCP 支持…",
+      "remoteUnknown": "无法检查远程 MCP 支持。仅支持本地回环配对。",
       "remoteUnavailable": "此版本不提供远程 MCP。仅支持本地回环配对。",
       "localTab": "本设备",
       "remoteTab": "远程（关闭）",
@@ -2981,7 +2977,8 @@
         "validationTitle": "请检查填写内容",
         "validationBody": "部分值未被接受。请检查表单并重试。",
         "genericBody": "服务器返回了错误。请重试；如果持续失败，请提供请求 ID。"
-      }
+      },
+      "open": "打开已连接的客户端"
     }
   },
   "sources": {
