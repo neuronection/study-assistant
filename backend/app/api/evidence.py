@@ -58,6 +58,8 @@ from .deps import get_session
 
 router = APIRouter(prefix="/evidence", tags=["evidence"])
 
+_NO_STORE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+
 CHAT_TASK = "chat"
 
 
@@ -303,13 +305,21 @@ def create_evidence(
     except SourceError as error:
         raise_api_error(request, error.status_code, error.error_code, error.message)
     except EvidenceTooLarge as error:
-        raise HTTPException(status_code=413, detail=str(error)) from error
+        raise HTTPException(
+            status_code=413, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     except EvidenceConflict as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+        raise HTTPException(
+            status_code=409, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     except EvidenceUnavailable as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise HTTPException(
+            status_code=503, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     except EvidenceError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(
+            status_code=422, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     session.commit()
     return _out(row)
 
@@ -560,8 +570,11 @@ def get_evidence(
     try:
         row = get_owned_evidence(session, evidence_id=evidence_id, profile_id=profile.id)
     except EvidenceNotFound as error:
-        raise HTTPException(status_code=404, detail="evidence not found") from error
+        raise HTTPException(
+            status_code=404, detail="evidence not found", headers=_NO_STORE_HEADERS
+        ) from error
     response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     return _out(row)
 
 

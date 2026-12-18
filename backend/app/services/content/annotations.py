@@ -7,9 +7,18 @@ from sqlalchemy.orm import Session
 
 from ...core.vocab import AnchorKind, AnchorSource
 from ...domain.anchors import AnchorPayloadError, normalize_quote, validate_anchor
-from ...domain.models import DocumentAnchor, Extraction, Material, utcnow
+from ...domain.models import (
+    DocumentAnchor,
+    Extraction,
+    Material,
+    SourceRevision,
+    SourceUnit,
+    utcnow,
+)
 from ...domain.payloads import AnchorPayload
+from ..source.locate import source_locator
 from ..source.selection import resolve_source_selection
+from ..source.service import unit_integrity_valid
 
 
 class AnchorNotFound(LookupError):
@@ -22,6 +31,10 @@ class AnchorConflict(RuntimeError):
 
 class AnchorPayloadImmutable(AnchorPayloadError):
     pass
+
+
+class AnchorIntegrityError(RuntimeError):
+    """A source anchor's keyed MAC or revision binding failed closed."""
 
 
 @dataclass(frozen=True)
@@ -214,6 +227,100 @@ def create_source_anchor(
     return anchor
 
 
+def verify_source_anchor(session: Session, *, anchor: DocumentAnchor) -> None:
+    """Fail closed when a source anchor's MAC or revision binding is invalid.
+
+    Non-source anchor kinds keep their nullable MAC columns and are returned
+    unchanged. Source anchors require a keyed MAC under a readable version and a
+    payload that still matches the owned revision/unit slice.
+    """
+    try:
+        kind = AnchorKind(anchor.anchor_kind)
+    except ValueError as error:
+        raise AnchorIntegrityError("anchor kind is invalid") from error
+    if kind not in (AnchorKind.CODE_RANGE, AnchorKind.CELL_RANGE):
+        return
+    from ...domain.anchors import validate_anchor
+    from ..platform.evidence import EvidenceError, validate_evidence_text, verify_quote_text
+
+    if anchor.page is not None:
+        raise AnchorIntegrityError("source anchor page is invalid")
+    if not anchor.quote or not anchor.quote_mac or not anchor.mac_key_version:
+        raise AnchorIntegrityError("source anchor MAC is missing")
+    if not isinstance(anchor.payload, dict):
+        raise AnchorIntegrityError("source anchor payload is invalid")
+    try:
+        payload = validate_anchor(kind, dict(anchor.payload))
+    except (AnchorPayloadError, TypeError, ValueError) as error:
+        raise AnchorIntegrityError("source anchor payload is invalid") from error
+    if payload.get("coordinate_space") != "source":
+        raise AnchorIntegrityError("source anchor coordinate space is invalid")
+    expected_format = "code" if kind is AnchorKind.CODE_RANGE else "notebook"
+    if payload.get("format_id") != expected_format:
+        raise AnchorIntegrityError("source anchor format is invalid")
+    material = session.get(Material, anchor.material_id) if anchor.material_id else None
+    if material is None or material.profile_id != anchor.profile_id:
+        raise AnchorIntegrityError("source anchor material is invalid")
+    try:
+        revision_id = str(UUID(str(payload.get("revision_id"))))
+    except (AttributeError, TypeError, ValueError) as error:
+        raise AnchorIntegrityError("source anchor revision is invalid") from error
+    revision = session.get(SourceRevision, revision_id)
+    if (
+        revision is None
+        or revision.profile_id != anchor.profile_id
+        or revision.material_id != material.id
+        or revision.format_id != expected_format
+        or revision.revision_key != payload.get("revision_key")
+    ):
+        raise AnchorIntegrityError("source anchor revision binding is invalid")
+    unit = session.scalar(
+        select(SourceUnit).where(
+            SourceUnit.revision_id == revision.id,
+            SourceUnit.unit_key == payload.get("unit_key"),
+        )
+    )
+    if (
+        unit is None
+        or unit.profile_id != anchor.profile_id
+        or not unit_integrity_valid(unit)
+        or unit.kind != payload.get("unit_kind")
+        or unit.source_digest != payload.get("source_digest")
+    ):
+        raise AnchorIntegrityError("source anchor unit binding is invalid")
+    try:
+        recomputed = source_locator(
+            format_id=revision.format_id,
+            revision_id=revision.id,
+            revision_key=revision.revision_key,
+            unit_key=unit.unit_key,
+            unit_kind=unit.kind,
+            source_digest=unit.source_digest,
+            text=unit.text,
+            start_byte=payload["start_byte"],
+            end_byte=payload["end_byte"],
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise AnchorIntegrityError("source anchor range binding is invalid") from error
+    if recomputed != payload:
+        raise AnchorIntegrityError("source anchor payload does not match its source unit")
+    try:
+        unit_bytes = unit.text.encode("utf-8", errors="strict")
+        expected_quote = unit_bytes[payload["start_byte"] : payload["end_byte"]].decode(
+            "utf-8", errors="strict"
+        )
+    except (KeyError, TypeError, UnicodeEncodeError, UnicodeDecodeError) as error:
+        raise AnchorIntegrityError("source anchor quote binding is invalid") from error
+    if anchor.quote != expected_quote:
+        raise AnchorIntegrityError("source anchor quote does not match its source unit")
+    try:
+        validate_evidence_text(anchor.quote)
+    except EvidenceError as error:
+        raise AnchorIntegrityError("source anchor quote is invalid") from error
+    if not verify_quote_text(anchor.quote, anchor.quote_mac, anchor.mac_key_version):
+        raise AnchorIntegrityError("source anchor MAC verification failed")
+
+
 def list_anchors(
     session: Session,
     *,
@@ -227,7 +334,7 @@ def list_anchors(
     )
     if not include_orphaned:
         statement = statement.where(DocumentAnchor.orphaned_at.is_(None))
-    return list(
+    anchors = list(
         session.scalars(
             statement.order_by(
                 DocumentAnchor.page.asc().nulls_last(),
@@ -236,12 +343,23 @@ def list_anchors(
             )
         )
     )
+    for anchor in anchors:
+        verify_source_anchor(session, anchor=anchor)
+    return anchors
 
 
-def get_anchor(session: Session, *, profile_id: str, anchor_id: str) -> DocumentAnchor:
+def get_anchor(
+    session: Session,
+    *,
+    profile_id: str,
+    anchor_id: str,
+    verify_source: bool = True,
+) -> DocumentAnchor:
     anchor = session.get(DocumentAnchor, anchor_id)
     if anchor is None or anchor.profile_id != profile_id:
         raise AnchorNotFound("anchor not found")
+    if verify_source:
+        verify_source_anchor(session, anchor=anchor)
     return anchor
 
 
@@ -271,7 +389,7 @@ def update_anchor(
 
 
 def delete_anchor(session: Session, *, profile_id: str, anchor_id: str) -> None:
-    anchor = get_anchor(session, profile_id=profile_id, anchor_id=anchor_id)
+    anchor = get_anchor(session, profile_id=profile_id, anchor_id=anchor_id, verify_source=False)
     session.delete(anchor)
     session.flush()
 

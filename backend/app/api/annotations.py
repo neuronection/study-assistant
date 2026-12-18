@@ -10,6 +10,7 @@ from ..domain.anchors import AnchorPayloadError
 from ..domain.models import DocumentAnchor
 from ..services.content.annotations import (
     AnchorConflict,
+    AnchorIntegrityError,
     AnchorNotFound,
     AnchorPayloadImmutable,
     create_anchor,
@@ -26,6 +27,8 @@ from .api_errors import raise_api_error
 from .deps import get_session
 
 router = APIRouter(tags=["annotations"])
+
+_NO_STORE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
 
 class AnchorCreateIn(BaseModel):
@@ -95,6 +98,7 @@ def _out(anchor: DocumentAnchor) -> AnchorOut:
 @router.get("/materials/{material_id}/anchors", response_model=list[AnchorOut])
 def list_material_anchors(
     material_id: str,
+    request: Request,
     response: Response,
     include_orphaned: bool = True,
     session: Session = Depends(get_session),
@@ -107,8 +111,17 @@ def list_material_anchors(
             material_id=material_id,
             include_orphaned=include_orphaned,
         )
+    except AnchorIntegrityError:
+        raise_api_error(
+            request,
+            409,
+            "anchor_integrity_invalid",
+            "source anchor integrity verification failed",
+        )
     except AnchorNotFound as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(
+            status_code=404, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     return [_out(anchor) for anchor in anchors]
@@ -170,11 +183,17 @@ def create_material_anchor(
                 source=body.source,
             )
         except AnchorNotFound as error:
-            raise HTTPException(status_code=404, detail=str(error)) from error
+            raise HTTPException(
+                status_code=404, detail=str(error), headers=_NO_STORE_HEADERS
+            ) from error
         except AnchorConflict as error:
-            raise HTTPException(status_code=409, detail=str(error)) from error
+            raise HTTPException(
+                status_code=409, detail=str(error), headers=_NO_STORE_HEADERS
+            ) from error
         except AnchorPayloadError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
+            raise HTTPException(
+                status_code=422, detail=str(error), headers=_NO_STORE_HEADERS
+            ) from error
     session.commit()
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
@@ -184,14 +203,24 @@ def create_material_anchor(
 @router.get("/anchors/{anchor_id}", response_model=AnchorOut)
 def get_anchor_endpoint(
     anchor_id: str,
+    request: Request,
     response: Response,
     session: Session = Depends(get_session),
 ) -> AnchorOut:
     profile = ensure_default_profile(session)
     try:
         anchor = get_anchor(session, profile_id=profile.id, anchor_id=anchor_id)
+    except AnchorIntegrityError:
+        raise_api_error(
+            request,
+            409,
+            "anchor_integrity_invalid",
+            "source anchor integrity verification failed",
+        )
     except AnchorNotFound as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(
+            status_code=404, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     return _out(anchor)
@@ -215,14 +244,25 @@ def patch_anchor(
             note_md=(body.note_md or "") if "note_md" in body.model_fields_set else None,
             payload=body.payload,
         )
+    except AnchorIntegrityError:
+        raise_api_error(
+            request,
+            409,
+            "anchor_integrity_invalid",
+            "source anchor integrity verification failed",
+        )
     except AnchorNotFound as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(
+            status_code=404, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     except AnchorPayloadImmutable:
         raise_api_error(
             request, 422, "anchor_payload_immutable", "source anchor payload is immutable"
         )
     except AnchorPayloadError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(
+            status_code=422, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     session.commit()
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
@@ -238,5 +278,7 @@ def remove_anchor(
     try:
         delete_anchor(session, profile_id=profile.id, anchor_id=anchor_id)
     except AnchorNotFound as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(
+            status_code=404, detail=str(error), headers=_NO_STORE_HEADERS
+        ) from error
     session.commit()

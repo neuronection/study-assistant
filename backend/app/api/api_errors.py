@@ -32,7 +32,7 @@ def raise_api_error(
     *,
     extra_headers: Mapping[str, str] | None = None,
 ) -> NoReturn:
-    headers = {"Cache-Control": "no-store"}
+    headers = {"Cache-Control": "no-store", "Pragma": "no-cache"}
     if extra_headers:
         headers.update(extra_headers)
     raise HTTPException(

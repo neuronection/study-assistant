@@ -28,11 +28,16 @@ from ...domain.models import (
     MaterialLink,
     NodeConcept,
     Profile,
+    SourceRevision,
+    SourceUnit,
     StudyEvidence,
     TreeNode,
 )
 from ..knowledge.context import ContextError, ContextResolver, ContextScope, ContextSpec
 from ..source.errors import SourceError
+from ..source.locate import source_locator
+from ..source.revisions import revision_is_current
+from ..source.service import unit_integrity_valid
 from .evidence import (
     EVIDENCE_HISTORY_MESSAGE_WINDOW,
     ISOLATED_INTENT_INSTRUCTIONS,
@@ -949,6 +954,104 @@ def profile_use_embeddings(session: Session, profile_id: str) -> bool:
     return bool(prefs.get("use_embeddings", True))
 
 
+def _verify_turn_selection_evidence(
+    session: Session,
+    *,
+    selection: StudyEvidence,
+    profile_id: str,
+) -> None:
+    locator = selection.locator if isinstance(selection.locator, dict) else None
+    is_source_selection = selection.locator_schema_version == 2 or (
+        locator is not None and locator.get("coordinate_space") == "source"
+    )
+    if not is_source_selection:
+        if selection.quote_mac is not None and not verify_quote_text(
+            selection.quote or "", selection.quote_mac, selection.mac_key_version or ""
+        ):
+            raise ApprovalStale("approved selection evidence is invalid")
+        return
+    if not selection.quote or not selection.quote_mac or not selection.mac_key_version:
+        raise ApprovalStale("approved selection evidence is invalid")
+    if not verify_quote_text(selection.quote, selection.quote_mac, selection.mac_key_version):
+        raise ApprovalStale("approved selection evidence is invalid")
+    if not isinstance(locator, dict) or locator.get("coordinate_space") != "source":
+        raise ApprovalStale("approved selection evidence is invalid")
+    material_id = _validated_uuid_str(str(selection.material_id or ""))
+    revision_id = _validated_uuid_str(str(locator.get("revision_id") or ""))
+    if material_id is None or revision_id is None:
+        raise ApprovalStale("approved selection evidence is invalid")
+    material = session.get(Material, material_id)
+    if material is None or material.profile_id != profile_id:
+        raise ApprovalStale("approved selection evidence is invalid")
+    revision = session.get(SourceRevision, revision_id)
+    if (
+        revision is None
+        or revision.profile_id != profile_id
+        or revision.material_id != material.id
+        or revision.format_id != locator.get("format_id")
+        or revision.revision_key != locator.get("revision_key")
+        or selection.format_id != revision.format_id
+    ):
+        raise ApprovalStale("approved selection evidence is invalid")
+    if not revision_is_current(material, revision):
+        raise ApprovalStale("approved source selection is stale")
+    unit_key = locator.get("unit_key")
+    unit_kind = locator.get("unit_kind")
+    source_digest = locator.get("source_digest")
+    start_byte = locator.get("start_byte")
+    end_byte = locator.get("end_byte")
+    if (
+        not isinstance(unit_key, str)
+        or not unit_key
+        or len(unit_key) > 64
+        or not isinstance(unit_kind, str)
+        or not isinstance(source_digest, str)
+        or isinstance(start_byte, bool)
+        or isinstance(end_byte, bool)
+        or not isinstance(start_byte, int)
+        or not isinstance(end_byte, int)
+        or start_byte < 0
+        or end_byte <= start_byte
+    ):
+        raise ApprovalStale("approved selection evidence is invalid")
+    unit = session.scalar(
+        select(SourceUnit).where(
+            SourceUnit.revision_id == revision.id,
+            SourceUnit.unit_key == unit_key,
+        )
+    )
+    if (
+        unit is None
+        or unit.profile_id != profile_id
+        or not unit_integrity_valid(unit)
+        or unit.kind != unit_kind
+        or unit.source_digest != source_digest
+    ):
+        raise ApprovalStale("approved selection evidence is invalid")
+    try:
+        recomputed = source_locator(
+            format_id=revision.format_id,
+            revision_id=revision.id,
+            revision_key=revision.revision_key,
+            unit_key=unit.unit_key,
+            unit_kind=unit.kind,
+            source_digest=unit.source_digest,
+            text=unit.text,
+            start_byte=start_byte,
+            end_byte=end_byte,
+        )
+        unit_bytes = unit.text.encode("utf-8", errors="strict")
+        expected_quote = unit_bytes[start_byte:end_byte].decode("utf-8", errors="strict")
+    except (UnicodeEncodeError, UnicodeDecodeError, ValueError) as error:
+        raise ApprovalStale("approved selection evidence is invalid") from error
+    if recomputed != locator or selection.quote != expected_quote:
+        raise ApprovalStale("approved selection evidence is invalid")
+    try:
+        validate_evidence_text(selection.quote)
+    except EvidenceError as error:
+        raise ApprovalStale("approved selection evidence is invalid") from error
+
+
 def validate_turn_evidence(
     session: Session,
     *,
@@ -963,10 +1066,7 @@ def validate_turn_evidence(
     )
     if selection is None or not selection.quote:
         raise ApprovalStale("approved selection evidence is missing")
-    if selection.quote_mac is not None and not verify_quote_text(
-        selection.quote, selection.quote_mac, selection.mac_key_version or ""
-    ):
-        raise ApprovalStale("approved selection evidence is invalid")
+    _verify_turn_selection_evidence(session, selection=selection, profile_id=profile_id)
     if message.intent != TurnIntent.THEORY.value:
         return
     passages = [

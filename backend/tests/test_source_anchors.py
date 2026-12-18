@@ -401,6 +401,7 @@ def test_source_anchor_validation_negatives_stale_range_unit_unsafe_and_hidden_4
             )
             assert bad.status_code == 422, ((start, end), bad.text)
             assert bad.json()["detail"]["code"] == "invalid_source_range"
+            assert bad.headers.get("pragma") == "no-cache"
 
         wrong_unit = _post_anchor(
             client,
@@ -429,6 +430,7 @@ def test_source_anchor_validation_negatives_stale_range_unit_unsafe_and_hidden_4
         assert malformed.status_code == 404
         assert malformed.json()["detail"]["code"] == "material_not_found"
         assert "not-a-uuid" not in malformed.text
+        assert malformed.headers.get("pragma") == "no-cache"
 
         with app.state.session_factory() as db:
             user = User(email="anchor-foreign@test.local", password_hash=None)
@@ -521,6 +523,13 @@ def _rotate_mac(monkeypatch: pytest.MonkeyPatch, *, active: str, previous: str) 
     evidence_service.reset_request_mac_key_cache()
 
 
+def _assert_integrity_failure(response: Any) -> None:
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "anchor_integrity_invalid"
+    assert response.headers.get("cache-control") == "no-store"
+    assert response.headers.get("pragma") == "no-cache"
+
+
 def test_source_anchor_mac_rotation_active_previous_unknown_unreadable_fails_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -532,19 +541,29 @@ def test_source_anchor_mac_rotation_active_previous_unknown_unreadable_fails_clo
         material_id, revision_id = _seed_code(app, profile_id=profile_id, course_id=course_id)
         first = _post_anchor(client, material_id, _source_anchor_body(revision_id))
         assert first.status_code == 201, first.text
+        first_id = first.json()["id"]
+        assert client.get(f"/api/v1/anchors/{first_id}").status_code == 200
         with app.state.session_factory() as db:
-            first_row = db.get(DocumentAnchor, first.json()["id"])
+            first_row = db.get(DocumentAnchor, first_id)
             assert first_row is not None
             first_quote = first_row.quote or ""
             first_mac = first_row.quote_mac or ""
             assert first_row.mac_key_version == "v1"
         _rotate_mac(monkeypatch, active="v2", previous="v1")
+        rotated_get = client.get(f"/api/v1/anchors/{first_id}")
+        assert rotated_get.status_code == 200, rotated_get.text
+        assert rotated_get.json()["quote"] == "alpha"
         second = _post_anchor(
             client, material_id, _source_anchor_body(revision_id, start_byte=0, end_byte=9)
         )
         assert second.status_code == 201, second.text
+        second_id = second.json()["id"]
+        assert client.get(f"/api/v1/anchors/{second_id}").status_code == 200
+        listed = client.get(f"/api/v1/materials/{material_id}/anchors")
+        assert listed.status_code == 200, listed.text
+        assert {row["id"] for row in listed.json()} == {first_id, second_id}
         with app.state.session_factory() as db:
-            second_row = db.get(DocumentAnchor, second.json()["id"])
+            second_row = db.get(DocumentAnchor, second_id)
             assert second_row is not None
             second_quote = second_row.quote or ""
             second_mac = second_row.quote_mac or ""
@@ -554,12 +573,152 @@ def test_source_anchor_mac_rotation_active_previous_unknown_unreadable_fails_clo
         assert verify_quote_text(first_quote + " tampered", first_mac, "v1") is False
         assert verify_quote_text(first_quote, first_mac, "v9") is False
 
+        with app.state.session_factory() as db:
+            first_row = db.get(DocumentAnchor, first_id)
+            assert first_row is not None
+            first_row.mac_key_version = "v9"
+            db.commit()
+        unknown_get = client.get(f"/api/v1/anchors/{first_id}")
+        _assert_integrity_failure(unknown_get)
+        assert "alpha = 1" not in unknown_get.text
+        _assert_integrity_failure(client.get(f"/api/v1/materials/{material_id}/anchors"))
+        _assert_integrity_failure(
+            client.patch(
+                f"/api/v1/anchors/{first_id}",
+                json={"color": "red"},
+            )
+        )
+
+        with app.state.session_factory() as db:
+            first_row = db.get(DocumentAnchor, first_id)
+            assert first_row is not None
+            first_row.mac_key_version = "v1"
+            db.commit()
+
         def unavailable(ref: str, *, label: str) -> bytes:
             raise EvidenceUnavailable(f"evidence {label} key is unavailable")
 
         evidence_service.reset_request_mac_key_cache()
         monkeypatch.setattr(evidence_service, "_load_readonly_mac_key", unavailable)
+        unreadable_get = client.get(f"/api/v1/anchors/{first_id}")
+        _assert_integrity_failure(unreadable_get)
         assert verify_quote_text(first_quote, first_mac, "v1") is False
+
+
+def test_source_anchor_read_paths_fail_closed_on_tamper_and_missing_mac(
+    tmp_path: Path,
+) -> None:
+    with _client(tmp_path, flags={"source_code_enabled": True}) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = _profile_id(client)
+        course_id = _course(client)
+        material_id, revision_id = _seed_code(app, profile_id=profile_id, course_id=course_id)
+        created = _post_anchor(client, material_id, _source_anchor_body(revision_id))
+        assert created.status_code == 201, created.text
+        anchor_id = created.json()["id"]
+        original_quote = created.json()["quote"]
+        original_payload = dict(created.json()["payload"])
+        with app.state.session_factory() as db:
+            original = db.get(DocumentAnchor, anchor_id)
+            assert original is not None
+            original_mac = original.quote_mac or ""
+        legacy = _post_anchor(
+            client,
+            material_id,
+            {"anchor_kind": "card_ref", "payload": {"exercise_id": "exercise-1"}},
+        )
+        assert legacy.status_code == 201, legacy.text
+        legacy_id = legacy.json()["id"]
+        assert client.get(f"/api/v1/anchors/{legacy_id}").status_code == 200
+        with app.state.session_factory() as db:
+            legacy_row = db.get(DocumentAnchor, legacy_id)
+            assert legacy_row is not None
+            assert legacy_row.quote_mac is None
+            assert legacy_row.mac_key_version is None
+
+        # Tampered quote / MAC.
+        with app.state.session_factory() as db:
+            row = db.get(DocumentAnchor, anchor_id)
+            assert row is not None
+            row.quote = "forged quote"
+            db.commit()
+        for response in (
+            client.get(f"/api/v1/anchors/{anchor_id}"),
+            client.get(f"/api/v1/materials/{material_id}/anchors"),
+            client.patch(f"/api/v1/anchors/{anchor_id}", json={"color": "blue"}),
+        ):
+            _assert_integrity_failure(response)
+            assert "forged quote" not in response.text
+        assert client.get(f"/api/v1/anchors/{legacy_id}").status_code == 200
+
+        with app.state.session_factory() as db:
+            row = db.get(DocumentAnchor, anchor_id)
+            assert row is not None
+            row.quote = original_quote
+            row.quote_mac = "0" * 64
+            db.commit()
+        _assert_integrity_failure(client.get(f"/api/v1/anchors/{anchor_id}"))
+
+        # Tampered payload offsets are not covered by the quote-only MAC; the
+        # revision/unit/range binding revalidation must still reject them.
+        with app.state.session_factory() as db:
+            row = db.get(DocumentAnchor, anchor_id)
+            assert row is not None
+            row.quote_mac = original_mac
+            row.payload = {**original_payload, "start_byte": 1, "column_start": 1}
+            db.commit()
+        _assert_integrity_failure(client.get(f"/api/v1/anchors/{anchor_id}"))
+
+        with app.state.session_factory() as db:
+            row = db.get(DocumentAnchor, anchor_id)
+            assert row is not None
+            row.payload = original_payload
+            db.commit()
+        assert client.get(f"/api/v1/anchors/{anchor_id}").status_code == 200
+
+        # Missing source-anchor MAC/version fails closed; legacy rows keep nulls.
+        for field in ("quote_mac", "mac_key_version"):
+            with app.state.session_factory() as db:
+                row = db.get(DocumentAnchor, anchor_id)
+                assert row is not None
+                setattr(row, field, None)
+                db.commit()
+            _assert_integrity_failure(client.get(f"/api/v1/anchors/{anchor_id}"))
+            with app.state.session_factory() as db:
+                row = db.get(DocumentAnchor, anchor_id)
+                assert row is not None
+                if field == "quote_mac":
+                    row.quote_mac = original_mac
+                else:
+                    row.mac_key_version = "v1"
+                db.commit()
+        assert client.get(f"/api/v1/anchors/{anchor_id}").status_code == 200
+        assert client.get(f"/api/v1/anchors/{legacy_id}").status_code == 200
+
+        # Tampered unit text invalidates the revision/unit binding.
+        with app.state.session_factory() as db:
+            from app.domain.models import SourceUnit
+
+            unit = db.scalar(select(SourceUnit).where(SourceUnit.revision_id == revision_id))
+            assert unit is not None
+            unit.text = "TAMPERED\n"
+            db.commit()
+        _assert_integrity_failure(client.get(f"/api/v1/anchors/{anchor_id}"))
+
+        # Anchor ownership/material binding fails closed if the material target
+        # disappears from the anchor's owned scope.
+        with app.state.session_factory() as db:
+            from app.domain.models import SourceUnit
+
+            unit = db.scalar(select(SourceUnit).where(SourceUnit.revision_id == revision_id))
+            assert unit is not None
+            unit.text = BODY
+            row = db.get(DocumentAnchor, anchor_id)
+            assert row is not None
+            row.material_id = None
+            db.commit()
+        _assert_integrity_failure(client.get(f"/api/v1/anchors/{anchor_id}"))
 
 
 def test_client_quote_forbidden_never_find_quote(

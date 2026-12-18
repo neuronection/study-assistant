@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -28,6 +29,7 @@ from app.domain.models import (
 )
 from app.main import create_app
 from app.services.platform.evidence import verify_quote_text
+from app.services.platform.evidence_approvals import ApprovalStale
 from app.services.platform.evidence_turns import validate_turn_evidence
 from app.services.source import service as source_service_module
 from app.services.source.limits import SOURCE_UNIT_SLICE_MAX_BYTES
@@ -365,6 +367,10 @@ def test_client_quote_or_path_extra_fields_rejected(tmp_path: Path) -> None:
 
         created = client.post("/api/v1/evidence", json={"text": "plain paste still works"})
         assert created.status_code == 201, created.text
+        empty = client.post("/api/v1/evidence", json={"text": ""})
+        assert empty.status_code == 422
+        assert empty.headers.get("cache-control") == "no-store"
+        assert empty.headers.get("pragma") == "no-cache"
 
 
 def test_stale_revision_and_invalid_range_409_422(tmp_path: Path) -> None:
@@ -396,6 +402,7 @@ def test_stale_revision_and_invalid_range_409_422(tmp_path: Path) -> None:
             )
             assert bad.status_code == 422, ((start, end), bad.text)
             assert bad.json()["detail"]["code"] == "invalid_source_range"
+            assert bad.headers.get("pragma") == "no-cache"
 
         with app.state.session_factory() as db:
             material = db.get(Material, material_id)
@@ -413,6 +420,7 @@ def test_stale_revision_and_invalid_range_409_422(tmp_path: Path) -> None:
         )
         assert stale.status_code == 409, stale.text
         assert stale.json()["detail"]["code"] == "source_revision_stale"
+        assert stale.headers.get("pragma") == "no-cache"
 
 
 def test_selection_cap_and_unsafe_text_typed_errors(tmp_path: Path) -> None:
@@ -504,6 +512,7 @@ def test_pending_revision_lazy_projection_and_busy_conflict(tmp_path: Path) -> N
                 source_service_module._PROJECTION_GATE.release(profile_id)
             assert busy.status_code == 503, busy.text
             assert busy.json()["detail"]["code"] == "projection_busy"
+            assert busy.headers.get("pragma") == "no-cache"
             with app.state.session_factory() as db:
                 assert list(db.scalars(select(SourceUnit))) == []
             ready = _preview(
@@ -564,6 +573,7 @@ def test_feature_disabled_and_hidden_404_source_selection(tmp_path: Path) -> Non
         assert disabled.status_code == 503, disabled.text
         assert disabled.json()["detail"]["code"] == "feature_disabled"
         assert disabled.headers.get("cache-control") == "no-store"
+        assert disabled.headers.get("pragma") == "no-cache"
 
         malformed = _preview(
             client,
@@ -574,6 +584,7 @@ def test_feature_disabled_and_hidden_404_source_selection(tmp_path: Path) -> Non
         assert malformed.status_code == 404
         assert malformed.json()["detail"]["code"] == "material_not_found"
         assert "not-a-uuid" not in malformed.text
+        assert malformed.headers.get("pragma") == "no-cache"
 
         with app.state.session_factory() as db:
             user = User(email="foreign-source@test.local", password_hash=None)
@@ -910,6 +921,7 @@ def test_chat_send_source_selection_stale_revision_409_source_revision_stale(
         )
         assert stale.status_code == 409, stale.text
         assert stale.json()["detail"]["code"] == "source_revision_stale"
+        assert stale.headers.get("pragma") == "no-cache"
         with app.state.session_factory() as db:
             assert db.scalar(select(func.count()).select_from(StudyEvidence)) == 0
             assert db.scalar(select(func.count()).select_from(ChatMessageEvidence)) == 0
@@ -952,6 +964,161 @@ def test_chat_send_source_selection_tampered_range_approval_stale(
         assert tampered.json()["detail"]["code"] == "approval_stale"
         with app.state.session_factory() as db:
             assert db.scalar(select(func.count()).select_from(StudyEvidence)) == 0
+
+
+def test_turn_validation_v2_source_selection_requires_mac_and_current_revision(
+    tmp_path: Path,
+) -> None:
+    with _selection_client(tmp_path) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = _profile_id(client)
+        course_id = _course(client)
+        material_id, revision_id = _seed_source(app, profile_id=profile_id, course_id=course_id)
+        created = client.post(
+            "/api/v1/evidence",
+            json={
+                "source_selection": {
+                    "kind": "source_selection",
+                    "material_id": material_id,
+                    "revision_id": revision_id,
+                    "unit_key": "code",
+                    "start_byte": 0,
+                    "end_byte": 9,
+                }
+            },
+        )
+        assert created.status_code == 201, created.text
+        evidence_id = created.json()["id"]
+        session_id = _chat_session(client)
+        legacy_session_id = _chat_session(client)
+        with app.state.session_factory() as db:
+            chat_session = db.get(ChatSession, session_id)
+            legacy_chat_session = db.get(ChatSession, legacy_session_id)
+            assert chat_session is not None and legacy_chat_session is not None
+            message = ChatMessage(
+                session_id=session_id,
+                profile_id=profile_id,
+                role="user",
+                blocks=[{"type": "text", "md": "Question"}],
+                intent="ask",
+            )
+            db.add(message)
+            db.flush()
+            db.add(
+                ChatMessageEvidence(
+                    profile_id=profile_id,
+                    message_id=message.id,
+                    evidence_id=evidence_id,
+                    ordinal=0,
+                    handle="sel",
+                )
+            )
+            legacy_evidence = StudyEvidence(
+                profile_id=profile_id,
+                evidence_kind="material",
+                safe_label="Legacy selection",
+                retention="excerpt",
+                quote="legacy quote",
+                quote_mac=None,
+                mac_key_version=None,
+                locator_schema_version=1,
+                locator={"coordinate_space": "chunk", "chunk_id": "legacy-chunk"},
+                created_via="study_ui",
+            )
+            db.add(legacy_evidence)
+            db.flush()
+            legacy_message = ChatMessage(
+                session_id=legacy_session_id,
+                profile_id=profile_id,
+                role="user",
+                blocks=[{"type": "text", "md": "Legacy question"}],
+                intent="ask",
+            )
+            db.add(legacy_message)
+            db.flush()
+            db.add(
+                ChatMessageEvidence(
+                    profile_id=profile_id,
+                    message_id=legacy_message.id,
+                    evidence_id=legacy_evidence.id,
+                    ordinal=0,
+                    handle="sel",
+                )
+            )
+            db.commit()
+            message_id = message.id
+            legacy_message_id = legacy_message.id
+            legacy_evidence_id = legacy_evidence.id
+
+        with app.state.session_factory() as db:
+            message = db.get(ChatMessage, message_id)
+            chat_session = db.get(ChatSession, session_id)
+            legacy_message = db.get(ChatMessage, legacy_message_id)
+            legacy_chat_session = db.get(ChatSession, legacy_session_id)
+            assert (
+                message is not None
+                and chat_session is not None
+                and legacy_message is not None
+                and legacy_chat_session is not None
+            )
+            validate_turn_evidence(db, message=message, chat_session=chat_session)
+            validate_turn_evidence(db, message=legacy_message, chat_session=legacy_chat_session)
+
+        def expect_invalid() -> None:
+            with app.state.session_factory() as db:
+                message = db.get(ChatMessage, message_id)
+                chat_session = db.get(ChatSession, session_id)
+                assert message is not None and chat_session is not None
+                with pytest.raises(ApprovalStale):
+                    validate_turn_evidence(db, message=message, chat_session=chat_session)
+
+        with app.state.session_factory() as db:
+            row = db.get(StudyEvidence, evidence_id)
+            assert row is not None
+            original_quote = row.quote
+            original_mac = row.quote_mac
+            original_version = row.mac_key_version
+            original_locator = copy.deepcopy(row.locator)
+            row.quote_mac = None
+            db.commit()
+        expect_invalid()
+        with app.state.session_factory() as db:
+            row = db.get(StudyEvidence, evidence_id)
+            assert row is not None
+            row.quote_mac = original_mac
+            row.mac_key_version = None
+            db.commit()
+        expect_invalid()
+        with app.state.session_factory() as db:
+            row = db.get(StudyEvidence, evidence_id)
+            assert row is not None
+            row.mac_key_version = original_version
+            row.quote = "alpha = 2"
+            db.commit()
+        expect_invalid()
+        with app.state.session_factory() as db:
+            row = db.get(StudyEvidence, evidence_id)
+            assert row is not None
+            row.quote = original_quote
+            assert isinstance(original_locator, dict)
+            row.locator = {**original_locator, "end_byte": 5}
+            db.commit()
+        expect_invalid()
+        with app.state.session_factory() as db:
+            row = db.get(StudyEvidence, evidence_id)
+            assert row is not None
+            row.locator = original_locator
+            material = db.get(Material, material_id)
+            assert material is not None
+            replacement = app.state.blobs.put(b"replacement = 1\n", session=db)
+            material.blob_sha = replacement.sha256
+            db.commit()
+        expect_invalid()
+        with app.state.session_factory() as db:
+            legacy_row = db.get(StudyEvidence, legacy_evidence_id)
+            assert legacy_row is not None
+            assert legacy_row.quote_mac is None
 
 
 def test_v2_source_selection_approval_not_required_to_have_chunk_id_verifies_mac_revision(
