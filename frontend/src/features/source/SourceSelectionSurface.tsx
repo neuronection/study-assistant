@@ -102,6 +102,8 @@ export function SourceSelectionSurface({
   quotePending = false,
   quotePendingReasonKey = 'study.notePendingQuoteReason',
   onReloadSource,
+  regionLabel,
+  keyboardButtonLabel,
   children,
 }: {
   materialId: string
@@ -119,6 +121,8 @@ export function SourceSelectionSurface({
   quotePending?: boolean
   quotePendingReasonKey?: string
   onReloadSource?: () => void
+  regionLabel?: string
+  keyboardButtonLabel?: string
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -140,9 +144,15 @@ export function SourceSelectionSurface({
   const activeStored = useSelectionStore((state) => state.active)
   const setActiveStored = useSelectionStore((state) => state.setActive)
   const clearActive = useSelectionStore((state) => state.clearActive)
-  const clearActiveForMaterial = useSelectionStore(
-    (state) => state.clearActiveForMaterial,
-  )
+  const clearUnitSelection = useCallback(() => {
+    const stored = useSelectionStore.getState().active
+    if (
+      stored?.source.materialId === materialId &&
+      (stored.source.source?.unitKey ?? null) === unitKey
+    ) {
+      clearActive()
+    }
+  }, [clearActive, materialId, unitKey])
   const actionRef = useRef<(action: SelectionActionId, selection: ActiveSelection) => void>(
     () => undefined,
   )
@@ -260,11 +270,15 @@ export function SourceSelectionSurface({
       setActiveStored(next.selection)
     } else if (menuRef.current === null) {
       const stored = useSelectionStore.getState().active
-      if (stored?.source.source != null && stored.source.materialId === materialId) {
+      if (
+        stored?.source.source != null &&
+        stored.source.materialId === materialId &&
+        stored.source.source.unitKey === unitKey
+      ) {
         clearActive()
       }
     }
-  }, [clearActive, materialId, readSelection, setActiveStored])
+  }, [clearActive, materialId, readSelection, setActiveStored, unitKey])
 
   const scheduleCapture = useCallback(() => {
     if (scheduledRef.current || disposedRef.current) {
@@ -338,9 +352,9 @@ export function SourceSelectionSurface({
 
   useEffect(
     () => () => {
-      clearActiveForMaterial(materialId)
+      clearUnitSelection()
     },
-    [materialId, clearActiveForMaterial],
+    [clearUnitSelection],
   )
 
   const restoreSelection = useCallback(() => {
@@ -363,10 +377,10 @@ export function SourceSelectionSurface({
   }, [])
 
   const finishDialog = useCallback(() => {
-    clearActiveForMaterial(materialId)
+    clearUnitSelection()
     restoreSelection()
     contentRef.current?.focus()
-  }, [clearActiveForMaterial, materialId, restoreSelection])
+  }, [clearUnitSelection, restoreSelection])
 
   const sourceFor = useCallback(
     (selection: ActiveSelection): SelectionComposerSource => ({
@@ -453,21 +467,28 @@ export function SourceSelectionSurface({
 
   useEffect(
     () =>
-      registerSelectionActionHandler((action, selection) => {
-        actionRef.current(action, selection)
-      }, materialId),
-    [materialId],
+      registerSelectionActionHandler(
+        (action, selection) => {
+          actionRef.current(action, selection)
+        },
+        materialId,
+        unitKey,
+      ),
+    [materialId, unitKey],
   )
 
   const liveSelection = useMemo<ActiveSelection | null>(() => {
     if (capture !== null) {
       return capture.selection
     }
-    if (activeStored?.source.materialId === materialId) {
+    if (
+      activeStored?.source.materialId === materialId &&
+      (activeStored.source.source?.unitKey ?? null) === unitKey
+    ) {
       return activeStored
     }
     return null
-  }, [capture, activeStored, materialId])
+  }, [capture, activeStored, materialId, unitKey])
 
   const openMenuFromSelection = (
     selection: ActiveSelection,
@@ -579,7 +600,7 @@ export function SourceSelectionSurface({
           size="sm"
           onClick={openKeyboard}
         >
-          {t('source.keyboardButton')}
+          {keyboardButtonLabel ?? t('source.keyboardButton')}
         </Button>
       </div>
       <p id={hintId} className="sr-only">
@@ -596,7 +617,7 @@ export function SourceSelectionSurface({
         tabIndex={0}
         data-selection-surface=""
         role="region"
-        aria-label={t('source.regionLabel')}
+        aria-label={regionLabel ?? t('source.regionLabel')}
         aria-describedby={`${hintId} ${summaryId}`}
         className="focus-visible:outline-ring rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
         onKeyDown={onSurfaceKeyDown}
@@ -653,7 +674,7 @@ export function SourceSelectionSurface({
         onClose={() => {
           setKeyboardOpen(false)
           if (useSelectionStore.getState().active === null) {
-            clearActiveForMaterial(materialId)
+            clearUnitSelection()
           }
         }}
       />

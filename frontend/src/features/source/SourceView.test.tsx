@@ -247,16 +247,23 @@ describe('SourceView', () => {
 
   test('notebook and unsupported formats stay honest without slice requests', async () => {
     getSourceSummary.mockResolvedValueOnce(
-      summary({ format_id: 'notebook', capabilities: {
-        read_only: true,
-        selection: true,
-        outputs_hidden: true,
-        symbols: false,
-      } }),
+      summary({
+        format_id: 'notebook',
+        capabilities: {
+          read_only: true,
+          selection: true,
+          outputs_hidden: true,
+          symbols: false,
+        },
+        units: [],
+      }),
     )
     const notebook = renderSource()
-    expect(await screen.findByTestId('source-state-notebook')).toHaveTextContent(
-      'Notebook preview is not available in this build.',
+    expect(await screen.findByTestId('notebook-source-view')).toHaveTextContent(
+      'Outputs are hidden for privacy. Output selection is not available in this preview.',
+    )
+    expect(screen.getByTestId('notebook-empty')).toHaveTextContent(
+      'This notebook has no cells to show.',
     )
     notebook.unmount()
 

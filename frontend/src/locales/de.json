@@ -1319,7 +1319,17 @@
     "openInVsCode": "In VS Code öffnen",
     "openInJupyter": "In Jupyter öffnen",
     "editorUnavailableCode": "Nur lokale Aktion — diese Lernansicht verbindet sich nicht mit VS Code und führt keine lokalen Werkzeuge aus.",
-    "editorUnavailableNotebook": "Nur lokale Aktion — diese Lernansicht verbindet sich nicht mit Jupyter und führt keine Notebooks aus."
+    "editorUnavailableNotebook": "Nur lokale Aktion — diese Lernansicht verbindet sich nicht mit Jupyter und führt keine Notebooks aus.",
+    "uploadFeatureDisabled": "{{name}}: Quell-Uploads für dieses Format sind auf diesem Server deaktiviert.",
+    "notebookWholeFileUploadWarning": "{{name}}: ganze Notebook-Datei hochgeladen — Ausgaben und Anhänge werden mit der Datei gespeichert und in der Lernansicht ausgeblendet; nur Zellquelltext wird angezeigt und kann nicht ausgewählt werden.",
+    "notebookUploadWarning": {
+      "title": "Ganze Notebook-Datei hochladen?",
+      "body": "Die gesamte Notebook-Datei einschließlich Zellausgaben und Anhängen wird auf dem Server gespeichert. In der schreibgeschützten Lernansicht wird nur Zellquelltext angezeigt; Ausgaben sind ausgeblendet und können nicht ausgewählt werden.",
+      "noLocalStripping": "Lokal wird nichts entfernt — Ausgaben und Anhänge bleiben in der gespeicherten Datei.",
+      "files": "Notebook-Dateien: {{names}}",
+      "cancel": "Upload abbrechen",
+      "continue": "Ganzes Notebook hochladen"
+    }
   },
   "home": {
     "title": "Heute",
@@ -4911,6 +4921,24 @@
       "noSelection": "Noch keine gültige Auswahl.",
       "useSelection": "Auswahl übernehmen",
       "cancel": "Abbrechen"
+    },
+    "notebook": {
+      "outputsHidden": "Ausgaben sind aus Datenschutzgründen ausgeblendet. Die Auswahl von Ausgaben ist in dieser Vorschau nicht verfügbar.",
+      "cellHeading": "{{unitKey}} · {{cellType}}",
+      "cellRegionLabel": "Schreibgeschützte Notebook-Zelle {{unitKey}}",
+      "cellFormat": "Notebook · {{unitKey}}",
+      "selectCellKeyboard": "Zelle {{unitKey}} mit Tastatur auswählen",
+      "cellsLabel": "Notebook-Zellen",
+      "cellSelectedAnnouncement": "Zelle {{unitKey}} ausgewählt · {{bytes}} Bytes · Nur Lesen",
+      "emptyNotebook": "Dieses Notebook hat keine anzuzeigenden Zellen.",
+      "emptyCell": "Diese Zelle ist leer und kann nicht ausgewählt werden.",
+      "crossCellNotice": "Wählen Sie Text innerhalb einer einzelnen Notebook-Zelle aus. Auswahlen über mehrere Zellen können nicht gespeichert werden.",
+      "cellTypes": {
+        "code": "Code",
+        "markdown": "Markdown",
+        "raw": "Roh",
+        "other": "Zelle"
+      }
     },
     "refusals": {
       "unsupported_format": "Dieses Quellformat wird nicht unterstützt.",

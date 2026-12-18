@@ -26,6 +26,13 @@ export interface MaterialUploadWarning {
 
 function toUploadError(name: string, error: unknown): MaterialUploadError {
   if (error instanceof ApiError) {
+    if (error.code === 'feature_disabled') {
+      return {
+        name,
+        message: error.message,
+        reason: 'feature_disabled',
+      }
+    }
     const unsupported = unsupportedTypeDetail(error.detail)
     if (unsupported !== null) {
       return {
@@ -60,6 +67,35 @@ const JUNK_FILE_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
 function isJunkFile(item: UploadItem): boolean {
   const name = item.file.name
   return JUNK_FILE_NAMES.has(name) || name.startsWith('._')
+}
+
+export const NOTEBOOK_UPLOAD_WARNING_CODE = 'notebook_whole_file_upload'
+
+export function isNotebookUploadName(name: string): boolean {
+  return name.toLowerCase().endsWith('.ipynb')
+}
+
+export function acceptedTypesIncludeNotebook(accept: string): boolean {
+  return accept
+    .split(',')
+    .map((suffix) => suffix.trim().toLowerCase())
+    .includes('.ipynb')
+}
+
+export function uploadItemsFrom(
+  files: FileList | File[] | UploadItem[],
+): UploadItem[] {
+  return toItems(files)
+}
+
+export function needsNotebookUploadConfirmation(
+  files: FileList | File[] | UploadItem[],
+  accept: string,
+): boolean {
+  if (!acceptedTypesIncludeNotebook(accept)) {
+    return false
+  }
+  return toItems(files).some((item) => isNotebookUploadName(item.file.name))
 }
 
 function toItems(files: FileList | File[] | UploadItem[]): UploadItem[] {

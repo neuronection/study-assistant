@@ -1346,7 +1346,17 @@
     "openInVsCode": "Abrir en VS Code",
     "openInJupyter": "Abrir en Jupyter",
     "editorUnavailableCode": "Acción solo local — esta vista de estudio no se conecta a VS Code ni ejecuta herramientas locales.",
-    "editorUnavailableNotebook": "Acción solo local — esta vista de estudio no se conecta a Jupyter ni ejecuta cuadernos."
+    "editorUnavailableNotebook": "Acción solo local — esta vista de estudio no se conecta a Jupyter ni ejecuta cuadernos.",
+    "uploadFeatureDisabled": "{{name}}: las subidas de origen para este formato están desactivadas en este servidor.",
+    "notebookWholeFileUploadWarning": "{{name}}: se subió el archivo de notebook completo — las salidas y los adjuntos se almacenan con el archivo y se ocultan en la vista de estudio; solo se muestra el código fuente de las celdas y no se puede seleccionar.",
+    "notebookUploadWarning": {
+      "title": "¿Subir el archivo de notebook completo?",
+      "body": "Todo el archivo de notebook, incluidas las salidas y los adjuntos de las celdas, se almacenará en el servidor. En la vista de estudio de solo lectura solo se muestra el código fuente de las celdas; las salidas se ocultan y no se pueden seleccionar.",
+      "noLocalStripping": "No se elimina nada localmente — las salidas y los adjuntos permanecen en el archivo almacenado.",
+      "files": "Archivos de notebook: {{names}}",
+      "cancel": "Cancelar subida",
+      "continue": "Subir notebook completo"
+    }
   },
   "home": {
     "emptyCourses": "Aún no hay cursos. Los materiales y su procesamiento llegarán en la fase 1.",
@@ -5006,6 +5016,24 @@
       "noSelection": "Aún no hay una selección válida.",
       "useSelection": "Usar selección",
       "cancel": "Cancelar"
+    },
+    "notebook": {
+      "outputsHidden": "Las salidas están ocultas por privacidad. La selección de salidas no está disponible en esta vista previa.",
+      "cellHeading": "{{unitKey}} · {{cellType}}",
+      "cellRegionLabel": "Celda de notebook {{unitKey}} de solo lectura",
+      "cellFormat": "Notebook · {{unitKey}}",
+      "selectCellKeyboard": "Seleccionar celda {{unitKey}} con teclado",
+      "cellsLabel": "Celdas del notebook",
+      "cellSelectedAnnouncement": "Celda {{unitKey}} seleccionada · {{bytes}} bytes · Solo lectura",
+      "emptyNotebook": "Este notebook no tiene celdas para mostrar.",
+      "emptyCell": "Esta celda está vacía y no se puede seleccionar.",
+      "crossCellNotice": "Seleccione texto dentro de una sola celda del notebook. Las selecciones entre celdas no se pueden guardar.",
+      "cellTypes": {
+        "code": "Código",
+        "markdown": "Markdown",
+        "raw": "Sin formato",
+        "other": "Celda"
+      }
     },
     "refusals": {
       "unsupported_format": "Este formato de fuente no es compatible.",

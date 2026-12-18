@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { ApiError, type SourceSliceOut } from '@/lib/api'
 import {
   classifySourceError,
+  fetchPagedSourceSummary,
   fetchSourceUnitText,
   type SourceSliceFetcher,
 } from './sourceState'
@@ -205,5 +206,95 @@ describe('fetchSourceUnitText', () => {
       code: 'invalid_source_range',
       retryable: false,
     })
+  })
+})
+
+describe('fetchPagedSourceSummary', () => {
+  test('merges notebook summary pages and preserves revision and ordering', async () => {
+    const page1 = {
+      ...summary,
+      format_id: 'notebook',
+      capabilities: { ...summary.capabilities, outputs_hidden: true },
+      units: [
+        {
+          unit_key: 'cell-0000',
+          ordinal: 0,
+          kind: 'notebook_code',
+          bytes: 3,
+          line_count: 1,
+        },
+      ],
+      next_cursor: 'cursor-1',
+    }
+    const page2 = {
+      ...page1,
+      units: [
+        {
+          unit_key: 'cell-0001',
+          ordinal: 1,
+          kind: 'notebook_markdown',
+          bytes: 0,
+          line_count: 1,
+        },
+      ],
+      next_cursor: null,
+    }
+    const fetchSummary = vi
+      .fn()
+      .mockResolvedValueOnce(page1)
+      .mockResolvedValueOnce(page2)
+    const merged = await fetchPagedSourceSummary('m1', {
+      fetchSummary: fetchSummary as never,
+    })
+    expect(merged.next_cursor).toBeNull()
+    expect(merged.revision_key).toBe('sha-1')
+    expect(merged.units.map((unit) => unit.unit_key)).toEqual([
+      'cell-0000',
+      'cell-0001',
+    ])
+    expect(fetchSummary.mock.calls[1]?.[1]).toEqual({
+      cursor: 'cursor-1',
+      limit: 200,
+    })
+  })
+
+  test('rejects cross-page revision changes and invalid notebook unit keys', async () => {
+    const invalidKey = {
+      ...summary,
+      format_id: 'notebook',
+      capabilities: { ...summary.capabilities, outputs_hidden: true },
+      units: [
+        {
+          unit_key: 'bad-key',
+          ordinal: 0,
+          kind: 'notebook_code',
+          bytes: 0,
+          line_count: 1,
+        },
+      ],
+      next_cursor: null,
+    }
+    await expect(
+      fetchPagedSourceSummary('m1', {
+        fetchSummary: vi.fn().mockResolvedValue(invalidKey) as never,
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_source_response' })
+
+    const changing = {
+      ...summary,
+      format_id: 'notebook',
+      capabilities: { ...summary.capabilities, outputs_hidden: true },
+      units: [],
+      next_cursor: 'cursor-1',
+    }
+    const changedPage = { ...changing, revision_key: 'sha-2', next_cursor: null }
+    await expect(
+      fetchPagedSourceSummary('m1', {
+        fetchSummary: vi
+          .fn()
+          .mockResolvedValueOnce(changing)
+          .mockResolvedValueOnce(changedPage) as never,
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_source_response' })
   })
 })

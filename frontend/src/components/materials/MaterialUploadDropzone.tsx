@@ -2,9 +2,16 @@ import { FolderUp, Loader2, Upload } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useRef, useState, type DragEvent } from 'react'
 
-import type { MaterialUploadController } from '@/components/materials/materialUpload'
+import type { MaterialUploadController, UploadItem } from '@/components/materials/materialUpload'
 import { pickFolder } from '@/components/materials/desktopFolder'
 import { resolveDropItems } from '@/components/materials/dropFiles'
+import { NotebookUploadWarningDialog } from '@/components/materials/NotebookUploadWarningDialog'
+import {
+  NOTEBOOK_UPLOAD_WARNING_CODE,
+  isNotebookUploadName,
+  needsNotebookUploadConfirmation,
+  uploadItemsFrom,
+} from '@/components/materials/materialUpload'
 import { useAcceptedTypes } from '@/lib/useAcceptedTypes'
 import { ContextMenu, type ContextMenuItem } from '@/components/ui/ContextMenu'
 import { cn } from '@/lib/utils'
@@ -26,8 +33,21 @@ export function MaterialUploadDropzone({
   const accept = useAcceptedTypes()
   const [dragging, setDragging] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [confirmItems, setConfirmItems] = useState<UploadItem[] | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
+
+  const runUpload = (files: FileList | File[] | UploadItem[]) => {
+    const items = uploadItemsFrom(files)
+    if (items.length === 0) {
+      return
+    }
+    if (needsNotebookUploadConfirmation(items, accept)) {
+      setConfirmItems(items)
+      return
+    }
+    void upload.uploadFiles(items)
+  }
 
   const onDrop = (event: DragEvent<HTMLElement>) => {
     event.preventDefault()
@@ -35,7 +55,7 @@ export function MaterialUploadDropzone({
     if (!upload.uploading) {
       void resolveDropItems(event.dataTransfer).then((items) => {
         if (items.length > 0) {
-          void upload.uploadFiles(items)
+          runUpload(items)
         }
       })
     }
@@ -79,7 +99,7 @@ export function MaterialUploadDropzone({
       aria-label={t('library.uploadAFolder')}
       onChange={(event) => {
         if (event.target.files) {
-          void upload.uploadFiles(event.target.files)
+          runUpload(event.target.files)
         }
         event.target.value = ''
       }}
@@ -110,7 +130,7 @@ export function MaterialUploadDropzone({
         aria-label={label ?? t('library.dropOrBrowse')}
         onChange={(event) => {
           if (event.target.files) {
-            void upload.uploadFiles(event.target.files)
+            runUpload(event.target.files)
           }
           event.target.value = ''
         }}
@@ -121,7 +141,7 @@ export function MaterialUploadDropzone({
 
   const warnings =
     upload.warnings.length > 0 ? (
-      <p className="text-warning text-xs">
+      <p className="text-warning text-xs" role="status" data-testid="upload-warning">
         {upload.warnings
           .slice(0, 3)
           .map((warning) =>
@@ -130,7 +150,11 @@ export function MaterialUploadDropzone({
                   name: warning.name,
                   limit: warning.limitMb ?? 25,
                 })
-              : warning.code
+              : warning.code === NOTEBOOK_UPLOAD_WARNING_CODE
+                ? t('library.notebookWholeFileUploadWarning', {
+                    name: warning.name,
+                  })
+                : warning.code
           )
           .join(' · ')}
       </p>
@@ -144,7 +168,9 @@ export function MaterialUploadDropzone({
           .map((error) =>
             error.reason === 'unsupported_type'
               ? t('library.uploadUnsupportedType', { name: error.name, suffix: error.suffix })
-              : t('library.uploadFailedName', { name: error.name })
+              : error.reason === 'feature_disabled'
+                ? t('library.uploadFeatureDisabled', { name: error.name })
+                : t('library.uploadFailedName', { name: error.name })
           )
           .join(' · ')}
         {upload.errors.length > 3
@@ -196,6 +222,25 @@ export function MaterialUploadDropzone({
     <ContextMenu x={menu.x} y={menu.y} items={uploadItems} onClose={() => setMenu(null)} />
   ) : null
 
+  const notebookWarningEl = (
+    <NotebookUploadWarningDialog
+      open={confirmItems !== null}
+      notebookNames={
+        confirmItems
+          ?.filter((item) => isNotebookUploadName(item.file.name))
+          .map((item) => item.file.name) ?? []
+      }
+      onCancel={() => setConfirmItems(null)}
+      onContinue={() => {
+        const items = confirmItems
+        setConfirmItems(null)
+        if (items !== null) {
+          void upload.uploadFiles(items)
+        }
+      }}
+    />
+  )
+
   if (variant === 'row') {
     return (
       <div className={cn('space-y-1', className)}>
@@ -213,6 +258,7 @@ export function MaterialUploadDropzone({
         {errors}
         {warnings}
         {menuEl}
+        {notebookWarningEl}
       </div>
     )
   }
@@ -230,6 +276,7 @@ export function MaterialUploadDropzone({
       {errors}
       {warnings}
       {menuEl}
+      {notebookWarningEl}
     </div>
   )
 }

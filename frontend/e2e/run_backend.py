@@ -16,6 +16,7 @@ KEY_PIN_ENV_KEYS = {
     "sa_data_key_previous",
 }
 RATELIMIT_ENV_KEYS = ("SA_RATELIMIT_ENABLED", "SA_RATELIMIT_AI")
+SOURCE_FORMAT_ENV_KEYS = ("SA_SOURCE_CODE_ENABLED", "SA_SOURCE_NOTEBOOK_ENABLED")
 
 
 def _require_under(parent: Path, candidate: Path, label: str) -> None:
@@ -171,6 +172,9 @@ def _sanitize_process_env(
     preserved_ratelimit = {
         key: os.environ[key] for key in RATELIMIT_ENV_KEYS if key in os.environ
     }
+    preserved_source_formats = {
+        key: os.environ[key] for key in SOURCE_FORMAT_ENV_KEYS if key in os.environ
+    }
     for key in list(os.environ):
         lower = key.lower()
         if lower.startswith("sa_") or lower == "python_keyring_backend":
@@ -182,6 +186,7 @@ def _sanitize_process_env(
     os.environ["SA_DATABASE_URL"] = database_url
     os.environ["PYTHON_KEYRING_BACKEND"] = KEYRING_BACKEND
     os.environ.update(preserved_ratelimit)
+    os.environ.update(preserved_source_formats)
 
 
 def main() -> None:

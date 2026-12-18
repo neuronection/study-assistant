@@ -310,6 +310,97 @@ describe('useMaterialUpload', () => {
     expect(created[0].parent_id).toBeNull()
   })
 
+  test('notebook uploads require whole-file confirmation, cancel stops upload and continue shows the backend warning', async () => {
+    getAcceptedTypes.mockResolvedValue({
+      suffixes: ['.pdf', '.ipynb'],
+      accept: '.pdf,.ipynb',
+    })
+    listFolders.mockResolvedValue([])
+    uploadMaterial.mockResolvedValue({
+      ...RESULT('9', 'lab.ipynb'),
+      warnings: [
+        { code: 'notebook_whole_file_upload', limit_mb: null, file_mb: null },
+      ],
+    })
+    renderHarness({ courseId: '1' })
+    const input = screen.getByLabelText('Drop files here or click to browse')
+    await waitFor(() => expect(input.getAttribute('accept')).toBe('.pdf,.ipynb'))
+
+    fireEvent.change(input, { target: { files: [file('lab.ipynb')] } })
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Upload whole notebook file?',
+    })
+    expect(dialog).toHaveTextContent('cell outputs and attachments')
+    expect(dialog).toHaveTextContent('outputs are hidden and cannot be selected')
+    expect(dialog).toHaveTextContent('No local stripping is performed')
+    expect(dialog).toHaveTextContent('Notebook files: lab.ipynb')
+    expect(uploadMaterial).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upload' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Upload whole notebook file?' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(uploadMaterial).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { files: [file('lab.ipynb')] } })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Upload whole notebook' }),
+    )
+    await waitFor(() => expect(uploadMaterial).toHaveBeenCalledTimes(1))
+    expect((uploadMaterial.mock.calls[0]?.[0] as File).name).toBe('lab.ipynb')
+    expect(await screen.findByTestId('upload-warning')).toHaveTextContent(
+      'lab.ipynb: whole notebook file uploaded',
+    )
+    expect(screen.getByTestId('upload-warning')).toHaveTextContent(
+      'outputs and attachments are stored with the file and hidden',
+    )
+  })
+
+  test('disabled notebook flag omits .ipynb from accepted types, skips confirmation and shows the typed error', async () => {
+    getAcceptedTypes.mockResolvedValue({
+      suffixes: ['.pdf'],
+      accept: '.pdf',
+    })
+    listFolders.mockResolvedValue([])
+    uploadMaterial.mockRejectedValue(
+      new ApiError('source format is disabled', 503, null, {
+        code: 'feature_disabled',
+      }),
+    )
+    renderHarness({ courseId: '1' })
+    const input = screen.getByLabelText('Drop files here or click to browse')
+    await waitFor(() => expect(input.getAttribute('accept')).toBe('.pdf'))
+
+    fireEvent.change(input, { target: { files: [file('lab.ipynb')] } })
+    await waitFor(() => expect(uploadMaterial).toHaveBeenCalledTimes(1))
+    expect(
+      screen.queryByRole('dialog', { name: 'Upload whole notebook file?' }),
+    ).not.toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'lab.ipynb: source uploads for this format are disabled on this server.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  test('non-notebook files skip the notebook confirmation dialog', async () => {
+    getAcceptedTypes.mockResolvedValue({
+      suffixes: ['.pdf', '.ipynb'],
+      accept: '.pdf,.ipynb',
+    })
+    listFolders.mockResolvedValue([])
+    uploadMaterial.mockResolvedValue(RESULT('1', 'a.pdf'))
+    renderHarness({ courseId: '1' })
+    const input = screen.getByLabelText('Drop files here or click to browse')
+    await waitFor(() => expect(input.getAttribute('accept')).toBe('.pdf,.ipynb'))
+
+    fireEvent.change(input, { target: { files: [file('a.pdf')] } })
+    await waitFor(() => expect(uploadMaterial).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('notebook-upload-warning-dialog')).not.toBeInTheDocument()
+  })
+
   test('dropzone folder input accepts a directory selection', async () => {
     listFolders.mockResolvedValue([])
     createFolder.mockResolvedValue(folder('60', 'pack', null))

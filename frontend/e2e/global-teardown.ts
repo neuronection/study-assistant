@@ -8,6 +8,7 @@ const AUTH_STATE_FILE = path.join(process.cwd(), 'e2e', '.auth-state.json')
 
 interface E2eState {
   backendPid?: number
+  disabledBackendPid?: number
   mockPid?: number
   dataDir?: string
   runDir?: string
@@ -23,7 +24,9 @@ function readState(): E2eState | null {
 
 function pids(state: E2eState | null): number[] {
   if (!state) return []
-  return [state.backendPid, state.mockPid].filter((pid): pid is number => typeof pid === 'number')
+  return [state.backendPid, state.disabledBackendPid, state.mockPid].filter(
+    (pid): pid is number => typeof pid === 'number',
+  )
 }
 
 function isUnderTmp(candidate: string): boolean {
