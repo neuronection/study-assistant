@@ -105,6 +105,40 @@ function applyFailClosedOverridesToLinks<T>(
 }
 
 /**
+ * Apply the per-QueryClient fail-closed override to a single evidence row
+ * (the `['evidence', id]` full-quote query), including refetched results.
+ * Rows with no override or an unrelated id are returned unchanged.
+ */
+export function sanitizeFailClosedEvidence(
+  queryClient: QueryClient,
+  data: EvidenceOut,
+): EvidenceOut
+export function sanitizeFailClosedEvidence(
+  queryClient: QueryClient,
+  data: EvidenceOut | null,
+): EvidenceOut | null
+export function sanitizeFailClosedEvidence(
+  queryClient: QueryClient,
+  data: EvidenceOut | null,
+): EvidenceOut | null {
+  if (data === null) {
+    return data
+  }
+  const overrides = failClosedOverridesByClient.get(queryClient)
+  if (overrides === undefined || overrides.size === 0) {
+    return data
+  }
+  if (!overrides.has(data.id)) {
+    return data
+  }
+  const override = overrides.get(data.id) ?? null
+  if (override === null) {
+    return failClosedEvidence(data)
+  }
+  return failClosedEvidence(resolveEvidenceVersion(override, data))
+}
+
+/**
  * Apply the per-QueryClient fail-closed overrides to a provenance link
  * response (`{links}` or raw link array), including automatic refetch results.
  */

@@ -313,7 +313,16 @@ describe('SelectionComposer', () => {
       target: { value: 'n1' },
     })
     expect(screen.getByRole('button', { name: 'Approve & send' })).toBeDisabled()
-    previewEvidence.mockResolvedValueOnce(previewOut({ node_id: 'n1' }))
+    createChatSession.mockResolvedValueOnce({
+      id: 's-node',
+      public_id: 'uuid-node',
+      course_id: '3',
+      node_id: 'n1',
+      title: 'Selection chat',
+    })
+    previewEvidence.mockResolvedValueOnce(
+      previewOut({ chat_session_id: 's-node', node_id: 'n1' }),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
     await waitFor(() => expect(createChatSession).toHaveBeenCalledTimes(2))
     expect(createChatSession.mock.calls[1][1]).toBe('n1')
@@ -641,11 +650,349 @@ describe('SelectionComposer', () => {
     await waitFor(() => expect(previewEvidence).toHaveBeenCalledTimes(2))
     box.resolve?.(previewOut({ approval_token: 'tok-stale' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Approve & send' })).toBeEnabled())
+    expect(screen.queryByText(/not valid/)).not.toBeInTheDocument()
+    expect(screen.getByText('Provider: Local AI')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Approve & send' }))
     await waitFor(() => expect(sendChatMessage).toHaveBeenCalled())
     expect(
       (sendChatMessage.mock.calls[0][3] as Record<string, unknown>).approval_token,
     ).toBe('tok-late')
+  })
+
+  test('root/unassigned previews before tree resolves and re-preview reuses session', async () => {
+    const rootNodeId = 'root-uuid'
+    let resolveTree: ((value: unknown) => void) | undefined
+    const treePromise = new Promise((resolve) => {
+      resolveTree = resolve
+    })
+    courseTree.mockReturnValue(treePromise)
+    createChatSession.mockResolvedValue({
+      id: 's-new',
+      public_id: 'uuid-new',
+      course_id: '3',
+      node_id: rootNodeId,
+      title: 'Selection chat',
+    })
+    previewEvidence.mockResolvedValue(
+      previewOut({
+        chat_session_id: 's-new',
+        course_id: '3',
+        node_id: rootNodeId,
+      }),
+    )
+    const { client } = renderComposer()
+    const previewButton = await screen.findByRole('button', { name: 'Preview' })
+    await waitFor(() => expect(previewButton).toBeEnabled())
+    expect(client.getQueryState(['tree', '3'])?.status).toBe('pending')
+    fireEvent.click(previewButton)
+    await waitFor(() => expect(previewEvidence).toHaveBeenCalledTimes(1))
+    expect(createChatSession).toHaveBeenCalledWith('3', null, 'Selection chat')
+    expect(await screen.findByText('Provider: Local AI')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Some input was not valid. Check the fields and try again.'),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Approve & send' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview again' }))
+    await waitFor(() => expect(previewEvidence).toHaveBeenCalledTimes(2))
+    expect(createChatSession).toHaveBeenCalledTimes(1)
+    expect(previewEvidence.mock.calls[1][0]).toMatchObject({
+      chat_session_id: 's-new',
+      mode: 'fresh',
+    })
+    expect(screen.getByRole('button', { name: 'Approve & send' })).toBeDisabled()
+
+    act(() => {
+      resolveTree?.([
+        {
+          id: rootNodeId,
+          title: 'Calculus',
+          is_root: true,
+          children: [{ id: 'n1', title: 'Limits', is_root: false, children: [] }],
+        },
+      ])
+    })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Approve & send' })).toBeEnabled(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Approve & send' }))
+    await waitFor(() => expect(sendChatMessage).toHaveBeenCalledTimes(1))
+    expect(sendChatMessage.mock.calls[0][0]).toBe('s-new')
+  })
+
+  test('root/unassigned fresh session echoes canonical root node_id and sends', async () => {
+    const rootNodeId = 'root-uuid'
+    courseTree.mockResolvedValue([
+      {
+        id: rootNodeId,
+        title: 'Calculus',
+        is_root: true,
+        children: [{ id: 'n1', title: 'Limits', is_root: false, children: [] }],
+      },
+    ])
+    createChatSession.mockResolvedValue({
+      id: 's-new',
+      public_id: 'uuid-new',
+      course_id: '3',
+      node_id: rootNodeId,
+      title: 'Selection chat',
+    })
+    previewEvidence.mockResolvedValue(
+      previewOut({
+        chat_session_id: 's-new',
+        course_id: '3',
+        node_id: rootNodeId,
+      }),
+    )
+    const { client } = renderComposer()
+    await waitFor(() =>
+      expect(client.getQueryState(['tree', '3'])?.status).toBe('success'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    await waitFor(() => expect(previewEvidence).toHaveBeenCalledTimes(1))
+    expect(createChatSession).toHaveBeenCalledWith('3', null, 'Selection chat')
+    expect(await screen.findByText('Provider: Local AI')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Some input was not valid. Check the fields and try again.'),
+    ).not.toBeInTheDocument()
+    const send = screen.getByRole('button', { name: 'Approve & send' })
+    await waitFor(() => expect(send).toBeEnabled())
+    fireEvent.click(send)
+    await waitFor(() => expect(sendChatMessage).toHaveBeenCalledTimes(1))
+    expect(sendChatMessage.mock.calls[0][0]).toBe('s-new')
+  })
+
+  test('root/unassigned send stays disabled on an empty course tree', async () => {
+    const rootNodeId = 'root-uuid'
+    courseTree.mockResolvedValue([])
+    createChatSession.mockResolvedValue({
+      id: 's-new',
+      public_id: 'uuid-new',
+      course_id: '3',
+      node_id: rootNodeId,
+      title: 'Selection chat',
+    })
+    previewEvidence.mockResolvedValue(
+      previewOut({
+        chat_session_id: 's-new',
+        course_id: '3',
+        node_id: rootNodeId,
+      }),
+    )
+    const { client } = renderComposer()
+    await waitFor(() =>
+      expect(client.getQueryState(['tree', '3'])?.status).toBe('success'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    await waitFor(() => expect(previewEvidence).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText('Provider: Local AI')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Some input was not valid. Check the fields and try again.'),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Approve & send' })).toBeDisabled()
+  })
+
+  test('explicit root node id normalizes to null and previews', async () => {
+    const rootNodeId = 'root-uuid'
+    courseTree.mockResolvedValue([
+      {
+        id: rootNodeId,
+        title: 'Calculus',
+        is_root: true,
+        children: [{ id: 'n1', title: 'Limits', is_root: false, children: [] }],
+      },
+    ])
+    createChatSession.mockResolvedValue({
+      id: 's-new',
+      public_id: 'uuid-new',
+      course_id: '3',
+      node_id: rootNodeId,
+      title: 'Selection chat',
+    })
+    previewEvidence.mockResolvedValue(
+      previewOut({
+        chat_session_id: 's-new',
+        course_id: '3',
+        node_id: rootNodeId,
+      }),
+    )
+    const { client } = renderComposer({
+      source: { ...SOURCE, nodeId: rootNodeId },
+    })
+    await waitFor(() =>
+      expect(client.getQueryState(['tree', '3'])?.status).toBe('success'),
+    )
+    await waitFor(() =>
+      expect(screen.getByLabelText('Target topic')).toHaveValue(''),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    await waitFor(() => expect(createChatSession).toHaveBeenCalledTimes(1))
+    expect(createChatSession).toHaveBeenCalledWith('3', null, 'Selection chat')
+    await waitFor(() => expect(previewEvidence).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText('Provider: Local AI')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Some input was not valid. Check the fields and try again.'),
+    ).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Approve & send' })).toBeEnabled(),
+    )
+  })
+
+  test('explicit root node id normalization during in-flight preview does not stick previewing', async () => {
+    const rootNodeId = 'root-uuid'
+    let resolveTree: ((value: unknown) => void) | undefined
+    const treePromise = new Promise((resolve) => {
+      resolveTree = resolve
+    })
+    courseTree.mockReturnValue(treePromise)
+    createChatSession.mockResolvedValue({
+      id: 's-new',
+      public_id: 'uuid-new',
+      course_id: '3',
+      node_id: rootNodeId,
+      title: 'Selection chat',
+    })
+    let resolvePreview: ((value: unknown) => void) | undefined
+    previewEvidence.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePreview = resolve
+        }),
+    )
+    renderComposer({ source: { ...SOURCE, nodeId: rootNodeId } })
+    const dialog = screen.getByRole('dialog', { name: 'Ask about this selection' })
+    const previewButton = screen.getByRole('button', { name: 'Preview' })
+    await waitFor(() => expect(previewButton).toBeEnabled())
+    fireEvent.click(previewButton)
+    await waitFor(() => expect(previewEvidence).toHaveBeenCalledTimes(1))
+    expect(createChatSession).toHaveBeenCalledWith(
+      '3',
+      rootNodeId,
+      'Selection chat',
+    )
+    expect(dialog).toHaveAttribute('aria-busy', 'true')
+
+    act(() => {
+      resolveTree?.([
+        {
+          id: rootNodeId,
+          title: 'Calculus',
+          is_root: true,
+          children: [{ id: 'n1', title: 'Limits', is_root: false, children: [] }],
+        },
+      ])
+    })
+    await waitFor(() =>
+      expect(screen.getByLabelText('Target topic')).toHaveValue(''),
+    )
+    expect(dialog).toHaveAttribute('aria-busy', 'true')
+
+    act(() => {
+      resolvePreview?.(
+        previewOut({
+          chat_session_id: 's-new',
+          course_id: '3',
+          node_id: rootNodeId,
+        }),
+      )
+    })
+    expect(await screen.findByText('Provider: Local AI')).toBeInTheDocument()
+    await waitFor(() => expect(dialog).toHaveAttribute('aria-busy', 'false'))
+    expect(
+      screen.queryByText('Some input was not valid. Check the fields and try again.'),
+    ).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Approve & send' })).toBeEnabled(),
+    )
+  })
+
+  test('fresh session created with wrong child node id is rejected not cached or reused', async () => {
+    const rootNodeId = 'root-uuid'
+    courseTree.mockResolvedValue([
+      {
+        id: rootNodeId,
+        title: 'Calculus',
+        is_root: true,
+        children: [{ id: 'n1', title: 'Limits', is_root: false, children: [] }],
+      },
+    ])
+    createChatSession.mockResolvedValue({
+      id: 's-wrong-child',
+      public_id: 'uuid-wrong-child',
+      course_id: '3',
+      node_id: 'n1',
+      title: 'Selection chat',
+    })
+    previewEvidence.mockResolvedValue(
+      previewOut({
+        chat_session_id: 's-wrong-child',
+        course_id: '3',
+        node_id: 'n1',
+      }),
+    )
+    const { client } = renderComposer()
+    await waitFor(() =>
+      expect(client.getQueryState(['tree', '3'])?.status).toBe('success'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(
+      await screen.findByText(
+        'Some input was not valid. Check the fields and try again.',
+      ),
+    ).toBeInTheDocument()
+    expect(createChatSession).toHaveBeenCalledTimes(1)
+    expect(previewEvidence).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Approve & send' })).toBeDisabled()
+    expect(screen.queryByText('Provider: Local AI')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    await waitFor(() => expect(createChatSession).toHaveBeenCalledTimes(2))
+    expect(previewEvidence).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Approve & send' })).toBeDisabled()
+  })
+
+  test('fresh session created with wrong course id is rejected not cached or reused', async () => {
+    const rootNodeId = 'root-uuid'
+    courseTree.mockResolvedValue([
+      {
+        id: rootNodeId,
+        title: 'Calculus',
+        is_root: true,
+        children: [{ id: 'n1', title: 'Limits', is_root: false, children: [] }],
+      },
+    ])
+    createChatSession.mockResolvedValue({
+      id: 's-wrong-course',
+      public_id: 'uuid-wrong-course',
+      course_id: '4',
+      node_id: rootNodeId,
+      title: 'Selection chat',
+    })
+    previewEvidence.mockResolvedValue(
+      previewOut({
+        chat_session_id: 's-wrong-course',
+        course_id: '4',
+        node_id: rootNodeId,
+      }),
+    )
+    const { client } = renderComposer()
+    await waitFor(() =>
+      expect(client.getQueryState(['tree', '3'])?.status).toBe('success'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    expect(
+      await screen.findByText(
+        'Some input was not valid. Check the fields and try again.',
+      ),
+    ).toBeInTheDocument()
+    expect(createChatSession).toHaveBeenCalledTimes(1)
+    expect(previewEvidence).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Approve & send' })).toBeDisabled()
+    expect(screen.queryByText('Provider: Local AI')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    await waitFor(() => expect(createChatSession).toHaveBeenCalledTimes(2))
+    expect(previewEvidence).not.toHaveBeenCalled()
   })
 
   test('dismiss is disabled while sending', async () => {
@@ -816,15 +1163,40 @@ describe('SelectionComposer', () => {
     expect(createChatSession).toHaveBeenCalledTimes(1)
   })
 
-  test('preview echo mismatch is rejected and send stays disabled', async () => {
+  test('preview echo mismatches canonical session node id validation_error', async () => {
+    const rootNodeId = 'root-uuid'
+    courseTree.mockResolvedValue([
+      {
+        id: rootNodeId,
+        title: 'Calculus',
+        is_root: true,
+        children: [{ id: 'n1', title: 'Limits', is_root: false, children: [] }],
+      },
+    ])
+    createChatSession.mockResolvedValue({
+      id: 's-new',
+      public_id: 'uuid-new',
+      course_id: '3',
+      node_id: rootNodeId,
+      title: 'Selection chat',
+    })
     previewEvidence.mockResolvedValue(
-      previewOut({ chat_session_id: 's-new', course_id: '4', node_id: null }),
+      previewOut({
+        chat_session_id: 's-new',
+        course_id: '3',
+        node_id: 'n1',
+      }),
     )
-    renderComposer()
+    const { client } = renderComposer()
+    await waitFor(() =>
+      expect(client.getQueryState(['tree', '3'])?.status).toBe('success'),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
     expect(
       await screen.findByText('Some input was not valid. Check the fields and try again.'),
     ).toBeInTheDocument()
+    expect(createChatSession).toHaveBeenCalledTimes(1)
+    expect(previewEvidence).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'Approve & send' })).toBeDisabled()
     expect(screen.queryByText('Provider: Local AI')).not.toBeInTheDocument()
   })
