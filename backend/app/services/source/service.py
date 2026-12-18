@@ -423,6 +423,24 @@ class SourceService:
         finally:
             _PROJECTION_GATE.release(profile_id)
 
+    def ensure_projected_blocking(
+        self,
+        material: Material,
+        revision: SourceRevision,
+    ) -> None:
+        """Synchronous entry for sync route threads (no running event loop).
+
+        Route handlers for preview, manual evidence, chat send and source
+        anchors are sync functions executed in the threadpool, so they can
+        drive the same bounded projection path with a private event loop.
+        """
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            asyncio.run(self._ensure_projected(material, revision))
+            return
+        raise RuntimeError("sync source projection cannot run inside an event loop")
+
     # -- reads --------------------------------------------------------------
 
     def _capabilities(self, material: Material, revision: SourceRevision) -> SourceCapabilities:

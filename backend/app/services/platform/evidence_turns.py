@@ -32,6 +32,7 @@ from ...domain.models import (
     TreeNode,
 )
 from ..knowledge.context import ContextError, ContextResolver, ContextScope, ContextSpec
+from ..source.errors import SourceError
 from .evidence import (
     EVIDENCE_HISTORY_MESSAGE_WINDOW,
     ISOLATED_INTENT_INSTRUCTIONS,
@@ -186,6 +187,13 @@ def resolve_evidence_input(
     text: str | None = None,
     label: str | None = None,
     evidence_id: str | None = None,
+    material_id: Any = None,
+    revision_id: Any = None,
+    unit_key: Any = None,
+    start_byte: Any = None,
+    end_byte: Any = None,
+    blobs: Any = None,
+    settings: Any = None,
 ) -> ResolvedEvidenceInput:
     if kind == "text":
         if not isinstance(text, str):
@@ -230,7 +238,78 @@ def resolve_evidence_input(
         if not row.quote:
             raise EvidenceFlowError(422, "validation_error", "evidence does not contain an excerpt")
         return _resolved_from_row(row)
+    if kind == "source_selection":
+        return _resolve_source_selection_input(
+            session,
+            profile_id=profile_id,
+            material_id=material_id,
+            revision_id=revision_id,
+            unit_key=unit_key,
+            start_byte=start_byte,
+            end_byte=end_byte,
+            blobs=blobs,
+            settings=settings,
+        )
     raise EvidenceFlowError(422, "validation_error", "unsupported evidence input")
+
+
+def _resolve_source_selection_input(
+    session: Session,
+    *,
+    profile_id: str,
+    material_id: Any,
+    revision_id: Any,
+    unit_key: Any,
+    start_byte: Any,
+    end_byte: Any,
+    blobs: Any,
+    settings: Any,
+) -> ResolvedEvidenceInput:
+    from ..source.selection import resolve_source_selection
+
+    try:
+        resolved = resolve_source_selection(
+            session,
+            blobs=blobs,
+            settings=settings,
+            profile_id=profile_id,
+            material_id=material_id,
+            revision_id=revision_id,
+            unit_key=unit_key,
+            start_byte=start_byte,
+            end_byte=end_byte,
+        )
+    except SourceError as error:
+        raise EvidenceFlowError(error.status_code, error.error_code, error.message) from error
+    snapshot = {
+        "kind": "source_selection",
+        "material_id": resolved.material_id,
+        "revision_id": resolved.revision_id,
+        "revision_key": resolved.revision_key,
+        "unit_key": resolved.unit_key,
+        "start_byte": resolved.start_byte,
+        "end_byte": resolved.end_byte,
+        "quote": resolved.quote,
+        "source_digest": resolved.source_digest,
+        "locator": resolved.locator,
+    }
+    preview = {
+        "source": "source_selection",
+        "existing_evidence_id": None,
+        "safe_label": resolved.safe_label,
+        "retention": EvidenceRetention.EXCERPT.value,
+        "quote": resolved.quote,
+        "quote_bytes": len(resolved.quote.encode("utf-8")),
+        "locator": resolved.locator,
+        "source_digest": resolved.source_digest,
+        "revision_key": resolved.revision_key,
+    }
+    return ResolvedEvidenceInput(
+        input_snapshot=snapshot,
+        preview=preview,
+        selection_label=resolved.safe_label,
+        selection_quote=resolved.quote,
+    )
 
 
 def validate_approval_input(
@@ -242,10 +321,33 @@ def validate_approval_input(
     text: str | None = None,
     label: str | None = None,
     evidence_id: str | None = None,
+    material_id: Any = None,
+    revision_id: Any = None,
+    unit_key: Any = None,
+    start_byte: Any = None,
+    end_byte: Any = None,
+    blobs: Any = None,
+    settings: Any = None,
 ) -> ResolvedEvidenceInput:
     expected_kind = input_snapshot.get("kind")
     if expected_kind != kind:
         raise ApprovalStale("approval input changed")
+    if kind == "source_selection":
+        resolved = resolve_evidence_input(
+            session,
+            profile_id=profile_id,
+            kind="source_selection",
+            material_id=material_id,
+            revision_id=revision_id,
+            unit_key=unit_key,
+            start_byte=start_byte,
+            end_byte=end_byte,
+            blobs=blobs,
+            settings=settings,
+        )
+        if resolved.input_snapshot != input_snapshot:
+            raise ApprovalStale("approval input changed")
+        return resolved
     if kind == "text":
         resolved = resolve_evidence_input(
             session, profile_id=profile_id, kind="text", text=text, label=label

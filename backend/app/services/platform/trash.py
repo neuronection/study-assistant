@@ -20,6 +20,7 @@ from ...domain.models import (
     ChatSession,
     Chunk,
     DeletedItem,
+    DocumentAnchor,
     Exercise,
     ExerciseSession,
     ExerciseStep,
@@ -40,6 +41,8 @@ from ...domain.models import (
     Question,
     QuizHelpEvent,
     ReviewLog,
+    SourceRevision,
+    SourceUnit,
     StepAttempt,
     StudyEvidence,
     TreeNode,
@@ -159,6 +162,9 @@ def _spec(entity_type: str) -> dict[str, Any] | None:
                 (MaterialImage.__table__, "material_id", None),
                 (MaterialDrawing.__table__, "material_id", None),
                 (MaterialIndexCard.__table__, "material_id", None),
+                (SourceRevision.__table__, "material_id", None),
+                (SourceUnit.__table__, "revision_id", "source_revisions"),
+                (DocumentAnchor.__table__, "material_id", None),
             ],
             "root": Material.__table__,
         },
@@ -212,6 +218,27 @@ def _collect_evidence_rows(session: Session, payload: dict[str, Any], profile_id
             continue
         for row in rows:
             evidence_id = row.get(entry.evidence_column)
+            if evidence_id:
+                evidence_ids.add(evidence_id)
+    material_ids = [
+        row.get("id") for row in payload["tables"].get("materials", []) if row.get("id") is not None
+    ]
+    if material_ids:
+        anchor_ids = [
+            row.get("id")
+            for row in payload["tables"].get("document_anchors", [])
+            if row.get("id") is not None
+        ]
+        conditions = [StudyEvidence.material_id.in_(material_ids)]
+        if anchor_ids:
+            conditions.append(StudyEvidence.anchor_id.in_(anchor_ids))
+        linked = session.execute(
+            select(StudyEvidence.__table__.c.id).where(
+                or_(*conditions),
+                StudyEvidence.profile_id == profile_id,
+            )
+        ).all()
+        for (evidence_id,) in linked:
             if evidence_id:
                 evidence_ids.add(evidence_id)
     if not evidence_ids:
@@ -424,6 +451,9 @@ _TABLE_REGISTRY: dict[str, Any] = {
     "material_images": MaterialImage,
     "material_drawings": MaterialDrawing,
     "material_index_cards": MaterialIndexCard,
+    "source_revisions": SourceRevision,
+    "source_units": SourceUnit,
+    "document_anchors": DocumentAnchor,
 }
 
 
@@ -451,17 +481,103 @@ def restore_material(session: Session, item: DeletedItem) -> tuple[str, str | No
         return _restore_material(session, item)
 
 
+def _restore_material_evidence(
+    session: Session,
+    payload: dict[str, Any],
+    profile_id: str,
+    remapped: dict[str, dict[str, int]],
+    *,
+    snapshot_material_id: str,
+    new_material_id: str,
+) -> None:
+    table: Any = StudyEvidence.__table__
+    material_ids = {
+        row.get("id") for row in payload["tables"].get("materials", []) if row.get("id") is not None
+    }
+    revision_ids = {
+        row.get("id")
+        for row in payload["tables"].get("source_revisions", [])
+        if row.get("id") is not None
+    }
+    anchor_ids = {
+        row.get("id")
+        for row in payload["tables"].get("document_anchors", [])
+        if row.get("id") is not None
+    }
+    material_remap = remapped.get("materials", {})
+    revision_remap = remapped.get("source_revisions", {})
+    anchor_remap = remapped.get("document_anchors", {})
+
+    def mapped_pin(
+        value: Any,
+        snapshot_ids: set[str],
+        remap: dict[str, int],
+        *,
+        direct: dict[str, str] | None = None,
+    ) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str) or value not in snapshot_ids:
+            return None
+        if direct is not None and value in direct:
+            return direct[value]
+        if value in remap:
+            return str(remap[value])
+        return value
+
+    material_direct = {snapshot_material_id: new_material_id}
+    for row in payload.get("evidence_rows", []) or []:
+        evidence_id = row.get("id")
+        if not evidence_id:
+            raise TrashError("evidence snapshot row is missing an id")
+        if row.get("profile_id") != profile_id:
+            raise TrashError("snapshot contains rows from another profile")
+        target_material = mapped_pin(
+            row.get("material_id"), material_ids, material_remap, direct=material_direct
+        )
+        target_revision = mapped_pin(row.get("revision_id"), revision_ids, revision_remap)
+        target_anchor = mapped_pin(row.get("anchor_id"), anchor_ids, anchor_remap)
+        existing = session.get(StudyEvidence, evidence_id)
+        if existing is not None:
+            if existing.profile_id != profile_id:
+                raise TrashError("snapshot evidence belongs to another profile")
+            # Material deletion nulled those FK targets; reattach them without
+            # touching quote/locator/MAC or other retained evidence fields.
+            existing.material_id = target_material
+            existing.revision_id = target_revision
+            existing.anchor_id = target_anchor
+            continue
+        values = dict(row)
+        values["material_id"] = target_material
+        values["revision_id"] = target_revision
+        values["anchor_id"] = target_anchor
+        for key, value in list(values.items()):
+            values[key] = _parse_value(table, key, value)
+        try:
+            with session.begin_nested():
+                session.execute(table.insert().values(**values))
+        except IntegrityError as error:
+            existing = session.scalar(select(StudyEvidence).where(StudyEvidence.id == evidence_id))
+            if existing is None or existing.profile_id != profile_id:
+                raise TrashError("snapshot evidence could not be restored") from error
+
+
 def _restore_material(session: Session, item: DeletedItem) -> tuple[str, str | None]:
     payload = item.payload
     _ensure_payload_profile(payload, item.profile_id)
+    _validate_snapshot_evidence_links(session, payload, item.profile_id)
     material_rows = payload["tables"].get("materials", [])
     if not material_rows:
         raise TrashError("material snapshot is empty")
     row = material_rows[0]
     course_id = row["course_id"]
     content_hash = row.get("content_hash")
+    source_bearing = any(
+        payload["tables"].get(name)
+        for name in ("source_revisions", "source_units", "document_anchors")
+    )
     existing = None
-    if content_hash:
+    if not source_bearing and content_hash:
         existing = session.scalars(
             select(Material).where(
                 Material.profile_id == item.profile_id,
@@ -506,6 +622,14 @@ def _restore_material(session: Session, item: DeletedItem) -> tuple[str, str | N
     ]
     remapped = _restore_rows(session, payload)
     new_id = remapped.get("materials", {}).get(row["id"], row["id"])
+    _restore_material_evidence(
+        session,
+        payload,
+        item.profile_id,
+        remapped,
+        snapshot_material_id=row["id"],
+        new_material_id=new_id,
+    )
     restored = session.get(Material, new_id)
     if restored is not None and restored.folder_id is not None:
         from ...domain.models import MaterialFolder

@@ -1083,3 +1083,389 @@ def test_trash_restore_rejects_existing_evidence_id_from_other_profile(
         row = db.get(StudyEvidence, evidence["id"])
         assert row is not None
         assert row.profile_id == second_profile
+
+
+def _source_material_client(tmp: Any) -> TestClient:
+    from pathlib import Path
+
+    data_dir = Path(tmp)
+    app = create_app(
+        Settings(
+            data_dir=data_dir,
+            log_level="WARNING",
+            source_code_enabled=True,
+            source_notebook_enabled=True,
+        ),
+        gateway=Scripted(),
+        embedder=NoAI(),  # type: ignore[arg-type]
+        describer=NoAI(),  # type: ignore[arg-type]
+    )
+    return TestClient(app)
+
+
+def _seed_source_material(
+    app: FastAPI,
+    *,
+    profile_id: str,
+    course_id: str,
+    data: bytes = b"alpha = 1\nbeta = 2\n",
+    filename: str = "lesson.py",
+    content_hash: str | None = None,
+) -> tuple[str, str]:
+    import hashlib
+
+    from app.domain.models import Material
+    from app.services.source.revisions import record_material_revision
+
+    with app.state.session_factory() as db:
+        blob = app.state.blobs.put(data, session=db)
+        material = Material(
+            profile_id=profile_id,
+            course_id=course_id,
+            kind="code",
+            title="Lesson",
+            filename=filename,
+            blob_sha=blob.sha256,
+            content_hash=content_hash or hashlib.sha256(data).hexdigest(),
+            status="ready",
+        )
+        db.add(material)
+        db.flush()
+        revision = record_material_revision(db, material=material, blob_sha=blob.sha256)
+        assert revision is not None
+        db.commit()
+        return material.id, revision.id
+
+
+def _create_source_pins(
+    client: TestClient,
+    *,
+    material_id: str,
+    revision_id: str,
+    start_byte: int = 0,
+    end_byte: int = 9,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    evidence_response = client.post(
+        "/api/v1/evidence",
+        json={
+            "source_selection": {
+                "kind": "source_selection",
+                "material_id": material_id,
+                "revision_id": revision_id,
+                "unit_key": "code",
+                "start_byte": start_byte,
+                "end_byte": end_byte,
+            }
+        },
+    )
+    assert evidence_response.status_code == 201, evidence_response.text
+    anchor_response = client.post(
+        f"/api/v1/materials/{material_id}/anchors",
+        json={
+            "anchor_kind": "code_range",
+            "revision_id": revision_id,
+            "unit_key": "code",
+            "start_byte": start_byte,
+            "end_byte": end_byte,
+        },
+    )
+    assert anchor_response.status_code == 201, anchor_response.text
+    return evidence_response.json(), anchor_response.json()
+
+
+def test_source_material_trash_restore_preserves_revisions_units_anchors_and_evidence(
+    tmp_path: Any,
+) -> None:
+    from sqlalchemy import select
+
+    from app.domain.models import DocumentAnchor, SourceRevision, SourceUnit
+
+    client = _source_material_client(tmp_path)
+    with client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = make_course(client)
+        material_id, revision_id = _seed_source_material(
+            app, profile_id=profile_id, course_id=course_id
+        )
+        evidence, anchor = _create_source_pins(
+            client, material_id=material_id, revision_id=revision_id
+        )
+        with app.state.session_factory() as db:
+            linked = db.get(StudyEvidence, evidence["id"])
+            assert linked is not None
+            linked.anchor_id = anchor["id"]
+            db.commit()
+        with app.state.session_factory() as db:
+            original_evidence = db.get(StudyEvidence, evidence["id"])
+            original_anchor = db.get(DocumentAnchor, anchor["id"])
+            original_revision = db.get(SourceRevision, revision_id)
+            original_unit = db.scalar(
+                select(SourceUnit).where(SourceUnit.revision_id == revision_id)
+            )
+            assert original_evidence is not None and original_evidence.quote_mac is not None
+            assert original_anchor is not None and original_anchor.quote_mac is not None
+            assert original_revision is not None and original_unit is not None
+            expected_evidence = {
+                "quote": original_evidence.quote,
+                "locator": original_evidence.locator,
+                "quote_mac": original_evidence.quote_mac,
+                "mac_key_version": original_evidence.mac_key_version,
+                "safe_label": original_evidence.safe_label,
+                "verification_state": original_evidence.verification_state,
+                "locator_schema_version": original_evidence.locator_schema_version,
+            }
+            expected_anchor = {
+                "quote": original_anchor.quote,
+                "quote_mac": original_anchor.quote_mac,
+                "mac_key_version": original_anchor.mac_key_version,
+                "payload": original_anchor.payload,
+            }
+            expected_unit_text = original_unit.text
+
+        deleted = client.delete(f"/api/v1/materials/{material_id}")
+        assert deleted.status_code == 200, deleted.text
+        item_id = deleted.json()["deleted_item_id"]
+        with app.state.session_factory() as db:
+            item = db.get(DeletedItem, item_id)
+            assert item is not None
+            tables = item.payload["tables"]
+            assert len(tables["source_revisions"]) == 1
+            assert len(tables["source_units"]) == 1
+            assert len(tables["document_anchors"]) == 1
+            assert tables["source_units"][0]["text"] == expected_unit_text
+            assert tables["document_anchors"][0]["quote_mac"] == expected_anchor["quote_mac"]
+            assert any(row["id"] == evidence["id"] for row in item.payload["evidence_rows"])
+            row = db.get(StudyEvidence, evidence["id"])
+            assert row is not None
+            assert row.material_id is None
+            assert row.revision_id is None
+            assert row.anchor_id is None
+            assert row.quote_mac == expected_evidence["quote_mac"]
+
+        restored = client.post(f"/api/v1/deleted-items/{item_id}/restore")
+        assert restored.status_code == 200, restored.text
+        restored_body = restored.json()
+        assert restored_body["status"] == "restored"
+        new_material_id = restored_body["material_id"]
+        assert new_material_id is not None
+        with app.state.session_factory() as db:
+            revision = db.get(SourceRevision, revision_id)
+            assert revision is not None
+            assert revision.material_id == new_material_id
+            unit = db.scalar(select(SourceUnit).where(SourceUnit.revision_id == revision_id))
+            assert unit is not None and unit.text == expected_unit_text
+            anchor_row = db.get(DocumentAnchor, anchor["id"])
+            assert anchor_row is not None
+            assert anchor_row.material_id == new_material_id
+            assert anchor_row.quote == expected_anchor["quote"]
+            assert anchor_row.quote_mac == expected_anchor["quote_mac"]
+            assert anchor_row.mac_key_version == expected_anchor["mac_key_version"]
+            assert anchor_row.payload == expected_anchor["payload"]
+            evidence_row = db.get(StudyEvidence, evidence["id"])
+            assert evidence_row is not None
+            assert evidence_row.material_id == new_material_id
+            assert evidence_row.revision_id == revision_id
+            assert evidence_row.anchor_id == anchor["id"]
+            assert evidence_row.quote == expected_evidence["quote"]
+            assert evidence_row.locator == expected_evidence["locator"]
+            assert evidence_row.quote_mac == expected_evidence["quote_mac"]
+            assert evidence_row.mac_key_version == expected_evidence["mac_key_version"]
+            assert evidence_row.safe_label == expected_evidence["safe_label"]
+            assert evidence_row.verification_state == expected_evidence["verification_state"]
+            assert (
+                evidence_row.locator_schema_version == expected_evidence["locator_schema_version"]
+            )
+
+        source = client.get(f"/api/v1/materials/{new_material_id}/source")
+        assert source.status_code == 200, source.text
+        assert source.json()["projection_status"] == "ready"
+        assert source.json()["units"][0]["bytes"] == len(expected_unit_text.encode())
+        slice_response = client.get(
+            f"/api/v1/materials/{new_material_id}/source/units/code",
+            params={"start": 0, "count": 9},
+        )
+        assert slice_response.status_code == 200, slice_response.text
+        assert slice_response.json()["text"] == "alpha = 1"
+
+
+def test_source_material_restore_reinserts_missing_evidence_row(tmp_path: Any) -> None:
+    client = _source_material_client(tmp_path)
+    with client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = make_course(client)
+        material_id, revision_id = _seed_source_material(
+            app, profile_id=profile_id, course_id=course_id
+        )
+        evidence, anchor = _create_source_pins(
+            client, material_id=material_id, revision_id=revision_id
+        )
+        with app.state.session_factory() as db:
+            linked = db.get(StudyEvidence, evidence["id"])
+            assert linked is not None
+            linked.anchor_id = anchor["id"]
+            db.commit()
+        deleted = client.delete(f"/api/v1/materials/{material_id}")
+        item_id = deleted.json()["deleted_item_id"]
+        with app.state.session_factory() as db:
+            row = db.get(StudyEvidence, evidence["id"])
+            assert row is not None
+            expected_quote_mac = row.quote_mac
+            expected_locator = row.locator
+            db.delete(row)
+            db.commit()
+        restored = client.post(f"/api/v1/deleted-items/{item_id}/restore")
+        assert restored.status_code == 200, restored.text
+        with app.state.session_factory() as db:
+            row = db.get(StudyEvidence, evidence["id"])
+            assert row is not None
+            assert row.material_id == restored.json()["material_id"]
+            assert row.revision_id == revision_id
+            assert row.anchor_id == anchor["id"]
+            assert row.quote_mac == expected_quote_mac
+            assert row.locator == expected_locator
+
+
+def test_source_bearing_snapshot_bypasses_content_hash_dedup(tmp_path: Any) -> None:
+    client = _source_material_client(tmp_path)
+    with client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = make_course(client)
+        data = b"alpha = 1\nbeta = 2\n"
+        material_id, revision_id = _seed_source_material(
+            app, profile_id=profile_id, course_id=course_id, data=data
+        )
+        _create_source_pins(client, material_id=material_id, revision_id=revision_id)
+        deleted = client.delete(f"/api/v1/materials/{material_id}")
+        item_id = deleted.json()["deleted_item_id"]
+        reuploaded_id, _new_revision = _seed_source_material(
+            app,
+            profile_id=profile_id,
+            course_id=course_id,
+            data=data,
+            filename="reuploaded.py",
+        )
+        restored = client.post(f"/api/v1/deleted-items/{item_id}/restore")
+        assert restored.status_code == 200, restored.text
+        body = restored.json()
+        assert body["status"] == "restored"
+        assert body["material_id"] is not None
+        assert body["material_id"] != reuploaded_id
+        with app.state.session_factory() as db:
+            from sqlalchemy import func, select
+
+            from app.domain.models import Material, SourceRevision
+
+            assert db.scalar(select(func.count()).select_from(Material)) == 2
+            assert (
+                db.scalar(
+                    select(func.count())
+                    .select_from(SourceRevision)
+                    .where(SourceRevision.material_id == body["material_id"])
+                )
+                == 1
+            )
+            assert db.get(Material, reuploaded_id) is not None
+
+
+def test_legacy_snapshot_without_source_tables_accepts_loss_and_no_silent_repin(
+    tmp_path: Any,
+) -> None:
+    client = _source_material_client(tmp_path)
+    with client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = make_course(client)
+        material_id, revision_id = _seed_source_material(
+            app, profile_id=profile_id, course_id=course_id
+        )
+        evidence, anchor = _create_source_pins(
+            client, material_id=material_id, revision_id=revision_id
+        )
+        with app.state.session_factory() as db:
+            linked = db.get(StudyEvidence, evidence["id"])
+            assert linked is not None
+            linked.anchor_id = anchor["id"]
+            db.commit()
+        deleted = client.delete(f"/api/v1/materials/{material_id}")
+        item_id = deleted.json()["deleted_item_id"]
+        with app.state.session_factory() as db:
+            item = db.get(DeletedItem, item_id)
+            assert item is not None
+            payload = dict(item.payload)
+            tables = dict(payload["tables"])
+            for name in ("source_revisions", "source_units", "document_anchors"):
+                tables.pop(name, None)
+            payload["tables"] = tables
+            item.payload = payload
+            db.commit()
+        restored = client.post(f"/api/v1/deleted-items/{item_id}/restore")
+        assert restored.status_code == 200, restored.text
+        new_material_id = restored.json()["material_id"]
+        assert new_material_id is not None
+        with app.state.session_factory() as db:
+            from sqlalchemy import select
+
+            from app.domain.models import DocumentAnchor, SourceRevision
+
+            row = db.get(StudyEvidence, evidence["id"])
+            assert row is not None
+            assert row.material_id == new_material_id
+            assert row.revision_id is None
+            assert row.anchor_id is None
+            assert row.quote_mac is not None
+            assert (
+                db.scalar(
+                    select(SourceRevision).where(SourceRevision.material_id == new_material_id)
+                )
+                is None
+            )
+            assert db.get(DocumentAnchor, anchor["id"]) is None
+
+        source = client.get(f"/api/v1/materials/{new_material_id}/source")
+        assert source.status_code == 200, source.text
+        new_revision_id = source.json()["revision_id"]
+        assert new_revision_id != revision_id
+        with app.state.session_factory() as db:
+            row = db.get(StudyEvidence, evidence["id"])
+            assert row is not None
+            assert row.revision_id is None
+            assert row.anchor_id is None
+
+
+def test_material_trash_snapshot_rejects_cross_profile_source_rows(tmp_path: Any) -> None:
+    from app.services.platform.trash import TrashError, restore_material
+
+    client = _source_material_client(tmp_path)
+    with client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = make_course(client)
+        material_id, revision_id = _seed_source_material(
+            app, profile_id=profile_id, course_id=course_id
+        )
+        _create_source_pins(client, material_id=material_id, revision_id=revision_id)
+        deleted = client.delete(f"/api/v1/materials/{material_id}")
+        item_id = deleted.json()["deleted_item_id"]
+        second_profile = client.post("/api/v1/profiles", json={"name": "Second"}).json()["id"]
+        with app.state.session_factory() as db:
+            item = db.get(DeletedItem, item_id)
+            assert item is not None
+            payload = dict(item.payload)
+            tables = dict(payload["tables"])
+            tables["source_revisions"] = [
+                {**row, "profile_id": second_profile} for row in tables.get("source_revisions", [])
+            ]
+            payload["tables"] = tables
+            item.payload = payload
+            db.commit()
+            with pytest.raises(TrashError, match="another profile"):
+                restore_material(db, item)
+            db.rollback()

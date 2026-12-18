@@ -9,6 +9,7 @@ from ...core.vocab import AnchorKind, AnchorSource
 from ...domain.anchors import AnchorPayloadError, normalize_quote, validate_anchor
 from ...domain.models import DocumentAnchor, Extraction, Material, utcnow
 from ...domain.payloads import AnchorPayload
+from ..source.selection import resolve_source_selection
 
 
 class AnchorNotFound(LookupError):
@@ -17,10 +18,6 @@ class AnchorNotFound(LookupError):
 
 class AnchorConflict(RuntimeError):
     pass
-
-
-class AnchorSourceUnsupported(RuntimeError):
-    """Source-kind anchors wait for server resolution and keyed MAC support."""
 
 
 class AnchorPayloadImmutable(AnchorPayloadError):
@@ -109,7 +106,7 @@ def create_anchor(
     except ValueError:
         raise AnchorPayloadError(f"unknown anchor kind '{anchor_kind}'") from None
     if kind in (AnchorKind.CODE_RANGE, AnchorKind.CELL_RANGE):
-        raise AnchorSourceUnsupported("source anchors are not available")
+        raise AnchorPayloadError("source anchors require server-resolved selection fields")
     if kind is AnchorKind.TEXT_RANGE:
         if not quote or not quote.strip():
             raise AnchorPayloadError("a text highlight needs a quote")
@@ -148,6 +145,65 @@ def create_anchor(
         anchor_kind=kind.value,
         page=page if kind is not AnchorKind.TEXT_RANGE else None,
         quote=normalize_quote(quote) if quote else None,
+        payload=validated,
+        color=color,
+        note_md=note_md,
+        source=anchor_source.value,
+    )
+    session.add(anchor)
+    session.flush()
+    return anchor
+
+
+def create_source_anchor(
+    session: Session,
+    *,
+    profile_id: str,
+    material_id: str,
+    anchor_kind: str,
+    revision_id: str,
+    unit_key: str,
+    start_byte: int,
+    end_byte: int,
+    color: str = "yellow",
+    note_md: str | None = None,
+    source: str = AnchorSource.USER.value,
+    blobs: Any = None,
+    settings: Any = None,
+) -> DocumentAnchor:
+    try:
+        kind = AnchorKind(anchor_kind)
+    except ValueError:
+        raise AnchorPayloadError(f"unknown anchor kind '{anchor_kind}'") from None
+    if kind not in (AnchorKind.CODE_RANGE, AnchorKind.CELL_RANGE):
+        raise AnchorPayloadError("source anchor kind is invalid")
+    resolved = resolve_source_selection(
+        session,
+        blobs=blobs,
+        settings=settings,
+        profile_id=profile_id,
+        material_id=material_id,
+        revision_id=revision_id,
+        unit_key=unit_key,
+        start_byte=start_byte,
+        end_byte=end_byte,
+    )
+    expected_format = "code" if kind is AnchorKind.CODE_RANGE else "notebook"
+    if resolved.format_id != expected_format:
+        raise AnchorPayloadError("source anchor kind does not match the source format")
+    validated = validate_anchor(kind, dict(resolved.locator))
+    try:
+        anchor_source = AnchorSource(source)
+    except ValueError:
+        raise AnchorPayloadError(f"unknown anchor source '{source}'") from None
+    anchor = DocumentAnchor(
+        profile_id=profile_id,
+        material_id=resolved.material_id,
+        anchor_kind=kind.value,
+        page=None,
+        quote=resolved.quote,
+        quote_mac=resolved.quote_mac,
+        mac_key_version=resolved.mac_key_version,
         payload=validated,
         color=color,
         note_md=note_md,

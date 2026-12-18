@@ -66,6 +66,7 @@ from ..services.platform.evidence import (
     EvidenceUnavailable,
     create_material_excerpt_evidence,
     create_paste_evidence,
+    create_source_selection_evidence,
     ensure_quote_mac_key,
     get_owned_evidence,
     link_chat_message_evidence,
@@ -110,6 +111,7 @@ from ..services.platform.quizme import (
     quiz_public_state,
     store_pending,
 )
+from ..services.source.errors import SourceError
 from .api_errors import raise_api_error
 from .deps import get_session
 from .evidence import EvidenceInput, EvidenceLinkOut, evidence_link_out
@@ -1324,6 +1326,13 @@ def send_message(
                     text=input_payload.get("text"),
                     label=input_payload.get("label"),
                     evidence_id=input_payload.get("evidence_id"),
+                    material_id=input_payload.get("material_id"),
+                    revision_id=input_payload.get("revision_id"),
+                    unit_key=input_payload.get("unit_key"),
+                    start_byte=input_payload.get("start_byte"),
+                    end_byte=input_payload.get("end_byte"),
+                    blobs=request.app.state.blobs,
+                    settings=request.app.state.settings,
                 )
                 current_digest = resolve_send_provider_digest(
                     request.app.state.gateway, CHAT_TASK, chat_session.course_id
@@ -1365,6 +1374,20 @@ def send_message(
                             text=str(resolved_input.input_snapshot["text"]),
                             label=str(resolved_input.input_snapshot["label"]),
                             retention=EvidenceRetention.EXCERPT,
+                        )
+                    elif record.input_snapshot.get("kind") == "source_selection":
+                        snapshot = record.input_snapshot
+                        selection_row = create_source_selection_evidence(
+                            session,
+                            profile_id=profile.id,
+                            material_id=str(snapshot["material_id"]),
+                            revision_id=str(snapshot["revision_id"]),
+                            unit_key=str(snapshot["unit_key"]),
+                            start_byte=int(snapshot["start_byte"]),
+                            end_byte=int(snapshot["end_byte"]),
+                            retention=EvidenceRetention.EXCERPT,
+                            blobs=request.app.state.blobs,
+                            settings=request.app.state.settings,
                         )
                     else:
                         selection_row = resolved_input.existing_evidence
@@ -1509,6 +1532,8 @@ def send_message(
         raise_api_error(request, error.status_code, error.code, error.message)
     except EvidenceFlowError as error:
         raise_api_error(request, error.status_code, error.code, error.message)
+    except SourceError as error:
+        raise_api_error(request, error.status_code, error.error_code, error.message)
     except EvidenceTooLarge as error:
         raise_api_error(request, 413, "evidence_too_large", str(error))
     except EvidenceConflict as error:

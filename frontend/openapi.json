@@ -630,6 +630,7 @@
         "type": "object"
       },
       "AnchorCreateIn": {
+        "additionalProperties": false,
         "properties": {
           "anchor_kind": {
             "title": "Anchor Kind",
@@ -790,6 +791,7 @@
         "type": "object"
       },
       "AnchorPatchIn": {
+        "additionalProperties": false,
         "properties": {
           "color": {
             "anyOf": [
@@ -5755,6 +5757,7 @@
         "type": "object"
       },
       "EvidenceCreate": {
+        "additionalProperties": false,
         "properties": {
           "client_operation_id": {
             "anyOf": [
@@ -5785,15 +5788,29 @@
             "$ref": "#/components/schemas/EvidenceRetention",
             "default": "excerpt"
           },
+          "source_selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceSelectionInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
-            "maxLength": 65536,
-            "title": "Text",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 65536,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
           }
         },
-        "required": [
-          "text"
-        ],
         "title": "EvidenceCreate",
         "type": "object"
       },
@@ -6156,6 +6173,16 @@
             ],
             "title": "Existing Evidence Id"
           },
+          "locator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceLocator"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "quote": {
             "anyOf": [
               {
@@ -6175,6 +6202,17 @@
             "title": "Retention",
             "type": "string"
           },
+          "revision_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Key"
+          },
           "safe_label": {
             "title": "Safe Label",
             "type": "string"
@@ -6182,10 +6220,22 @@
           "source": {
             "enum": [
               "text",
-              "evidence_id"
+              "evidence_id",
+              "source_selection"
             ],
             "title": "Source",
             "type": "string"
+          },
+          "source_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Digest"
           }
         },
         "required": [
@@ -6246,6 +6296,7 @@
             "discriminator": {
               "mapping": {
                 "evidence_id": "#/components/schemas/EvidenceIdInput",
+                "source_selection": "#/components/schemas/SourceSelectionInput",
                 "text": "#/components/schemas/EvidenceTextInput"
               },
               "propertyName": "kind"
@@ -6256,6 +6307,9 @@
               },
               {
                 "$ref": "#/components/schemas/EvidenceIdInput"
+              },
+              {
+                "$ref": "#/components/schemas/SourceSelectionInput"
               }
             ],
             "title": "Input"
@@ -10938,6 +10992,7 @@
                 "discriminator": {
                   "mapping": {
                     "evidence_id": "#/components/schemas/EvidenceIdInput",
+                    "source_selection": "#/components/schemas/SourceSelectionInput",
                     "text": "#/components/schemas/EvidenceTextInput"
                   },
                   "propertyName": "kind"
@@ -10948,6 +11003,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/EvidenceIdInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SourceSelectionInput"
                   }
                 ]
               },
@@ -23251,6 +23309,59 @@
         "title": "SolveVariantOut",
         "type": "object"
       },
+      "SourceAnchorCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_kind": {
+            "title": "Anchor Kind",
+            "type": "string"
+          },
+          "color": {
+            "default": "yellow",
+            "title": "Color",
+            "type": "string"
+          },
+          "end_byte": {
+            "title": "End Byte",
+            "type": "integer"
+          },
+          "note_md": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Md"
+          },
+          "revision_id": {
+            "minLength": 1,
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "start_byte": {
+            "title": "Start Byte",
+            "type": "integer"
+          },
+          "unit_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Unit Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anchor_kind",
+          "revision_id",
+          "unit_key",
+          "start_byte",
+          "end_byte"
+        ],
+        "title": "SourceAnchorCreateIn",
+        "type": "object"
+      },
       "SourceBrowseOut": {
         "properties": {
           "enabled": {
@@ -23709,6 +23820,50 @@
           "secret_slots"
         ],
         "title": "SourceProviderOut",
+        "type": "object"
+      },
+      "SourceSelectionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "end_byte": {
+            "title": "End Byte",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "source_selection",
+            "title": "Kind",
+            "type": "string"
+          },
+          "material_id": {
+            "minLength": 1,
+            "title": "Material Id",
+            "type": "string"
+          },
+          "revision_id": {
+            "minLength": 1,
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "start_byte": {
+            "title": "Start Byte",
+            "type": "integer"
+          },
+          "unit_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Unit Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "material_id",
+          "revision_id",
+          "unit_key",
+          "start_byte",
+          "end_byte"
+        ],
+        "title": "SourceSelectionInput",
         "type": "object"
       },
       "SourceSliceOut": {
@@ -42158,7 +42313,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AnchorCreateIn"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SourceAnchorCreateIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AnchorCreateIn"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
