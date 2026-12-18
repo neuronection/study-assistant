@@ -98,3 +98,12 @@ class SourceRefusal(SourceError):
             self.refusal_code = SourceRefusalCode.PROJECTION_FAILED.value
         self.error_code = self.refusal_code
         super().__init__(message or type(self).message)
+
+
+class SourceProjectionCancelled(Exception):
+    """Cancellation signal from an interrupted projection; never persisted."""
+
+    message = "source projection cancelled"
+
+    def __init__(self) -> None:
+        super().__init__(type(self).message)

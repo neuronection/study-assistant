@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import tempfile
+import threading
 import time
 import zipfile
 from collections.abc import Iterator
@@ -23,11 +24,14 @@ from app.core.ids import hex_id
 from app.domain.models import (
     Blob,
     Chunk,
+    Course,
     Extraction,
     Job,
     Material,
+    Profile,
     SourceRevision,
     SourceUnit,
+    User,
 )
 from app.main import create_app
 from app.pipelines.ingest import make_ingest_handler
@@ -184,9 +188,10 @@ def _notebook_bytes(cells: list[dict[str, Any]], **extra: Any) -> bytes:
     return json.dumps(document, ensure_ascii=False).encode("utf-8")
 
 
-def test_ipynb_rejected_unsupported_before_s2n() -> None:
-    """S2-N activates `.ipynb`: the pre-S2N unsupported path is gone while
-    truly unknown suffixes still reject cleanly as `unsupported_type`."""
+def test_ipynb_detected_and_unknown_suffix_unsupported_after_s2n() -> None:
+    """S2-N activates `.ipynb`; the S2-BE-only rejection assertion belongs to
+    the S2-BE lane, while truly unknown suffixes still reject cleanly as
+    `unsupported_type`."""
     assert detect_kind("lesson.ipynb") == "notebook"
     with _source_client() as client:
         course_id = _course(client)
@@ -754,15 +759,43 @@ def test_notebook_upload_cell_source_only_and_outputs_markers_absent_from_extrac
                 assert marker not in unit_text
             assert all(unit.unit_key.startswith("cell-") for unit in units)
 
+        chat_session = client.post("/api/v1/chat/sessions", json={"title": "Leak"})
+        assert chat_session.status_code == 201, chat_session.text
+        preview = client.post(
+            "/api/v1/evidence/preview",
+            json={
+                "chat_session_id": chat_session.json()["id"],
+                "mode": "fresh",
+                "intent": "ask",
+                "input": {
+                    "kind": "source_selection",
+                    "material_id": material_id,
+                    "revision_id": summary_body["revision_id"],
+                    "unit_key": "cell-0000",
+                    "start_byte": 0,
+                    "end_byte": len(first_source.encode()),
+                },
+                "retention": "excerpt",
+                "question": "What does this cell do?",
+            },
+        )
+        assert preview.status_code == 200, preview.text
+        assert source_marker in preview.text
+        for marker in forbidden_markers:
+            assert marker not in preview.text
+
         exported = client.get(f"/api/v1/courses/{course_id}/export")
         assert exported.status_code == 200, exported.text
         with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
+            blob_members: list[bytes] = []
             for name in archive.namelist():
-                if name.startswith("blobs/"):
-                    continue
                 member = archive.read(name)
+                if name.startswith("blobs/"):
+                    blob_members.append(member)
+                    continue
                 for marker in forbidden_markers:
                     assert marker.encode() not in member, (name, marker)
+            assert any(output_marker.encode() in member for member in blob_members)
 
         backup = client.get("/api/v1/backup/export")
         assert backup.status_code == 200, backup.text
@@ -1004,3 +1037,160 @@ def test_notebook_source_sync_flag_gating_and_reingest_revision_hook(
             assert disabled_service.scan(profile_id, source.id).stats["skipped"] == 1
             with pytest.raises(SourceFeatureDisabled):
                 disabled_service.ingest_file(profile_id, source.id, "lesson.ipynb")
+
+
+def test_notebook_ingest_shares_projection_gate_with_route_projections(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.source import service as source_service_module
+    from app.services.source.projectors.notebook import project_notebook as real_project
+
+    source_service_module.reset_projection_gate()
+    try:
+        with _source_client(source_notebook_enabled=True) as client:
+            app = client.app
+            assert isinstance(app, FastAPI)
+            profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+            course_id = _course(client)
+            with app.state.session_factory() as session:
+                user = User(email="second-source@example.test", password_hash=None)
+                session.add(user)
+                session.flush()
+                second_profile = Profile(user_id=user.id, name="Second", is_default=True)
+                session.add(second_profile)
+                session.flush()
+                second_course = Course(profile_id=second_profile.id, title="Second")
+                session.add(second_course)
+                session.commit()
+                profile2_id = second_profile.id
+                course2_id = second_course.id
+
+            lock = threading.Lock()
+            counters: dict[str, Any] = {
+                "active": 0,
+                "max_active": 0,
+                "by_profile": {},
+                "max_by_profile": {},
+                "calls": [],
+            }
+
+            def slow_project(data: bytes, *, filename: str, cancel_event: Any = None) -> Any:
+                profile = getattr(threading.current_thread(), "source_test_profile", None)
+                with lock:
+                    counters["active"] += 1
+                    counters["max_active"] = max(counters["max_active"], counters["active"])
+                    counters["by_profile"][profile] = counters["by_profile"].get(profile, 0) + 1
+                    counters["max_by_profile"][profile] = max(
+                        counters["max_by_profile"].get(profile, 0),
+                        counters["by_profile"][profile],
+                    )
+                    counters["calls"].append(profile)
+                try:
+                    time.sleep(0.2)
+                    return real_project(data, filename=filename)
+                finally:
+                    with lock:
+                        counters["active"] -= 1
+                        counters["by_profile"][profile] -= 1
+
+            monkeypatch.setattr("app.pipelines.ingest.project_notebook", slow_project)
+
+            def run_ingest(material_id: str, profile: str) -> None:
+                threading.current_thread().source_test_profile = profile  # type: ignore[attr-defined]
+                _handler_result(
+                    app,
+                    material_id=material_id,
+                    settings_provider=lambda: app.state.settings,
+                )
+
+            # A route projection holds profile 1; ingest for profile 1 must wait
+            # while ingest for profile 2 can use the second global slot.
+            m1 = _seed_material(
+                app,
+                profile_id=profile_id,
+                course_id=course_id,
+                kind="notebook",
+                filename="p1a.ipynb",
+                data=_notebook_bytes([{"cell_type": "code", "source": "p1a\n"}]),
+            )
+            m2 = _seed_material(
+                app,
+                profile_id=profile2_id,
+                course_id=course2_id,
+                kind="notebook",
+                filename="p2a.ipynb",
+                data=_notebook_bytes([{"cell_type": "code", "source": "p2a\n"}]),
+            )
+            assert source_service_module._PROJECTION_GATE.try_acquire(profile_id)
+            threads = [
+                threading.Thread(target=run_ingest, args=(m1, profile_id)),
+                threading.Thread(target=run_ingest, args=(m2, profile2_id)),
+            ]
+            threads[0].start()
+            threads[1].start()
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and profile2_id not in counters["calls"]:
+                time.sleep(0.01)
+            assert counters["calls"] == [profile2_id]
+            threads[1].join(timeout=10)
+            assert not threads[1].is_alive()
+            assert profile_id not in counters["calls"]
+            source_service_module._PROJECTION_GATE.release(profile_id)
+            threads[0].join(timeout=10)
+            assert not threads[0].is_alive()
+            assert set(counters["calls"]) == {profile_id, profile2_id}
+            assert counters["max_by_profile"][profile_id] == 1
+            assert counters["max_by_profile"][profile2_id] == 1
+            with app.state.session_factory() as session:
+                for material_id in (m1, m2):
+                    material = session.get(Material, material_id)
+                    assert material is not None and material.status == "ready"
+
+            counters.update(
+                {
+                    "active": 0,
+                    "max_active": 0,
+                    "by_profile": {},
+                    "max_by_profile": {},
+                    "calls": [],
+                }
+            )
+            materials: list[tuple[str, str]] = []
+            for index in range(4):
+                profile = profile_id if index % 2 == 0 else profile2_id
+                course = course_id if profile == profile_id else course2_id
+                material_id = _seed_material(
+                    app,
+                    profile_id=profile,
+                    course_id=course,
+                    kind="notebook",
+                    filename=f"bound-{index}.ipynb",
+                    data=_notebook_bytes([{"cell_type": "code", "source": f"bound {index}\n"}]),
+                )
+                materials.append((material_id, profile))
+            threads = [
+                threading.Thread(target=run_ingest, args=(material_id, profile))
+                for material_id, profile in materials
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=15)
+                assert not thread.is_alive()
+            assert counters["max_active"] <= 2
+            assert all(value <= 1 for value in counters["max_by_profile"].values())
+            assert len(counters["calls"]) == 4
+            with app.state.session_factory() as session:
+                for material_id, _profile in materials:
+                    material = session.get(Material, material_id)
+                    assert material is not None and material.status == "ready"
+                    assert (
+                        session.scalar(
+                            select(func.count())
+                            .select_from(Extraction)
+                            .where(Extraction.material_id == material_id)
+                        )
+                        == 1
+                    )
+    finally:
+        source_service_module.reset_projection_gate()

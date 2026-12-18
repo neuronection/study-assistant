@@ -633,6 +633,9 @@ class SourceSymbol(TypedDict, total=False):
 class SourceUnitEnrichment(TypedDict, total=False):
     symbols: list[SourceSymbol]
     symbols_truncated: bool
+    # Notebook projection manifest: total cells in the retained source blob so
+    # a deleted trailing unit is detectable without a new schema column.
+    cell_count: int
 
 
 type SourceLineStarts = list[int]

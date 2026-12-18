@@ -7,6 +7,7 @@ and keyed quote MAC are always computed from stored ``source_units.text``.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
@@ -30,10 +31,19 @@ from .errors import (
     SourceSelectionInvalidText,
     SourceSelectionTooLarge,
 )
-from .limits import SOURCE_UNIT_SLICE_MAX_BYTES
+from .limits import SOURCE_MAX_NOTEBOOK_CELLS, SOURCE_UNIT_SLICE_MAX_BYTES
 from .locate import source_locator
 from .revisions import revision_is_current
 from .service import SourceService, unit_integrity_valid
+
+_NOTEBOOK_UNIT_KEY = re.compile(r"^cell-(\d{4})$")
+
+
+def _notebook_unit_key_valid(unit_key: str) -> bool:
+    match = _NOTEBOOK_UNIT_KEY.match(unit_key)
+    if match is None:
+        return False
+    return int(match.group(1)) < SOURCE_MAX_NOTEBOOK_CELLS
 
 
 @dataclass(frozen=True)
@@ -123,6 +133,8 @@ def resolve_source_selection(
         raise SourceNotFound()
     if revision.format_id == "code" and unit_key != "code":
         raise InvalidSourceRange()
+    if revision.format_id == "notebook" and not _notebook_unit_key_valid(unit_key):
+        raise SourceNotFound()
 
     active_settings = settings or get_settings()
     if not source_format_enabled(revision.format_id, active_settings):
@@ -157,17 +169,25 @@ def resolve_source_selection(
             SourceUnit.unit_key == unit_key,
         )
     )
-    if unit is not None and not unit_integrity_valid(unit):
-        session.expunge(unit)
-        service.ensure_projected_blocking(fresh_material, fresh_revision)
+    need_force = unit is None and fresh_revision.format_id == "notebook"
+    if need_force or (unit is not None and not unit_integrity_valid(unit)):
+        if unit is not None:
+            session.expunge(unit)
+        service.ensure_projected_blocking(fresh_material, fresh_revision, force=True)
         fresh_material = session.get(Material, material_uuid, populate_existing=True)
         fresh_revision = session.get(SourceRevision, revision_uuid, populate_existing=True)
         if (
             fresh_material is None
             or fresh_revision is None
-            or fresh_revision.projection_status != SourceProjectionStatus.READY.value
+            or fresh_material.profile_id != profile_id
+            or fresh_revision.profile_id != profile_id
+            or fresh_revision.material_id != fresh_material.id
         ):
             raise SourceNotFound()
+        if fresh_revision.projection_status == SourceProjectionStatus.REFUSED.value:
+            raise SourceRefused(fresh_revision.refusal_code)
+        if fresh_revision.projection_status != SourceProjectionStatus.READY.value:
+            raise SourceRefused(fresh_revision.refusal_code or "projection_failed")
         unit = session.scalar(
             select(SourceUnit).where(
                 SourceUnit.revision_id == fresh_revision.id,

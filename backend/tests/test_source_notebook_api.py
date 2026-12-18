@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import subprocess
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -325,25 +326,53 @@ def test_source_notebook_missing_tampered_units_lazy_reproject_identical_slice_l
             original = [(unit.unit_key, unit.text, unit.source_digest) for unit in stored]
             assert len(original) == 3
 
+        def _assert_restored() -> None:
+            summary_after = client.get(f"/api/v1/materials/{material_id}/source")
+            assert summary_after.status_code == 200, summary_after.text
+            assert [unit["unit_key"] for unit in summary_after.json()["units"]] == [
+                "cell-0000",
+                "cell-0001",
+                "cell-0002",
+            ]
+            assert (
+                client.get(
+                    f"/api/v1/materials/{material_id}/source/units/cell-0000",
+                    params={"start": 0, "count": 12},
+                ).json()
+                == first
+            )
+            with app.state.session_factory() as session:
+                stored = list(
+                    session.scalars(
+                        select(SourceUnit)
+                        .where(SourceUnit.revision_id == revision_id)
+                        .order_by(SourceUnit.ordinal)
+                    )
+                )
+                assert [
+                    (unit.unit_key, unit.text, unit.source_digest) for unit in stored
+                ] == original
+
+        for ordinal in (0, 1, 2):
+            with app.state.session_factory() as session:
+                session.execute(
+                    delete(SourceUnit).where(
+                        SourceUnit.revision_id == revision_id,
+                        SourceUnit.ordinal == ordinal,
+                    )
+                )
+                session.commit()
+            if ordinal == 2:
+                # Drop the in-memory expected-count cache; persisted manifest
+                # metadata on the retained units must still detect a trailing
+                # deletion.
+                source_service_module.reset_projection_gate()
+            _assert_restored()
+
         with app.state.session_factory() as session:
             session.execute(delete(SourceUnit).where(SourceUnit.revision_id == revision_id))
             session.commit()
-        assert (
-            client.get(
-                f"/api/v1/materials/{material_id}/source/units/cell-0000",
-                params={"start": 0, "count": 12},
-            ).json()
-            == first
-        )
-        with app.state.session_factory() as session:
-            stored = list(
-                session.scalars(
-                    select(SourceUnit)
-                    .where(SourceUnit.revision_id == revision_id)
-                    .order_by(SourceUnit.ordinal)
-                )
-            )
-            assert [(unit.unit_key, unit.text, unit.source_digest) for unit in stored] == original
+        _assert_restored()
 
         with app.state.session_factory() as session:
             unit = session.scalars(
@@ -353,44 +382,101 @@ def test_source_notebook_missing_tampered_units_lazy_reproject_identical_slice_l
             ).one()
             unit.text = "TAMPERED-" + unit.text
             session.commit()
-        assert (
-            client.get(
-                f"/api/v1/materials/{material_id}/source/units/cell-0000",
-                params={"start": 0, "count": 12},
-            ).json()
-            == first
-        )
-        with app.state.session_factory() as session:
-            stored = list(
-                session.scalars(
-                    select(SourceUnit)
-                    .where(SourceUnit.revision_id == revision_id)
-                    .order_by(SourceUnit.ordinal)
-                )
-            )
-            assert [(unit.unit_key, unit.text, unit.source_digest) for unit in stored] == original
+        _assert_restored()
 
+
+def test_zero_cell_notebook_valid_single_projection_no_respawn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _notebook_client(source_notebook_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        material_id = _seed_notebook(
+            app,
+            profile_id=profile_id,
+            course_id=course_id,
+            data=json.dumps({"nbformat": 4, "cells": []}).encode(),
+        )
+        original_popen = subprocess.Popen
+        spawns: list[int] = []
+
+        def recording_popen(*args: Any, **kwargs: Any) -> subprocess.Popen[bytes]:
+            spawns.append(1)
+            return original_popen(*args, **kwargs)
+
+        monkeypatch.setattr(subprocess, "Popen", recording_popen)
+        first = client.get(f"/api/v1/materials/{material_id}/source")
+        assert first.status_code == 200, first.text
+        first_body = first.json()
+        assert first_body["format_id"] == "notebook"
+        assert first_body["projection_status"] == "ready"
+        assert first_body["refusal_code"] is None
+        assert first_body["units"] == []
+        assert first_body["capabilities"]["outputs_hidden"] is True
+        assert first_body["capabilities"]["symbols"] is False
+        second = client.get(f"/api/v1/materials/{material_id}/source")
+        assert second.status_code == 200, second.text
+        assert second.json() == first_body
+        assert len(spawns) == 1
+        with app.state.session_factory() as session:
+            assert session.scalars(select(SourceUnit)).all() == []
+
+
+def test_selection_missing_notebook_unit_forces_lazy_reprojection() -> None:
+    with _notebook_client(source_notebook_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        course_id = _course(client)
+        uploaded = _upload_notebook(client, course_id)
+        assert uploaded.status_code == 200, uploaded.text
+        material_id = uploaded.json()["material"]["id"]
+        assert _wait_settled(client, material_id) == "ready"
+        summary = client.get(f"/api/v1/materials/{material_id}/source").json()
+        revision_id = summary["revision_id"]
         with app.state.session_factory() as session:
             session.execute(
                 delete(SourceUnit).where(
-                    SourceUnit.revision_id == revision_id, SourceUnit.ordinal == 1
+                    SourceUnit.revision_id == revision_id, SourceUnit.ordinal == 2
                 )
             )
+            for unit in session.scalars(
+                select(SourceUnit).where(SourceUnit.revision_id == revision_id)
+            ):
+                unit.enrichment = None
             session.commit()
-        repaired = client.get(
-            f"/api/v1/materials/{material_id}/source/units/cell-0000",
-            params={"start": 0, "count": 12},
-        ).json()
-        assert repaired == first
+        source_service_module.reset_projection_gate()
+        selected = client.post(
+            "/api/v1/evidence",
+            json={
+                "source_selection": {
+                    "kind": "source_selection",
+                    "material_id": material_id,
+                    "revision_id": revision_id,
+                    "unit_key": "cell-0002",
+                    "start_byte": 0,
+                    "end_byte": 5,
+                }
+            },
+        )
+        assert selected.status_code == 201, selected.text
+        body = selected.json()
+        assert body["quote"] == "line1"
+        assert body["locator"]["unit_key"] == "cell-0002"
         with app.state.session_factory() as session:
-            stored = list(
+            units = list(
                 session.scalars(
                     select(SourceUnit)
                     .where(SourceUnit.revision_id == revision_id)
                     .order_by(SourceUnit.ordinal)
                 )
             )
-            assert [(unit.unit_key, unit.text, unit.source_digest) for unit in stored] == original
+            assert [unit.unit_key for unit in units] == [
+                "cell-0000",
+                "cell-0001",
+                "cell-0002",
+            ]
 
 
 def test_source_notebook_concurrent_get_semaphore_busy_no_partial_units() -> None:

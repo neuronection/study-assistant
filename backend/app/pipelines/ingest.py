@@ -34,6 +34,7 @@ from ..services.source.limits import (
 )
 from ..services.source.projectors.code import canonical_code_text
 from ..services.source.projectors.notebook import project_notebook
+from ..services.source.service import acquire_projection, release_projection
 from ..storage.blobs import BlobStore
 from ..storage.fts import sync_material_fts
 from .convert import (
@@ -263,6 +264,7 @@ def make_ingest_handler(
             converted_kind: str | None = None
             store: ImageStore | None = None
             source_refused = False
+            source_deferred = False
             if material.kind == MaterialKind.PDF:
                 if mode == ExtractionMode.TEXT:
                     report(30, "extracting pdf text")
@@ -384,20 +386,28 @@ def make_ingest_handler(
                     )
             elif material.kind == MaterialKind.NOTEBOOK:
                 report(60, "building extraction")
-                try:
-                    units = project_notebook(data, filename=material.filename)
-                except SourceRefusal:
-                    source_refused = True
+                profile_id = str(material.profile_id)
+                if not acquire_projection(profile_id, timeout=5.0):
+                    source_deferred = True
                     markdown = ""
                 else:
-                    markdown = "\n\n".join(unit.text for unit in units)
-                    _store_extraction(
-                        session,
-                        material,
-                        extractor="source",
-                        markdown=markdown,
-                        pages=None,
-                    )
+                    try:
+                        try:
+                            units = project_notebook(data, filename=material.filename)
+                        except SourceRefusal:
+                            source_refused = True
+                            markdown = ""
+                    finally:
+                        release_projection(profile_id)
+                    if not source_refused:
+                        markdown = "\n\n".join(unit.text for unit in units)
+                        _store_extraction(
+                            session,
+                            material,
+                            extractor="source",
+                            markdown=markdown,
+                            pages=None,
+                        )
             elif material.kind == MaterialKind.IMAGE:
                 mime = material.mime or "image/png"
                 markdown = ocr_images([(data, mime)], 20, 60)
@@ -469,6 +479,12 @@ def make_ingest_handler(
         except Exception as error:
             fail(error)
             raise
+
+        if source_deferred:
+            material.status = MaterialStatus.PENDING
+            session.commit()
+            report(100, "deferred")
+            return
 
         if converted_kind is not None and store is not None:
             material.provenance = cast(

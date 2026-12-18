@@ -377,15 +377,45 @@ def test_worker_stdout_over_cap_killed_no_partial_units(
     with pytest.raises(ProcessLookupError):
         os.kill(proc.pid, 0)
 
-    # Worker defensive encoded-size check returns typed projected_too_large.
+    # Restore the parent cap and exercise the worker's own defensive encoded
+    # size check: the worker must exit normally with a tiny refusal document.
     captured.clear()
-    from app.services.source.notebook_worker import NOTEBOOK_WORKER_SOURCE
-
-    monkeypatch.setattr(notebook_module, "NOTEBOOK_WORKER_SOURCE", NOTEBOOK_WORKER_SOURCE)
+    monkeypatch.setattr(
+        "app.services.source.projectors.notebook.NOTEBOOK_WORKER_STDOUT_MAX_BYTES",
+        limits.NOTEBOOK_WORKER_STDOUT_MAX_BYTES,
+    )
+    tiny_worker = NOTEBOOK_WORKER_SOURCE.replace(
+        f"STDOUT_MAX_BYTES = {limits.NOTEBOOK_WORKER_STDOUT_MAX_BYTES}",
+        "STDOUT_MAX_BYTES = 64",
+    )
+    assert tiny_worker != NOTEBOOK_WORKER_SOURCE
+    monkeypatch.setattr(
+        "app.services.source.projectors.notebook.NOTEBOOK_WORKER_SOURCE", tiny_worker
+    )
     with pytest.raises(SourceRefusal) as excinfo:
         project_notebook(_notebook_bytes([_cell("code", "x" * 300)]), filename="tinycap.ipynb")
     assert excinfo.value.refusal_code == "projected_too_large"
-    assert captured[0]["proc"].poll() is not None
+    worker_proc = captured[0]["proc"]
+    assert worker_proc.poll() == 0
+    assert worker_proc.returncode == 0
+
+
+def test_worker_500_cell_framing_and_worst_case_escaping() -> None:
+    pattern = '"\\\n\r\té😀'
+    pattern_bytes = len(pattern.encode("utf-8"))
+    per_cell = limits.SOURCE_MAX_PROJECTED_BYTES // limits.SOURCE_MAX_NOTEBOOK_CELLS
+    source = pattern * (per_cell // pattern_bytes)
+    source += '"' * (per_cell - len(source.encode("utf-8")))
+    assert len(source.encode("utf-8")) == per_cell
+    cells = [_cell("code", source) for _ in range(limits.SOURCE_MAX_NOTEBOOK_CELLS)]
+    raw = _notebook_bytes(cells)
+    assert len(raw) <= limits.SOURCE_MAX_NOTEBOOK_FILE_BYTES
+    units = project_notebook(raw, filename="framing.ipynb")
+    assert len(units) == limits.SOURCE_MAX_NOTEBOOK_CELLS
+    assert units[0].unit_key == "cell-0000"
+    assert units[-1].unit_key == "cell-0499"
+    assert all(unit.enrichment == {"cell_count": 500} for unit in units)
+    assert sum(unit.byte_length for unit in units) <= limits.SOURCE_MAX_PROJECTED_BYTES
 
 
 def test_cell_source_nul_binary_or_undecodable_other_cc_bidi_surrogate_unsafe_text() -> None:

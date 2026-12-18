@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from ....extensions.isolation import process_spawn_options
-from ..errors import SourceRefusal
+from ..errors import SourceProjectionCancelled, SourceRefusal
 from ..limits import (
     NOTEBOOK_WALL_TIMEOUT_SECONDS,
     NOTEBOOK_WORKER_STDOUT_MAX_BYTES,
@@ -152,7 +152,12 @@ def _close_stream(stream: Any) -> None:
         stream.close()
 
 
-def _run_worker(data: bytes, *, wall_timeout: float) -> bytes:
+def _run_worker(
+    data: bytes,
+    *,
+    wall_timeout: float,
+    cancel_event: threading.Event | None = None,
+) -> bytes:
     cap = NOTEBOOK_WORKER_STDOUT_MAX_BYTES
     source = NOTEBOOK_WORKER_SOURCE
     command = [sys.executable, "-I", "-B", "-c", source]
@@ -201,9 +206,13 @@ def _run_worker(data: bytes, *, wall_timeout: float) -> bytes:
         timed_out = False
         over_cap = False
         interrupted = False
+        cancelled = False
         try:
             deadline = time.monotonic() + wall_timeout
             while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelled = True
+                    break
                 if overflow.is_set():
                     over_cap = True
                     break
@@ -214,12 +223,12 @@ def _run_worker(data: bytes, *, wall_timeout: float) -> bytes:
                     timed_out = True
                     break
                 _sleep(min(0.01, remaining))
-            if not over_cap and not timed_out:
+            if not over_cap and not timed_out and not cancelled:
                 remaining = max(0.0, deadline - time.monotonic())
                 reader.join(timeout=remaining)
                 if reader.is_alive():
                     timed_out = True
-            if not over_cap and not timed_out:
+            if not over_cap and not timed_out and not cancelled:
                 try:
                     proc.wait(timeout=max(0.0, deadline - time.monotonic()))
                 except subprocess.TimeoutExpired:
@@ -229,7 +238,12 @@ def _run_worker(data: bytes, *, wall_timeout: float) -> bytes:
             raise
         finally:
             needs_kill = (
-                interrupted or timed_out or over_cap or proc.poll() is None or overflow.is_set()
+                interrupted
+                or cancelled
+                or timed_out
+                or over_cap
+                or proc.poll() is None
+                or overflow.is_set()
             )
             if needs_kill:
                 _kill_process_group(proc, pgid)
@@ -245,6 +259,8 @@ def _run_worker(data: bytes, *, wall_timeout: float) -> bytes:
                 proc.wait(timeout=5)
             for thread in (writer, reader, discarder):
                 thread.join(timeout=2)
+        if cancelled:
+            raise SourceProjectionCancelled()
         if timed_out:
             raise SourceRefusal("notebook_timeout")
         if over_cap:
@@ -284,7 +300,7 @@ def _parse_worker_output(raw: bytes) -> list[ProjectedUnit]:
     entries = payload["units"]
     if len(entries) > SOURCE_MAX_NOTEBOOK_CELLS:
         raise SourceRefusal("too_many_cells")
-    units: list[ProjectedUnit] = []
+    parsed: list[tuple[int, str, str, int, str, list[int]]] = []
     total = 0
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict) or set(entry) != {
@@ -329,30 +345,41 @@ def _parse_worker_output(raw: bytes) -> list[ProjectedUnit]:
         line_starts = compute_line_starts(cell_text)
         if len(line_starts) > SOURCE_MAX_LINE_INDEX_ENTRIES:
             raise SourceRefusal("line_index_exceeded")
-        units.append(
-            ProjectedUnit(
-                unit_key=f"cell-{ordinal:04d}",
-                ordinal=ordinal,
-                kind=f"notebook_{cell_type}",
-                text=cell_text,
-                byte_length=byte_length,
-                source_digest=digest,
-                line_starts=line_starts,
-                line_count=len(line_starts),
-                enrichment=None,
-            )
+        parsed.append((ordinal, cell_type, cell_text, byte_length, digest, line_starts))
+    cell_count = len(parsed)
+    return [
+        ProjectedUnit(
+            unit_key=f"cell-{ordinal:04d}",
+            ordinal=ordinal,
+            kind=f"notebook_{cell_type}",
+            text=cell_text,
+            byte_length=byte_length,
+            source_digest=digest,
+            line_starts=line_starts,
+            line_count=len(line_starts),
+            enrichment={"cell_count": cell_count},
         )
-    return units
+        for ordinal, cell_type, cell_text, byte_length, digest, line_starts in parsed
+    ]
 
 
-def project_notebook(data: bytes, *, filename: str) -> list[ProjectedUnit]:
+def project_notebook(
+    data: bytes,
+    *,
+    filename: str,
+    cancel_event: threading.Event | None = None,
+) -> list[ProjectedUnit]:
     del filename
     if len(data) > SOURCE_MAX_NOTEBOOK_FILE_BYTES:
         raise SourceRefusal("file_too_large")
     try:
-        raw = _run_worker(data, wall_timeout=NOTEBOOK_WALL_TIMEOUT_SECONDS)
+        raw = _run_worker(
+            data,
+            wall_timeout=NOTEBOOK_WALL_TIMEOUT_SECONDS,
+            cancel_event=cancel_event,
+        )
         return _parse_worker_output(raw)
-    except SourceRefusal:
+    except (SourceRefusal, SourceProjectionCancelled):
         raise
     except MemoryError:
         raise SourceRefusal("projection_failed") from None

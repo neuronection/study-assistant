@@ -6,17 +6,26 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+from app.core.config import Settings
+from app.domain.models import Material, SourceRevision, SourceUnit
 from app.extensions import isolation
+from app.main import create_app
 from app.services.source import limits
 from app.services.source import service as source_service
 from app.services.source.errors import SourceRefusal
 from app.services.source.notebook_worker import NOTEBOOK_WORKER_SOURCE
 from app.services.source.projectors.notebook import project_notebook
+from app.services.source.revisions import record_material_revision
 
 
 def _notebook() -> bytes:
@@ -230,6 +239,100 @@ def test_stdin_and_stderr_are_never_inherited_and_sentinels_stay_out_of_logs(
     assert captured[0]["kwargs"]["stderr"] == subprocess.PIPE
     assert sentinel not in caplog.text
     assert parent_stdin_sentinel not in caplog.text
+
+
+def test_real_asyncio_task_cancellation_kills_child_and_releases_gate_after_reap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_service.reset_projection_gate()
+    try:
+        tmp = Path(tempfile.mkdtemp(prefix="sa-source-cancel-"))
+        app = create_app(
+            Settings(
+                data_dir=tmp,
+                log_level="WARNING",
+                source_notebook_enabled=True,
+            )
+        )
+        with TestClient(app) as client:
+            assert isinstance(client.app, FastAPI)
+            profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+            course_id = str(client.post("/api/v1/courses", json={"title": "Cancel"}).json()["id"])
+            with app.state.session_factory() as session:
+                blob = app.state.blobs.put(_notebook(), session=session)
+                material = Material(
+                    profile_id=profile_id,
+                    course_id=course_id,
+                    kind="notebook",
+                    title="Cancel",
+                    filename="cancel.ipynb",
+                    blob_sha=blob.sha256,
+                    status="ready",
+                )
+                session.add(material)
+                session.flush()
+                revision = record_material_revision(
+                    session, material=material, blob_sha=blob.sha256
+                )
+                assert revision is not None
+                session.commit()
+                material_id = material.id
+
+            monkeypatch.setattr(
+                "app.services.source.projectors.notebook.NOTEBOOK_WORKER_SOURCE",
+                "import time\ntime.sleep(30)\n",
+            )
+            spawned = threading.Event()
+            original_popen = subprocess.Popen
+            procs: list[subprocess.Popen[bytes]] = []
+
+            def recording_popen(*args: Any, **kwargs: Any) -> subprocess.Popen[bytes]:
+                proc = original_popen(*args, **kwargs)
+                procs.append(proc)
+                spawned.set()
+                return proc
+
+            monkeypatch.setattr(subprocess, "Popen", recording_popen)
+
+            async def scenario() -> None:
+                with app.state.session_factory() as session:
+                    material = session.get(Material, material_id)
+                    assert material is not None
+                    service = source_service.SourceService(
+                        session, app.state.blobs, settings=app.state.settings
+                    )
+                    task = asyncio.create_task(
+                        service.get_source_summary(
+                            profile_id=profile_id,
+                            material=material,
+                        )
+                    )
+                    await asyncio.to_thread(spawned.wait, 5)
+                    assert spawned.is_set()
+                    assert len(procs) == 1
+                    proc = procs[0]
+                    assert proc.poll() is None
+                    assert not source_service._PROJECTION_GATE.try_acquire(profile_id)
+                    task.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await asyncio.wait_for(task, timeout=5)
+                    assert proc.poll() is not None
+                    with pytest.raises(ProcessLookupError):
+                        os.kill(proc.pid, 0)
+                    assert source_service._PROJECTION_GATE.try_acquire(profile_id)
+                    source_service._PROJECTION_GATE.release(profile_id)
+                with app.state.session_factory() as session:
+                    assert session.scalars(select(SourceUnit)).all() == []
+                    revision = session.scalars(
+                        select(SourceRevision).where(SourceRevision.material_id == material_id)
+                    ).one()
+                    assert revision.projection_status == "pending"
+                    assert revision.refusal_code is None
+
+            asyncio.run(scenario())
+            assert len(procs) == 1
+    finally:
+        source_service.reset_projection_gate()
 
 
 def test_projection_semaphore_bounds_global_two_per_profile_one() -> None:
