@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import NoReturn, cast
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -15,6 +16,7 @@ from ..services.source.errors import (
     SourceNotFound,
 )
 from ..services.source.limits import (
+    SOURCE_MAX_NOTEBOOK_CELLS,
     SOURCE_UNIT_PAGE_DEFAULT,
     SOURCE_UNIT_SLICE_DEFAULT_BYTES,
 )
@@ -26,6 +28,8 @@ from .api_errors import raise_api_error
 from .deps import get_session
 
 router = APIRouter(prefix="/materials", tags=["source"])
+
+_NOTEBOOK_UNIT_KEY = re.compile(r"^cell-(\d{4})$")
 
 
 class SourceCapabilitiesOut(BaseModel):
@@ -102,6 +106,13 @@ def _raise_not_found(request: Request, error: SourceError) -> NoReturn:
 def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
+
+
+def _notebook_unit_key_valid(unit_key: str) -> bool:
+    match = _NOTEBOOK_UNIT_KEY.match(unit_key)
+    if match is None:
+        return False
+    return int(match.group(1)) < SOURCE_MAX_NOTEBOOK_CELLS
 
 
 @router.get("/{material_id}/source", response_model=SourceSummaryOut)
@@ -195,6 +206,8 @@ async def get_material_source_unit(
     if format_id is None:
         _raise_not_found(request, SourceNotFound())
     if format_id == "code" and unit_key != "code":
+        _raise_not_found(request, SourceNotFound())
+    if format_id == "notebook" and not _notebook_unit_key_valid(unit_key):
         _raise_not_found(request, SourceNotFound())
     if not unit_key or len(unit_key) > 64:
         _raise_not_found(request, SourceNotFound())

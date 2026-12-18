@@ -1562,7 +1562,7 @@ describe('SelectionComposer', () => {
     expect(previewBlock).toHaveTextContent('server quote text')
   })
 
-  test('theory passage locators format v2 locators and keep legacy wording', async () => {
+  test('theory passage locators format v2 locators and keep v1 wording', async () => {
     previewEvidence.mockResolvedValueOnce(
       theoryPreview({
         theory: {
@@ -1618,7 +1618,7 @@ describe('SelectionComposer', () => {
               title: 'Notes',
               safe_label: 'Notes',
               locator: { coordinate_space: 'chunk', chunk_id: 'chunk-3' },
-              excerpt: 'legacy excerpt',
+              excerpt: 'v1 excerpt',
               truncated: false,
               verification_state: 'exact',
               linked_nodes: [],

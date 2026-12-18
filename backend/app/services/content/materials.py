@@ -34,6 +34,7 @@ from ...storage.object_storage import ObjectTooLarge
 from ...storage.vector_store import StudyVectorStore
 from ..source.detect import (
     CURATED_CODE_SUFFIXES,
+    NOTEBOOK_SUFFIXES,
     source_format_enabled,
     source_format_for_kind,
 )
@@ -60,6 +61,7 @@ KIND_BY_SUFFIX: dict[str, str] = {
     ".markdown": MaterialKind.MD,
     ".txt": MaterialKind.TXT,
     **dict.fromkeys(CURATED_CODE_SUFFIXES, MaterialKind.CODE),
+    **dict.fromkeys(NOTEBOOK_SUFFIXES, MaterialKind.NOTEBOOK),
 }
 
 CONVERTIBLE_SUFFIXES: dict[str, str] = {
@@ -130,6 +132,12 @@ def transcribe_size_warning(kind: str, size_bytes: int) -> dict[str, Any] | None
         "limit_mb": 25,
         "file_mb": round(size_bytes / 1048576, 1),
     }
+
+
+def notebook_upload_warning(kind: str) -> dict[str, Any] | None:
+    if kind != MaterialKind.NOTEBOOK:
+        return None
+    return {"code": "notebook_whole_file_upload"}
 
 
 def detect_kind(filename: str) -> str:

@@ -33,7 +33,12 @@ from .errors import (
 from .limits import SOURCE_UNIT_SLICE_MAX_BYTES
 from .locate import source_locator
 from .revisions import revision_is_current
-from .service import SourceService, unit_integrity_valid
+from .service import (
+    SourceService,
+    notebook_known_cell_count,
+    notebook_unit_ordinal,
+    unit_integrity_valid,
+)
 
 
 @dataclass(frozen=True)
@@ -123,6 +128,8 @@ def resolve_source_selection(
         raise SourceNotFound()
     if revision.format_id == "code" and unit_key != "code":
         raise InvalidSourceRange()
+    if revision.format_id == "notebook" and notebook_unit_ordinal(unit_key) is None:
+        raise SourceNotFound()
 
     active_settings = settings or get_settings()
     if not source_format_enabled(revision.format_id, active_settings):
@@ -157,17 +164,38 @@ def resolve_source_selection(
             SourceUnit.unit_key == unit_key,
         )
     )
+    need_force = False
     if unit is not None and not unit_integrity_valid(unit):
-        session.expunge(unit)
-        service.ensure_projected_blocking(fresh_material, fresh_revision)
+        need_force = True
+    elif unit is None and fresh_revision.format_id == "notebook":
+        ordinal = notebook_unit_ordinal(unit_key)
+        if ordinal is None:
+            raise SourceNotFound()
+        all_units = list(
+            session.scalars(select(SourceUnit).where(SourceUnit.revision_id == fresh_revision.id))
+        )
+        known_count = notebook_known_cell_count(fresh_revision, all_units)
+        if known_count is not None and ordinal >= known_count:
+            raise SourceNotFound()
+        need_force = True
+    if need_force:
+        if unit is not None:
+            session.expunge(unit)
+        service.ensure_projected_blocking(fresh_material, fresh_revision, force=True)
         fresh_material = session.get(Material, material_uuid, populate_existing=True)
         fresh_revision = session.get(SourceRevision, revision_uuid, populate_existing=True)
         if (
             fresh_material is None
             or fresh_revision is None
-            or fresh_revision.projection_status != SourceProjectionStatus.READY.value
+            or fresh_material.profile_id != profile_id
+            or fresh_revision.profile_id != profile_id
+            or fresh_revision.material_id != fresh_material.id
         ):
             raise SourceNotFound()
+        if fresh_revision.projection_status == SourceProjectionStatus.REFUSED.value:
+            raise SourceRefused(fresh_revision.refusal_code)
+        if fresh_revision.projection_status != SourceProjectionStatus.READY.value:
+            raise SourceRefused(fresh_revision.refusal_code or "projection_failed")
         unit = session.scalar(
             select(SourceUnit).where(
                 SourceUnit.revision_id == fresh_revision.id,

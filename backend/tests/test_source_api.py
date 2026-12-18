@@ -196,8 +196,13 @@ def test_source_flags_default_false_and_independent_503_after_ownership() -> Non
             params={"course_id": course_id},
             files={"file": ("lesson.ipynb", b"{}", "application/json")},
         )
-        assert ipynb.status_code == 422
-        assert ipynb.json()["detail"]["reason"] == "unsupported_type"
+        assert ipynb.status_code == 503
+        assert ipynb.json()["detail"]["code"] == "feature_disabled"
+        assert ipynb.json()["detail"].get("reason") != "unsupported_type"
+        assert "lesson.ipynb" not in ipynb.text
+        with app.state.session_factory() as session:
+            assert session.scalar(select(func.count()).select_from(Material)) == 0
+            assert session.scalar(select(func.count()).select_from(Blob)) == 0
 
         code_id = _seed_material(app, profile_id=profile_id, course_id=course_id)
         disabled = client.get(f"/api/v1/materials/{code_id}/source")
@@ -866,7 +871,7 @@ def test_oversize_preload_refusal_and_notebook_capability_summary(
         notebook_body = notebook.json()
         assert notebook_body["format_id"] == "notebook"
         assert notebook_body["projection_status"] == "refused"
-        assert notebook_body["refusal_code"] == "unsupported_format"
+        assert notebook_body["refusal_code"] == "malformed_notebook"
         assert notebook_body["capabilities"]["outputs_hidden"] is True
         assert notebook_body["capabilities"]["symbols"] is False
 

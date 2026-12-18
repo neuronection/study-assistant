@@ -699,7 +699,7 @@
       "refreshEvidence": "Refresh evidence",
       "refreshingEvidence": "Refreshing evidence…",
       "evidenceRefreshed": "Evidence refreshed.",
-      "legacyLocator": "Legacy locator (unresolved)",
+      "v1Locator": "Legacy locator (unresolved)",
       "chipStale": "Source changed",
       "chipMissing": "Source missing"
     },

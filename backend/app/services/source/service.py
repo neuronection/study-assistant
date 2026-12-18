@@ -5,10 +5,15 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import inspect
 import json
+import re
 import threading
+import time
+from collections import OrderedDict
+from contextlib import suppress
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import delete, select
@@ -32,14 +37,18 @@ from .errors import (
     ProjectionBusy,
     SourceFeatureDisabled,
     SourceNotFound,
+    SourceProjectionCancelled,
     SourceRefusal,
     SourceRefused,
 )
 from .limits import (
     SOURCE_MAX_CODE_FILE_BYTES,
     SOURCE_MAX_LINE_INDEX_ENTRIES,
+    SOURCE_MAX_NOTEBOOK_CELLS,
     SOURCE_MAX_NOTEBOOK_FILE_BYTES,
     SOURCE_MAX_PROJECTED_BYTES,
+    SOURCE_PROJECTION_MAX_CONCURRENCY,
+    SOURCE_PROJECTION_PER_PROFILE_CONCURRENCY,
     SOURCE_UNIT_PAGE_DEFAULT,
     SOURCE_UNIT_PAGE_MAX,
     SOURCE_UNIT_SLICE_DEFAULT_BYTES,
@@ -54,35 +63,121 @@ class _ProjectionGate:
     def __init__(self, max_global: int, max_per_profile: int) -> None:
         self._max_global = max_global
         self._max_per_profile = max_per_profile
-        self._lock = threading.Lock()
+        self._condition = threading.Condition()
         self._active = 0
         self._profiles: set[str] = set()
 
+    def _available(self, profile_id: str) -> bool:
+        return self._active < self._max_global and profile_id not in self._profiles
+
+    def _take(self, profile_id: str) -> None:
+        self._active += 1
+        self._profiles.add(profile_id)
+
     def try_acquire(self, profile_id: str) -> bool:
-        with self._lock:
-            if self._active >= self._max_global:
+        with self._condition:
+            if not self._available(profile_id):
                 return False
-            if profile_id in self._profiles:
-                return False
-            self._active += 1
-            self._profiles.add(profile_id)
+            self._take(profile_id)
             return True
 
+    def acquire(self, profile_id: str, *, timeout: float | None = None) -> bool:
+        deadline = None if timeout is None else time.monotonic() + max(0.0, timeout)
+        with self._condition:
+            while True:
+                if self._available(profile_id):
+                    self._take(profile_id)
+                    return True
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return False
+                    self._condition.wait(timeout=min(0.1, remaining))
+                else:
+                    self._condition.wait(timeout=0.1)
+
     def release(self, profile_id: str) -> None:
-        with self._lock:
+        with self._condition:
             self._active = max(0, self._active - 1)
             self._profiles.discard(profile_id)
+            self._condition.notify_all()
 
 
 _PROJECTION_GATE = _ProjectionGate(
-    max_global=2,
-    max_per_profile=1,
+    max_global=SOURCE_PROJECTION_MAX_CONCURRENCY,
+    max_per_profile=SOURCE_PROJECTION_PER_PROFILE_CONCURRENCY,
 )
+
+_EXPECTED_UNIT_COUNTS: OrderedDict[tuple[str, str, str], int] = OrderedDict()
+_EXPECTED_UNIT_COUNTS_LOCK = threading.Lock()
+_EXPECTED_UNIT_COUNTS_MAX = 4096
+
+
+def acquire_projection(profile_id: str, *, timeout: float | None = None) -> bool:
+    return _PROJECTION_GATE.acquire(profile_id, timeout=timeout)
+
+
+def release_projection(profile_id: str) -> None:
+    _PROJECTION_GATE.release(profile_id)
+
+
+def _expected_key(
+    revision_id: str, revision_key: str, projector_version: str
+) -> tuple[str, str, str]:
+    return (revision_id, revision_key, projector_version)
+
+
+def record_expected_unit_count(
+    *,
+    revision_id: str,
+    revision_key: str,
+    projector_version: str,
+    count: int,
+) -> None:
+    if count < 0:
+        return
+    key = _expected_key(revision_id, revision_key, projector_version)
+    with _EXPECTED_UNIT_COUNTS_LOCK:
+        _EXPECTED_UNIT_COUNTS[key] = count
+        _EXPECTED_UNIT_COUNTS.move_to_end(key)
+        while len(_EXPECTED_UNIT_COUNTS) > _EXPECTED_UNIT_COUNTS_MAX:
+            _EXPECTED_UNIT_COUNTS.popitem(last=False)
+
+
+def expected_unit_count(revision: SourceRevision) -> int | None:
+    key = _expected_key(
+        str(revision.id), str(revision.revision_key), str(revision.projector_version)
+    )
+    with _EXPECTED_UNIT_COUNTS_LOCK:
+        value = _EXPECTED_UNIT_COUNTS.get(key)
+        if value is not None:
+            _EXPECTED_UNIT_COUNTS.move_to_end(key)
+        return value
+
+
+def discard_expected_unit_count(
+    *,
+    revision_id: str,
+    revision_key: str,
+    projector_version: str,
+) -> None:
+    key = _expected_key(revision_id, revision_key, projector_version)
+    with _EXPECTED_UNIT_COUNTS_LOCK:
+        _EXPECTED_UNIT_COUNTS.pop(key, None)
+
+
+def reset_expected_unit_counts() -> None:
+    with _EXPECTED_UNIT_COUNTS_LOCK:
+        _EXPECTED_UNIT_COUNTS.clear()
 
 
 def reset_projection_gate() -> None:
     global _PROJECTION_GATE
-    _PROJECTION_GATE = _ProjectionGate(max_global=2, max_per_profile=1)
+    _PROJECTION_GATE = _ProjectionGate(
+        max_global=SOURCE_PROJECTION_MAX_CONCURRENCY,
+        max_per_profile=SOURCE_PROJECTION_PER_PROFILE_CONCURRENCY,
+    )
+    reset_expected_unit_counts()
 
 
 @dataclass(frozen=True)
@@ -179,16 +274,111 @@ def unit_integrity_valid(unit: SourceUnit) -> bool:
     return unit.line_count == len(starts)
 
 
-def _units_are_valid(revision: SourceRevision, units: list[SourceUnit]) -> bool:
-    if not units:
-        return False
+def _notebook_declared_count(units: list[SourceUnit]) -> tuple[bool, int | None]:
+    declared: list[int | None] = []
+    for unit in units:
+        enrichment = unit.enrichment
+        value: int | None = None
+        if isinstance(enrichment, dict):
+            raw = enrichment.get("cell_count")
+            if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
+                value = raw
+            elif "cell_count" in enrichment:
+                return False, None
+        declared.append(value)
+    present = [value for value in declared if value is not None]
+    if not present:
+        return True, None
+    if len(present) != len(declared) or len(set(present)) != 1:
+        return False, None
+    return True, present[0]
+
+
+_NOTEBOOK_UNIT_KEY = re.compile(r"^cell-(\d{4})$")
+
+
+def notebook_unit_ordinal(unit_key: str) -> int | None:
+    match = _NOTEBOOK_UNIT_KEY.match(unit_key)
+    if match is None:
+        return None
+    ordinal = int(match.group(1))
+    if ordinal >= SOURCE_MAX_NOTEBOOK_CELLS:
+        return None
+    return ordinal
+
+
+def notebook_known_cell_count(
+    revision: SourceRevision,
+    units: list[SourceUnit],
+) -> int | None:
+    declared_ok, declared = _notebook_declared_count(units)
+    if declared_ok and declared is not None:
+        return declared
+    return expected_unit_count(revision)
+
+
+def _units_are_valid(
+    revision: SourceRevision,
+    units: list[SourceUnit],
+    expected_count: int | None = None,
+) -> bool:
     if revision.format_id == SourceFormat.CODE.value:
         if len(units) != 1:
             return False
         unit = units[0]
         if unit.unit_key != "code" or unit.ordinal != 0 or unit.kind != SourceUnitKind.CODE.value:
             return False
-    return all(unit_integrity_valid(unit) for unit in units)
+        return unit_integrity_valid(unit)
+    if revision.format_id == SourceFormat.NOTEBOOK.value:
+        if not units:
+            return expected_count == 0
+        allowed_kinds = {
+            SourceUnitKind.NOTEBOOK_CODE.value,
+            SourceUnitKind.NOTEBOOK_MARKDOWN.value,
+            SourceUnitKind.NOTEBOOK_RAW.value,
+        }
+        for expected, unit in enumerate(units):
+            if (
+                unit.ordinal != expected
+                or unit.unit_key != f"cell-{expected:04d}"
+                or unit.kind not in allowed_kinds
+            ):
+                return False
+        declared_ok, declared_count = _notebook_declared_count(units)
+        if not declared_ok:
+            return False
+        if declared_count is not None and len(units) != declared_count:
+            return False
+        if expected_count is not None:
+            if expected_count < 0 or len(units) != expected_count:
+                return False
+            if declared_count is not None and declared_count != expected_count:
+                return False
+        return all(unit_integrity_valid(unit) for unit in units)
+    return bool(units) and all(unit_integrity_valid(unit) for unit in units)
+
+
+def _projector_call(
+    projector: Any,
+    data: bytes,
+    filename: str,
+    cancel_event: threading.Event | None,
+) -> list[Any]:
+    if cancel_event is not None:
+        try:
+            parameters = inspect.signature(projector).parameters
+        except (TypeError, ValueError):
+            parameters = None
+        if parameters is not None:
+            accepts_cancel = "cancel_event" in parameters or any(
+                parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()
+            )
+            if accepts_cancel:
+                return cast(
+                    list[Any],
+                    projector(data, filename=filename, cancel_event=cancel_event),
+                )
+    return cast(list[Any], projector(data, filename=filename))
 
 
 def _encode_cursor(revision_id: str, after_ordinal: int) -> str:
@@ -258,8 +448,12 @@ class SourceService:
         self,
         material: Material,
         revision: SourceRevision,
+        *,
+        force: bool = False,
+        cancel_event: threading.Event | None = None,
     ) -> None:
         revision_id = str(revision.id)
+        revision_key = str(revision.revision_key)
         material_id = str(revision.material_id)
         profile_id = str(revision.profile_id)
         format_id = revision.format_id
@@ -296,6 +490,8 @@ class SourceService:
             refusal = "projection_failed"
         else:
             data = await asyncio.to_thread(self._blobs.get, blob_sha) if self._blobs else None
+            if cancel_event is not None and cancel_event.is_set():
+                raise SourceProjectionCancelled()
             if data is None:
                 refusal = "projection_failed"
             elif len(data) > cap:
@@ -303,10 +499,14 @@ class SourceService:
             else:
                 try:
                     projected = await asyncio.to_thread(
+                        _projector_call,
                         projector,
                         data,
-                        filename=material_filename,
+                        material_filename,
+                        cancel_event,
                     )
+                except SourceProjectionCancelled:
+                    raise
                 except SourceRefusal as error:
                     refusal = error.refusal_code
                 except Exception:
@@ -338,11 +538,20 @@ class SourceService:
             self._session.rollback()
             raise SourceNotFound()
         if fresh_revision.projection_status == SourceProjectionStatus.REFUSED.value:
+            discard_expected_unit_count(
+                revision_id=revision_id,
+                revision_key=revision_key,
+                projector_version=projector_version,
+            )
             self._session.commit()
             return
-        if fresh_revision.projection_status == SourceProjectionStatus.READY.value:
+        if fresh_revision.projection_status == SourceProjectionStatus.READY.value and not force:
             current_units = self._units(fresh_revision)
-            if _units_are_valid(fresh_revision, current_units):
+            if _units_are_valid(
+                fresh_revision,
+                current_units,
+                expected_unit_count(fresh_revision),
+            ):
                 self._session.commit()
                 return
             for unit in current_units:
@@ -389,6 +598,11 @@ class SourceService:
                 current is not None
                 and current.projection_status == SourceProjectionStatus.REFUSED.value
             ):
+                discard_expected_unit_count(
+                    revision_id=revision_id,
+                    revision_key=revision_key,
+                    projector_version=projector_version,
+                )
                 self._session.commit()
                 return
             if (
@@ -396,30 +610,65 @@ class SourceService:
                 and current.projection_status == SourceProjectionStatus.READY.value
             ):
                 current_units = self._units(current)
-                if _units_are_valid(current, current_units):
+                if _units_are_valid(
+                    current,
+                    current_units,
+                    expected_unit_count(current),
+                ):
                     self._session.commit()
                     return
             raise ProjectionBusy() from None
         self._session.commit()
+        if format_id == SourceFormat.NOTEBOOK.value:
+            if refusal is not None:
+                discard_expected_unit_count(
+                    revision_id=revision_id,
+                    revision_key=revision_key,
+                    projector_version=projector_version,
+                )
+            else:
+                record_expected_unit_count(
+                    revision_id=revision_id,
+                    revision_key=revision_key,
+                    projector_version=projector_version,
+                    count=len(projected),
+                )
 
     async def _ensure_projected(
         self,
         material: Material,
         revision: SourceRevision,
+        *,
+        force: bool = False,
     ) -> None:
-        if revision.projection_status == SourceProjectionStatus.REFUSED.value:
+        if not force and revision.projection_status == SourceProjectionStatus.REFUSED.value:
             return
-        if revision.projection_status == SourceProjectionStatus.READY.value:
+        if not force and revision.projection_status == SourceProjectionStatus.READY.value:
             units = self._units(revision)
-            if _units_are_valid(revision, units):
+            if _units_are_valid(revision, units, expected_unit_count(revision)):
                 return
             for unit in units:
                 self._session.expunge(unit)
         profile_id = str(revision.profile_id)
         if not _PROJECTION_GATE.try_acquire(profile_id):
             raise ProjectionBusy()
+        cancel_event = threading.Event()
+        task = asyncio.create_task(
+            self._persist_projection(
+                material,
+                revision,
+                force=force,
+                cancel_event=cancel_event,
+            )
+        )
         try:
-            await self._persist_projection(material, revision)
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                cancel_event.set()
+                with suppress(BaseException):
+                    await asyncio.shield(task)
+                raise
         finally:
             _PROJECTION_GATE.release(profile_id)
 
@@ -427,6 +676,8 @@ class SourceService:
         self,
         material: Material,
         revision: SourceRevision,
+        *,
+        force: bool = False,
     ) -> None:
         """Synchronous entry for sync route threads (no running event loop).
 
@@ -437,7 +688,7 @@ class SourceService:
         try:
             asyncio.get_running_loop()
         except RuntimeError:
-            asyncio.run(self._ensure_projected(material, revision))
+            asyncio.run(self._ensure_projected(material, revision, force=force))
             return
         raise RuntimeError("sync source projection cannot run inside an event loop")
 
@@ -557,6 +808,33 @@ class SourceService:
                 SourceUnit.unit_key == unit_key,
             )
         )
+        if unit is None and revision.format_id == SourceFormat.NOTEBOOK.value:
+            ordinal = notebook_unit_ordinal(unit_key)
+            if ordinal is None:
+                raise SourceNotFound()
+            known_count = notebook_known_cell_count(revision, self._units(revision))
+            if known_count is not None and ordinal >= known_count:
+                raise SourceNotFound()
+            revision_id = str(revision.id)
+            await self._ensure_projected(material, revision, force=True)
+            refreshed = self._session.scalar(
+                select(SourceRevision)
+                .where(SourceRevision.id == revision_id)
+                .execution_options(populate_existing=True)
+            )
+            if refreshed is None:
+                raise SourceNotFound()
+            if refreshed.projection_status == SourceProjectionStatus.REFUSED.value:
+                raise SourceRefused(refreshed.refusal_code)
+            if refreshed.projection_status != SourceProjectionStatus.READY.value:
+                raise SourceRefused(refreshed.refusal_code or "projection_failed")
+            revision = refreshed
+            unit = self._session.scalar(
+                select(SourceUnit).where(
+                    SourceUnit.revision_id == revision.id,
+                    SourceUnit.unit_key == unit_key,
+                )
+            )
         if unit is None:
             raise SourceNotFound()
         if start > unit.byte_length:

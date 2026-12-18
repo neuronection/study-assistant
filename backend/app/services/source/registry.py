@@ -5,22 +5,16 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from ...core.vocab import SourceFormat
-from .errors import SourceRefusal
 from .limits import SOURCE_PROJECTOR_VERSION
 from .projectors import ProjectedUnit
 from .projectors.code import project_code
+from .projectors.notebook import project_notebook
 
 Projector = Callable[..., list[ProjectedUnit]]
 
-
-def _project_notebook_unavailable(data: bytes, *, filename: str) -> list[ProjectedUnit]:
-    del data, filename
-    raise SourceRefusal("unsupported_format")
-
-
 PROJECTORS: dict[str, Projector] = {
     SourceFormat.CODE.value: project_code,
-    SourceFormat.NOTEBOOK.value: _project_notebook_unavailable,
+    SourceFormat.NOTEBOOK.value: project_notebook,
 }
 
 
@@ -34,4 +28,4 @@ def projector_for(
 
 
 def supported_formats() -> frozenset[str]:
-    return frozenset({SourceFormat.CODE.value})
+    return frozenset({SourceFormat.CODE.value, SourceFormat.NOTEBOOK.value})

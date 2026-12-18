@@ -41,18 +41,20 @@ CURATED_CODE_SUFFIXES: tuple[str, ...] = (
     ".mm",
 )
 
-# The notebook suffix stays unregistered until the notebook projector lane
-# activates it; the enum/schema value already exists.
 NOTEBOOK_SUFFIXES: tuple[str, ...] = (".ipynb",)
 
 CODE_FORMAT_BY_SUFFIX: dict[str, str] = dict.fromkeys(
     CURATED_CODE_SUFFIXES, SourceFormat.CODE.value
 )
+SOURCE_FORMAT_BY_SUFFIX: dict[str, str] = {
+    **CODE_FORMAT_BY_SUFFIX,
+    **dict.fromkeys(NOTEBOOK_SUFFIXES, SourceFormat.NOTEBOOK.value),
+}
 
 
 def source_format_for_suffix(filename: str) -> str | None:
     suffix = PurePosixPath(filename.lower()).suffix
-    return CODE_FORMAT_BY_SUFFIX.get(suffix)
+    return SOURCE_FORMAT_BY_SUFFIX.get(suffix)
 
 
 def source_format_for_kind(kind: str) -> str | None:

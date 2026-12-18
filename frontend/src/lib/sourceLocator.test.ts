@@ -48,8 +48,8 @@ describe('sourceLocator', () => {
     ).toBe('analysis.ipynb#cell-0001')
   })
 
-  test('keeps legacy v1 wording unchanged', () => {
-    const legacy = {
+  test('keeps v1 wording unchanged', () => {
+    const v1 = {
       coordinate_space: 'chunk',
       chunk_id: 'chunk-1',
       page: 4,
@@ -58,17 +58,17 @@ describe('sourceLocator', () => {
       char_start: 3,
       char_end: 8,
     }
-    expect(formatLegacyLocatorSummary(legacy)).toBe(
+    expect(formatLegacyLocatorSummary(v1)).toBe(
       'chunk · chunk chunk-1 · p. 4 · line 9 · cell C2',
     )
-    expect(formatLocatorSummary(legacy)).toBe(
+    expect(formatLocatorSummary(v1)).toBe(
       'chunk · chunk chunk-1 · p. 4 · line 9 · cell C2',
     )
-    expect(formatEvidenceLocator(legacy)).toBe(
+    expect(formatEvidenceLocator(v1)).toBe(
       'chunk · chunk chunk-1 · p. 4 · line 9 · cell C2 · chars 3–8',
     )
-    expect(isLegacyLocator(legacy)).toBe(true)
-    expect(isSourceLocator(legacy)).toBe(false)
+    expect(isLegacyLocator(v1)).toBe(true)
+    expect(isSourceLocator(v1)).toBe(false)
     expect(isSourceLocator(codeLocator)).toBe(true)
   })
 
