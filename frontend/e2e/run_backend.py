@@ -27,6 +27,30 @@ def _require_under(parent: Path, candidate: Path, label: str) -> None:
         raise SystemExit(f"{label} {candidate} must be a child of {parent}")
 
 
+def _lexical_path(candidate: str | Path) -> Path:
+    """Normalize a path lexically (no symlink resolution, no filesystem reads)."""
+    return Path(os.path.abspath(os.path.expanduser(os.fspath(candidate))))
+
+
+def _resolve_contained(
+    lexical_parent: Path,
+    real_parent: Path,
+    candidate: str | Path,
+    label: str,
+) -> Path:
+    """Validate containment lexically and by realpath before any path read."""
+    raw = Path(os.path.expanduser(os.fspath(candidate)))
+    lexical = _lexical_path(raw)
+    _require_under(lexical_parent, lexical, label)
+    if raw.is_symlink():
+        raise SystemExit(
+            f"{label} {raw} must live under {real_parent} (symlinks are rejected)"
+        )
+    resolved = raw.resolve()
+    _require_under(real_parent, resolved, label)
+    return resolved
+
+
 def _validate_isolated_env(
     env_file: str,
     data_dir: Path,
@@ -46,63 +70,95 @@ def _validate_isolated_env(
         raise SystemExit(
             f"e2e backend requires PYTHON_KEYRING_BACKEND={KEYRING_BACKEND}"
         )
-    env_path = Path(env_file).expanduser()
-    if not env_path.is_file() or env_path.read_text(encoding="utf-8") != "":
+
+    # Temp-root trust boundary: Python's tempfile.gettempdir() and Node's
+    # os.tmpdir() both honor TMPDIR. Playwright always creates a fresh run root
+    # under it; standalone invocations must pass a non-empty, contained root.
+    tmp_lexical = _lexical_path(tempfile.gettempdir())
+    tmp_root = tmp_lexical.resolve()
+    run_dir_raw = env.get("E2E_RUN_DIR", "")
+    if not run_dir_raw:
+        raise SystemExit(
+            "e2e backend requires a non-empty E2E_RUN_DIR under the temp root"
+        )
+    run_dir_path = Path(os.path.expanduser(run_dir_raw))
+    run_dir_lexical = _lexical_path(run_dir_path)
+    _require_under(tmp_lexical, run_dir_lexical, "E2E_RUN_DIR")
+    if run_dir_path.is_symlink():
+        raise SystemExit(
+            f"E2E_RUN_DIR {run_dir_path} must live under {tmp_root} "
+            "(symlinks are rejected)"
+        )
+    run_root = run_dir_path.resolve()
+    _require_under(tmp_root, run_root, "E2E_RUN_DIR")
+
+    configured_config = env.get("SA_CONFIG_DIR", "")
+    configured_data = env.get("SA_DATA_DIR", "")
+    if not configured_data:
+        raise SystemExit(
+            "e2e backend requires SA_DATA_DIR to equal --data-dir "
+            f"({configured_data!r} != '')"
+        )
+    data_env_real = _resolve_contained(
+        run_dir_lexical, run_root, configured_data, "SA_DATA_DIR"
+    )
+    if not configured_config:
+        raise SystemExit(
+            "e2e backend requires SA_CONFIG_DIR to equal --config-dir "
+            f"({configured_config!r} != '')"
+        )
+    config_env_real = _resolve_contained(
+        run_dir_lexical, run_root, configured_config, "SA_CONFIG_DIR"
+    )
+    data_real = _resolve_contained(run_dir_lexical, run_root, data_dir, "--data-dir")
+    config_real = _resolve_contained(
+        run_dir_lexical, run_root, config_dir, "--config-dir"
+    )
+    if not env_file:
         raise SystemExit(
             "e2e backend requires an empty SA_ENV_FILE to block .env discovery"
         )
-    env_path = env_path.resolve()
-
-    data_real = data_dir.expanduser().resolve()
-    config_real = config_dir.expanduser().resolve()
-    if not data_real.is_dir():
-        raise SystemExit(f"e2e data dir does not exist: {data_real}")
-    if not config_real.is_dir():
-        raise SystemExit(f"e2e config dir does not exist: {config_real}")
-
-    configured_config = env.get("SA_CONFIG_DIR", "")
-    if (
-        not configured_config
-        or Path(configured_config).expanduser().resolve() != config_real
-    ):
-        raise SystemExit(
-            "e2e backend requires SA_CONFIG_DIR to equal --config-dir "
-            f"({configured_config!r} != {str(config_real)!r})"
-        )
-    configured_data = env.get("SA_DATA_DIR", "")
-    if not configured_data or Path(configured_data).expanduser().resolve() != data_real:
-        raise SystemExit(
-            "e2e backend requires SA_DATA_DIR to equal --data-dir "
-            f"({configured_data!r} != {str(data_real)!r})"
-        )
+    env_path = _resolve_contained(run_dir_lexical, run_root, env_file, "SA_ENV_FILE")
 
     prefix = "sqlite:///"
     if not database_url.startswith(prefix):
         raise SystemExit("e2e backend requires a sqlite:/// SA_DATABASE_URL")
     if env.get("SA_DATABASE_URL", "") != database_url:
         raise SystemExit("e2e backend requires SA_DATABASE_URL to match --database-url")
-    database_file = Path(database_url[len(prefix):]).expanduser().resolve()
+    database_file = _resolve_contained(
+        run_dir_lexical,
+        run_root,
+        Path(database_url[len(prefix):]).expanduser(),
+        "SA_DATABASE_URL",
+    )
     if database_file.parent != data_real:
         raise SystemExit(f"e2e database {database_file} must live in {data_real}")
+
+    # Containment for all four paths is complete; only now touch the paths.
+    if not run_root.is_dir():
+        raise SystemExit(f"e2e E2E_RUN_DIR does not exist: {run_root}")
+    if not data_real.is_dir():
+        raise SystemExit(f"e2e data dir does not exist: {data_real}")
+    if not config_real.is_dir():
+        raise SystemExit(f"e2e config dir does not exist: {config_real}")
+    if data_env_real != data_real:
+        raise SystemExit(
+            "e2e backend requires SA_DATA_DIR to equal --data-dir "
+            f"({configured_data!r} != {str(data_real)!r})"
+        )
+    if config_env_real != config_real:
+        raise SystemExit(
+            "e2e backend requires SA_CONFIG_DIR to equal --config-dir "
+            f"({configured_config!r} != {str(config_real)!r})"
+        )
+    if not env_path.is_file() or env_path.read_text(encoding="utf-8") != "":
+        raise SystemExit(
+            "e2e backend requires an empty SA_ENV_FILE to block .env discovery"
+        )
     if database_file.exists() or database_file.is_symlink():
         raise SystemExit(
             f"e2e backend requires a fresh SQLite database: {database_file}"
         )
-
-    tmp_root = Path(tempfile.gettempdir()).resolve()
-    container = tmp_root
-    run_dir = env.get("E2E_RUN_DIR")
-    if run_dir:
-        run_root = Path(run_dir).expanduser().resolve()
-        _require_under(tmp_root, run_root, "E2E_RUN_DIR")
-        container = run_root
-    for label, path in (
-        ("SA_DATA_DIR", data_real),
-        ("SA_CONFIG_DIR", config_real),
-        ("SA_ENV_FILE", env_path),
-        ("SA_DATABASE_URL", database_file),
-    ):
-        _require_under(container, path, label)
 
 
 def _sanitize_process_env(
@@ -136,10 +192,12 @@ def main() -> None:
     parser.add_argument("--database-url", required=True)
     args = parser.parse_args()
 
-    data_dir = Path(args.data_dir).expanduser().resolve()
-    config_dir = Path(args.config_dir).expanduser().resolve()
+    data_dir_arg = Path(args.data_dir).expanduser()
+    config_dir_arg = Path(args.config_dir).expanduser()
     env_file = os.environ.get("SA_ENV_FILE", "")
-    _validate_isolated_env(env_file, data_dir, config_dir, args.database_url)
+    _validate_isolated_env(env_file, data_dir_arg, config_dir_arg, args.database_url)
+    data_dir = data_dir_arg.resolve()
+    config_dir = config_dir_arg.resolve()
     _sanitize_process_env(env_file, data_dir, config_dir, args.database_url)
 
     import uvicorn

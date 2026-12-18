@@ -83,11 +83,25 @@ keeps SQLite executions beside PG twins for migration `0050`
 (upgrade/backfill/downgrade with >500 rows), ledger backup/restore expiry,
 trash advisory-lock/lock-timeout/simulated `57014` statement-timeout/
 snapshot-restore-deadlock behavior with the DML-only role fixture, the MAC
-census, and the decoded `pg_dump` approval-token sentinel. MAC
-previous-version replay and trash-snapshot/backup restore verification are
-SQLite-only (no PG twin yet). The 15 s elapsed-deadline loop itself is not
-separately PG-twin tested; the tests cover the lock timeout and simulated
-`57014` statement-timeout rollback path. `test_evidence_sweep_advisory_lock_runs_under_dml_only_role`
+census, and the decoded `pg_dump` approval-token sentinel. Plan 117 adds four
+service-level PG twins alongside the SQLite suites:
+`test_mac_ring_previous_version_replay_service_postgres`,
+`test_mac_ring_previous_version_verifies_after_trash_snapshot_restore_postgres`,
+`test_orphan_sweep_elapsed_deadline_stops_between_batches_postgres` (module-local
+`_monotonic` clock seam; captured `SET LOCAL statement_timeout` values are
+positive, non-increasing, ≤ the sweep budget and reduce below the original
+budget after more than one batch; the mid-batch simulated `57014` rollback is
+also covered by
+`test_orphan_sweep_simulated_57014_mid_batch_zero_committed_deletions_postgres`)
+and `test_mac_ring_previous_version_replay_after_backup_restore_postgres`.
+They skip at module level locally when `SA_TEST_DATABASE_URL` is unset (a local
+skip is never a PostgreSQL pass claim); CI `postgres-gated` execution is
+required evidence. Trash scan limits are covered in the SQLite lifecycle tests
+as the 10,000 per-snapshot cap plus the 50,000 cumulative per-profile per-sweep
+budget keyed by `item_profile` (a profile-scoped sweep raises content-free
+before updating the protected set or deleting; the global sweep isolates the
+affected profile and logs one content-free warning).
+`test_evidence_sweep_advisory_lock_runs_under_dml_only_role`
 creates a unique temporary NOLOGIN role on the scratch migrated database,
 grants DML (`SELECT`/`INSERT`/`UPDATE`/`DELETE` on `public` tables, `USAGE` on
 schema `public`, `USAGE`/`SELECT` on sequences), lets the owner connection
@@ -161,21 +175,15 @@ real backend booted by the suite:
   provenance, reference-only/redacted retention with reload masking, and
   fail-closed truth/PATCH failure + Retry with a single-link leak scan; it sets
   `use_embeddings=false` and uses a deterministic mock-provider branch keyed by
-  the untrusted-evidence marker/handle. Known deferred product follow-up:
-  root/unassigned (`node_id: null`) materials show a fresh-session node-id echo
-  mismatch against the course root node. The fresh-session client sends
-  `POST /api/v1/chat/sessions` with `node_id: null`
-  (`frontend/src/features/chat/selection/useSelectionComposer.ts:510,526-530`);
-  `TreeService.placement_node`
-  (`backend/app/services/knowledge/tree.py:149-158`) resolves that to the
-  course root UUID and preview echoes the session `node_id`
-  (`backend/app/api/evidence.py:302,419`), while the client expects
-  `attempt.nodeId` (`null`)
-  (`frontend/src/features/chat/selection/useSelectionComposer.ts:570-577`;
-  also `:162-171` normalizes an explicit root id to `null`) and rejects the
-  echo at `:578-592`. Fixtures assign a child topic and cover that path only,
-  with the reproduction documented in `frontend/e2e/selection.ts:145-164` and
-  `frontend/e2e/10-selection.spec.ts:27-32`.
+  the untrusted-evidence marker/handle. Plan 117 closed the root/unassigned
+  (`node_id: null`) selection path: fresh-session creation accepts and binds the
+  canonical course-root session node with course-scoped pending-anchor reuse
+  (one `createChatSession` across re-preview), send stays disabled until
+  `treeReady && rootId !== null` (including an empty tree), mode-specific
+  fresh/continue preview echoes bind the expected node, and stale/superseded
+  attempts never clobber a newer preview; fixtures now use root/unassigned
+  materials without the child-topic `assignMaterialToTopic` workaround
+  (`frontend/e2e/selection.ts`, `10-selection.spec.ts`).
 - **Fresh isolated run per invocation.** `playwright.config.ts` always creates
   a new `sa-e2e-run-*` temp root (never trusts an inherited `E2E_RUN_DIR`),
   creating 0700 data/config dirs, an empty env file (blocks `.env` walk-up) and
@@ -184,14 +192,18 @@ real backend booted by the suite:
   setup and `run_backend.py` enforce realpath containment under the temp root,
   a fresh non-symlink DB, matching dirs/URL, no pinned key env and
   `SA_APP_ENV=test`; `run_backend.py` runs migrations itself (no separate
-  Alembic step). CI's e2e job still has a redundant `Prepare e2e datastore`
-  (`alembic upgrade head`) step against `${{ runner.temp }}/sa-e2e.sqlite3`
-  and passes `SA_DATABASE_URL` to `pnpm e2e`, but Playwright ignores the
-  inherited URL and creates its own fresh temp SQLite DB; this is harmless and
-  its removal is routed to CI tooling. Standalone `run_backend.py` without
-  `E2E_RUN_DIR` accepts an existing temp directory (only the Playwright harness
-  is the supported security boundary), and `SIGKILL` can leave a synthetic 0700
-  temp root/state logs behind because exit cleanup does not run on SIGKILL.
+  Alembic step). CI's e2e job is self-contained: the redundant `Prepare e2e
+  datastore` step and its `SA_DATABASE_URL` env were removed in plan 117
+  because Playwright creates its own fresh temp SQLite DB and `run_backend.py`
+  migrates. `run_backend.py` requires a non-empty `E2E_RUN_DIR` under the temp
+  root (`tempfile.gettempdir()` and Node `os.tmpdir()` honor `TMPDIR`;
+  Playwright always creates a fresh root) and validates lexical then realpath
+  containment of `SA_DATA_DIR`, `SA_CONFIG_DIR`, `SA_ENV_FILE` and the SQLite
+  DB file before any `is_file`/`is_dir`/`read_text` or content check, rejecting
+  escaped or symlinked targets (including an outside `SA_ENV_FILE`, which
+  fails containment before the empty-file check). `SIGKILL` can still leave a
+  synthetic 0700 temp root/state logs behind because exit cleanup does not run
+  on SIGKILL.
 - **Artifacts and token privacy.** Tracing, screenshots and video stay `off`
   (`playwright.config.ts`); `selection.ts` fails closed if any trace/zip
   artifact appears and scans `test-results`, `.state.json` and

@@ -311,14 +311,18 @@ The law in practice (0074):
   ids/db text). Listing, expiry purge and single-item purge intentionally take
   no lock because they only reduce snapshot protection. Evidence collection
   fails closed: malformed shapes, non-profile/unparseable link rows, malformed
-  embedded rows or exceeding the 10,000 evidence-bearing-row scan cap raise
-  `TrashSnapshotUnreadable`. A profile-scoped sweep raises before any delete; a
-  global scheduler cycle isolates the failure to the affected profile, leaves
-  its evidence untouched for that cycle and sweeps other profiles normally with
-  one content-free warning (so even a valid oversized snapshot blocks only its
-  own profile until purged or expired); valid node snapshots (which carry no
-  evidence tables) and pre-embedding snapshots without `evidence_rows` are
-  accepted without aborting. A future typed link table needs a registry entry,
+  embedded rows, exceeding the 10,000-row per-snapshot evidence scan cap, or
+  exceeding the 50,000 cumulative per-profile per-sweep scan budget (counters
+  keyed by `item_profile`, fresh per sweep cycle) raise `TrashSnapshotUnreadable`
+  (content-free) before the protected set is updated or any delete runs. A
+  profile-scoped sweep raises before any delete; a global scheduler cycle
+  isolates the failure to the affected profile, leaves its evidence untouched
+  for that cycle and sweeps other profiles normally with one content-free
+  warning (so even a malformed or over-budget snapshot blocks only its own
+  profile until purged or expired); node/non-evidence rows are neither
+  interpreted nor counted, and valid node snapshots (which carry no evidence
+  tables) and pre-embedding snapshots without `evidence_rows` are accepted
+  without aborting. A future typed link table needs a registry entry,
   a migration with a profile-scoped composite CASCADE FK to `study_evidence`,
   and trash `_spec`/`_TABLE_REGISTRY` snapshot coverage.
 - **Keyed operation ledger.** `operation_ledger.request_digest` is HMAC-SHA256
