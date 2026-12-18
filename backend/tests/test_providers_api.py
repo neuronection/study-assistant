@@ -85,9 +85,9 @@ def test_provider_country_accepts_iso_alpha2_rejects_everything_else(
     # Pattern-level validation (ADR-0024 §3.4): ISO-shaped alpha-2 only.
     # Membership (assigned-code) checking is the synced-JSON channel,
     # not this repo. Pickers only ever offer catalog codes.
-    provider = create_provider(client, country="GR")
+    provider = create_provider(client, name="Google GR", country="GR")
     assert provider["country"] == "GR"
-    provider = create_provider(client, country="GB")
+    provider = create_provider(client, name="Google GB", country="GB")
     assert provider["country"] == "GB"
 
     for invalid in ("Greece", "gr", " G", "USA", ""):
@@ -614,3 +614,64 @@ def test_task_defaults_survive_restore(tmp_path: Path, fake_keyring: FakeKeyring
         defaults = client.get("/api/v1/tasks/defaults").json()
         text_default = next(entry for entry in defaults if entry["requires"] == "text")
         assert text_default["model_id"] == model_id
+
+
+def test_duplicate_provider_and_model_names_return_typed_conflicts(
+    client: TestClient, fake_keyring: FakeKeyring
+) -> None:
+    provider = create_provider(client, name="Duplicate Google")
+    duplicate = client.post(
+        "/api/v1/ai/providers",
+        json={"name": "  duplicate google  ", "type": "google", "api_key": "k"},
+    )
+    assert duplicate.status_code == 409, duplicate.text
+    assert "already exists" in duplicate.json()["detail"]
+
+    provider_id = provider["id"]
+    model_body = {
+        "provider_id": provider_id,
+        "external_id": "manual-embed",
+        "label": "Manual Embed",
+        "caps": ["embeddings"],
+    }
+    created = client.post("/api/v1/ai/models", json=model_body)
+    assert created.status_code == 201, created.text
+    same_id = client.post(
+        "/api/v1/ai/models",
+        json={**model_body, "label": "Other Label"},
+    )
+    assert same_id.status_code == 200, same_id.text
+    assert same_id.json()["label"] == "Other Label"
+    same_label = client.post(
+        "/api/v1/ai/models",
+        json={**model_body, "external_id": "manual-embed-2", "label": "other label"},
+    )
+    assert same_label.status_code == 409, same_label.text
+
+
+def test_embeddings_default_accepts_embeddings_model_and_rejects_text_slot(
+    client: TestClient, fake_keyring: FakeKeyring
+) -> None:
+    provider = create_provider(client, name="Embed Google")
+    model = client.post(
+        "/api/v1/ai/models",
+        json={
+            "provider_id": provider["id"],
+            "external_id": "multimodal-embed",
+            "label": "Multimodal Embed",
+            "caps": ["embeddings", "text", "vision"],
+        },
+    )
+    assert model.status_code == 201, model.text
+    model_id = model.json()["id"]
+    assigned = client.put(
+        "/api/v1/ai/tasks/defaults/embeddings",
+        json={"model_id": model_id, "fallback_model_id": None},
+    )
+    assert assigned.status_code == 200, assigned.text
+    rejected = client.put(
+        "/api/v1/ai/tasks/defaults/text",
+        json={"model_id": model_id, "fallback_model_id": None},
+    )
+    assert rejected.status_code == 422, rejected.text
+    assert "embeddings" in rejected.json()["detail"]

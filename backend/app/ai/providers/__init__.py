@@ -21,6 +21,7 @@ from .service import DETECT_READ_TIMEOUT as DETECT_READ_TIMEOUT
 from .service import DETECT_TARGETS as DETECT_TARGETS
 from .service import PROVIDER_TYPES as PROVIDER_TYPES
 from .service import LocalEngineHit as LocalEngineHit
+from .service import ProviderConflictError as ProviderConflictError
 from .service import ProviderError as ProviderError
 from .service import ProvidersService as ProvidersService
 from .service import RemoteModel as RemoteModel
@@ -35,6 +36,7 @@ from .service import list_assignments as list_assignments
 from .service import list_course_assignments as list_course_assignments
 from .service import list_course_default_assignments as list_course_default_assignments
 from .service import list_default_assignments as list_default_assignments
+from .service import provider_name_taken as provider_name_taken
 from .service import seed_default_task_assignments as seed_default_task_assignments
 from .setup import CrossProviderModelError as CrossProviderModelError
 from .setup import SetupError as SetupError
@@ -62,6 +64,7 @@ __all__ = [
     "SETUP_PRESETS",
     "ClassifiedProviderError",
     "CrossProviderModelError",
+    "ProviderConflictError",
     "ProviderError",
     "ProvidersService",
     "RemoteModel",
@@ -86,6 +89,7 @@ __all__ = [
     "list_course_assignments",
     "list_course_default_assignments",
     "list_default_assignments",
+    "provider_name_taken",
     "seed_default_task_assignments",
     "set_default_model",
     "setup_provider_from_preset",

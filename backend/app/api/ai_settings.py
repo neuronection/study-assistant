@@ -9,7 +9,7 @@ from nx_auth.deps import get_current_user
 from nx_auth.principal import Principal
 from nx_auth.stepup import StepUpAction, require_step_up
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..ai.decide import is_decision_slot, probe_decision_provider
@@ -19,6 +19,7 @@ from ..ai.providers import (
     ALL_PRESETS,
     DEFAULT_REQUIRES,
     CrossProviderModelError,
+    ProviderConflictError,
     ProviderError,
     ProvidersService,
     SetupError,
@@ -399,6 +400,9 @@ def setup_preset_provider(
                 "detail": error.vendor_message,
             },
         ) from error
+    except ProviderConflictError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except ProviderError as error:
         session.rollback()
         raise HTTPException(status_code=422, detail=str(error)) from error
@@ -519,6 +523,9 @@ def create_provider(
         provider.country = (body.country or "").strip() or None
         remote = service.discover(provider)
         service.record_status(provider, ok=True, error=None, model_count=len(remote))
+    except ProviderConflictError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except ProviderError as error:
         session.rollback()
         raise HTTPException(status_code=422, detail=str(error)) from error
@@ -561,6 +568,9 @@ def update_provider(
                 provider.is_local = body.is_local
             if "country" in body.model_fields_set:
                 provider.country = (body.country or "").strip() or None
+    except ProviderConflictError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except ProviderError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     if provider is None:
@@ -767,6 +777,22 @@ def create_model(
     external_id = body.external_id.strip()
     if not external_id:
         raise HTTPException(status_code=422, detail="external_id is required")
+    label = (body.label or external_id).strip() or external_id
+    # Re-adding the same wire id is the documented idempotent re-enable /
+    # revive path; a *different* model claiming the same display name is a
+    # well-defined conflict (HTTP 409).
+    label_conflict = session.scalars(
+        select(AiModel).where(
+            AiModel.provider_id == body.provider_id,
+            func.lower(func.trim(AiModel.external_id)) != external_id.lower(),
+            func.lower(func.trim(AiModel.label)) == label.lower(),
+        )
+    ).first()
+    if label_conflict is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"A model named '{label}' already exists on this provider.",
+        )
     caps = body.caps
     decision_provider = provider.type == "decision"
     if caps is None:
@@ -793,7 +819,7 @@ def create_model(
         model = AiModel(
             provider_id=body.provider_id,
             external_id=external_id,
-            label=(body.label or external_id).strip() or external_id,
+            label=label,
             caps=caps,
             decision_transport=decision_transport,
             enabled=body.enabled,
@@ -808,7 +834,7 @@ def create_model(
         model.enabled = body.enabled
         model.decision_transport = decision_transport
         if body.label is not None:
-            model.label = body.label.strip() or external_id
+            model.label = label
         if body.reasoning_effort is not None:
             model.reasoning_effort = body.reasoning_effort.strip() or None
         status_code = 200
@@ -876,7 +902,22 @@ def update_model(
         raise HTTPException(status_code=404, detail="model not found")
     _require_ai_config_proof(request, actor)
     if body.label is not None:
-        model.label = body.label
+        label = body.label.strip()
+        if not label:
+            raise HTTPException(status_code=422, detail="label is required")
+        conflict = session.scalars(
+            select(AiModel).where(
+                AiModel.provider_id == model.provider_id,
+                AiModel.id != model.id,
+                func.lower(func.trim(AiModel.label)) == label.lower(),
+            )
+        ).first()
+        if conflict is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"A model named '{label}' already exists on this provider.",
+            )
+        model.label = label
     if body.enabled is not None:
         model.enabled = body.enabled
     if body.caps is not None:
