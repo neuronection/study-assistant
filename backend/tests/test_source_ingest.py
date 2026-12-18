@@ -490,3 +490,75 @@ def test_source_revision_hooks_version_replacement_and_source_sync_gating(tmp_pa
             )
             with pytest.raises(SourceFeatureDisabled):
                 disabled_service.ingest_file(profile_id, disabled_source.id, "nope.py")
+
+
+def test_scan_scheduler_uses_app_settings_for_source_flags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    enabled_dir = tmp_path / "scheduler-enabled"
+    enabled_dir.mkdir()
+    (enabled_dir / "scheduled.py").write_bytes(b"print('scheduled')\n")
+    with _source_client(source_code_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        course_id = _course(client)
+        created = client.post(
+            "/api/v1/sources",
+            json={
+                "label": "Scheduled code",
+                "path": str(enabled_dir),
+                "course_id": course_id,
+                "include_globs": ["*.py"],
+            },
+        )
+        assert created.status_code == 201, created.text
+        app.state.scans.scan_all(force=True)
+        with app.state.session_factory() as session:
+            material = session.scalars(
+                select(Material).where(Material.filename == "scheduled.py")
+            ).one()
+            assert material.kind == "code"
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(SourceRevision)
+                    .where(SourceRevision.material_id == material.id)
+                )
+                == 1
+            )
+
+    disabled_dir = tmp_path / "scheduler-disabled"
+    disabled_dir.mkdir()
+    (disabled_dir / "blocked.py").write_bytes(b"print('blocked')\n")
+    with _source_client(source_code_enabled=False) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        course_id = _course(client)
+        created = client.post(
+            "/api/v1/sources",
+            json={
+                "label": "Blocked code",
+                "path": str(disabled_dir),
+                "course_id": course_id,
+                "include_globs": ["*.py"],
+            },
+        )
+        assert created.status_code == 201, created.text
+        import app.services.source.detect as source_detect
+
+        monkeypatch.setattr(
+            source_detect,
+            "get_settings",
+            lambda: app.state.settings.model_copy(update={"source_code_enabled": True}),
+        )
+        app.state.scans.scan_all(force=True)
+        with app.state.session_factory() as session:
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Material)
+                    .where(Material.filename == "blocked.py")
+                )
+                == 0
+            )
+            assert session.scalar(select(func.count()).select_from(SourceRevision)) == 0

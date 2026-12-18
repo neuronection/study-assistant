@@ -28,7 +28,10 @@ from ..services.content.materials import extraction_to_blocks
 from ..services.retrieval.chunk_profile import chunk_texts_for_space
 from ..services.source.detect import source_format_enabled, source_format_for_kind
 from ..services.source.errors import SourceRefusal
-from ..services.source.limits import SOURCE_MAX_CODE_FILE_BYTES
+from ..services.source.limits import (
+    SOURCE_MAX_CODE_FILE_BYTES,
+    SOURCE_MAX_NOTEBOOK_FILE_BYTES,
+)
 from ..services.source.projectors.code import canonical_code_text
 from ..storage.blobs import BlobStore
 from ..storage.fts import sync_material_fts
@@ -187,7 +190,7 @@ def make_ingest_handler(
             cap = (
                 SOURCE_MAX_CODE_FILE_BYTES
                 if material.kind == MaterialKind.CODE
-                else 16 * 1024 * 1024
+                else SOURCE_MAX_NOTEBOOK_FILE_BYTES
             )
             known_sizes: list[int] = []
             if material.blob_sha is not None:

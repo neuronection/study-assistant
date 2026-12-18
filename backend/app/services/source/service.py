@@ -12,6 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...core.config import Settings, get_settings
@@ -22,13 +23,14 @@ from ...core.vocab import (
 )
 from ...domain.models import Blob, Material, SourceRevision, SourceUnit
 from ...storage.blobs import BlobStore
-from .detect import source_format_for_material
+from .detect import source_format_enabled, source_format_for_material
 from .errors import (
     InvalidCursor,
     InvalidLimit,
     InvalidSourceRange,
     MaterialNotFound,
     ProjectionBusy,
+    SourceFeatureDisabled,
     SourceNotFound,
     SourceRefusal,
     SourceRefused,
@@ -257,19 +259,32 @@ class SourceService:
         material: Material,
         revision: SourceRevision,
     ) -> None:
+        revision_id = str(revision.id)
+        material_id = str(revision.material_id)
+        profile_id = str(revision.profile_id)
         format_id = revision.format_id
-        refusal: str | None = None
-        projected: list[Any] = []
+        projector_version = revision.projector_version
         blob_sha = revision.original_blob_sha or material.blob_sha
+        material_blob_sha = material.blob_sha
+        material_file_size = material.file_size
+        material_filename = material.filename
         known_sizes: list[int] = []
         if blob_sha is not None:
             blob = self._session.get(Blob, blob_sha)
             if blob is not None and blob.size is not None:
                 known_sizes.append(int(blob.size))
-            if material.blob_sha == blob_sha and material.file_size is not None:
-                known_sizes.append(int(material.file_size))
+            if material_blob_sha == blob_sha and material_file_size is not None:
+                known_sizes.append(int(material_file_size))
         cap = _file_cap(format_id)
-        projector = projector_for(format_id, revision.projector_version)
+        projector = projector_for(format_id, projector_version)
+
+        # End the metadata/pending-revision transaction before any untrusted
+        # blob read or projector CPU work; the persistence phase opens a fresh
+        # transaction after the untrusted work finishes.
+        self._session.commit()
+
+        refusal: str | None = None
+        projected: list[Any] = []
         if projector is None or format_id not in SourceFormat.values():
             refusal = "unsupported_format"
         elif any(size > cap for size in known_sizes):
@@ -287,7 +302,7 @@ class SourceService:
                     projected = await asyncio.to_thread(
                         projector,
                         data,
-                        filename=material.filename,
+                        filename=material_filename,
                     )
                 except SourceRefusal as error:
                     refusal = error.refusal_code
@@ -299,40 +314,82 @@ class SourceService:
             if total > SOURCE_MAX_PROJECTED_BYTES:
                 refusal = "projected_too_large"
 
-        self._session.execute(
-            delete(SourceUnit)
-            .where(SourceUnit.revision_id == revision.id)
-            .execution_options(synchronize_session=False)
-        )
+        fresh_material = self._session.get(Material, material_id)
+        if fresh_material is None or fresh_material.profile_id != profile_id:
+            self._session.rollback()
+            raise SourceNotFound()
+        fresh_revision = self._session.get(SourceRevision, revision_id)
+        if (
+            fresh_revision is None
+            or fresh_revision.profile_id != profile_id
+            or fresh_revision.material_id != material_id
+        ):
+            self._session.rollback()
+            raise SourceNotFound()
+        if fresh_revision.projection_status == SourceProjectionStatus.REFUSED.value:
+            self._session.commit()
+            return
+        if fresh_revision.projection_status == SourceProjectionStatus.READY.value:
+            current_units = self._units(fresh_revision)
+            if _units_are_valid(fresh_revision, current_units):
+                self._session.commit()
+                return
+            for unit in current_units:
+                self._session.expunge(unit)
         for obj in list(self._session.identity_map.values()):
             if isinstance(obj, SourceUnit):
                 self._session.expunge(obj)
-
-        if refusal is not None:
-            revision.projection_status = SourceProjectionStatus.REFUSED.value
-            revision.refusal_code = refusal
-            revision.truncated = False
-        else:
-            revision.projection_status = SourceProjectionStatus.READY.value
-            revision.refusal_code = None
-            revision.truncated = False
-            for unit in projected:
-                self._session.add(
-                    SourceUnit(
-                        revision_id=revision.id,
-                        profile_id=revision.profile_id,
-                        unit_key=unit.unit_key,
-                        ordinal=unit.ordinal,
-                        kind=unit.kind,
-                        text=unit.text,
-                        byte_length=unit.byte_length,
-                        source_digest=unit.source_digest,
-                        line_starts=list(unit.line_starts),
-                        line_count=unit.line_count,
-                        enrichment=unit.enrichment,
-                    )
+        try:
+            with self._session.begin_nested():
+                self._session.execute(
+                    delete(SourceUnit)
+                    .where(SourceUnit.revision_id == revision_id)
+                    .execution_options(synchronize_session=False)
                 )
-        self._session.flush()
+                if refusal is not None:
+                    fresh_revision.projection_status = SourceProjectionStatus.REFUSED.value
+                    fresh_revision.refusal_code = refusal
+                    fresh_revision.truncated = False
+                else:
+                    fresh_revision.projection_status = SourceProjectionStatus.READY.value
+                    fresh_revision.refusal_code = None
+                    fresh_revision.truncated = False
+                    for unit in projected:
+                        self._session.add(
+                            SourceUnit(
+                                revision_id=revision_id,
+                                profile_id=profile_id,
+                                unit_key=unit.unit_key,
+                                ordinal=unit.ordinal,
+                                kind=unit.kind,
+                                text=unit.text,
+                                byte_length=unit.byte_length,
+                                source_digest=unit.source_digest,
+                                line_starts=list(unit.line_starts),
+                                line_count=unit.line_count,
+                                enrichment=unit.enrichment,
+                            )
+                        )
+                self._session.flush()
+        except IntegrityError:
+            self._session.rollback()
+            current = self._session.get(SourceRevision, revision_id)
+            if (
+                current is not None
+                and current.projection_status == SourceProjectionStatus.REFUSED.value
+            ):
+                self._session.commit()
+                return
+            if (
+                current is not None
+                and current.projection_status == SourceProjectionStatus.READY.value
+            ):
+                current_units = self._units(current)
+                if _units_are_valid(current, current_units):
+                    self._session.commit()
+                    return
+            raise ProjectionBusy() from None
+        self._session.commit()
 
     async def _ensure_projected(
         self,
@@ -372,6 +429,11 @@ class SourceService:
     async def _current_revision(self, material: Material) -> SourceRevision:
         if material.profile_id is None:
             raise MaterialNotFound()
+        format_id = source_format_for_material(material)
+        if format_id is None:
+            raise SourceNotFound()
+        if not source_format_enabled(format_id, self.settings):
+            raise SourceFeatureDisabled()
         revision = ensure_current_revision(self._session, material)
         if revision is None:
             raise SourceNotFound()

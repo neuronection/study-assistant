@@ -2235,10 +2235,14 @@ def test_source_migration_postgres() -> None:
                     "profile_id": uuid.UUID(profile_id),
                     "material_id": uuid.UUID(material_id),
                     "anchor_id": uuid.UUID(anchor_id),
-                    "revision_id": "not-a-uuid",
+                    "revision_id": uuid.uuid4(),
                     "locator": '{"coordinate_space": "chunk", "chunk_id": "c1"}',
                 },
             )
+        assert (
+            _scalar(engine, "SELECT count(*) FROM study_evidence WHERE revision_id IS NOT NULL")
+            == 1
+        )
 
         command.upgrade(alembic_cfg, "head")
         assert _relation_exists(engine, "source_revisions")

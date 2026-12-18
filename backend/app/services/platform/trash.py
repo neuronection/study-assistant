@@ -146,6 +146,10 @@ def _spec(entity_type: str) -> dict[str, Any] | None:
             ],
             "root": ChatSession.__table__,
         },
+        # S2-BE-b hard requirement before enabling source flags: this material
+        # snapshot/restore must also carry source_revisions, source_units,
+        # document_anchors (with MAC columns) and material-linked study_evidence
+        # pins, plus accepted-loss coverage for snapshots missing source rows.
         "material": {
             "tables": [
                 (Material.__table__, "id", None),

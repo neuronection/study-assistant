@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -31,7 +31,7 @@ from app.domain.models import (
 # (Course is used by _foreign_material; Blob by _seed_material)
 from app.main import create_app
 from app.services.source import service as source_service_module
-from app.services.source.errors import ProjectionBusy
+from app.services.source.errors import ProjectionBusy, SourceFeatureDisabled
 from app.services.source.limits import SOURCE_UNIT_SLICE_MAX_BYTES
 from app.services.source.projectors.code import project_code
 from app.services.source.service import SourceService, reset_projection_gate
@@ -129,6 +129,7 @@ def test_source_get_hidden_404_foreign_malformed_no_store_and_no_paths() -> None
         assert malformed.json()["detail"]["code"] == "material_not_found"
         assert "not-a-uuid" not in malformed.text
         assert malformed.headers.get("cache-control") == "no-store"
+        assert malformed.headers.get("pragma") == "no-cache"
 
         foreign_id = _foreign_material(app)
         foreign = client.get(f"/api/v1/materials/{foreign_id}/source")
@@ -136,6 +137,7 @@ def test_source_get_hidden_404_foreign_malformed_no_store_and_no_paths() -> None
         assert foreign.json()["detail"]["code"] == "material_not_found"
         assert foreign_id not in foreign.text
         assert foreign.headers.get("cache-control") == "no-store"
+        assert foreign.headers.get("pragma") == "no-cache"
 
         txt = client.post(
             "/api/v1/materials",
@@ -148,6 +150,7 @@ def test_source_get_hidden_404_foreign_malformed_no_store_and_no_paths() -> None
         assert non_source.status_code == 404
         assert non_source.json()["detail"]["code"] == "source_not_found"
         assert non_source.headers.get("cache-control") == "no-store"
+        assert non_source.headers.get("pragma") == "no-cache"
 
         code_id = _seed_material(
             app,
@@ -162,6 +165,7 @@ def test_source_get_hidden_404_foreign_malformed_no_store_and_no_paths() -> None
         assert missing_unit.json()["detail"]["code"] == "source_not_found"
         assert "nope" not in missing_unit.text
         assert missing_unit.headers.get("cache-control") == "no-store"
+        assert missing_unit.headers.get("pragma") == "no-cache"
 
 
 def test_source_flags_default_false_and_independent_503_after_ownership() -> None:
@@ -200,6 +204,7 @@ def test_source_flags_default_false_and_independent_503_after_ownership() -> Non
         assert disabled.status_code == 503
         assert disabled.json()["detail"]["code"] == "feature_disabled"
         assert disabled.headers.get("cache-control") == "no-store"
+        assert disabled.headers.get("pragma") == "no-cache"
         disabled_unit = client.get(f"/api/v1/materials/{code_id}/source/units/code")
         assert disabled_unit.status_code == 503
         assert disabled_unit.json()["detail"]["code"] == "feature_disabled"
@@ -348,6 +353,8 @@ def test_unit_slice_bounds_utf8_alignment_eof_empty_count_cap_invalid_cursor_crl
             bad = client.get(f"/api/v1/materials/{material_id}/source/units/code", params=params)
             assert bad.status_code == 422, (params, bad.text)
             assert bad.json()["detail"]["code"] == "invalid_source_range"
+            assert bad.headers.get("cache-control") == "no-store"
+            assert bad.headers.get("pragma") == "no-cache"
         emoji_start = data.index("\U0001f600".encode())
         split = client.get(
             f"/api/v1/materials/{material_id}/source/units/code",
@@ -361,6 +368,7 @@ def test_unit_slice_bounds_utf8_alignment_eof_empty_count_cap_invalid_cursor_crl
         )
         assert bad_cursor.status_code == 422
         assert bad_cursor.json()["detail"]["code"] == "invalid_cursor"
+        assert bad_cursor.headers.get("pragma") == "no-cache"
         foreign_cursor = (
             base64.urlsafe_b64encode(json.dumps({"r": str(uuid.uuid4()), "a": 0}).encode())
             .decode()
@@ -453,6 +461,13 @@ def test_concurrent_first_get_semaphore_busy_no_partial_units(
                 task = asyncio.create_task(first())
                 await asyncio.to_thread(started.wait, 5)
                 assert started.is_set()
+                # The metadata/pending-revision transaction is committed before
+                # the untrusted projector runs, so a concurrent writer commits
+                # instead of blocking behind a held SQLite write lock.
+                with app.state.session_factory() as writer:
+                    writer.execute(text("PRAGMA busy_timeout=500"))
+                    writer.add(Course(profile_id=profile_id, title="Concurrent writer"))
+                    writer.commit()
                 with pytest.raises(ProjectionBusy):
                     await asyncio.wait_for(second(), 2)
                 with app.state.session_factory() as session:
@@ -469,6 +484,59 @@ def test_concurrent_first_get_semaphore_busy_no_partial_units(
             summary, rows = asyncio.run(scenario())
             assert summary.projection_status == "ready"
             assert len(rows) == 1
+    finally:
+        reset_projection_gate()
+
+
+def test_source_http_projection_busy_503_and_service_flag_gating() -> None:
+    reset_projection_gate()
+    try:
+        with _source_client(source_code_enabled=True) as client:
+            app = client.app
+            assert isinstance(app, FastAPI)
+            profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+            course_id = _course(client)
+            data = b"print('gate')\n"
+            material_id = _seed_material(
+                app,
+                profile_id=profile_id,
+                course_id=course_id,
+                data=data,
+            )
+            acquired = source_service_module._PROJECTION_GATE.try_acquire(profile_id)
+            assert acquired
+            try:
+                busy = client.get(f"/api/v1/materials/{material_id}/source")
+            finally:
+                source_service_module._PROJECTION_GATE.release(profile_id)
+            assert busy.status_code == 503, busy.text
+            assert busy.json()["detail"]["code"] == "projection_busy"
+            assert busy.headers.get("cache-control") == "no-store"
+            assert busy.headers.get("pragma") == "no-cache"
+            with app.state.session_factory() as session:
+                assert session.scalars(select(SourceUnit)).all() == []
+            ready = client.get(f"/api/v1/materials/{material_id}/source")
+            assert ready.status_code == 200, ready.text
+            assert ready.json()["projection_status"] == "ready"
+
+            async def disabled_service_call() -> None:
+                with app.state.session_factory() as session:
+                    material = session.get(Material, material_id)
+                    assert material is not None
+                    service = SourceService(
+                        session,
+                        app.state.blobs,
+                        settings=app.state.settings.model_copy(
+                            update={"source_code_enabled": False}
+                        ),
+                    )
+                    with pytest.raises(SourceFeatureDisabled):
+                        await service.get_source_summary(
+                            profile_id=profile_id,
+                            material=material,
+                        )
+
+            asyncio.run(disabled_service_call())
     finally:
         reset_projection_gate()
 

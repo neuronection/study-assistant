@@ -78,10 +78,25 @@ def _source_service(request: Request, session: Session) -> SourceService:
     )
 
 
+def _raise_source_api_error(
+    request: Request,
+    status_code: int,
+    code: str,
+    message: str,
+) -> NoReturn:
+    raise_api_error(
+        request,
+        status_code,
+        code,
+        message,
+        extra_headers={"Pragma": "no-cache"},
+    )
+
+
 def _raise_not_found(request: Request, error: SourceError) -> NoReturn:
     if isinstance(error, MaterialNotFound):
-        raise_api_error(request, 404, "material_not_found", "material not found")
-    raise_api_error(request, 404, "source_not_found", "source not found")
+        _raise_source_api_error(request, 404, "material_not_found", "material not found")
+    _raise_source_api_error(request, 404, "source_not_found", "source not found")
 
 
 def _no_store(response: Response) -> None:
@@ -111,7 +126,7 @@ async def get_material_source(
     if format_id is None:
         _raise_not_found(request, SourceNotFound())
     if not source_format_enabled(format_id, request.app.state.settings):
-        raise_api_error(request, 503, "feature_disabled", "source format is disabled")
+        _raise_source_api_error(request, 503, "feature_disabled", "source format is disabled")
     try:
         summary = await _source_service(request, session).get_source_summary(
             profile_id=profile.id,
@@ -124,7 +139,7 @@ async def get_material_source(
         _raise_not_found(request, error)
     except SourceError as error:
         session.commit()
-        raise_api_error(request, error.status_code, error.error_code, error.message)
+        _raise_source_api_error(request, error.status_code, error.error_code, error.message)
     session.commit()
     _no_store(response)
     return SourceSummaryOut(
@@ -184,7 +199,7 @@ async def get_material_source_unit(
     if not unit_key or len(unit_key) > 64:
         _raise_not_found(request, SourceNotFound())
     if not source_format_enabled(format_id, request.app.state.settings):
-        raise_api_error(request, 503, "feature_disabled", "source format is disabled")
+        _raise_source_api_error(request, 503, "feature_disabled", "source format is disabled")
     try:
         piece = await _source_service(request, session).get_unit_slice(
             profile_id=profile.id,
@@ -198,7 +213,7 @@ async def get_material_source_unit(
         _raise_not_found(request, error)
     except SourceError as error:
         session.commit()
-        raise_api_error(request, error.status_code, error.error_code, error.message)
+        _raise_source_api_error(request, error.status_code, error.error_code, error.message)
     session.commit()
     _no_store(response)
     return SourceSliceOut(
