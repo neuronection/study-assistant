@@ -622,7 +622,7 @@ def _replay_retention_result(
         canonical_bytes=canonical_bytes,
         result_kind=OperationResultKind.EVIDENCE,
     )
-    evidence = session.get(StudyEvidence, result_id)
+    evidence = session.get(StudyEvidence, result_id, populate_existing=True)
     if evidence is None or evidence.profile_id != profile_id:
         raise EvidenceOperationUnavailable("operation result is unavailable")
     return evidence
