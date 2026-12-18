@@ -47,6 +47,7 @@ from .convert import (
 from .pdf_pages import assemble_hybrid_markdown, plan_pages
 
 OCR_RASTER_DPI = 150
+NOTEBOOK_INGEST_GATE_TIMEOUT_SECONDS = 5.0
 
 
 def rasterize_pages(data: bytes, dpi: int = OCR_RASTER_DPI) -> list[tuple[bytes, str]]:
@@ -387,7 +388,7 @@ def make_ingest_handler(
             elif material.kind == MaterialKind.NOTEBOOK:
                 report(60, "building extraction")
                 profile_id = str(material.profile_id)
-                if not acquire_projection(profile_id, timeout=5.0):
+                if not acquire_projection(profile_id, timeout=NOTEBOOK_INGEST_GATE_TIMEOUT_SECONDS):
                     source_deferred = True
                     markdown = ""
                 else:

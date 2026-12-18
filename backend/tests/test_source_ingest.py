@@ -1039,6 +1039,78 @@ def test_notebook_source_sync_flag_gating_and_reingest_revision_hook(
                 disabled_service.ingest_file(profile_id, source.id, "lesson.ipynb")
 
 
+def test_notebook_ingest_busy_gate_timeout_defers_pending_no_extraction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.source import service as source_service_module
+
+    source_service_module.reset_projection_gate()
+    try:
+        with _source_client(source_notebook_enabled=True) as client:
+            app = client.app
+            assert isinstance(app, FastAPI)
+            profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+            course_id = _course(client)
+            content = _notebook_bytes([{"cell_type": "code", "source": "busy = 1\n"}])
+            material_id = _seed_material(
+                app,
+                profile_id=profile_id,
+                course_id=course_id,
+                kind="notebook",
+                filename="busy.ipynb",
+                data=content,
+                status="pending",
+            )
+            monkeypatch.setattr("app.pipelines.ingest.NOTEBOOK_INGEST_GATE_TIMEOUT_SECONDS", 0.05)
+            assert source_service_module._PROJECTION_GATE.try_acquire(profile_id)
+            try:
+                _handler_result(
+                    app,
+                    material_id=material_id,
+                    settings_provider=lambda: app.state.settings,
+                )
+            finally:
+                source_service_module._PROJECTION_GATE.release(profile_id)
+            with app.state.session_factory() as session:
+                material = session.get(Material, material_id)
+                assert material is not None
+                assert material.status == "pending"
+                assert material.status != "failed"
+                assert (
+                    session.scalar(
+                        select(func.count())
+                        .select_from(Extraction)
+                        .where(Extraction.material_id == material_id)
+                    )
+                    == 0
+                )
+                assert session.scalar(select(func.count()).select_from(Chunk)) == 0
+                assert (
+                    session.scalar(
+                        text("SELECT count(*) FROM material_fts WHERE material_id = :id"),
+                        {"id": hex_id(material_id)},
+                    )
+                    == 0
+                )
+                assert session.scalar(select(func.count()).select_from(SourceUnit)) == 0
+
+            _handler_result(
+                app,
+                material_id=material_id,
+                settings_provider=lambda: app.state.settings,
+            )
+            with app.state.session_factory() as session:
+                material = session.get(Material, material_id)
+                assert material is not None and material.status == "ready"
+                extraction = session.scalars(
+                    select(Extraction).where(Extraction.material_id == material_id)
+                ).one()
+                assert extraction.extractor == "source"
+                assert extraction.markdown == "busy = 1\n"
+    finally:
+        source_service_module.reset_projection_gate()
+
+
 def test_notebook_ingest_shares_projection_gate_with_route_projections(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

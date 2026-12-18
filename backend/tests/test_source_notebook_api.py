@@ -420,8 +420,102 @@ def test_zero_cell_notebook_valid_single_projection_no_respawn(
         assert second.status_code == 200, second.text
         assert second.json() == first_body
         assert len(spawns) == 1
+        # Cache reset/restart costs one bounded confirmation projection, then
+        # the zero-cell notebook remains stable without re-spawning.
+        source_service_module.reset_projection_gate()
+        third = client.get(f"/api/v1/materials/{material_id}/source")
+        assert third.status_code == 200, third.text
+        assert third.json() == first_body
+        assert len(spawns) == 2
+        fourth = client.get(f"/api/v1/materials/{material_id}/source")
+        assert fourth.status_code == 200, fourth.text
+        assert fourth.json() == first_body
+        assert len(spawns) == 2
         with app.state.session_factory() as session:
             assert session.scalars(select(SourceUnit)).all() == []
+
+
+def test_notebook_out_of_range_unit_404_without_spawn_and_in_range_repair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with _notebook_client(source_notebook_enabled=True) as client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        course_id = _course(client)
+        material_id = _seed_notebook(app, profile_id=profile_id, course_id=course_id)
+        original_popen = subprocess.Popen
+        spawns: list[int] = []
+
+        def recording_popen(*args: Any, **kwargs: Any) -> subprocess.Popen[bytes]:
+            spawns.append(1)
+            return original_popen(*args, **kwargs)
+
+        monkeypatch.setattr(subprocess, "Popen", recording_popen)
+        summary = client.get(f"/api/v1/materials/{material_id}/source")
+        assert summary.status_code == 200, summary.text
+        summary_body = summary.json()
+        revision_id = summary_body["revision_id"]
+        assert len(spawns) == 1
+
+        def _stored_units() -> list[tuple[int, str, str, str, Any]]:
+            with app.state.session_factory() as session:
+                rows = list(
+                    session.scalars(
+                        select(SourceUnit)
+                        .where(SourceUnit.revision_id == revision_id)
+                        .order_by(SourceUnit.ordinal)
+                    )
+                )
+                return [
+                    (
+                        row.ordinal,
+                        row.unit_key,
+                        row.text,
+                        row.source_digest,
+                        row.enrichment,
+                    )
+                    for row in rows
+                ]
+
+        before = _stored_units()
+        for unit_key in ("cell-0400", "cell-0499", "cell-0400", "cell-0499"):
+            missing = client.get(f"/api/v1/materials/{material_id}/source/units/{unit_key}")
+            assert missing.status_code == 404
+            assert missing.json()["detail"]["code"] == "source_not_found"
+        assert len(spawns) == 1
+        assert _stored_units() == before
+
+        with app.state.session_factory() as session:
+            session.execute(
+                delete(SourceUnit).where(
+                    SourceUnit.revision_id == revision_id, SourceUnit.ordinal == 2
+                )
+            )
+            for unit in session.scalars(
+                select(SourceUnit).where(SourceUnit.revision_id == revision_id)
+            ):
+                unit.enrichment = None
+            session.commit()
+        source_service_module.reset_projection_gate()
+        legacy_summary = client.get(f"/api/v1/materials/{material_id}/source")
+        assert legacy_summary.status_code == 200, legacy_summary.text
+        assert [unit["unit_key"] for unit in legacy_summary.json()["units"]] == [
+            "cell-0000",
+            "cell-0001",
+        ]
+        repaired = client.get(f"/api/v1/materials/{material_id}/source/units/cell-0002")
+        assert repaired.status_code == 200, repaired.text
+        assert repaired.json()["text"] == "line1\nline2\n"
+        assert len(spawns) == 2
+        restored = _stored_units()
+        assert [row[0] for row in restored] == [0, 1, 2]
+        assert all(row[4] == {"cell_count": 3} for row in restored)
+        after_repair_spawns = len(spawns)
+        again = client.get(f"/api/v1/materials/{material_id}/source/units/cell-0499")
+        assert again.status_code == 404
+        assert len(spawns) == after_repair_spawns
+        assert _stored_units() == restored
 
 
 def test_selection_missing_notebook_unit_forces_lazy_reprojection() -> None:

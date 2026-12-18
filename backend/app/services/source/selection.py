@@ -7,7 +7,6 @@ and keyed quote MAC are always computed from stored ``source_units.text``.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
@@ -31,19 +30,15 @@ from .errors import (
     SourceSelectionInvalidText,
     SourceSelectionTooLarge,
 )
-from .limits import SOURCE_MAX_NOTEBOOK_CELLS, SOURCE_UNIT_SLICE_MAX_BYTES
+from .limits import SOURCE_UNIT_SLICE_MAX_BYTES
 from .locate import source_locator
 from .revisions import revision_is_current
-from .service import SourceService, unit_integrity_valid
-
-_NOTEBOOK_UNIT_KEY = re.compile(r"^cell-(\d{4})$")
-
-
-def _notebook_unit_key_valid(unit_key: str) -> bool:
-    match = _NOTEBOOK_UNIT_KEY.match(unit_key)
-    if match is None:
-        return False
-    return int(match.group(1)) < SOURCE_MAX_NOTEBOOK_CELLS
+from .service import (
+    SourceService,
+    notebook_known_cell_count,
+    notebook_unit_ordinal,
+    unit_integrity_valid,
+)
 
 
 @dataclass(frozen=True)
@@ -133,7 +128,7 @@ def resolve_source_selection(
         raise SourceNotFound()
     if revision.format_id == "code" and unit_key != "code":
         raise InvalidSourceRange()
-    if revision.format_id == "notebook" and not _notebook_unit_key_valid(unit_key):
+    if revision.format_id == "notebook" and notebook_unit_ordinal(unit_key) is None:
         raise SourceNotFound()
 
     active_settings = settings or get_settings()
@@ -169,8 +164,21 @@ def resolve_source_selection(
             SourceUnit.unit_key == unit_key,
         )
     )
-    need_force = unit is None and fresh_revision.format_id == "notebook"
-    if need_force or (unit is not None and not unit_integrity_valid(unit)):
+    need_force = False
+    if unit is not None and not unit_integrity_valid(unit):
+        need_force = True
+    elif unit is None and fresh_revision.format_id == "notebook":
+        ordinal = notebook_unit_ordinal(unit_key)
+        if ordinal is None:
+            raise SourceNotFound()
+        all_units = list(
+            session.scalars(select(SourceUnit).where(SourceUnit.revision_id == fresh_revision.id))
+        )
+        known_count = notebook_known_cell_count(fresh_revision, all_units)
+        if known_count is not None and ordinal >= known_count:
+            raise SourceNotFound()
+        need_force = True
+    if need_force:
         if unit is not None:
             session.expunge(unit)
         service.ensure_projected_blocking(fresh_material, fresh_revision, force=True)

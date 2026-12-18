@@ -7,6 +7,7 @@ import base64
 import hashlib
 import inspect
 import json
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -43,6 +44,7 @@ from .errors import (
 from .limits import (
     SOURCE_MAX_CODE_FILE_BYTES,
     SOURCE_MAX_LINE_INDEX_ENTRIES,
+    SOURCE_MAX_NOTEBOOK_CELLS,
     SOURCE_MAX_NOTEBOOK_FILE_BYTES,
     SOURCE_MAX_PROJECTED_BYTES,
     SOURCE_PROJECTION_MAX_CONCURRENCY,
@@ -292,6 +294,29 @@ def _notebook_declared_count(units: list[SourceUnit]) -> tuple[bool, int | None]
     return True, present[0]
 
 
+_NOTEBOOK_UNIT_KEY = re.compile(r"^cell-(\d{4})$")
+
+
+def notebook_unit_ordinal(unit_key: str) -> int | None:
+    match = _NOTEBOOK_UNIT_KEY.match(unit_key)
+    if match is None:
+        return None
+    ordinal = int(match.group(1))
+    if ordinal >= SOURCE_MAX_NOTEBOOK_CELLS:
+        return None
+    return ordinal
+
+
+def notebook_known_cell_count(
+    revision: SourceRevision,
+    units: list[SourceUnit],
+) -> int | None:
+    declared_ok, declared = _notebook_declared_count(units)
+    if declared_ok and declared is not None:
+        return declared
+    return expected_unit_count(revision)
+
+
 def _units_are_valid(
     revision: SourceRevision,
     units: list[SourceUnit],
@@ -527,13 +552,6 @@ class SourceService:
                 current_units,
                 expected_unit_count(fresh_revision),
             ):
-                if fresh_revision.format_id == SourceFormat.NOTEBOOK.value:
-                    record_expected_unit_count(
-                        revision_id=revision_id,
-                        revision_key=revision_key,
-                        projector_version=projector_version,
-                        count=len(current_units),
-                    )
                 self._session.commit()
                 return
             for unit in current_units:
@@ -628,13 +646,6 @@ class SourceService:
         if not force and revision.projection_status == SourceProjectionStatus.READY.value:
             units = self._units(revision)
             if _units_are_valid(revision, units, expected_unit_count(revision)):
-                if revision.format_id == SourceFormat.NOTEBOOK.value:
-                    record_expected_unit_count(
-                        revision_id=str(revision.id),
-                        revision_key=str(revision.revision_key),
-                        projector_version=str(revision.projector_version),
-                        count=len(units),
-                    )
                 return
             for unit in units:
                 self._session.expunge(unit)
@@ -798,6 +809,12 @@ class SourceService:
             )
         )
         if unit is None and revision.format_id == SourceFormat.NOTEBOOK.value:
+            ordinal = notebook_unit_ordinal(unit_key)
+            if ordinal is None:
+                raise SourceNotFound()
+            known_count = notebook_known_cell_count(revision, self._units(revision))
+            if known_count is not None and ordinal >= known_count:
+                raise SourceNotFound()
             revision_id = str(revision.id)
             await self._ensure_projected(material, revision, force=True)
             refreshed = self._session.scalar(
