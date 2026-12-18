@@ -1,505 +1,306 @@
+<!-- NEURONECTION:HEADER:START -->
 <div align="center">
 
-<img src="assets/icon-512.png" width="120" height="120" alt="Study Assistant logo">
+<img src="assets/icon-512.png" alt="Study Assistant logo" width="96">
 
 # Study Assistant
-### Local-first, AI-powered study workbench
 
-[![Release](https://img.shields.io/github/v/release/neuronection/study-assistant?include_prereleases)](https://github.com/neuronection/study-assistant/releases)
-[![Status](https://img.shields.io/badge/status-beta-yellow.svg)](docs/STATUS.md)
-[![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20Browser%20%7C%20Docker-lightgrey.svg)](#quick-start)
-[![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=flat&logo=fastapi)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)](https://react.dev/)
-[![SQLite | PostgreSQL](https://img.shields.io/badge/SQLite%20%7C%20PostgreSQL-003B57?style=flat&logo=sqlite&logoColor=white)](https://sqlite.org/)
+Organize course materials and turn them into study notes and practice activities.
 
-<br>
+[![Release](https://img.shields.io/github/v/release/neuronection/study-assistant)](https://github.com/neuronection/study-assistant/releases) [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE) [![Status: beta](https://img.shields.io/badge/status-beta-yellow.svg)](#scope--limitations) [![Platforms: Windows, Linux, Docker](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Docker-lightgrey.svg)](#quick-start)
 
-<a href="docs/SCREENSHOTS.md">
-  <img src="docs/images/visual-tour.gif" width="800" alt="Study Assistant visual tour">
-</a>
+**[Download](#desktop) · [Self-host](#self-host) · [Documentation](#documentation)**
 
-<br>
+Part of the <a href="https://neuronection.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-dark.png?v=4"><img src="https://neuronection.com/logos/neuronection.png?v=4" height="22" align="middle" alt=""></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-wordmark-dark.png?v=4"><img src="https://neuronection.com/logos/neuronection-wordmark.png?v=4" height="14" align="middle" alt="Neuronection"></picture></a> family
 
-  <p>
-    <small>Part of</small><br>
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-dark.svg">
-      <img src="https://neuronection.com/logos/neuronection.svg" height="30" alt="">
-    </picture>&nbsp;&nbsp;&nbsp;<picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-wordmark-dark.svg">
-      <img src="https://neuronection.com/logos/neuronection-wordmark.svg" height="30" alt="Neuronection — one ecosystem, four guides">
-    </picture>
-  </p>
-
-**Website**: [neuronection.com](https://neuronection.com) · **Repository**: [neuronection/study-assistant](https://github.com/neuronection/study-assistant)
+<a href="docs/SCREENSHOTS.md"><img src="docs/images/visual-tour.gif" width="720" alt="Study Assistant visual tour"></a>
 
 </div>
-
-> **Your material stays on your machine.** One local process, one SQLite database, no accounts
-> and no cloud — the only traffic leaving your machine is the AI calls you configure yourself.
-> That is the desktop default: web/server mode uses PostgreSQL and runs the same app on an
-> on-prem or cloud VM.
-
----
-
-## Table of contents
-
-- [What is Study Assistant?](#what-is-study-assistant)
-- [What's different](#whats-different)
-- [Features](#features)
-- [Languages](#languages)
-- [Math you can trust](#math-you-can-trust)
-- [Quick start](#quick-start)
-  - [Install from the latest release](#install-from-the-latest-release)
-  - [Run as a web service (Docker)](#run-as-a-web-service-docker)
-  - [Run from source (developers)](#run-from-source-developers)
-  - [Connect an AI provider](#connect-an-ai-provider)
-- [Architecture at a glance](#architecture-at-a-glance)
-- [Documentation](#documentation)
-- [Tech stack](#tech-stack)
-- [Scope & limitations](#scope--limitations)
-- [Status & roadmap](#status--roadmap)
-- [Community & support](#community--support)
-- [Contributing](#contributing)
-- [Security](#security)
-- [License](#license)
-
----
+<!-- NEURONECTION:HEADER:END -->
 
 ## What is Study Assistant?
 
-A local desktop/web app for turning the study material you already have — PDFs, scans,
-photos, markdown notes — into structured courses and active practice. It ingests your
-files, OCRs them into searchable markdown (with proper math), drafts a course outline,
-and generates quizzes, exercises, flashcards, and cheat sheets from *your* material.
+Turn lecture slides, handwritten notes and recordings into a course you can search and practice. Use the desktop app for a local library or run a shared web server with separate accounts.
 
-Under the hood it is a math-first workbench: typed math answers are graded by a
-deterministic equivalence chain (`2x` counts as `x*2`), hints are guaranteed by code
-never to leak the answer, and the tutor chat can call real CAS tools (SymPy) mid-answer.
-It is math-first (built around calculus) but subject-agnostic by design — the same
-pipeline works for any course material.
+<!-- NEURONECTION:INSTALLATION:START -->
+## Quick start
 
-It is **beta** software, built for technical students first.
+> **Upgrading from 0.12.x?** Keep a copy of your data folder. The 0.13 format cannot restore 0.12.x backups. Read the [recovery guide](docs/user/troubleshooting.md#upgrading-from-012x--your-old-data-is-kept-automatically) first.
 
-## What's different
+### Desktop
 
-- **Local-first, not cloud-first.** One local FastAPI process with SQLite (FTS5 +
-  sqlite-vec) and a content-addressed blob store. No accounts, no sync, no telemetry.
-  Delete the data folder and the app is gone. (Desktop default — web/server mode uses
-  PostgreSQL and can run on an on-prem or cloud VM.)
-- **The AI assists — your record stays yours.** Chat and generators are grounded in your
-  material with citations; the AI proposes actions (create a note, cover a concept,
-  generate a quiz) through review cards you approve — it cannot write into your course
-  on its own.
-- **Bring your own LLM.** Google Gemini, Anthropic, OpenAI, any OpenAI-compatible
-  endpoint. Per-task model assignment: pin one model to OCR,
-  another to chat, another to quiz generation.
-- **Runs fully local.** Point it at llama.cpp, LM Studio or Ollama and every
-  capability — chat, vision OCR, embeddings, dictation — runs on your machine,
-  keyless and free. The first-run wizard detects running engines for you.
-  See [docs/user/local-ai.md](docs/user/local-ai.md).
-- **Math answers aren't string-matched.** A deterministic equivalence chain grades typed
-  math semantically, and a code-enforced leak guard proves hints never reveal the answer.
-- **Interface languages.** Switch in Settings → General or from the sidebar
-  language menu — it applies instantly, and dates, times and numbers follow the
-  chosen locale. See [Languages](#languages) and [docs/user/language.md](docs/user/language.md).
+| Platform | Stable download |
+| --- | --- |
+| Windows x64 | <a href="https://github.com/neuronection/study-assistant/releases/latest/download/StudyAssistant-windows-x64.exe" title="Download Windows x64"><img src="https://api.iconify.design/lucide/download.svg?color=%230969da" width="16" height="16" align="middle" alt=""> Download EXE</a> |
+| Linux x86_64 | <a href="https://github.com/neuronection/study-assistant/releases/latest/download/StudyAssistant-x86_64.AppImage" title="Download Linux x86_64 AppImage"><img src="https://api.iconify.design/lucide/download.svg?color=%230969da" width="16" height="16" align="middle" alt=""> Download AppImage</a> |
+| Linux amd64 | <a href="https://github.com/neuronection/study-assistant/releases/latest/download/studyassistant_amd64.deb" title="Download Linux amd64 .deb"><img src="https://api.iconify.design/lucide/download.svg?color=%230969da" width="16" height="16" align="middle" alt=""> Download .deb</a> |
+
+[All releases](https://github.com/neuronection/study-assistant/releases)
+
+<details>
+<summary>How to install on your platform</summary>
+
+Use the folder containing your download. If the filename includes a version, use the actual filename in each command.
+
+- **Windows** — Open `StudyAssistant-windows-x64.exe`.
+- **Linux AppImage** — Run `chmod +x StudyAssistant-x86_64.AppImage`, then `./StudyAssistant-x86_64.AppImage`.
+- **Debian or Ubuntu** — Run `sudo apt install ./studyassistant_amd64.deb`, then open the app from the application menu.
+
+</details>
+
+1. [Open the downloaded app](docs/user/desktop-app.md#launching). No Docker or server account is required for desktop use.
+2. Choose a working folder in the [setup wizard](docs/user/getting-started.md#first-run-wizard). The desktop app stores your library and database there.
+3. Create a course and [add your first document](docs/user/library.md). Configure a provider for AI features.
+
+### Self-host
+
+Run Study Assistant on your own Linux server with Docker and Compose v2.
+
+<details>
+<summary><strong>Requirements</strong></summary>
+
+- Bash 4+, curl, tar, Python 3 and `sha256sum` or `shasum`
+- A non-root account that can run Docker without sudo
+- 4 GB RAM, about 5 GB of free disk space and a free port (default `8091`)
+
+</details>
+
+#### 1. Prepare the installer folder
+
+Run the steps in the same terminal on the server. Stop if a command fails.
+
+```bash
+mkdir -p ~/.local/share/neuronection/installers
+cd ~/.local/share/neuronection/installers
+```
+
+#### 2. Download the installer
+
+```bash
+curl -fLO https://github.com/neuronection/study-assistant/releases/latest/download/study-bootstrap.sh
+```
+
+#### 3. Install and start
+
+Review `study-bootstrap.sh` before running it. The installer verifies the release bundle, generates `~/study-assistant/.env` and starts the app on the server's loopback interface.
+
+```bash
+bash study-bootstrap.sh -- --bind 127.0.0.1
+```
+
+<details>
+<summary>Optional · Customize <code>.env</code> before the first start</summary>
+
+Instead of the command above, generate the configuration without starting the app.
+
+```bash
+bash study-bootstrap.sh -- --bind 127.0.0.1 --env-only
+```
+
+Open `~/study-assistant/.env` in your editor. Change `HTTP_PORT` if port 8091 is in use. Keep the generated credentials private and unchanged. Save the file, then start the app.
+
+```bash
+cd ~/study-assistant
+bash scripts/install.sh
+```
+
+[Configuration reference](docs/dev/installation.md#configuration-reference-env)
+
+</details>
+
+#### 4. Access the application
+
+Wait for the installer to report success, then [check readiness](docs/dev/installation.md#check-the-first-start). If you changed the port, use it in the URL and SSH tunnel.
+
+| Where you connect from | How to connect |
+| --- | --- |
+| On the server | [Open Study Assistant](http://127.0.0.1:8091) |
+| Another computer | [Open an SSH tunnel](docs/dev/installation.md#connect-to-the-server) |
+| A public domain | [Configure HTTPS and a reverse proxy](docs/dev/installation.md#reverse-proxy-bring-your-own) |
+
+> [!IMPORTANT]
+> The first registered account becomes the administrator. Register before granting other people access.
+
+#### 5. First steps
+
+1. Register your administrator account and sign in.
+2. Create a [course](docs/user/courses.md) and add a document to the library.
+3. Set up [HTTPS](docs/dev/deployment.md#tls) and [backups](docs/dev/deployment.md#backups) before inviting users.
+
+**Installation & maintenance**
+
+[Alternative installation methods](docs/dev/installation.md) · [Updates](docs/dev/installation.md#updating-a-bundle-install) · [Backups](docs/dev/installation.md#backups) · [Troubleshooting](docs/dev/installation.md#troubleshooting)
+<!-- NEURONECTION:INSTALLATION:END -->
 
 ## Features
 
-### Bring your material in
+| Task | What you can do |
+| --- | --- |
+| [Build a library](docs/user/library.md) | Import PDFs, scan pages and organize sources by course. |
+| [Take notes](docs/user/notes.md) | Combine typed notes with handwriting and review recognized math expressions. |
+| [Record lectures](docs/user/features.md#lecture-recording) | Capture audio and transcribe it with a speech model. |
+| [Review proposed changes](docs/user/chat.md#action-proposals-you-approve-then-it-happens) | Preview a suggested note or quiz and approve or dismiss it before anything changes. |
+| [Ask a tutor](docs/user/chat.md) | Ask about a passage and check the sources behind the answer. |
+| [Practice](docs/user/exercises.md) | Work through exercises, review [flashcards](docs/user/flashcards.md) and prepare for [exams](docs/user/exams.md). |
 
-- **Upload anything** — PDFs (text layer or scanned), images, markdown. Scanned pages go
-  through an OCR pipeline into searchable markdown with LaTeX math and diagrams.
-- **Side-by-side QA editor** — fix OCR mistakes in a rich Tiptap editor (tables, links,
-  math round-trip byte-identically); every fix re-syncs search and embeddings.
-- **A Nemo-style library** — per-course folder trees, linked folders, cut/copy/paste,
-  marquee selection, drag-to-folder, inline text/markdown creation.
-- **Versioned extractions** — originals are kept forever in a content-addressed blob
-  store; every extraction keeps its history, deduplicated by content hash.
-- **Import from the web** — paste a URL and the page becomes a standard markdown
-  material (provenance recorded), searchable and usable as AI context like any other.
-- **Hybrid search** — keyword (FTS5) + semantic (sqlite-vec) fused with RRF, plus a
-  typo-tolerant fuzzy tier. Interactive mindmaps and hand-drawings are first-class
-  citizens: drawing OCR joins the search index.
-- **Tags & favorites** — tag and ⭐-star materials; filter the library by star or
-  tag; both survive course export/import.
+### Math practice
 
-### Structure a course
+Check supported math answers with a deterministic grader. The [hint ladder](docs/user/exercises.md#the-hint-ladder) offers progressively more help while withholding the final answer. Review AI-graded free responses separately.
 
-- **AI outline** — draft a chapter/section structure from your material's index cards,
-  review and edit, commit. Manual assignment with confidence shown per suggestion.
-- **Unified node tree** — one course tree (≤4 levels) instead of rigid chapters; every
-  material, note, quiz, exercise, and chat session is placed on a node.
-- **Node workspace** — overview, materials, notes, concepts, practice, and tutor tabs
-  for the course root and every node, with a clickable structure sidebar and study
-  telemetry (progress rings, due-card badges).
-- **Concepts & knowledge graph** — per-course concept graphs with coverage per node and
-  a weakness matrix linking concepts to skills.
+[Explore all features](docs/user/features.md)
 
-### Practice until it sticks
+## Supported providers
 
-- **Quizzes** — generated from your material with question-type control and shuffling;
-  instant deterministic grading; export/import (`.qpkg`) and print; focus topics and
-  skills for targeted sessions.
-- **Exercises** — multi-step problems with a 1–5 hint ladder that never reveals the
-  answer (enforced by code), similar-exercise variants, and error-pattern drills grown
-  from your own mistake notebook.
-- **Flashcards** — FSRS-scheduled review with due counts surfaced in the course tree;
-  Anki (`.apkg`) export.
-- **Free-form, too** — explain / spot-the-error / correct-the-solution exercises graded
-  by an AI rubric with rationale feedback.
+Choose **Settings → AI → Providers → Add provider**. Assign vision for scans and embeddings for semantic search. Without embeddings, search uses keywords.
 
-### Notes & handwriting
+<!-- NEURONECTION:PROVIDERS:START -->
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/images/providers/openai.png" height="24" alt=""><br><strong>OpenAI</strong></td>
+    <td align="center" width="25%"><img src="docs/images/providers/gemini.png" height="24" alt=""><br><strong>Gemini</strong></td>
+    <td align="center" width="25%"><img src="docs/images/providers/openrouter.png" height="24" alt=""><br><strong>OpenRouter</strong></td>
+    <td align="center" width="25%"><img src="docs/images/providers/groq.png" height="19" alt=""><br><strong>Groq</strong></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/images/providers/mistral.png" height="24" alt=""><br><strong>Mistral</strong></td>
+    <td align="center" width="25%"><img src="docs/images/providers/deepseek.png" height="24" alt=""><br><strong>DeepSeek</strong></td>
+    <td align="center" width="25%"><img src="docs/images/providers/ollama.png" height="24" alt=""><br><strong>Ollama</strong></td>
+    <td align="center" width="25%"><img src="docs/images/providers/anthropic.svg" height="24" alt=""><br><strong>Anthropic</strong></td>
+  </tr>
+</table>
+<!-- NEURONECTION:PROVIDERS:END -->
 
-- **Markdown notes** with KaTeX math, mermaid diagrams, tables, and an infinite
-  handwriting canvas (zoom-to-cursor, crop-on-save, re-runnable OCR).
-- **Inline AI helper** — a ✨ button in every editor: transform presets, free-form
-  prompts, streamed preview, and human-gated insertion.
-- **Dictation** — record a clip in the editor or chat composer; your provider's
-  speech-to-text transcribes it at the cursor.
-- **Quick capture** — `Ctrl/Cmd+Shift+K` from anywhere: jot a markdown thought
-  into your scratchpad with one keystroke, undo or open it from the toast; the
-  `Ctrl/Cmd+K` command palette jumps anywhere, runs creates and full-text search.
-
-### A tutor grounded in your material
-
-- **Chat with citations** — answers are grounded in your courses with numbered sources
-  and token streaming; ask about a node and the context is scoped to it.
-- **Real tools mid-answer** — the tutor can call a sandboxed calculator and SymPy
-  (solve, diff, integrate, …) and shows every tool call as an expandable card.
-- **Mentions & attachments** — reference materials, notes, quizzes, and nodes by handle;
-  branch a conversation into a tree and regenerate any turn.
-- **Human-in-the-loop proposals** — the tutor works through cards you approve:
-  **edit or append to your notes and materials (reviewed as a diff before anything
-  applies)**, create notes/flashcards/materials/concepts, generate quizzes and
-  exercises **from materials you name**, organize (move, tag, exam dates) and
-  draft study plans; execution is revalidated at approve time.
-- **It knows your library and your record** — `FIND` searches your own materials
-  and notes mid-answer, and insight tools let the tutor see your mistakes,
-  error patterns, plan and due cards ("what do I keep getting wrong?").
-
-### Understand your progress
-
-- **Today screen** — streak, daily goal ring, due reviews, 90-day heatmap, and
-  next-best-action cards with evidence and one-tap actions.
-- **Diagnostics** — weakness matrix (concepts × skills), speed–accuracy quadrants, item
-  analysis that flags bad questions, and an error-pattern profile.
-- **Scores history & mistake notebook** — every attempt with score coloring; mistakes
-  tagged by error type and feeding the drill generator.
-
-### Private by default
-
-- **Loopback only** — the server binds `127.0.0.1`; nothing is externally exposed.
-- **Keys in the OS keyring** — API keys never touch the database, files, or logs; masked
-  in every response.
-- **Automatic backups** — a validated full archive (snapshot DB + blobs + manifest) on a
-  schedule with daily/weekly retention, boot-time integrity checks and auto-recovery;
-  manual export/restore included.
-- **Read-only MCP server** — expose your courses to external AI agents over stdio MCP;
-  no write tools.
+Use **Custom** for another OpenAI-compatible endpoint. Check which models support the tasks you enable.
 
 <!-- NEURONECTION:LANGUAGES:START -->
 ## Languages
 
-The interface ships in 6 languages; choose one in Settings → General or from the sidebar language menu.
-
-| Language | Native name | Locale |
-| --- | --- | --- |
-| English | English | `en` |
-| Greek | Ελληνικά | `el` |
-| Spanish | español | `es` |
-| German | Deutsch | `de` |
-| French | français | `fr` |
-| Chinese (Simplified) | 简体中文 | `zh-Hans` |
+English · Ελληνικά · español · Deutsch · français · 简体中文
 <!-- NEURONECTION:LANGUAGES:END -->
 
-## Math you can trust
-
-Study Assistant is built math-first, so trust is engineered rather than promised:
-
-- **Deterministic grading** — typed answers go through an equivalence chain (Sympy-backed
-  semantic equivalence, normalization, multiple accepted forms). `2x` vs `x*2` is
-  correct; distractor→misconception tags explain *how* you were wrong.
-- **Hint leak guard** — a code-level guard proves every hint is not answer-equivalent
-  before it is shown; the ladder never skips levels, and every hint is audited.
-- **CAS in the loop** — the tutor's SymPy tool results are computed, not hallucinated,
-  and are shown to you as tool cards.
-- **Honest AI text** — AI-generated material is labeled (`ai-draft`, `AiBadge` in the
-  library), and AI grading of free-form answers always carries a rationale.
-
-## Quick start
-
-### Install from the latest release
-
-Download the installer for your platform — the links always fetch the
-latest build:
-
-| Platform | File | Link |
-|---|---|---|
-| Windows | `StudyAssistant-windows-x64.exe` | [download](https://github.com/neuronection/study-assistant/releases/latest/download/StudyAssistant-windows-x64.exe) |
-| Linux (AppImage) | `StudyAssistant-x86_64.AppImage` | [download](https://github.com/neuronection/study-assistant/releases/latest/download/StudyAssistant-x86_64.AppImage) |
-| Linux (deb) | `studyassistant_amd64.deb` | [download](https://github.com/neuronection/study-assistant/releases/latest/download/studyassistant_amd64.deb) |
-
-All installers and older versions: [Releases](https://github.com/neuronection/study-assistant/releases/latest).
-
-### Run as a web service (Docker)
-
-Self-host the web app on a server. Two supported paths:
-
-**Server operators (recommended):** the **source-free release bundle** — one
-line, images pinned by digest, no source and no build toolchain on the host:
-
-```bash
-curl -fsSL https://neuronection.com/install/study.sh | bash
-```
-
-The cautious form — download it, read it, then run it:
-
-```bash
-curl -fsSL https://neuronection.com/install/study.sh -o study-bootstrap.sh
-less study-bootstrap.sh
-bash study-bootstrap.sh --dir ~/study-assistant
-```
-
-The bootstrap resolves the latest release, verifies the bundle SHA-256,
-extracts and hands off to the audited in-bundle installer
-(`scripts/install.sh`), which generates the secrets, pins the image,
-pre-flights ports, starts the stack and waits for `/api/v1/health`. Updates
-are one command (`scripts/update.sh` in the new bundle — the previous image
-pin is kept for rollback). Details: [docker/README.md](docker/README.md) →
-"Self-hosting from a release bundle" and
-[docs/dev/deployment.md](docs/dev/deployment.md).
-
-**Developers / source checkouts:** the family-standard standalone stack
-(db + app + nginx + backup; PostgreSQL 16 — desktop installs
-keep SQLite):
-
-```bash
-docker compose -f docker/docker-compose.standalone.yml up -d --build
-# → http://localhost
-```
-
-TLS-terminating config, backups, and ops scripts (`scripts/run-docker.sh`,
-`scripts/update-docker.sh`) are covered in [docker/README.md](docker/README.md).
-Pre-built images are published on GHCR with every release
-(`STUDY_IMAGE=ghcr.io/<owner>/<repo>:<tag>`). Tier note: web/Docker runs
-PostgreSQL 16, desktop runs SQLite — both share one dialect-aware
-schema verified in CI.
-
-### Run from source (developers)
-
-Prerequisites: **Python 3.12+** with [uv](https://docs.astral.sh/uv/), **Node 26+** with
-pnpm (`corepack enable pnpm`). On Linux the desktop shell additionally needs GTK build
-headers:
-
-```bash
-sudo apt install libgirepository-2.0-dev libcairo2-dev
-```
-
-```bash
-git clone https://github.com/neuronection/study-assistant.git
-cd study-assistant
-uv sync                                   # backend venv (repo root)
-corepack enable pnpm && pnpm install      # frontend
-pnpm webapp                               # build + serve + open http://127.0.0.1:8200
-```
-
-`pnpm webapp` (recommended) serves the built app in your browser; `pnpm dev` runs
-uvicorn + Vite with hot reload on `localhost:3200`; `pnpm app` opens the pywebview
-desktop window. All modes accept `--reset` to wipe local data. Override the port with
-`SA_PORT`.
-
-### Connect an AI provider
-
-AI features need at least one provider: open **Settings → Providers → Add provider**
-(Google Gemini, OpenAI, Anthropic, Ollama, or any OpenAI-compatible endpoint), paste your
-API key — it goes into your OS keyring — then assign default models per capability
-(text / vision / embeddings) in **Tasks**. OCR needs a vision-capable model; without
-embeddings, search falls back to keyword-only. Details in the
-[getting started guide](docs/user/getting-started.md).
-
-## Architecture at a glance
-
-```mermaid
-flowchart LR
-    subgraph Client["Your browser or the pywebview window"]
-        FE[React SPA<br/>TanStack Router/Query · Tailwind]
-    end
-    subgraph Server["One local process (127.0.0.1)"]
-        API[FastAPI<br/>REST /api/v1 · WebSocket /ws]
-        J[Job runner pool<br/>ingest · OCR · postprocess · quizgen · chat]
-        GW[AI gateway<br/>LangChain chat models + contracts]
-        DB[(SQLite · FTS5 · sqlite-vec<br/>content-addressed blobs)]
-    end
-    LLM[Your AI providers<br/>Gemini / OpenAI-compatible / Anthropic / Ollama]
-
-    FE --> API
-    API <--> DB
-    API <--> J
-    J <--> GW
-    GW --> LLM
-```
-
-The frontend talks only REST + WebSocket, which keeps the window shell replaceable
-(pywebview today, browser mode daily, Tauri a future option) without touching app code.
-Background work (OCR, embeddings, generation, chat turns) runs in a durable job pool
-with progress streamed over WebSocket. Only AI calls leave the machine.
-Deep dive: [docs/dev/architecture.md](docs/dev/architecture.md).
-
+<!-- NEURONECTION:DOCUMENTATION:START -->
 ## Documentation
 
-The full manual lives in [`docs/`](docs/README.md), split into a
-**[user guide](docs/user/README.md)** and a
-**[developer guide](docs/dev/README.md)**.
+| Task | Guides |
+| --- | --- |
+| Start studying | [Getting started](docs/user/getting-started.md) · [Feature catalog](docs/user/features.md) · [All guides](docs/README.md) |
+| Run a server | [Installation](docs/dev/installation.md) · [Deployment](docs/dev/deployment.md) · [Backups](docs/dev/deployment.md#backups) |
+| Build and contribute | [Development](docs/dev/development.md) · [Desktop builds](docs/dev/desktop-packaging.md) · [Architecture](docs/dev/architecture.md) |
 
-**User guide** — how to use the app
-- [Getting started](docs/user/getting-started.md) — launch modes, provider setup, the study loop
-- [Courses & structure](docs/user/courses.md) · [Library](docs/user/library.md) · [Sources & study profiles](docs/user/sources-and-profiles.md)
-- [Notes](docs/user/notes.md) · [Flashcards](docs/user/flashcards.md) · [Quizzes](docs/user/quiz.md) · [Exercises](docs/user/exercises.md)
-- [Tutor chat](docs/user/chat.md) · [Progress & analytics](docs/user/progress.md) · [Activity & jobs](docs/user/activity.md)
-- [Backup & restore](docs/user/backup.md) · [Settings](docs/user/settings.md) · [Troubleshooting](docs/user/troubleshooting.md)
-- [Feature catalog](docs/user/features.md) — everything, as built
+[![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=flat&logo=fastapi)](https://fastapi.tiangolo.com/) [![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)](https://react.dev/) [![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white)](https://www.docker.com/)
+<!-- NEURONECTION:DOCUMENTATION:END -->
 
-**Developer guide** — how to build, extend and self-host it
-- [Architecture](docs/dev/architecture.md) — layout, runtime behavior, security posture
-- [Development](docs/dev/development.md) · [Testing](docs/dev/testing.md)
-- [Data model](docs/dev/data-model.md) · [REST API](docs/dev/api.md) · [AI layer](docs/dev/ai.md)
-- [Math verification](docs/dev/math-verification.md) · [Import/export](docs/dev/import-export.md)
-- [Deployment](docs/dev/deployment.md) · [Packaging](docs/dev/desktop-packaging.md)
+## Privacy & data
 
-**Project**
-- [Current status](docs/STATUS.md) — single source of truth for what exists
-- [Changelog](CHANGELOG.md) — every user-visible change
+Desktop keeps the library in your working folder and API keys in the operating system keyring. A self-hosted library lives on your server. Hosted models receive the source material needed for the tasks you run. Review [privacy settings](docs/user/privacy-and-security.md) before processing recordings or course files.
 
-## Tech stack
+<!-- NEURONECTION:SECURITY:START -->
+## Security
 
-| Layer | Technology |
-|---|---|
-| Backend | FastAPI (Python 3.12+), SQLAlchemy 2, Pydantic v2, Alembic, structlog |
-| Frontend | React 19 + Vite + TypeScript (strict) + Tailwind 4, TanStack Router/Query, Zustand |
-| Editor | Tiptap, KaTeX, MathLive, mermaid |
-| Visualization | Plotly.js charts, JSXGraph geometry (lazy-loaded) |
-| AI | LangChain chat models behind one gateway — Google, OpenAI-compatible, Anthropic |
-| Storage | SQLite (WAL, FTS5, sqlite-vec) desktop · PostgreSQL 16 + pgvector web, content-addressed blob store |
-| Desktop shell | pywebview (WebKitGTK / WebView2 / WKWebView) |
-| Packaging | PyInstaller, deb + AppImage, tag-driven release workflow |
-| Tooling | uv + pnpm workspaces, ruff + mypy + pytest, eslint + vitest |
+Report vulnerabilities privately using the [security policy](SECURITY.md).
+<!-- NEURONECTION:SECURITY:END -->
 
 ## Scope & limitations
 
-Honest boundaries — not every limitation is a bug:
+The desktop window can render blank on some systems. See [troubleshooting](docs/user/troubleshooting.md#the-desktop-window-is-blank) for the browser fallback. Review AI-generated answers and grades against your sources.
 
-- **Prebuilt installers (deb, AppImage, Windows exe).** Tag-driven CI builds and
-  attaches them to GitHub Releases (since v0.12.1); the Windows exe is built by
-  the same tag gate. Building from source remains the documented path for
-  development.
-- **Browser-first.** The pywebview desktop shell has a rendering issue on some setups;
-  `pnpm webapp` is the recommended mode for now.
-- **Single user, single machine.** Loopback-only server, one local profile — no
-  accounts, no sync, no mobile app.
-- **AI features need a provider.** OCR and note transcription need vision/speech-capable
-  models; semantic search needs an embeddings model, else it is keyword-only.
-- **AI text needs review.** Graded math and hints are deterministic; AI-written material
-  and AI-graded free-form answers are labeled as such and should be reviewed.
-- **Localization falls back to English.** Missing strings fall back to English and
-  technical protocol tokens (CALC, SYMPY, OCR, LaTeX) stay recognizable. See
-  [Languages](#languages).
-
-## Status & roadmap
-
-`docs/STATUS.md` is the single source of truth for phase and module status. Headline
-next steps: AI-compose quality & scale, golden OCR eval
-fixtures, and the post-1.0 backlog (local OCR adapter, Tauri shell, audio/video
-ingestion, plugins, graph-sketch grading).
-
+<!-- NEURONECTION:COMMUNITY:START -->
 ## Community & support
 
-Questions: [Discord](https://discord.com/invite/SZCXNTwv) ·
-Bugs & feature requests: [Issues](https://github.com/neuronection/study-assistant/issues) ·
-Support development: [Buy Me a Coffee](https://buymeacoffee.com/neuronection)
+[![Join our Discord](https://img.shields.io/badge/Join_our_Discord-5865F2?logo=discord&logoColor=white)](https://discord.gg/Wfx5J9RZRh)
+[![Follow Neuronection on LinkedIn][linkedin-follow-badge]](https://www.linkedin.com/company/144838950/)
 
-## Contributing
+- [Troubleshoot common problems](docs/user/troubleshooting.md).
+- [Report a bug or suggest a feature](https://github.com/neuronection/study-assistant/issues). Leave personal data and credentials out of public posts.
+- [Contribute to the project](CONTRIBUTING.md) and read the [code of conduct](CODE_OF_CONDUCT.md).
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and
-[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), set up a dev environment via
-[Quick start](#quick-start), then run the verification suite before every commit:
-
-```bash
-pnpm verify:backend                       # ruff + mypy + pytest
-pnpm verify:frontend                      # eslint + tsc + vitest + build
-```
-
-Docs are part of the change: `docs/STATUS.md` is updated in the same commit as any
-behavior change (see `AGENTS.md` for the workflow).
-
-## Security
-
-Found a vulnerability? Do not open a public issue — see
-[SECURITY.md](SECURITY.md) for the private disclosure process.
+[linkedin-follow-badge]: https://img.shields.io/badge/Follow_on_LinkedIn-0A66C2?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0yMC40NSAyMC40NWgtMy41NXYtNS41N2MwLTEuMzMtLjAzLTMuMDQtMS44NS0zLjA0LTEuODUgMC0yLjE0IDEuNDUtMi4xNCAyLjk0djUuNjdIOS4zNlY5aDMuNDF2MS41NmguMDVjLjQ4LS45IDEuNjQtMS44NSAzLjM3LTEuODUgMy42IDAgNC4yNyAyLjM3IDQuMjcgNS40NnY2LjI4ek01LjM0IDcuNDNhMi4wNiAyLjA2IDAgMSAxIDAtNC4xMiAyLjA2IDIuMDYgMCAwIDEgMCA0LjEyek03LjEyIDIwLjQ1SDMuNTZWOWgzLjU2djExLjQ1ek0yMi4yMiAwSDEuNzdDLjc5IDAgMCAuNzcgMCAxLjcydjIwLjU1QzAgMjMuMjMuNzkgMjQgMS43NyAyNGgyMC40NWMuOTggMCAxLjc4LS43NyAxLjc4LTEuNzNWMS43MkMyNCAuNzcgMjMuMiAwIDIyLjIyIDB6Ii8%2BPC9zdmc%2B
+<!-- NEURONECTION:COMMUNITY:END -->
 
 <!-- NEURONECTION:ECOSYSTEM:START -->
 ---
 
 <div align="center">
 
-### Part of the Neuronection family
-
-**Study Assistant** is one of four connected, open-source (Apache-2.0) AI assistants
-for life's big decisions — structured data instead of text dumps, AI that explains
-its reasoning, and you in control of your information.
+<a href="https://neuronection.com/" title="Neuronection family"><picture><source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-dark.png?v=4"><img src="https://neuronection.com/logos/neuronection.png?v=4" height="32" align="middle" alt=""></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-wordmark-dark.png?v=4"><img src="https://neuronection.com/logos/neuronection-wordmark.png?v=4" height="21" align="middle" alt="Neuronection"></picture></a>
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/health-light.svg?v=2">
-        <img src="https://neuronection.com/logos/health.svg?v=2" height="34" alt="Health Assistant">
-      </picture>
+      <img src="https://neuronection.com/logos/health.png?v=4" height="28" alt="Health Assistant">
       <br>
       <a href="https://neuronection.com/en/health/"><strong>Health Assistant</strong></a>
-      <br><sub>Self-hosted, privacy-first health records — lab results, biomarkers, documents and AI-powered insights into your own data.</sub>
-      <br><sub><a href="https://github.com/health-assistant-io/health-assistant">GitHub</a> · <a href="https://health-assistant.io">health-assistant.io</a></sub>
+      <br><sub>Keep health records on your own server and track changes in lab results over time.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/career-light.svg?v=2">
-        <img src="https://neuronection.com/logos/career.svg?v=2" height="34" alt="Career Assistant">
-      </picture>
+      <img src="https://neuronection.com/logos/career.png?v=4" height="28" alt="Career Assistant">
       <br>
       <a href="https://neuronection.com/en/career/"><strong>Career Assistant</strong></a>
-      <br><sub>A mapped universe of jobs — family tree + relation graph, AI match scoring and university pathways, built for students deciding their future.</sub>
-      <br><sub><a href="https://github.com/neuronection/career-assistant">GitHub</a> · <a href="https://github.com/neuronection/career-assistant/tree/main/docs">Docs</a></sub>
+      <br><sub>Compare career paths, find openings and tailor your CV to a role.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="bottom">
+      <a href="https://github.com/health-assistant-io/health-assistant" title="Health Assistant on GitHub"><img src="https://api.iconify.design/mdi/github.svg?color=%230969da" width="18" height="18" align="middle" alt="Health Assistant on GitHub"></a>
+      &nbsp;&nbsp;
+      <a href="https://health-assistant.io/docs" title="Health Assistant Docs"><img src="https://api.iconify.design/lucide/book-open.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Docs</a>
+      &nbsp;&nbsp;
+      <a href="https://health-assistant.io" title="Health Assistant Website"><img src="https://api.iconify.design/lucide/globe.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Website</a>
+    </td>
+    <td width="50%" align="center" valign="bottom">
+      <a href="https://github.com/neuronection/career-assistant" title="Career Assistant on GitHub"><img src="https://api.iconify.design/mdi/github.svg?color=%230969da" width="18" height="18" align="middle" alt="Career Assistant on GitHub"></a>
+      &nbsp;&nbsp;
+      <a href="https://github.com/neuronection/career-assistant/tree/main/docs" title="Career Assistant Docs"><img src="https://api.iconify.design/lucide/book-open.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Docs</a>
+      &nbsp;&nbsp;
+      <a href="https://neuronection.com/en/career/" title="Career Assistant Website"><img src="https://api.iconify.design/lucide/globe.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Website</a>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="https://neuronection.com/logos/study.png?v=4" height="34" alt="Study Assistant">
+      <img src="https://neuronection.com/logos/study.png?v=4" height="28" alt="Study Assistant">
       <br>
-      <a href="https://neuronection.com/en/study/"><strong>Study Assistant</strong> <sub>· this repo</sub></a>
-      <br><sub>A local-first study workbench, in browser or on desktop — AI-powered course library, handwriting, chat and practice; math-first, subject-agnostic.</sub>
-      <br><sub><a href="https://github.com/neuronection/study-assistant">GitHub</a> · <a href="https://github.com/neuronection/study-assistant/tree/main/docs">Docs</a></sub>
+      <a href="https://neuronection.com/en/study/"><strong>Study Assistant</strong></a> &nbsp;<img src="https://img.shields.io/badge/Current_project-0969da?style=flat" height="17" align="middle" alt="Current project">
+      <br><sub>Turn course materials into study notes and practice questions.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="https://neuronection.com/logos/desktop.svg?v=2" height="34" alt="Desktop Assistant">
+      <img src="https://neuronection.com/logos/desktop.png?v=4" height="28" alt="Desktop Assistant">
       <br>
       <a href="https://neuronection.com/en/desktop/"><strong>Desktop Assistant</strong></a>
-      <br><sub>A system-tray AI launcher for Windows, Linux and macOS — global hotkey, streaming chat, voice input, attachments; local-only history.</sub>
-      <br><sub><a href="https://github.com/neuronection/desktop-assistant">GitHub</a> · <a href="https://github.com/neuronection/desktop-assistant/tree/main/docs">Docs</a></sub>
+      <br><sub>Use a global shortcut to ask questions by text or voice on Windows, Linux and macOS.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="bottom">
+      <a href="https://github.com/neuronection/study-assistant" title="Study Assistant on GitHub"><img src="https://api.iconify.design/mdi/github.svg?color=%230969da" width="18" height="18" align="middle" alt="Study Assistant on GitHub"></a>
+      &nbsp;&nbsp;
+      <a href="https://github.com/neuronection/study-assistant/tree/main/docs" title="Study Assistant Docs"><img src="https://api.iconify.design/lucide/book-open.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Docs</a>
+      &nbsp;&nbsp;
+      <a href="https://neuronection.com/en/study/" title="Study Assistant Website"><img src="https://api.iconify.design/lucide/globe.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Website</a>
+    </td>
+    <td width="50%" align="center" valign="bottom">
+      <a href="https://github.com/neuronection/desktop-assistant" title="Desktop Assistant on GitHub"><img src="https://api.iconify.design/mdi/github.svg?color=%230969da" width="18" height="18" align="middle" alt="Desktop Assistant on GitHub"></a>
+      &nbsp;&nbsp;
+      <a href="https://github.com/neuronection/desktop-assistant/tree/main/docs" title="Desktop Assistant Docs"><img src="https://api.iconify.design/lucide/book-open.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Docs</a>
+      &nbsp;&nbsp;
+      <a href="https://neuronection.com/en/desktop/" title="Desktop Assistant Website"><img src="https://api.iconify.design/lucide/globe.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Website</a>
     </td>
   </tr>
 </table>
 
-Created and maintained by [Ilias Chatzopoulos](https://github.com/constLiakos)
-· [LinkedIn](https://www.linkedin.com/in/ilias-chatzopoulos-aabb22163/)
-· [info@neuronection.com](mailto:info@neuronection.com)
+<img src="https://api.iconify.design/lucide/mail.svg?color=%230969da" width="17" height="17" align="middle" alt=""> [info@neuronection.com](mailto:info@neuronection.com)
 
-[neuronection.com](https://neuronection.com) — one ecosystem, four guides
-· [♥ Support development](https://buymeacoffee.com/neuronection) · star what you use
+---
+
+**Created and maintained by**<br>
+<a href="https://github.com/constLiakos" title="Ilias Chatzopoulos on GitHub"><img src="https://api.iconify.design/mdi/github.svg?color=%230969da" width="18" height="18" align="middle" alt=""> Ilias Chatzopoulos</a>
+
+<a href="https://buymeacoffee.com/neuronection" title="Support Neuronection on Buy Me a Coffee"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" height="36" alt="Buy me a coffee"></a>
 
 </div>
 <!-- NEURONECTION:ECOSYSTEM:END -->
 
+<!-- NEURONECTION:LICENSE:START -->
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE) for details.
+[Apache License 2.0](LICENSE)
+<!-- NEURONECTION:LICENSE:END -->

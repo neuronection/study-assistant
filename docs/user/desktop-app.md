@@ -9,6 +9,16 @@ browser modes. For the underlying packaging and release process, see the
 
 ## Launching
 
+Choose your [desktop download](../../README.md#desktop). Run Linux commands from the download directory and substitute the actual filename if yours includes a version.
+
+| Platform | How to start |
+| --- | --- |
+| Windows x64 | Open `StudyAssistant-windows-x64.exe` with WebView2 installed. |
+| Linux AppImage | Run `chmod +x StudyAssistant-x86_64.AppImage`, then `./StudyAssistant-x86_64.AppImage`. |
+| Debian or Ubuntu amd64 | Run `sudo apt install ./studyassistant_amd64.deb` and open Study Assistant from the application menu. |
+
+See the [first-run wizard](getting-started.md#first-run-wizard) for choosing a working folder and connecting models.
+
 - **From an installer** — install the Linux `.deb`/`.AppImage` or the Windows
   `.exe` from the
   [Releases](https://github.com/neuronection/study-assistant/releases) page and

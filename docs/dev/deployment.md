@@ -23,35 +23,30 @@ Docker Compose v2**, ≥ 4 GB RAM, ~5 GB free disk, a non-root user in the
 `docker` group. The installer never runs as root, never installs packages,
 never overwrites an existing env file.
 
-One-liner (the bootstrap resolves the latest release, verifies the bundle
-SHA-256, extracts and hands off to the audited in-bundle installer):
-
-```bash
-curl -fsSL https://neuronection.com/install/study.sh | bash
-# cautious form: download it, read it, then run it
-curl -fsSL https://neuronection.com/install/study.sh -o study-bootstrap.sh
-less study-bootstrap.sh
-bash study-bootstrap.sh --dir ~/study-assistant
-```
+[Choose a download, clone the bootstrap or use manual Compose](installation.md). The release installer verifies the archive and configures the app on port 8091. Keep the server private until the first administrator registers.
 
 Bootstrap flags: `--dir DIR`, `--ref vX.Y.Z` (pin an exact release),
 `--dry-run` (resolve + verify + print the hand-off, write nothing), `--offline
 study-compose-vX.Y.Z.tar.gz` (already-downloaded bundle, no network
 download), and `--` to forward installer flags — e.g.
-`-- --http-port 8091`. The one-liner URL 302-redirects to the GitHub
-release asset (trust anchor = the release, not the website); until that
-route is published, use the asset from the release page.
+`-- --http-port 8091`. For a website download, use the [installer redirect](installation.md#website-download).
 
-Manual, without the bootstrap:
+### Manual release bundle
+
+Download the archive, `manifest.json` and `SHA256SUMS` from the [same release](https://github.com/neuronection/study-assistant/releases) into an empty directory. From that directory, verify the files with GNU sha256sum.
 
 ```bash
-# from the release: study-compose-vX.Y.Z.tar.gz + manifest.json + SHA256SUMS
-sha256sum -c SHA256SUMS
-mkdir -p ~/study-assistant
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+Continue only if both the archive and `manifest.json` report `OK`. Substitute the release version in the filename and stop on any error.
+
+```bash
+mkdir ~/study-assistant
 tar -xzf study-compose-vX.Y.Z.tar.gz -C ~/study-assistant
-cp manifest.json ~/study-assistant/          # installer pins the image digest from it
+cp manifest.json ~/study-assistant/
 cd ~/study-assistant
-bash scripts/install.sh
+bash scripts/install.sh --bind 127.0.0.1
 ```
 
 What `scripts/install.sh` does (see [docker/README.md](../../docker/README.md)
@@ -72,7 +67,7 @@ Multiple Neuronection stacks on one host get distinct ports
 
 ### Updating a bundle install
 
-The same one-line URL updates — it is not install-only:
+Use the saved release installer to check for updates. For a Git installation, run `bash scripts/bootstrap.sh` from the installer checkout instead.
 
 Each upgrade extracts into `<install>.new`, preserves `.env`, the compose
 override, certificates and backups, swaps only after verification, and keeps
@@ -81,7 +76,7 @@ dir/port/version are recorded under
 `${XDG_STATE_HOME:-~/.local/state}/neuronection/study/`.
 
 ```bash
-curl -fsSL https://neuronection.com/install/study.sh | bash
+bash ~/.local/share/neuronection/installers/study-bootstrap.sh
 ```
 
 The bootstrap reads the installed `manifest.json`, prints current → latest,
@@ -89,7 +84,7 @@ and asks before upgrading (default **No**). Answer `y`, or pass `--upgrade`
 to consent up front (scripts, cron, scheduled jobs):
 
 ```bash
-curl -fsSL https://neuronection.com/install/study.sh | bash -s -- --upgrade
+bash ~/.local/share/neuronection/installers/study-bootstrap.sh --upgrade
 ```
 
 Either path takes a backup first (`scripts/backup.sh`; skip with
@@ -136,15 +131,17 @@ keep the previous bundle and a backup before every update.
   upgrade and the `/ready` probe. `nginx.conf` is HTTP-only;
   `nginx-TLS.conf` is the TLS-terminating variant.
 
+For a source build, [prepare the production environment](installation.md#manual-compose) before running this from the checkout root.
+
 ```bash
-docker compose -f docker/docker-compose.standalone.yml up -d --build
-# → http://localhost
+docker compose --env-file .env -f docker/docker-compose.standalone.yml up -d --build
+# → http://127.0.0.1:8091
 ```
 
 > **Recreate nginx after an app image change.** `proxy_pass http://app:…` is
 > resolved when nginx starts, so a rebuilt app can leave nginx on the old
 > container IP (502). Run
-> `docker compose -f docker/docker-compose.standalone.yml up -d --force-recreate nginx`
+> `docker compose --env-file .env -f docker/docker-compose.standalone.yml up -d --force-recreate nginx`
 > after the app is up — or use `scripts/update.sh` / `scripts/install.sh`,
 > which do it automatically.
 
@@ -387,7 +384,7 @@ profile-scoped, no-store provenance reads (hidden 404 for
 malformed/foreign/unknown owners) sharing the 4 KiB quote-preview public link
 shape and never exposing MAC fields.
 
-### Source format flags, staged rollout and rollback (plan 118)
+### Source format flags, staged rollout and rollback
 
 Code and notebook source projection ships dark: both format flags default
 **false** and independently gate upload, accepted suffixes, source-sync
@@ -438,7 +435,7 @@ not a pass); CI `postgres-gated` is required evidence. Notebook parsing runs in
 a bounded child process with process-grade isolation only (no kernel network
 deny); see [security.md](security.md).
 
-### Evidence ledger, MAC keys and trash operations (plan 116)
+### Evidence ledger, MAC keys and trash operations
 
 - **`operation_ledger` operational policy.** `operation_ledger` is lifecycle
   class `operational` (policy-pruned active data, not whole-system erasure):
@@ -601,7 +598,7 @@ A T1 backup must leave the host. `scripts/backup.sh` uploads the finished
 archive to every configured target (rclone / aws s3 / azcopy) and — when the
 destination is shared — encrypts it first:
 
-The pre-upgrade snapshot taken by the one-liner includes `.env` (mode 600),
+The pre-upgrade snapshot taken by the bootstrap includes `.env` (mode 600),
 so a restore keeps the data keys and the DB password. The first upgrade is a
 caveat: it takes its snapshot with the *installed* release's `backup.sh`, so a
 release that predates the env-in-archive change may not include `.env` — take a
@@ -663,9 +660,9 @@ server. The desktop app remains the default local mode.
 ## Docker CLI cheat sheet
 
 ```bash
-docker compose -f docker/docker-compose.standalone.yml exec app bash
-docker compose -f docker/docker-compose.standalone.yml logs -f app
-docker compose -f docker/docker-compose.standalone.yml exec db \
+docker compose --env-file .env -f docker/docker-compose.standalone.yml exec app bash
+docker compose --env-file .env -f docker/docker-compose.standalone.yml logs -f app
+docker compose --env-file .env -f docker/docker-compose.standalone.yml exec db \
     psql -U neuronection_study_owner -d neuronection_study
 ```
 
