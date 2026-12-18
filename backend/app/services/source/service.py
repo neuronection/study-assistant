@@ -280,8 +280,11 @@ class SourceService:
 
         # End the metadata/pending-revision transaction before any untrusted
         # blob read or projector CPU work; the persistence phase opens a fresh
-        # transaction after the untrusted work finishes.
+        # transaction after the untrusted work finishes. The session factory
+        # disables expire_on_commit, so explicitly expire the identity map and
+        # re-read live state with populate_existing below.
         self._session.commit()
+        self._session.expire_all()
 
         refusal: str | None = None
         projected: list[Any] = []
@@ -314,11 +317,19 @@ class SourceService:
             if total > SOURCE_MAX_PROJECTED_BYTES:
                 refusal = "projected_too_large"
 
-        fresh_material = self._session.get(Material, material_id)
+        fresh_material = self._session.scalar(
+            select(Material)
+            .where(Material.id == material_id)
+            .execution_options(populate_existing=True)
+        )
         if fresh_material is None or fresh_material.profile_id != profile_id:
             self._session.rollback()
             raise SourceNotFound()
-        fresh_revision = self._session.get(SourceRevision, revision_id)
+        fresh_revision = self._session.scalar(
+            select(SourceRevision)
+            .where(SourceRevision.id == revision_id)
+            .execution_options(populate_existing=True)
+        )
         if (
             fresh_revision is None
             or fresh_revision.profile_id != profile_id
@@ -404,12 +415,13 @@ class SourceService:
                 return
             for unit in units:
                 self._session.expunge(unit)
-        if not _PROJECTION_GATE.try_acquire(revision.profile_id):
+        profile_id = str(revision.profile_id)
+        if not _PROJECTION_GATE.try_acquire(profile_id):
             raise ProjectionBusy()
         try:
             await self._persist_projection(material, revision)
         finally:
-            _PROJECTION_GATE.release(revision.profile_id)
+            _PROJECTION_GATE.release(profile_id)
 
     # -- reads --------------------------------------------------------------
 

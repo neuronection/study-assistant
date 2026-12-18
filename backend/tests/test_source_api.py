@@ -31,7 +31,7 @@ from app.domain.models import (
 # (Course is used by _foreign_material; Blob by _seed_material)
 from app.main import create_app
 from app.services.source import service as source_service_module
-from app.services.source.errors import ProjectionBusy, SourceFeatureDisabled
+from app.services.source.errors import ProjectionBusy, SourceFeatureDisabled, SourceNotFound
 from app.services.source.limits import SOURCE_UNIT_SLICE_MAX_BYTES
 from app.services.source.projectors.code import project_code
 from app.services.source.service import SourceService, reset_projection_gate
@@ -537,6 +537,137 @@ def test_source_http_projection_busy_503_and_service_flag_gating() -> None:
                         )
 
             asyncio.run(disabled_service_call())
+    finally:
+        reset_projection_gate()
+
+
+@pytest.mark.parametrize("mode", ["ready", "refused", "delete_revision", "delete_material"])
+def test_blocked_projection_rechecks_live_revision_state(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    reset_projection_gate()
+    try:
+        with _source_client(source_code_enabled=True) as client:
+            app = client.app
+            assert isinstance(app, FastAPI)
+            profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+            course_id = _course(client)
+            data = b"print('live')\n"
+            material_id = _seed_material(
+                app,
+                profile_id=profile_id,
+                course_id=course_id,
+                data=data,
+            )
+            started = threading.Event()
+            release = threading.Event()
+
+            def blocking(data: bytes, *, filename: str) -> list[Any]:
+                started.set()
+                assert release.wait(15)
+                return project_code(data, filename=filename)
+
+            monkeypatch.setattr(
+                source_service_module,
+                "projector_for",
+                lambda *_args, **_kwargs: blocking,
+            )
+
+            async def scenario() -> tuple[str, Any]:
+                def get_material(session: Session) -> Material:
+                    material = session.get(Material, material_id)
+                    assert material is not None
+                    return material
+
+                async def first() -> Any:
+                    with app.state.session_factory() as session:
+                        service = SourceService(
+                            session, app.state.blobs, settings=app.state.settings
+                        )
+                        result = await service.get_source_summary(
+                            profile_id=profile_id,
+                            material=get_material(session),
+                        )
+                        session.commit()
+                        return result
+
+                task = asyncio.create_task(first())
+                await asyncio.to_thread(started.wait, 5)
+                assert started.is_set()
+                with app.state.session_factory() as external:
+                    revision = external.scalars(
+                        select(SourceRevision).where(SourceRevision.material_id == material_id)
+                    ).one()
+                    if mode == "ready":
+                        revision.projection_status = "ready"
+                        revision.refusal_code = None
+                        revision.truncated = False
+                        text = "external_ready\n"
+                        encoded = text.encode()
+                        external.add(
+                            SourceUnit(
+                                revision_id=revision.id,
+                                unit_key="code",
+                                profile_id=profile_id,
+                                ordinal=0,
+                                kind="code",
+                                text=text,
+                                byte_length=len(encoded),
+                                source_digest=hashlib.sha256(encoded).hexdigest(),
+                                line_starts=[0, len(encoded)],
+                                line_count=2,
+                            )
+                        )
+                    elif mode == "refused":
+                        revision.projection_status = "refused"
+                        revision.refusal_code = "unsafe_text"
+                        revision.truncated = False
+                    elif mode == "delete_revision":
+                        external.delete(revision)
+                    else:
+                        material = external.get(Material, material_id)
+                        assert material is not None
+                        external.delete(material)
+                    external.commit()
+                release.set()
+                try:
+                    summary = await task
+                except SourceNotFound:
+                    return "not_found", None
+                return str(summary.projection_status), summary
+
+            status, summary = asyncio.run(scenario())
+            with app.state.session_factory() as session:
+                revisions = list(
+                    session.scalars(
+                        select(SourceRevision).where(SourceRevision.material_id == material_id)
+                    )
+                )
+                units = list(session.scalars(select(SourceUnit)))
+                material = session.get(Material, material_id)
+            if mode == "ready":
+                assert status == "ready"
+                assert summary is not None
+                assert summary.refusal_code is None
+                assert len(units) == 1
+                assert units[0].text == "external_ready\n"
+                assert summary.units[0].bytes == len(b"external_ready\n")
+            elif mode == "refused":
+                assert status == "refused"
+                assert summary is not None
+                assert summary.refusal_code == "unsafe_text"
+                assert units == []
+                assert len(revisions) == 1
+            elif mode == "delete_revision":
+                assert status == "not_found"
+                assert revisions == []
+                assert units == []
+                assert material is not None
+            else:
+                assert status == "not_found"
+                assert revisions == []
+                assert units == []
+                assert material is None
     finally:
         reset_projection_gate()
 
