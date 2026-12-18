@@ -2856,6 +2856,180 @@ describe('EvidenceInspector', () => {
       vi.useRealTimers()
     }
   })
+
+  test('full quote query applies fail-closed override to mounted and refetched response', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 0 } },
+    })
+    const excerpt = link({
+      id: 'ev-full-sanitize',
+      safe_label: 'Full quote source',
+      quote: 'PREVIEW_QUOTE_SENTINEL',
+      quote_truncated: true,
+      quote_bytes: 5000,
+      locator: null,
+      verification_state: null,
+    })
+    const rawFull: EvidenceOut = {
+      ...excerpt.evidence,
+      quote: 'FULL_QUOTE_SENTINEL',
+      quote_truncated: false,
+      quote_bytes: 18,
+      locator: { coordinate_space: 'chunk', chunk_id: 'FULL_LOCATOR_SENTINEL' },
+      verification_state: 'exact',
+    }
+    getEvidence.mockResolvedValue(rawFull)
+    const onClose = vi.fn()
+    const tree = (
+      <QueryClientProvider client={client}>
+        <EvidenceInspectorDialog link={excerpt} onClose={onClose} />
+      </QueryClientProvider>
+    )
+    render(tree)
+    fireEvent.click(screen.getByRole('button', { name: 'Load full quote' }))
+    expect(await screen.findByText('FULL_QUOTE_SENTINEL')).toBeInTheDocument()
+    expect(
+      client.getQueryData<EvidenceOut>(['evidence', 'ev-full-sanitize']),
+    ).toMatchObject({
+      quote: 'FULL_QUOTE_SENTINEL',
+      locator: { coordinate_space: 'chunk', chunk_id: 'FULL_LOCATOR_SENTINEL' },
+    })
+    const evidenceQuery = client.getQueryCache().find({
+      queryKey: ['evidence', 'ev-full-sanitize'],
+    })
+    const wrappedQueryFn = evidenceQuery?.options.queryFn
+    expect(typeof wrappedQueryFn).toBe('function')
+
+    updateEvidenceRetention.mockRejectedValue(
+      new ApiError('RAW_FULL_PATCH_DETAIL', 0, null, {
+        code: 'network_error',
+        requestId: 'req-full-patch',
+      }),
+    )
+    getEvidence.mockRejectedValue(
+      new ApiError('offline', 0, null, { code: 'network_error' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Redact source' }))
+    const confirm = await screen.findByRole('alertdialog', {
+      name: 'Change retention to Redacted?',
+    })
+    fireEvent.click(
+      within(confirm).getByRole('button', { name: 'Redact source' }),
+    )
+    expect(
+      await screen.findByText(
+        'Network error — the change may not have been applied. Retry to check safely.',
+      ),
+    ).toBeInTheDocument()
+    const opId = (
+      updateEvidenceRetention.mock.calls[0]?.[1] as {
+        client_operation_id: string
+      }
+    ).client_operation_id
+    expect(opId).toMatch(/^ret-/)
+    const dialog = screen.getByRole('dialog', { name: 'Evidence p1' })
+    expect(dialog).toHaveTextContent('No quote is stored for this retention.')
+    expect(dialog).toHaveTextContent('No source locator')
+    expect(client.getQueryData(['evidence', 'ev-full-sanitize'])).toBeUndefined()
+
+    getEvidence.mockResolvedValue(rawFull)
+    const late = await (
+      wrappedQueryFn as (context: { signal: AbortSignal }) => Promise<EvidenceOut>
+    )({ signal: new AbortController().signal })
+    expect(late).toMatchObject({
+      id: 'ev-full-sanitize',
+      safe_label: 'Full quote source',
+      material_id: 'm1',
+      retention: 'excerpt',
+      quote: null,
+      quote_truncated: false,
+      quote_bytes: 0,
+      locator: null,
+      verification_state: null,
+    })
+    const refetched = await client.fetchQuery<EvidenceOut>({
+      queryKey: ['evidence', 'ev-full-sanitize'],
+      queryFn: wrappedQueryFn as never,
+    })
+    expect(refetched).toMatchObject({
+      id: 'ev-full-sanitize',
+      safe_label: 'Full quote source',
+      material_id: 'm1',
+      quote: null,
+      quote_truncated: false,
+      quote_bytes: 0,
+      locator: null,
+      verification_state: null,
+    })
+    expect(
+      client.getQueryData<EvidenceOut>(['evidence', 'ev-full-sanitize']),
+    ).toMatchObject({
+      id: 'ev-full-sanitize',
+      safe_label: 'Full quote source',
+      material_id: 'm1',
+      quote: null,
+      locator: null,
+      verification_state: null,
+    })
+    const cacheSerialized = JSON.stringify(
+      client.getQueryCache().getAll().map((query) => ({
+        key: query.queryKey,
+        data: query.state.data,
+      })),
+    )
+    const surfaces = [
+      dialog.innerHTML,
+      dialog.textContent ?? '',
+      cacheSerialized,
+      JSON.stringify(late),
+      JSON.stringify(refetched),
+    ]
+    for (const surface of surfaces) {
+      expect(surface).not.toContain('FULL_QUOTE_SENTINEL')
+      expect(surface).not.toContain('FULL_LOCATOR_SENTINEL')
+      expect(surface).not.toContain('PREVIEW_QUOTE_SENTINEL')
+      expect(surface).not.toContain('RAW_FULL_PATCH_DETAIL')
+      expect(surface).not.toContain(opId)
+    }
+    expect(cacheSerialized).not.toContain('"verification_state":"exact"')
+    expect(cacheSerialized).toContain('Full quote source')
+  })
+
+  test('full quote query without override preserves normal quote', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const excerpt = link({
+      id: 'ev-full-normal',
+      safe_label: 'Normal full quote source',
+      quote: 'short preview',
+      quote_truncated: true,
+      quote_bytes: 5000,
+    })
+    const fullEvidence: EvidenceOut = {
+      ...excerpt.evidence,
+      quote: 'NORMAL_FULL_QUOTE',
+      quote_truncated: false,
+      quote_bytes: 17,
+      locator: { coordinate_space: 'chunk', chunk_id: 'chunk-normal-full' },
+      verification_state: 'exact',
+    }
+    getEvidence.mockResolvedValue(fullEvidence)
+    render(
+      <QueryClientProvider client={client}>
+        <EvidenceInspectorDialog link={excerpt} onClose={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Load full quote' }))
+    expect(await screen.findByText('NORMAL_FULL_QUOTE')).toBeInTheDocument()
+    expect(
+      client.getQueryData<EvidenceOut>(['evidence', 'ev-full-normal']),
+    ).toMatchObject({
+      quote: 'NORMAL_FULL_QUOTE',
+      locator: { coordinate_space: 'chunk', chunk_id: 'chunk-normal-full' },
+      verification_state: 'exact',
+    })
+  })
 })
 
 function message(overrides: Partial<ChatMessage>): ChatMessage {

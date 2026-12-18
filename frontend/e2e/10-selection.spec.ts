@@ -4,10 +4,10 @@ import {
   assertApprovalTokenNotExposed,
   assertE2eArtifactsIgnoredAndUntracked,
   assertTextAbsentFromUrlAndStorage,
-  assignMaterialToTopic,
   capturePreviewResponse,
   chatSessionPublicId,
   collectBrowserPrivacySurfaces,
+  courseRootId,
   createCourse,
   createGroundedNoteEvidence,
   createReadyMaterial,
@@ -17,19 +17,13 @@ import {
   selectAllMaterialTextViaKeyboard,
   waitForAssistantMessage,
   type EvidenceOut,
+  type SessionOut,
 } from './selection'
 import { api, baseUrl, mockProviderStats, seedProvider } from './state'
 
 function failedStatus(status: number, body: string): string {
   return `unexpected status ${status}: ${body}`
 }
-
-// Known product follow-up (deferred, H2-B m1): root/unassigned materials
-// uploaded with `node_id: null` show a fresh-session `node_id` echo mismatch
-// vs the course root node. Flows below keep the explicit child-topic fixture
-// workaround in `assignMaterialToTopic` (selection.ts) and cover the assigned
-// topic path only until product fixes the root echo; reproduction steps are in
-// that helper's doc comment and in the handoff.
 
 test('S1 — library selection preview/approve/send grounds transcript chip and hides the approval token', async ({
   page,
@@ -46,6 +40,7 @@ test('S1 — library selection preview/approve/send grounds transcript chip and 
   ).toBe(true)
   await ensureDeterministicFtsProfile()
   const course = await createCourse('Synthetic Selection Course')
+  const rootId = await courseRootId(course.id)
   const phrase =
     'The synthetic selection lemma says every bounded sample has a finite boundary marker.'
   const material = await createReadyMaterial(
@@ -54,12 +49,7 @@ test('S1 — library selection preview/approve/send grounds transcript chip and 
     `# Synthetic selection notes\n\n${phrase}\n`,
     phrase,
   )
-  const topic = await assignMaterialToTopic(
-    course.id,
-    material.id,
-    'Synthetic Selection Topic',
-  )
-  await openMaterialDetail(page, material.id, topic.title)
+  await openMaterialDetail(page, material.id)
 
   const menu = page.getByRole('menu', { name: 'Selection actions' })
   await selectAllMaterialTextViaKeyboard(page)
@@ -76,17 +66,44 @@ test('S1 — library selection preview/approve/send grounds transcript chip and 
   await expect(composer).toContainText(phrase)
   const previewButton = composer.getByRole('button', { name: 'Preview', exact: true })
   await expect(previewButton).toBeEnabled()
-  const { token, preview } = await capturePreviewResponse(page, async () => {
+  const sessionsBefore = await api<SessionOut[]>('GET', '/chat/sessions')
+  const firstPreview = await capturePreviewResponse(page, async () => {
     await previewButton.click()
   })
+  expect(firstPreview.preview.course_id).toBe(course.id)
+  expect(firstPreview.preview.mode).toBe('fresh')
+  expect(firstPreview.preview.node_id).toBe(rootId)
+  await expect(composer.getByRole('alert')).toHaveCount(0)
   await expect(
     composer.getByText('Approval covers excerpt retention only', { exact: false }),
   ).toBeVisible()
   await expect(
     composer.getByRole('button', { name: 'Approve & send' }),
   ).toBeEnabled()
-  await assertApprovalTokenNotExposed(page, token)
+  await assertApprovalTokenNotExposed(page, firstPreview.token)
   await assertTextAbsentFromUrlAndStorage(page, phrase)
+  const sessionsAfterPreview = await api<SessionOut[]>('GET', '/chat/sessions')
+  expect(sessionsAfterPreview.length).toBe(sessionsBefore.length + 1)
+  expect(
+    sessionsAfterPreview.find(
+      (session) => session.id === firstPreview.preview.chat_session_id,
+    ),
+  ).toMatchObject({ course_id: course.id, node_id: rootId })
+
+  const rePreview = await capturePreviewResponse(page, async () => {
+    await composer.getByRole('button', { name: 'Preview again' }).click()
+  })
+  expect(rePreview.preview.chat_session_id).toBe(
+    firstPreview.preview.chat_session_id,
+  )
+  expect(rePreview.preview.node_id).toBe(rootId)
+  const sessionsAfterRePreview = await api<SessionOut[]>(
+    'GET',
+    '/chat/sessions',
+  )
+  expect(sessionsAfterRePreview.length).toBe(sessionsBefore.length + 1)
+  const { token, preview } = rePreview
+  await assertApprovalTokenNotExposed(page, token)
 
   const sendPromise = page.waitForResponse(
     (response) =>
@@ -142,6 +159,7 @@ test('S2 — Find theory previews a deterministic FTS passage and sends a ground
   await seedProvider()
   await ensureDeterministicFtsProfile()
   const course = await createCourse('Synthetic Theory Course')
+  const rootId = await courseRootId(course.id)
   const phrase =
     'The synthetic Kepler second law sweeps equal areas in equal times.'
   const material = await createReadyMaterial(
@@ -150,12 +168,7 @@ test('S2 — Find theory previews a deterministic FTS passage and sends a ground
     `# Synthetic theory notes\n\n${phrase} The synthetic theory foundation passage explains the area law.\n`,
     phrase,
   )
-  const topic = await assignMaterialToTopic(
-    course.id,
-    material.id,
-    'Synthetic Theory Topic',
-  )
-  await openMaterialDetail(page, material.id, topic.title)
+  await openMaterialDetail(page, material.id)
 
   const menu = page.getByRole('menu', { name: 'Selection actions' })
   await selectAllMaterialTextViaKeyboard(page)
@@ -175,6 +188,10 @@ test('S2 — Find theory previews a deterministic FTS passage and sends a ground
   const { token, preview } = await capturePreviewResponse(page, async () => {
     await composer.getByRole('button', { name: 'Preview', exact: true }).click()
   })
+  expect(preview.course_id).toBe(course.id)
+  expect(preview.mode).toBe('fresh')
+  expect(preview.node_id).toBe(rootId)
+  await expect(composer.getByRole('alert')).toHaveCount(0)
   expect(preview.intent).toBe('theory')
   expect(preview.theory?.retrieval_status).toBe('ok')
   expect(preview.theory?.passages.length ?? 0).toBeGreaterThanOrEqual(1)
@@ -260,11 +277,6 @@ test('S3 — manual card and quote-into-note save provenance without a provider 
     `# Synthetic manual notes\n\n${phrase}\n`,
     phrase,
   )
-  const topic = await assignMaterialToTopic(
-    course.id,
-    material.id,
-    'Synthetic Manual Topic',
-  )
   const sessionsBefore = await api<unknown[]>('GET', '/chat/sessions')
   const providerCallsBefore = await mockProviderStats()
   const providerRequests: string[] = []
@@ -279,7 +291,7 @@ test('S3 — manual card and quote-into-note save provenance without a provider 
     }
   })
 
-  await openMaterialDetail(page, material.id, topic.title)
+  await openMaterialDetail(page, material.id)
   const menu = page.getByRole('menu', { name: 'Selection actions' })
   await selectAllMaterialTextViaKeyboard(page)
   await menu.getByRole('menuitem', { name: 'Make card' }).click()
@@ -334,7 +346,7 @@ test('S3 — manual card and quote-into-note save provenance without a provider 
   await cardInspector.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(cardInspector).toHaveCount(0)
 
-  await openMaterialDetail(page, material.id, topic.title)
+  await openMaterialDetail(page, material.id)
   const quoteMenu = page.getByRole('menu', { name: 'Selection actions' })
   await selectAllMaterialTextViaKeyboard(page)
   await quoteMenu.getByRole('menuitem', { name: 'Quote into note' }).click()

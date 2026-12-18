@@ -23,6 +23,7 @@ import {
   failClosedEvidenceCaches,
   resolveEvidenceVersion,
   retentionRank,
+  sanitizeFailClosedEvidence,
   syncEvidenceRetentionCaches,
 } from '@/lib/evidenceCache'
 import {
@@ -301,7 +302,10 @@ export function EvidenceInspectorDialog({
   const fullAllowed = evidence.retention === 'excerpt'
   const full = useQuery({
     queryKey: ['evidence', evidence.id],
-    queryFn: ({ signal }) => getEvidence(evidence.id, { signal }),
+    queryFn: async ({ signal }) => {
+      const data = await getEvidence(evidence.id, { signal })
+      return sanitizeFailClosedEvidence(queryClient, data)
+    },
     enabled: loadFull && fullAllowed,
     retry: false,
   })

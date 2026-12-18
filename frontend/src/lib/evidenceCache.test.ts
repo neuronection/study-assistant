@@ -8,6 +8,7 @@ import {
   resolveEvidenceVersion,
   retentionRank,
   sanitizeFailClosedChatMessages,
+  sanitizeFailClosedEvidence,
   sanitizeFailClosedEvidenceLinks,
   syncEvidenceRetentionCaches,
 } from './evidenceCache'
@@ -268,5 +269,112 @@ describe('evidenceCache', () => {
       quote: null,
     })
     expect(JSON.stringify(note)).not.toContain('A limit describes behavior near a point.')
+  })
+
+  test('single-row sanitizer applies fail-closed override and respects rank and other client', async () => {
+    const client = new QueryClient()
+    const otherClient = new QueryClient()
+    const raw = evidence({
+      id: 'ev-one',
+      quote: 'RAW_FULL_QUOTE',
+      quote_truncated: false,
+      quote_bytes: 15,
+      locator: { coordinate_space: 'chunk', chunk_id: 'chunk-raw' },
+    })
+    const unrelated = evidence({
+      id: 'ev-unrelated',
+      safe_label: 'Unrelated source',
+      quote: 'UNRELATED_QUOTE',
+      quote_bytes: 16,
+    })
+
+    expect(sanitizeFailClosedEvidence(client, raw)).toBe(raw)
+    expect(sanitizeFailClosedEvidence(client, null)).toBeNull()
+
+    await failClosedEvidenceCaches(client, 'ev-one')
+    const nullOverride = sanitizeFailClosedEvidence(client, raw)
+    expect(nullOverride).toMatchObject({
+      id: 'ev-one',
+      safe_label: 'Limits chapter',
+      retention: 'excerpt',
+      quote: null,
+      quote_truncated: false,
+      quote_bytes: 0,
+      locator: null,
+      verification_state: null,
+    })
+    expect(JSON.stringify(nullOverride)).not.toContain('RAW_FULL_QUOTE')
+    expect(JSON.stringify(nullOverride)).not.toContain('chunk-raw')
+    expect(sanitizeFailClosedEvidence(client, unrelated)).toBe(unrelated)
+    expect(sanitizeFailClosedEvidence(otherClient, raw)).toBe(raw)
+
+    const rankClient = new QueryClient()
+    const rankOtherClient = new QueryClient()
+    const redactedOverride = evidence({
+      id: 'ev-rank',
+      retention: 'redacted',
+      quote: null,
+      quote_truncated: false,
+      quote_bytes: 0,
+      locator: null,
+      verification_state: null,
+    })
+    await failClosedEvidenceCaches(rankClient, 'ev-rank', redactedOverride)
+    const rankIncomingExcerpt = evidence({
+      id: 'ev-rank',
+      quote: 'RANK_INCOMING_QUOTE',
+      locator: { coordinate_space: 'chunk', chunk_id: 'chunk-rank' },
+    })
+    const rankResolved = sanitizeFailClosedEvidence(
+      rankClient,
+      rankIncomingExcerpt,
+    )
+    expect(rankResolved).toMatchObject({
+      id: 'ev-rank',
+      retention: 'redacted',
+      quote: null,
+      locator: null,
+      verification_state: null,
+    })
+
+    const excerptOverride = evidence({
+      id: 'ev-rank-other',
+      retention: 'excerpt',
+      quote: null,
+      quote_truncated: false,
+      quote_bytes: 0,
+      locator: null,
+      verification_state: null,
+    })
+    await failClosedEvidenceCaches(
+      rankOtherClient,
+      'ev-rank-other',
+      excerptOverride,
+    )
+    const higherRankIncoming = evidence({
+      id: 'ev-rank-other',
+      retention: 'reference_only',
+      quote: 'HIGHER_RANK_QUOTE',
+      quote_truncated: false,
+      quote_bytes: 17,
+      locator: { coordinate_space: 'chunk', chunk_id: 'chunk-higher' },
+    })
+    const higherRankResolved = sanitizeFailClosedEvidence(
+      rankOtherClient,
+      higherRankIncoming,
+    )
+    expect(higherRankResolved).toMatchObject({
+      id: 'ev-rank-other',
+      retention: 'reference_only',
+      quote: null,
+      quote_truncated: false,
+      quote_bytes: 0,
+      locator: null,
+      verification_state: null,
+    })
+    expect(JSON.stringify(higherRankResolved)).not.toContain(
+      'HIGHER_RANK_QUOTE',
+    )
+    expect(JSON.stringify(higherRankResolved)).not.toContain('chunk-higher')
   })
 })

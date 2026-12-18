@@ -33,6 +33,7 @@ export interface SessionOut {
   id: string
   public_id: string
   course_id: string | null
+  node_id?: string | null
 }
 
 export interface EvidenceOut {
@@ -65,6 +66,7 @@ export interface TheoryPreviewOut {
   approval_token: string | null
   chat_session_id: string
   course_id: string | null
+  node_id: string | null
   intent: string
   mode: string
   provider: { available: boolean }
@@ -141,33 +143,7 @@ export async function createCourse(title: string): Promise<CourseOut> {
   return api<CourseOut>('POST', '/courses', { title })
 }
 
-/**
- * Fixture workaround for a deferred product follow-up (H2-B m1): materials
- * uploaded to a course with `node_id: null` stay at the course root/unassigned,
- * and a fresh chat session created with `node_id: null` does not echo a
- * matching root node in its session context.
- *
- * Reproducible mismatch (synthetic, local backend):
- *   1. `POST /api/v1/materials/text {course_id, filename, content}` (no
- *      `node_id`) and wait until material `status === "ready"`.
- *   2. `POST /api/v1/chat/sessions {course_id, node_id: null, title}`.
- *   3. Open `/library/<materialId>`, select text, Ask about this, Preview.
- * Expected: the fresh session/preview echoes the course root node context for
- * the root/unassigned material (tree root node id; see
- * `assignMaterialToTopic` lookup below) and selection-only preview succeeds.
- * Actual: the session/preview `node_id` echo is null/mismatched against the
- * course root node, so the root/unassigned selection path cannot be grounded
- * reliably in a fresh session.
- * Workaround here: create a child topic node
- * (`POST /courses/{id}/nodes {parent_id: root}` + `POST /nodes/{id}/materials`)
- * and assert the material shows `Assigned: <topic>`; the root/unassigned path
- * remains uncovered until product resolves the echo mismatch.
- */
-export async function assignMaterialToTopic(
-  courseId: string,
-  materialId: string,
-  title: string,
-): Promise<{ nodeId: string; title: string }> {
+export async function courseRootId(courseId: string): Promise<string> {
   const tree = await api<Array<{ id: string; is_root?: boolean }>>(
     'GET',
     `/courses/${courseId}/tree`,
@@ -176,16 +152,22 @@ export async function assignMaterialToTopic(
   if (!root) {
     throw new Error(`course ${courseId} has no root node`)
   }
-  const node = await api<{ id: string; title: string }>(
-    'POST',
-    `/courses/${courseId}/nodes`,
-    { course_id: courseId, parent_id: root.id, title },
+  return root.id
+}
+
+export async function assertMaterialUnassigned(
+  page: Page,
+  materialId: string,
+): Promise<void> {
+  const links = await api<Array<{ node_id: string; is_course_level: boolean }>>(
+    'GET',
+    `/materials/${materialId}/links`,
   )
-  await api('POST', `/nodes/${node.id}/materials`, {
-    material_id: materialId,
-    rationale: 'synthetic e2e topic assignment',
-  })
-  return { nodeId: node.id, title: node.title }
+  expect(
+    links,
+    'root/unassigned fixture must not be linked to a child topic',
+  ).toEqual([])
+  await expect(page.getByText(/^Assigned:/)).toHaveCount(0)
 }
 
 export async function createReadyMaterial(
@@ -362,7 +344,6 @@ export async function createGroundedNoteEvidence(
 export async function openMaterialDetail(
   page: Page,
   materialId: string,
-  assignedNodeTitle?: string,
 ): Promise<void> {
   await page.goto(`${baseUrl()}/library/${materialId}`)
   await expect(
@@ -371,13 +352,7 @@ export async function openMaterialDetail(
   await expect(
     page.getByRole('button', { name: 'Select with keyboard' }),
   ).toBeVisible()
-  if (assignedNodeTitle !== undefined) {
-    await expect(
-      page
-        .getByText(new RegExp(`Assigned:.*${assignedNodeTitle}`))
-        .first(),
-    ).toBeVisible({ timeout: 30_000 })
-  }
+  await assertMaterialUnassigned(page, materialId)
 }
 
 /**
