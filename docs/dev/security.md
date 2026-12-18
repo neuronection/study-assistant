@@ -637,6 +637,169 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   no-store success/errors). Sensitive values are never written to ledger rows
   or logs.
 
+## Source revisions, projectors and source-aware selections (plan 118)
+
+- **Untrusted source inputs and non-claims.** All material bytes and notebook
+  JSON are untrusted. Study never executes user code or notebook cells and does
+  no `eval`/`exec`/import/bytecode compile, formula/HTML/SVG/Markdown/remote
+  loading, or kernel/LSP work; Python enrichment is `ast.parse` only, off the
+  event loop (syntax errors still yield a readable unit with no symbols).
+  Notebook outputs, attachments, metadata, `execution_count`, active content
+  and preserved cell ids are ignored and never returned to the API/UI or
+  written into extraction/chunks/FTS/chat/export/`source_units.text`; markdown
+  cells render as plain text. `source_units.text` stores only canonical
+  source-only UTF-8 unit/cell text (code bytes with at most one leading UTF-8
+  BOM stripped and CRLF/CR/LF preserved; notebook cell `source` strings joined
+  with `""`) bounded by the caps, with `byte_length`, unit-level
+  `source_digest`, 0-based byte `line_starts`/`line_count` and typed
+  `enrichment` (bounded `.py` symbols, notebook `cell_count` manifest). Reads
+  treat stored units as untrusted, validate digest/byte length/line index/
+  ordinals/unit kinds/manifest, and deterministically re-project missing or
+  tampered units from the retained original blob under the same bounded path.
+  Non-claims: no execution/kernel/LSP, no notebook output or error opt-in, no
+  cell deltas, no Desktop intake, remote MCP, repo/git, multi-file sources or
+  automatic relinking; **Open in VS Code**/**Open in Jupyter** are disabled
+  local-only actions with honest copy and no integration implication.
+- **Flags, ownership and route rules.** `SA_SOURCE_CODE_ENABLED` and
+  `SA_SOURCE_NOTEBOOK_ENABLED` default **false** and independently gate upload,
+  accepted suffix listing, source-sync creation, reingest, the in-flight ingest
+  job, `/source` reads, source-selection preview/manual/chat-consume and source
+  anchors. While false: the format's suffixes are omitted from
+  `/materials/accepted`; upload/reingest return 503 `feature_disabled` before
+  any blob/material/revision is created (no filename echo); source-sync skips
+  disabled files (explicit ingest refuses) without creating a material/revision;
+  an in-flight ingest job exits without extraction/chunks/FTS and leaves
+  `status=pending` (never `failed`, retryable after enablement); `/source`,
+  selection/anchor/chat source paths refuse 503 `feature_disabled` only after
+  hidden ownership resolution, so malformed/foreign/unknown ids remain hidden
+  404. `GET /api/v1/materials/{id}/source` and
+  `/source/units/{unit_key}` set `Cache-Control: no-store` and
+  `Pragma: no-cache` on success and structured `{code,message,request_id}`
+  errors, use hidden 404 `material_not_found`/`source_not_found` for
+  malformed/foreign/non-source/unknown-unit requests, never echo input or
+  paths/filenames/URLs/logs/source bytes/locators/preserved cell ids, and bound
+  cursor/limit/start/count/slice/selection values (empty EOF slice returns
+  `text:""`, `eof:true`, `locator:null`; empty selections are rejected). Unit
+  keys are snapshot-local deterministic ordinals `cell-{ordinal:04d}`
+  (`cell-0000`…), never preserved notebook cell ids: literal `cell-0001`,
+  duplicate, missing or invalid ids remain collision-free and user ids never
+  reach URLs, logs, labels, locator chips or the DOM. `source_digest` is
+  unit-level only (range-invariant), never a selection digest. The original
+  whole notebook file (including outputs/attachments/metadata) stays in the
+  content-addressed blob store, backups and course-export `blobs/` by design;
+  local stripping does not exist yet, and the whole-file disclosure is shown
+  before upload (`notebook_whole_file_upload` response warning; confirm before
+  upload, Cancel stops) and omitted when the flag is disabled.
+- **Source-selection evidence, locator v2 and retention.** `source_selection`
+  is strict (`extra="forbid"`; `material_id`, `revision_id`, `unit_key`,
+  `start_byte`, `end_byte` only — client quote/label/locator/digest/path is
+  rejected) and is server-resolved for preview, manual `POST /api/v1/evidence`
+  and chat approval send. Resolution enforces ownership, enabled format,
+  current revision (`409 source_revision_stale`), unit/range UTF-8 and CRLF
+  boundaries (`422 invalid_source_range`), the 65,536-byte selection/slice cap
+  (`413 evidence_too_large`), refusal/conflict typing, `validate_evidence_text`
+  and bounded deterministic safe labels (`filename:line` or
+  `filename#cell-NNNN`, fallback `material`, ≤300 chars). Locator schema v2
+  carries `coordinate_space:"source"`, format, revision id/key, unit key/kind,
+  unit-level `source_digest`, start/end byte and UTF-16 offsets, line/column
+  fields and the half-open coordinate rule: lines 1-based, columns 0-based
+  UTF-16 code units excluding the terminator, `line_end` the exclusive line
+  after the last selected line (`line_start + 1` for one line), `column_end`
+  on `line_end - 1`, `\r\n` one terminator that no range may split, and
+  offsets relative to `source_units.text`. New source evidence/anchors always
+  write v2; an approval binds canonical selection fields plus resolved
+  quote/digest/locator and revalidates revision/range/digest/MAC at consume,
+  and chat send creates the evidence row and links `sel`. v2 source-selection
+  turns validate via snapshot + MAC/revision without requiring `chunk_id`
+  (v1 theory passages keep their chunk validator). Retention is excerpt-only
+  for the selection MAC: `excerpt` stores quote + locator v2 +
+  `quote_mac`/`mac_key_version`; `reference_only` keeps the unit-level locator
+  with `quote IS NULL` and **no** MAC/key version; `redacted` clears
+  quote/locator/MAC/key version. Clearing applies to active stored fields only
+  (backups/exports/trash snapshots/independent copies are not erased; no
+  whole-system erasure claim). Legacy v1 locators (`chunk`/`extraction` space)
+  are read unchanged through `LegacyLocatorAdapter` with an explicit prior
+  flag, never reinterpreted as source bytes; v2 jump logic branches on version
+  and uses the source helper, stale chips apply only to v2 source locators and
+  there is no automatic relink.
+- **Source anchors.** `POST /api/v1/materials/{id}/anchors` source kinds
+  (`code_range`/`cell_range`) use strict `SourceAnchorCreateIn` (anchor kind,
+  revision, unit, byte range, color, note only; client quote/payload/digest/
+  MAC forbidden for owned material), are server-resolved exactly like
+  evidence (no `find_quote`), store the keyed selection `quote_mac`/
+  `mac_key_version` in the new `document_anchors` columns under the sealed
+  `evidence:quote-mac:<version>` ring, and verify read-only fail-closed
+  (active/previous ring; missing, unknown, unreadable or mismatched
+  revision/unit/range/quote/payload/MAC → 409 `anchor_integrity_invalid`).
+  Anchors have **no `safe_label` field or validator** (only quote text is
+  validated); PATCH rejects any payload change with 422
+  `anchor_payload_immutable` and updates only color/note; `AnchorOut`, list,
+  get and PATCH responses never serialize the MAC columns. Legacy non-source
+  anchors keep nullable MAC columns unchanged and `reanchor_material` touches
+  only text/PDF anchors.
+- **Notebook worker isolation and honest limits.** The notebook v4 projector
+  runs strict stdlib JSON parsing in an embedded worker executed as
+  `sys.executable -I -B -c NOTEBOOK_WORKER_SOURCE` (no child script path;
+  packaging test) with explicit `stdin`/`stdout`/`stderr=PIPE`, `text=False`,
+  scrubbed env allowlist, temp cwd, `close_fds`, `start_new_session` where
+  available, no parent `preexec_fn` (unsafe in the threaded server) and
+  source-bytes-only stdin. The child sets its own POSIX `RLIMIT_AS`/
+  `RLIMIT_CPU` at startup where available (Linux CI tested; Windows/macOS
+  rlimit enforcement is not claimed). Validation order: pre-parse file size,
+  iterative depth pre-scan (`SOURCE_JSON_MAX_DEPTH`), duplicate-key/nonfinite
+  rejection, top-level object + `nbformat == 4`, ≤500 cells, allowed
+  `code|markdown|raw`, string/list `source` joined with `""`, per-cell and
+  projected caps, deterministic character classes (NUL →
+  `binary_or_undecodable`; other Cc except `\t`/`\n`/`\r`, bidi/invisible/lone
+  surrogates → `unsafe_text`). Stdout is read with a bounded loop capped at
+  `NOTEBOOK_WORKER_STDOUT_MAX_BYTES + 1` (derived as 2× projected cap +
+  per-unit framing + protocol header, covering worst-case JSON escaping and
+  non-ASCII with `ensure_ascii=False`), decoded strict UTF-8; stderr is
+  bounded/discarded and never logged. Timeout, over-cap, exception and
+  cancellation kill and reap the process group (`SIGKILL` + `proc.kill`
+  fallback), close pipes and never persist partial units; a shared projection
+  gate bounds lazy route and ingest spawns at global 2 / per-profile 1, and a
+  cancelled task holds its permit until the child is killed and reaped (busy
+  ingest defers to `status=pending`; busy route returns retryable 503
+  `projection_busy`). Caps: code 512 KiB, notebook 16 MiB / 500 cells /
+  256 KiB per cell / 1 MiB projected, 100,000 line-index entries, 500 Python
+  symbols, 65,536-byte slice/selection, 200-unit pages, depth 64, wall 10 s /
+  CPU 5 s / memory 256 MiB. **Honest caveat:** isolation is process-grade; the
+  shared process baseline does not kernel-deny network and the worker contains
+  no network/socket code. The AST symbol outline UI is trimmed per plan 118 §2
+  (parse-only enrichment remains in the API/unit descriptor).
+- **Whole-file blob, leak-marker scans and backup sentinel note.** Synthetic
+  leak-marker tests plant output/attachment/active-HTML/remote-URL/metadata/
+  `execution_count`/preserved-cell-id markers in `.ipynb` fixtures and assert
+  absence from extraction, chunks, FTS/search, chat/preview, `source_units.text`,
+  database dumps, course-export metadata and DOM/ARIA/storage/artifacts. The
+  original blob and backup/export `blobs/` member retain the whole-file bytes,
+  so the same scan intentionally finds the output marker in `blobs/` (positive
+  control) while `source_units.text` and DB dumps stay marker-free; this is
+  disclosed, not claimed as exclusion. Restored/backed-up units never gain
+  outputs/attachments because projections are source-only. Retention/evidence
+  deletion does not erase the stored original material, backups, exports,
+  trash snapshots or independent copies.
+- **Trash/restore and backup preservation.** Material trash snapshots include
+  `source_revisions`, `source_units` (text, byte length, line starts,
+  enrichment), `document_anchors` (with `quote_mac`/`mac_key_version`) and
+  material/anchor-linked `study_evidence` rows (deduped with link rows);
+  restore re-attaches `material_id`/`revision_id`/`anchor_id` pins without
+  touching quote/locator/MAC, reinserts missing evidence, validates
+  profile ownership and rejects cross-profile rows. Source-bearing snapshots
+  restore as a new material (bypass content-hash dedup/merge) so anchors and
+  pins are not silently lost; legacy snapshots without source tables restore
+  as before with explicit accepted loss (evidence `revision_id`/`anchor_id`
+  stay NULL/unresolved, old anchors absent, lazy `ensure_current_revision`
+  creates a new revision, never silently re-pinning). Backups are full
+  SQLite/PostgreSQL snapshots plus blobs and therefore include both new tables
+  (source-only `source_units.text`) and anchor MAC columns; restored units are
+  treated as untrusted and integrity-validated/lazily re-projected
+  deterministically when missing or tampered. PostgreSQL source
+  migration/trash/backup twins skip locally when `SA_TEST_DATABASE_URL` is
+  unset (a local skip is not a pass) and CI `postgres-gated` execution is
+  required evidence.
+
 ## The AI trust boundary
 
 Model output is **untrusted input**. The rules:

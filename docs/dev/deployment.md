@@ -334,6 +334,8 @@ disable it:
 SA_EVIDENCE_APPROVAL_STORE=disabled   # volatile (default) | disabled
 SA_EVIDENCE_SELECTION_ENABLED=true    # false gates preview/fresh/approval sends
 SA_EVIDENCE_THEORY_ENABLED=true       # false gates Find-theory
+SA_SOURCE_CODE_ENABLED=false          # default false; code source format stays off
+SA_SOURCE_NOTEBOOK_ENABLED=false      # default false; .ipynb source format stays off
 ```
 
 When a gate is off, `POST /api/v1/evidence/preview` and fresh/theory/approval
@@ -384,6 +386,57 @@ legacy sanitized lists with request id, no echo and `Cache-Control: no-store`.
 profile-scoped, no-store provenance reads (hidden 404 for
 malformed/foreign/unknown owners) sharing the 4 KiB quote-preview public link
 shape and never exposing MAC fields.
+
+### Source format flags, staged rollout and rollback (plan 118)
+
+Code and notebook source projection ships dark: both format flags default
+**false** and independently gate upload, accepted suffixes, source-sync
+creation, reingest, in-flight ingest, `/source` reads and source
+selection/anchor/chat-consume paths:
+
+```bash
+SA_SOURCE_CODE_ENABLED=false          # default false; code materials stay off
+SA_SOURCE_NOTEBOOK_ENABLED=false      # default false; .ipynb stays off
+```
+
+While a format flag is false, its suffixes are omitted from
+`GET /api/v1/materials/accepted`; upload and reingest return 503
+`feature_disabled` before storing a blob/material/revision; source-sync skips
+disabled files (explicit `ingest_file` refuses) without creating a
+material/revision; an in-flight ingest job exits without extraction/chunks/FTS
+and leaves `status=pending` (never `failed`, retryable after enablement);
+`/source`, source-selection preview/manual/chat-approval and source anchors
+return 503 `feature_disabled` after hidden ownership 404 resolution; existing
+stored materials remain listed with the honest disabled UI state. Ownership is
+resolved first so malformed/foreign ids remain hidden 404.
+
+Staged enablement (plan 118 §10): (1) all lanes merged with flags false — done;
+(2) the plan-115 §4 privacy + accessibility review witness is recorded in
+[`STATUS.md`](../STATUS.md) with linked axe/keyboard/Playwright/leak-marker
+evidence **and owner re-sign remains required before any flip**; (3) enable
+`SA_SOURCE_CODE_ENABLED=true` for a stage, verify post-merge gates, then enable
+`SA_SOURCE_NOTEBOOK_ENABLED=true`. Each flag independently gates its format;
+existing materials, notes, review and readable excerpts remain available.
+Rollback in order: disable the flag(s), downgrade the UI, then run
+`alembic downgrade 0050_operation_ledger_expires_at` (drops the evidence
+revision FK while keeping `ix_study_evidence_revision_id`, maps `code`/
+`notebook` materials to `kind='txt'`/`status='missing'`, deletes source-kind
+anchors before restoring narrowed CHECKs, drops anchor MAC columns, drops
+`source_units` then `source_revisions`; v2 evidence rows/quotes stay readable
+but v2 locators remain unresolved; no bulk reprocess). Back up before
+downgrade; restore requires matching schema/version. Backups are full
+SQLite/PostgreSQL snapshots plus blobs and include `source_revisions`,
+`source_units` (source-only text), anchor MAC columns and existing evidence;
+material trash snapshots include the same source tables and material/anchor-
+linked evidence pins (source-bearing restores create a new material instead of
+content-hash dedup; legacy snapshots without source rows accept loss with pins
+NULL and a new lazy revision). The whole notebook original file (including
+outputs/attachments) stays in blob storage/backups and export `blobs/` by
+design; only projections hide outputs. PostgreSQL source migration/trash/backup
+twins are module-gated on `SA_TEST_DATABASE_URL` and skip locally (a skip is
+not a pass); CI `postgres-gated` is required evidence. Notebook parsing runs in
+a bounded child process with process-grade isolation only (no kernel network
+deny); see [security.md](security.md).
 
 ### Evidence ledger, MAC keys and trash operations (plan 116)
 
