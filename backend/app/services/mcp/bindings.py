@@ -36,17 +36,21 @@ from ...core.vocab import (
     McpScope,
 )
 from ...domain.models import (
+    AuthSession,
     McpAudit,
     McpBinding,
     McpEpoch,
     McpGrant,
     McpPairingCode,
+    McpPayload,
+    McpReceipt,
     McpReplay,
     McpRevocation,
     Profile,
     User,
 )
 from ...domain.payloads import McpAuditDetails
+from .tool_registry import STUDY_TOOL_ALLOWLIST
 
 SESSION = sessionmaker[Session]
 EPOCH_KEY = "current"
@@ -59,6 +63,14 @@ MAX_ALLOWLIST_ITEMS = 100
 MAX_SCOPES = 3
 H0_ENABLED_SCOPES = frozenset({McpScope.READ.value})
 CLOSED_SCOPES = frozenset(member.value for member in McpScope)
+_AUDIT_TOOLS = frozenset(STUDY_TOOL_ALLOWLIST) | frozenset(
+    {
+        "mcp.pairing.issue",
+        "mcp.pairing.exchange",
+        "mcp.binding.rotate",
+        "mcp.binding.revoke",
+    }
+)
 
 _SAFE_REF_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _SAFE_THUMBPRINT_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
@@ -125,6 +137,7 @@ class ResolvedBinding:
     expires_at: datetime
     epoch: int
     legacy_local_only: bool  # gate-allow: legacy
+    token_hash: str = ""
 
 
 @dataclass(frozen=True)
@@ -185,8 +198,6 @@ def _write_marker_file(data_dir: Path, *, marker: str, epoch: int) -> None:
     finally:
         os.close(fd)
     os.replace(tmp, path)
-    with os.scandir(path.parent):
-        pass
 
 
 def _new_marker() -> str:
@@ -224,6 +235,15 @@ def _revoke_all_artifacts(
     session.execute(update(McpGrant).where(McpGrant.revoked_at.is_(None)).values(revoked_at=now))
     session.execute(delete(McpReplay))
     session.execute(delete(McpPairingCode))
+    session.execute(delete(McpReceipt))
+    session.execute(delete(McpPayload))
+    # A restore/epoch bump also ends every restored auth session/refresh
+    # family: revoke live families and bump token versions so old session
+    # access/refresh tokens cannot be replayed after the swap.
+    session.execute(
+        update(AuthSession).where(AuthSession.revoked_at.is_(None)).values(revoked_at=now)
+    )
+    session.execute(update(User).values(token_version=User.token_version + 1))
     _record_revocation(
         session,
         McpRevocationKind.EPOCH,
@@ -270,34 +290,51 @@ def ensure_epoch_ready(
             if row is None:
                 if not initialize_if_missing:
                     raise McpEpochNotReady("mcp epoch store is not initialized")
+                # Missing epoch row is treated as an unknown/restored store
+                # whenever any MCP artifact or deployment marker survives:
+                # revoke every pre-existing artifact and bump beyond any
+                # surviving binding/marker epoch before serving. A truly fresh
+                # install (no artifacts/marker) initializes epoch 1.
+                has_artifacts = any(
+                    session.scalars(select(model.id).limit(1)).first() is not None
+                    for model in (
+                        McpBinding,
+                        McpPairingCode,
+                        McpReplay,
+                        McpReceipt,
+                        McpPayload,
+                    )
+                )
+                existing_epochs = [
+                    int(value)
+                    for value in session.scalars(select(McpBinding.epoch))
+                    if value is not None
+                ]
+                file_epoch = file_marker[1] if file_marker is not None else 0
+                prior_epoch = max([0, *existing_epochs, file_epoch])
+                needs_revoke = prior_epoch >= 1 or has_artifacts
+                initial_epoch = prior_epoch + 1 if needs_revoke else 1
                 initial_marker = _new_marker()
-                initial_epoch = 1
-                if file_marker is not None and file_marker[1] >= 1:
-                    # A deployment marker exists but the restored DB has no
-                    # epoch row: bump beyond the marker's epoch.
-                    initial_epoch = file_marker[1] + 1
-                    if also_revoke is not None:
-                        also_revoke(session)
                 row = McpEpoch(
                     key=EPOCH_KEY,
                     epoch=initial_epoch,
                     restore_marker=initial_marker,
-                    last_reason="initialize",
+                    last_reason="restore_marker_mismatch" if needs_revoke else "initialize",
                     initialized_at=current,
                     updated_at=current,
                 )
                 session.add(row)
                 session.flush()
-                if file_marker is not None:
-                    # Fresh DB with an older deployment marker: revoke any
-                    # artifacts that might exist (none on a fresh schema).
+                if needs_revoke:
                     _revoke_all_artifacts(
                         session,
-                        prior_epoch=max(1, file_marker[1]),
+                        prior_epoch=prior_epoch,
                         new_epoch=initial_epoch,
                         reason="restore_marker_mismatch",
                         now=current,
                     )
+                    if also_revoke is not None:
+                        also_revoke(session)
                 if data_dir is not None:
                     _write_marker_file(data_dir, marker=initial_marker, epoch=initial_epoch)
                 session.commit()
@@ -483,12 +520,13 @@ def record_audit(
     details: McpAuditDetails | None = None,
     now: datetime | None = None,
 ) -> McpAudit:
+    safe_tool = tool if tool in _AUDIT_TOOLS else "mcp.unknown"
     row = McpAudit(
         binding_id=binding_id,
         user_id=user_id,
         profile_id=profile_id,
         created_via=created_via.value,
-        tool=tool[:80] or "mcp.unknown",
+        tool=safe_tool[:80],
         outcome=outcome.value,
         details=details,
         created_at=_now(now),
@@ -727,6 +765,8 @@ def verify_binding_token(
     ).first()
     if grant is None or grant.revoked_at is not None:
         raise McpForbidden("forbidden_scope")
+    if grant.profile_id != binding.profile_id:
+        raise McpForbidden("forbidden_profile", code="forbidden_profile")
     if grant.expires_at is not None and _as_utc(grant.expires_at) <= current:
         raise McpForbidden("forbidden_scope")
     courses, nodes = _resolve_allowlists(binding, grant)
@@ -746,6 +786,72 @@ def verify_binding_token(
         expires_at=_as_utc(binding.expires_at),
         epoch=binding.epoch,
         legacy_local_only=bool(binding.legacy_local_only),  # gate-allow: legacy
+        token_hash=binding.token_hash,
+    )
+
+
+def recheck_binding_for_use(
+    session: Session,
+    binding: ResolvedBinding,
+    *,
+    required_scope: str,
+    now: datetime | None = None,
+) -> ResolvedBinding:
+    """Defence-in-depth recheck of the binding/grant/profile at tool use."""
+    current = _now(now)
+    row = session.get(McpBinding, binding.binding_id)
+    if row is None or row.revoked_at is not None:
+        raise McpAuthError("binding revoked")
+    if binding.token_hash and row.token_hash != binding.token_hash:
+        raise McpAuthError("binding token rotated")
+    if row.user_id != binding.user_id or row.profile_id != binding.profile_id:
+        raise McpForbidden("forbidden_profile", code="forbidden_profile")
+    if _as_utc(row.expires_at) <= current:
+        raise McpAuthError("binding expired")
+    user = session.get(User, row.user_id)
+    profile = session.get(Profile, row.profile_id)
+    if user is None or not user.is_active or profile is None or profile.user_id != row.user_id:
+        raise McpAuthError("binding owner invalid")
+    epoch_row = _current_epoch(session)
+    if row.epoch != epoch_row.epoch or binding.epoch != epoch_row.epoch:
+        raise McpAuthError("binding epoch stale")
+    if is_epoch_revoked(session, row.epoch):
+        raise McpAuthError("binding epoch revoked")
+    if is_revoked(session, McpRevocationKind.BINDING.value, row.id):
+        raise McpAuthError("binding revoked")
+    if is_revoked(session, McpRevocationKind.TOKEN.value, row.token_hash):
+        raise McpAuthError("binding token revoked")
+    if required_scope not in (row.scopes or []) or required_scope not in binding.scopes:
+        raise McpForbidden("forbidden_scope")
+    grant = session.scalars(
+        select(McpGrant)
+        .where(
+            McpGrant.binding_id == row.id,
+            McpGrant.scope == required_scope,
+        )
+        .limit(1)
+    ).first()
+    if grant is None or grant.revoked_at is not None:
+        raise McpForbidden("forbidden_scope")
+    if grant.profile_id != row.profile_id:
+        raise McpForbidden("forbidden_profile", code="forbidden_profile")
+    if grant.expires_at is not None and _as_utc(grant.expires_at) <= current:
+        raise McpForbidden("forbidden_scope")
+    courses, nodes = _resolve_allowlists(row, grant)
+    active_scopes = tuple(scope for scope in row.scopes or [] if scope in CLOSED_SCOPES)
+    return ResolvedBinding(
+        binding_id=row.id,
+        user_id=row.user_id,
+        profile_id=row.profile_id,
+        client_id=row.client_id,
+        client_kind=row.client_kind,
+        scopes=active_scopes,
+        allowed_course_ids=courses,
+        allowed_node_ids=nodes,
+        expires_at=_as_utc(row.expires_at),
+        epoch=row.epoch,
+        legacy_local_only=bool(row.legacy_local_only),  # gate-allow: legacy
+        token_hash=row.token_hash,
     )
 
 
@@ -998,10 +1104,14 @@ def revoke_all(
 
 def make_machine_verifier(
     session_factory: SESSION,
+    *,
+    readiness: Callable[[], bool] | None = None,
 ) -> Callable[..., dict[str, Any] | None]:
     """Auth-kit machine-route verifier seam: fail-closed on any error."""
 
     def verifier(*args: Any) -> dict[str, Any] | None:
+        if readiness is not None and not readiness():
+            return None
         token: str | None = None
         for arg in reversed(args):
             if isinstance(arg, str) and arg:

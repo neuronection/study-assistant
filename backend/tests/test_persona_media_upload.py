@@ -489,6 +489,12 @@ def test_asset_backup_restore_and_profile_erasure(
         files={"file": ("backup.zip", exported.content, "application/zip")},
     )
     assert restored.status_code == 200, restored.text
+    application = cast(Any, client.app)
+    cookie, csrf, profile = mint_session(application, "session@study.local")
+    client.headers["Cookie"] = cookie
+    client.headers["X-CSRF-Token"] = csrf
+    client.headers["X-Profile-Id"] = profile
+    cast(Any, client).session_cookie = cookie
     assert client.get(uploaded["url"]).status_code == 200
 
     app = client.app

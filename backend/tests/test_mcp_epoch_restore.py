@@ -6,27 +6,34 @@ import json
 import os
 import subprocess
 import sys
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 from alembic.config import Config
-from conftest import mint_binding_token
+from conftest import AnonymousTestClient, mint_binding_token
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from nx_auth.cookies import cookie_names
+from nx_auth.tokens import AuthMode, TokenKind, mint_token, sha256_hex
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from alembic import command
 from app.core.config import Settings
 from app.domain.models import (
+    AuthSession,
     McpBinding,
     McpEpoch,
     McpPairingCode,
+    McpPayload,
+    McpReceipt,
     McpReplay,
     McpRevocation,
     Profile,
+    User,
 )
 from app.main import create_app
 from app.services.mcp import bindings as binding_service
@@ -47,7 +54,16 @@ def _settings(tmp_path: Path) -> Settings:
         spa_dist=tmp_path / "no-spa",
         log_level="WARNING",
         app_env="test",
+        public_url="http://testserver",
     )
+
+
+def _quiesce_background(app: FastAPI) -> None:
+    for name in ("scans", "external_scans", "backups", "jobs"):
+        scheduler = getattr(app.state, name, None)
+        stop = getattr(scheduler, "stop", None)
+        if callable(stop):
+            stop()
 
 
 def _migrated_factory(tmp_path: Path) -> tuple[Any, Path]:
@@ -97,6 +113,20 @@ def test_initialize_bump_revokes_bindings_clears_replay_pairs_and_marks_artifact
         )
         profile = session.get(Profile, profile_id)
         assert profile is not None
+        session.add_all(
+            [
+                McpReceipt(
+                    binding_id=binding_id,
+                    receipt_hash="1" * 64,
+                    expires_at=datetime.now(UTC) + timedelta(minutes=5),
+                ),
+                McpPayload(
+                    binding_id=binding_id,
+                    payload_hash="2" * 64,
+                    expires_at=datetime.now(UTC) + timedelta(minutes=5),
+                ),
+            ]
+        )
         _pair_row, pair_code = binding_service.pair_client(
             session,
             user_id=profile.user_id,
@@ -121,6 +151,8 @@ def test_initialize_bump_revokes_bindings_clears_replay_pairs_and_marks_artifact
         assert binding is not None and binding.revoked_at is not None
         assert list(session.scalars(select(McpReplay))) == []
         assert list(session.scalars(select(McpPairingCode))) == []
+        assert list(session.scalars(select(McpReceipt))) == []
+        assert list(session.scalars(select(McpPayload))) == []
         kinds = {row.kind for row in session.scalars(select(McpRevocation))}
         assert {
             "epoch",
@@ -175,6 +207,68 @@ def test_real_backup_restore_bumps_epoch_and_rejects_old_bindings(
         token_a, binding_a = mint_binding_token(
             app, profile_id=profile_id, client_id="before-backup"
         )
+        kit = app.state.auth
+        now = datetime.now(UTC)
+        jti = str(uuid.uuid4())
+        with app.state.session_factory() as session:
+            profile = session.get(Profile, profile_id)
+            assert profile is not None
+            user = session.get(User, profile.user_id)
+            assert user is not None
+            before_token_version = user.token_version
+            family = AuthSession(
+                user_id=user.id,
+                refresh_jti_hash=sha256_hex(jti),
+                expires_at=now + timedelta(days=1),
+                absolute_expires_at=now + timedelta(days=7),
+            )
+            session.add(family)
+            session.flush()
+            family_id = family.id
+            user_id = user.id
+            refresh_token = mint_token(
+                kit.ring,
+                kit.config,
+                kind=TokenKind.REFRESH,
+                sub=user_id,
+                ver=before_token_version,
+                auth_mode=AuthMode.PASSWORD,
+                family_id=family_id,
+                jti=jti,
+            )
+            binding_row = session.get(McpBinding, binding_a)
+            assert binding_row is not None
+            session.add_all(
+                [
+                    McpReceipt(
+                        binding_id=binding_a,
+                        receipt_hash="3" * 64,
+                        expires_at=now + timedelta(minutes=5),
+                    ),
+                    McpPayload(
+                        binding_id=binding_a,
+                        payload_hash="4" * 64,
+                        expires_at=now + timedelta(minutes=5),
+                    ),
+                    McpReplay(
+                        binding_id=binding_a,
+                        jti="jti-a",
+                        epoch=binding_row.epoch,
+                        expires_at=now + timedelta(minutes=5),
+                    ),
+                ]
+            )
+            binding_service.pair_client(
+                session,
+                user_id=user_id,
+                profile_id=profile_id,
+                client_id="pre-backup-pair",
+                client_kind="harness",
+                scopes=["study.read"],
+            )
+            session.commit()
+            before_epoch = session.get(McpEpoch, "current").epoch
+        _quiesce_background(app)
         backup_bytes = build_backup(app.state.settings.db_path, app.state.blobs)
         token_b, binding_b = mint_binding_token(
             app, profile_id=profile_id, client_id="after-backup"
@@ -187,13 +281,25 @@ def test_real_backup_restore_bumps_epoch_and_rejects_old_bindings(
                 expires_at=datetime.now(UTC) + timedelta(minutes=5),
             )
             session.commit()
-            before_epoch = session.get(McpEpoch, "current").epoch
 
         restored = client.post(
             "/api/v1/backup/restore",
             files={"file": ("backup.zip", backup_bytes, "application/zip")},
         )
         assert restored.status_code == 200, restored.text
+        assert app.state.mcp_store_ready is True
+
+        # Old restored access session and refresh family are genuinely rejected.
+        assert client.get("/api/v1/auth/me").status_code == 401
+        refresh_name = cookie_names(kit.config).refresh
+        refresh_client = AnonymousTestClient(
+            app,
+            headers={
+                "Cookie": f"{refresh_name}={refresh_token}",
+                "Origin": "http://testserver",
+            },
+        )
+        assert refresh_client.post("/api/v1/auth/refresh").status_code == 401
 
         with app.state.session_factory() as session:
             epoch_row = session.get(McpEpoch, "current")
@@ -204,6 +310,14 @@ def test_real_backup_restore_bumps_epoch_and_rejects_old_bindings(
             assert session.get(McpBinding, binding_b) is None
             assert list(session.scalars(select(McpReplay))) == []
             assert list(session.scalars(select(McpPairingCode))) == []
+            assert list(session.scalars(select(McpReceipt))) == []
+            assert list(session.scalars(select(McpPayload))) == []
+            assert (
+                list(session.scalars(select(AuthSession).where(AuthSession.revoked_at.is_(None))))
+                == []
+            )
+            user = session.get(User, user_id)
+            assert user is not None and user.token_version > before_token_version
             kinds = {row.kind for row in session.scalars(select(McpRevocation))}
             assert {"epoch", "family", "receipt", "payload"} <= kinds
             for artifact_kind in ("family", "receipt", "payload"):
@@ -258,6 +372,85 @@ def test_restore_marker_mismatch_at_lifespan_and_stdio_open(tmp_path: Path) -> N
         assert epoch_row is not None and epoch_row.epoch == 2
         binding = session.get(McpBinding, binding_id)
         assert binding is not None and binding.revoked_at is not None
+
+
+def test_missing_epoch_row_and_marker_revokes_preexisting_binding(
+    tmp_path: Path,
+) -> None:
+    app1 = create_app(_settings(tmp_path))
+    with TestClient(app1) as client:
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        token, binding_id = mint_binding_token(app1, profile_id=profile_id)
+        with app1.state.session_factory() as session:
+            row = session.get(McpEpoch, "current")
+            assert row is not None
+            session.delete(row)
+            session.commit()
+        marker_path(tmp_path).unlink()
+
+    app2 = create_app(_settings(tmp_path))
+    with TestClient(app2) as _client:
+        pass
+    with app2.state.session_factory() as session:
+        epoch_row = session.get(McpEpoch, "current")
+        assert epoch_row is not None and epoch_row.epoch == 2
+        binding = session.get(McpBinding, binding_id)
+        assert binding is not None and binding.revoked_at is not None
+        try:
+            binding_service.verify_binding_token(session, token)
+            raise AssertionError("missing-epoch initialization must revoke old bindings")
+        except binding_service.McpError as error:
+            assert error.code == "unauthorized"
+
+
+def test_backup_restore_recovery_failure_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = create_app(_settings(tmp_path))
+    with TestClient(app) as client:
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        token, _binding_id = mint_binding_token(app, profile_id=profile_id)
+        package = build_backup(app.state.settings.db_path, app.state.blobs)
+
+        def _fail_recovery(*args: Any, **kwargs: Any) -> Any:
+            raise McpStoreUnavailable("recovery injected failure")
+
+        monkeypatch.setattr("app.services.mcp.bindings.recover_after_restore", _fail_recovery)
+        failed = client.post(
+            "/api/v1/backup/restore",
+            files={"file": ("backup.zip", package, "application/zip")},
+        )
+        assert failed.status_code == 503, failed.text
+        assert failed.json()["detail"]["code"] == "mcp_restore_unavailable"
+        assert app.state.mcp_store_ready is False
+        assert app.state.auth.machine_verifier(None, token) is None
+        pair = client.post(
+            "/api/v1/me/mcp-clients/pair",
+            json={
+                "client_id": "after-failed-restore",
+                "client_kind": "harness",
+                "scopes": ["study.read"],
+            },
+        )
+        assert pair.status_code == 503, pair.text
+        loopback = AnonymousTestClient(
+            app,
+            base_url="http://127.0.0.1:8200",
+            headers={
+                "Host": "127.0.0.1:8200",
+                "Origin": "http://127.0.0.1:8200",
+            },
+            client=("127.0.0.1", 50000),
+        )
+        exchange = loopback.post(
+            "/api/v1/me/mcp-clients/exchange",
+            json={
+                "code": "any-code",
+                "client_id": "after-failed-restore",
+                "client_kind": "harness",
+            },
+        )
+        assert exchange.status_code == 503, exchange.text
 
 
 def test_recover_after_restore_force_bumps(tmp_path: Path) -> None:

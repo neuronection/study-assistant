@@ -8,24 +8,27 @@ no session authority) and returns a per-binding opaque token in JSON only.
 
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from nx_auth.deps import get_current_user
+from nx_auth.deps import auth_rate_guard, get_current_user
 from nx_auth.principal import Principal
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from ..core.vocab import McpClientKind
+from ..core.vocab import McpAuditOutcome, McpAuditVia, McpClientKind
 from ..domain.models import McpAudit, McpBinding, McpEpoch
 from ..services.mcp import bindings as binding_service
 from ..services.mcp.bindings import (
     McpError,
     McpInvalidRequest,
+    McpStoreUnavailable,
     list_audit,
     list_bindings,
+    record_audit,
 )
 from ..services.platform.profiles import (
     get_or_create_default,
@@ -172,6 +175,36 @@ def _audit_out(row: McpAudit) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
+def _require_store_ready(request: Request) -> None:
+    if not getattr(request.app.state, "mcp_store_ready", False):
+        raise McpStoreUnavailable("mcp binding store not ready")
+
+
+def _record_exchange_denial(
+    session: Session,
+    *,
+    client_id: str,
+    client_kind: str,
+    reason: str,
+) -> None:
+    """Best-effort bounded denial audit; never records code/thumbprint."""
+    try:
+        record_audit(
+            session,
+            created_via=McpAuditVia.EXCHANGE,
+            tool="mcp.pairing.exchange",
+            outcome=McpAuditOutcome.DENIED,
+            details={
+                "client_kind": client_kind,
+                "client_id_sha256": hashlib.sha256(client_id.encode("utf-8")).hexdigest(),
+                "reason": reason[:80],
+            },
+        )
+        session.commit()
+    except Exception:
+        session.rollback()
+
+
 def _resolve_pair_profile(
     request: Request,
     session: Session,
@@ -209,6 +242,7 @@ def pair_client(
     session: Session = Depends(get_session),
     x_profile_id: str | None = Header(default=None),
 ) -> JSONResponse:
+    _require_store_ready(request)
     profile_id = _resolve_pair_profile(request, session, principal, x_profile_id)
     row, code = binding_service.pair_client(
         session,
@@ -236,15 +270,41 @@ def pair_client(
 @router.post("/exchange", response_model=McpTokenOut)
 def exchange_pairing_code(
     body: McpExchangeIn,
+    request: Request,
     session: Session = Depends(get_session),
 ) -> JSONResponse:
-    binding, token = binding_service.exchange_pairing_code(
-        session,
-        code=body.code,
-        client_id=body.client_id,
-        client_kind=body.client_kind,
-        client_key_thumbprint=body.client_key_thumbprint,
-    )
+    _require_store_ready(request)
+    kit = getattr(request.app.state, "auth", None)
+    if kit is None:
+        raise McpStoreUnavailable("mcp binding store not ready")
+    try:
+        auth_rate_guard(request, kit, with_email=body.client_id)
+    except HTTPException:
+        session.rollback()
+        _record_exchange_denial(
+            session,
+            client_id=body.client_id,
+            client_kind=body.client_kind,
+            reason="rate_limited",
+        )
+        raise
+    try:
+        binding, token = binding_service.exchange_pairing_code(
+            session,
+            code=body.code,
+            client_id=body.client_id,
+            client_kind=body.client_kind,
+            client_key_thumbprint=body.client_key_thumbprint,
+        )
+    except McpError as error:
+        session.rollback()
+        _record_exchange_denial(
+            session,
+            client_id=body.client_id,
+            client_kind=body.client_kind,
+            reason=error.code,
+        )
+        raise
     session.commit()
     payload = McpTokenOut(
         binding_id=binding.id,

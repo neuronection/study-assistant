@@ -251,6 +251,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             data_dir=app.state.settings.data_dir,
             initialize_if_missing=True,
         )
+        app.state.mcp_store_ready = True
         # /ready flips green only after boot completed (plan 64 §1.4):
         # sessions, sweeps, schedulers and the checkpointer are all up.
         app.state.boot_complete = True
@@ -282,7 +283,9 @@ def create_app(
 ) -> FastAPI:
     settings = settings or get_settings()
     if settings.mcp_remote_enabled:
-        raise RuntimeError("MCP remote/OAuth is not supported in H0; keep MCP_REMOTE_ENABLED=false")
+        raise RuntimeError(
+            "MCP remote/OAuth is not supported in H0; keep SA_MCP_REMOTE_ENABLED=false"
+        )
     settings.ensure_dirs()
     setup_logging(settings.log_level)
     core_dumps_disabled = disable_core_dumps()
@@ -539,6 +542,10 @@ def create_app(
     # and handlers) so every HTTP response carries X-Request-ID.
     app.add_middleware(RequestIdMiddleware)
     app.state.boot_complete = False
+    # MCP serving stays fail-closed until lifespan ensure_epoch_ready succeeds;
+    # backup restore clears this before the DB swap and sets it only after
+    # recovery completes.
+    app.state.mcp_store_ready = False
 
     def _retrieval_alert_pass() -> dict[str, Any]:
         with app.state.session_factory() as session:

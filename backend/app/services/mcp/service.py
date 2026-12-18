@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from ...ai.parsing import blocks_to_md
@@ -40,6 +41,7 @@ from ..study.exercise_kinds import CARD_KINDS
 from .bindings import (
     McpError,
     ResolvedBinding,
+    recheck_binding_for_use,
     record_audit,
     redact_tool_args,
     verify_binding_token,
@@ -76,7 +78,13 @@ def _scoped_node(session: Session, node_id: str, profile_id: str) -> TreeNode:
 def _ensure_course_allowed(binding: ResolvedBinding | None, course: Course) -> None:
     if binding is None:
         return
-    if binding.allowed_course_ids is not None and course.id not in binding.allowed_course_ids:
+    if binding.allowed_course_ids is not None:
+        if course.id not in binding.allowed_course_ids:
+            raise ResourceError("course not found")
+        return
+    if binding.allowed_node_ids is not None:
+        # A node-only grant must not use course-scoped aggregate tools; make
+        # the course allowance explicit instead of leaking course-wide data.
         raise ResourceError("course not found")
 
 
@@ -117,6 +125,21 @@ def list_courses(
     if binding is not None and binding.allowed_course_ids is not None:
         allowed = set(binding.allowed_course_ids)
         courses = [course for course in courses if course.id in allowed]
+    if binding is not None and binding.allowed_node_ids is not None:
+        course_ids = [course.id for course in courses]
+        allowed_courses_from_nodes = (
+            set(
+                session.scalars(
+                    select(TreeNode.course_id).where(
+                        TreeNode.id.in_(binding.allowed_node_ids),
+                        TreeNode.course_id.in_(course_ids),
+                    )
+                )
+            )
+            if course_ids
+            else set()
+        )
+        courses = [course for course in courses if course.id in allowed_courses_from_nodes]
     roots = {
         root.course_id: root.id
         for root in session.scalars(
@@ -584,6 +607,8 @@ def get_node_context(
     profile = _require_profile(session, profile_id)
     node = _scoped_node(session, node_id, profile.id)
     _ensure_node_allowed(session, binding, node)
+    if binding is not None and binding.allowed_node_ids is not None and scope == "course":
+        raise ResourceError("course scope is not allowed for node-limited bindings")
     if query is not None and (not isinstance(query, str) or len(query) > 500):
         raise ResourceError("query must be at most 500 chars")
     if not isinstance(max_chunks, int) or isinstance(max_chunks, bool):
@@ -595,6 +620,11 @@ def get_node_context(
         return None
 
     resolver = ContextResolver(session, no_embed)
+    allowed_node_ids = (
+        list(binding.allowed_node_ids)
+        if binding is not None and binding.allowed_node_ids is not None
+        else None
+    )
     token = set_active_profile(profile.id)
     try:
         bundle = resolver.resolve(
@@ -604,6 +634,7 @@ def get_node_context(
                 scope=ContextScope(scope),
                 query=query,
                 max_chunks=bounded,
+                allowed_node_ids=allowed_node_ids,
             )
         )
     except (ContextError, ValueError) as error:
@@ -705,6 +736,7 @@ def execute_tool(
     """Execute one allowlisted read tool with binding bounds and audit."""
     current = now if now is not None else datetime.now(UTC)
     redacted = redact_tool_args(tool_name, args if isinstance(args, dict) else {})
+    audit_tool = tool_name if is_allowed_tool(tool_name) else "mcp.unknown"
     try:
         if not is_allowed_tool(tool_name):
             raise ResourceError("unknown tool")
@@ -712,6 +744,7 @@ def execute_tool(
         if spec.scope not in binding.scopes:
             raise ResourceError("forbidden_scope")
         cleaned = _validated_args(tool_name, args)
+        binding = recheck_binding_for_use(session, binding, required_scope=spec.scope, now=current)
         fn = _CALLABLES[tool_name]
         result = fn(session, profile_id=binding.profile_id, binding=binding, **cleaned)
     except ResourceError as error:
@@ -721,7 +754,7 @@ def execute_tool(
             user_id=binding.user_id,
             profile_id=binding.profile_id,
             created_via=created_via,
-            tool=tool_name,
+            tool=audit_tool,
             outcome=McpAuditOutcome.DENIED,
             details=redacted,
             now=current,
@@ -734,22 +767,27 @@ def execute_tool(
             user_id=binding.user_id,
             profile_id=binding.profile_id,
             created_via=created_via,
-            tool=tool_name,
+            tool=audit_tool,
             outcome=McpAuditOutcome.DENIED,
             details=redacted,
             now=current,
         )
         return {"error": error.code}
-    except Exception:
-        # Never leak raw args/content into logs or errors.
-        logger.exception("mcp_tool_failed tool=%s binding=%s", tool_name, binding.binding_id)
+    except Exception as error:
+        # Never leak raw args/content, exception text or tracebacks into logs.
+        logger.error(
+            "mcp_tool_failed tool=%s binding=%s error_class=%s",
+            audit_tool,
+            binding.binding_id,
+            type(error).__name__,
+        )
         record_audit(
             session,
             binding_id=binding.binding_id,
             user_id=binding.user_id,
             profile_id=binding.profile_id,
             created_via=created_via,
-            tool=tool_name,
+            tool=audit_tool,
             outcome=McpAuditOutcome.ERROR,
             details=redacted,
             now=current,
@@ -761,7 +799,7 @@ def execute_tool(
         user_id=binding.user_id,
         profile_id=binding.profile_id,
         created_via=created_via,
-        tool=tool_name,
+        tool=audit_tool,
         outcome=McpAuditOutcome.OK,
         details=redacted,
         now=current,
@@ -787,6 +825,8 @@ def execute_bound_tool(
         except McpError as error:
             # Fail closed; only a safe enum/code reaches the caller.
             return {"error": error.code}
+        except SQLAlchemyError:
+            return {"error": "epoch_unavailable"}
         result = execute_tool(session, binding, tool_name, args)
         session.commit()
         return result

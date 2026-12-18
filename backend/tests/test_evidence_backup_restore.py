@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import pytest
+from conftest import mint_session
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -36,7 +37,7 @@ def _app(client: TestClient) -> Any:
 def _quiesce_background(client: TestClient) -> None:
     """Stop periodic DB workers before snapshotting/swapping the live SQLite file."""
     app = _app(client)
-    for name in ("scans", "external_scans", "backups"):
+    for name in ("scans", "external_scans", "backups", "jobs"):
         scheduler = getattr(app.state, name, None)
         stop = getattr(scheduler, "stop", None)
         if callable(stop):
@@ -58,6 +59,15 @@ def _restore_backup(client: TestClient, package: bytes) -> None:
     )
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "restored"
+    # Restore revokes restored auth sessions and bumps token versions; the
+    # test client re-authenticates as the same restored user for follow-up
+    # feature assertions.
+    app = _app(client)
+    cookie, csrf, profile = mint_session(app, "session@study.local")
+    client.headers["Cookie"] = cookie
+    client.headers["X-CSRF-Token"] = csrf
+    client.headers["X-Profile-Id"] = profile
+    cast(Any, client).session_cookie = cookie
 
 
 def _rotate_mac_config(

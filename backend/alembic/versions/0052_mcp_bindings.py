@@ -183,6 +183,40 @@ def upgrade() -> None:
         op.create_index(name, "mcp_replay", columns, unique=unique)
 
     op.create_table(
+        "mcp_receipts",
+        sa.Column("id", sa.Uuid(as_uuid=False), primary_key=True),
+        sa.Column("binding_id", sa.Uuid(as_uuid=False), nullable=False),
+        sa.Column("receipt_hash", sa.String(length=64), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["binding_id"],
+            ["mcp_bindings.id"],
+            ondelete="CASCADE",
+            name="fk_mcp_receipts_binding_id",
+        ),
+        sa.CheckConstraint("receipt_hash <> ''", name="receipt_hash_nonempty"),
+    )
+    op.create_index("ix_mcp_receipts_binding", "mcp_receipts", ["binding_id"])
+
+    op.create_table(
+        "mcp_payloads",
+        sa.Column("id", sa.Uuid(as_uuid=False), primary_key=True),
+        sa.Column("binding_id", sa.Uuid(as_uuid=False), nullable=False),
+        sa.Column("payload_hash", sa.String(length=64), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["binding_id"],
+            ["mcp_bindings.id"],
+            ondelete="CASCADE",
+            name="fk_mcp_payloads_binding_id",
+        ),
+        sa.CheckConstraint("payload_hash <> ''", name="payload_hash_nonempty"),
+    )
+    op.create_index("ix_mcp_payloads_binding", "mcp_payloads", ["binding_id"])
+
+    op.create_table(
         "mcp_revocations",
         sa.Column("id", sa.Uuid(as_uuid=False), primary_key=True),
         sa.Column("kind", sa.String(length=20), nullable=False),
@@ -240,6 +274,8 @@ def downgrade() -> None:
     for table in (
         "mcp_audit",
         "mcp_revocations",
+        "mcp_payloads",
+        "mcp_receipts",
         "mcp_replay",
         "mcp_epochs",
         "mcp_pairing_codes",

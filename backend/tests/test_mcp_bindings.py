@@ -13,9 +13,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.core.config import Settings
-from app.domain.models import McpAudit, McpBinding, McpPairingCode
+from app.domain.models import McpAudit, McpBinding, McpGrant, McpPairingCode
 from app.main import create_app
 from app.services.mcp import bindings as binding_service
+from app.services.mcp import service as mcp_service
 
 
 def _profile_id(client: TestClient) -> str:
@@ -274,8 +275,11 @@ def test_descriptor_exact_session_alias_deprecated_and_no_remote(
 
     anonymous = AnonymousTestClient(app)
     assert anonymous.get("/api/v1/mcp-server/descriptor").status_code == 401
-    # Exact /instance/update-check is a session route; /config stays public.
+    # Exact /instance/update-check is a session route; /config stays public,
+    # and the legacy prefix exemption list is empty so no sibling prefix leaks.
+    assert app.state.auth.config.auth_exempt_prefixes == ()
     assert anonymous.get("/api/v1/instance/update-check").status_code == 401
+    assert anonymous.get("/api/v1/instance/config-extra").status_code == 401
     assert anonymous.get("/api/v1/instance/config").status_code == 200
 
     with caplog.at_level(logging.INFO):
@@ -305,9 +309,9 @@ def test_descriptor_exact_session_alias_deprecated_and_no_remote(
                 app_env="test",
             )
         )
-        raise AssertionError("MCP_REMOTE_ENABLED=true must fail closed in H0")
+        raise AssertionError("SA_MCP_REMOTE_ENABLED=true must fail closed in H0")
     except RuntimeError as error:
-        assert "MCP_REMOTE_ENABLED=false" in str(error)
+        assert "SA_MCP_REMOTE_ENABLED=false" in str(error)
 
 
 def test_migration_0052_upgrade_downgrade_round_trip(tmp_path: Any) -> None:
@@ -325,6 +329,8 @@ def test_migration_0052_upgrade_downgrade_round_trip(tmp_path: Any) -> None:
         "mcp_epochs",
         "mcp_grants",
         "mcp_pairing_codes",
+        "mcp_payloads",
+        "mcp_receipts",
         "mcp_replay",
         "mcp_revocations",
     }
@@ -348,6 +354,92 @@ def test_migration_0052_upgrade_downgrade_round_trip(tmp_path: Any) -> None:
         assert mcp_tables <= set(inspect(engine).get_table_names())
     finally:
         engine.dispose()
+
+
+def test_exchange_failed_attempts_audited_and_rate_limited(tmp_path: Any) -> None:
+    app = create_app(
+        Settings(
+            data_dir=tmp_path,
+            config_dir=tmp_path / "config",
+            spa_dist=tmp_path / "no-spa",
+            log_level="WARNING",
+            app_env="test",
+            ratelimit_enabled=False,
+            ratelimit_auth=1,
+        )
+    )
+    code_sentinel = "invalid-code-sentinel"
+    client_sentinel = "client-id-sentinel"
+    thumbprint = "b" * 43
+    with AnonymousTestClient(app) as _entered:
+        loopback = _loopback_client(app)
+        body = {
+            "code": code_sentinel,
+            "client_id": client_sentinel,
+            "client_kind": "harness",
+            "client_key_thumbprint": thumbprint,
+        }
+        first = loopback.post("/api/v1/me/mcp-clients/exchange", json=body)
+        assert first.status_code == 401, first.text
+        second = loopback.post("/api/v1/me/mcp-clients/exchange", json=body)
+        assert second.status_code == 429, second.text
+    with app.state.session_factory() as session:
+        rows = list(
+            session.scalars(select(McpAudit).where(McpAudit.tool == "mcp.pairing.exchange"))
+        )
+        assert any(row.outcome == "denied" and row.created_via == "exchange" for row in rows)
+        serialized = str([row.details for row in rows])
+        assert code_sentinel not in serialized
+        assert client_sentinel not in serialized
+        assert thumbprint not in serialized
+
+
+def test_grant_profile_mismatch_and_execution_recheck(client: TestClient) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = _profile_id(client)
+    other = client.post("/api/v1/profiles", json={"name": "Other profile"})
+    assert other.status_code == 201
+    other_profile_id = str(other.json()["id"])
+    token1, binding1_id = mint_binding_token(app, profile_id=profile_id)
+    with app.state.session_factory() as session:
+        grant = session.scalars(
+            select(McpGrant).where(
+                McpGrant.binding_id == binding1_id, McpGrant.scope == "study.read"
+            )
+        ).one()
+        grant.profile_id = other_profile_id
+        session.commit()
+    with app.state.session_factory() as session:
+        try:
+            binding_service.verify_binding_token(session, token1)
+            raise AssertionError("mismatched grant profile must be rejected")
+        except binding_service.McpError as error:
+            assert error.code == "forbidden_profile"
+
+    token2, binding2_id = mint_binding_token(
+        app, profile_id=profile_id, client_id="recheck-harness"
+    )
+    with app.state.session_factory() as session:
+        resolved = binding_service.verify_binding_token(session, token2)
+        grant = session.scalars(
+            select(McpGrant).where(
+                McpGrant.binding_id == binding2_id, McpGrant.scope == "study.read"
+            )
+        ).one()
+        grant.revoked_at = datetime.now(UTC)
+        session.commit()
+        denied = mcp_service.execute_tool(session, resolved, "list_courses", {})
+        assert denied == {"error": "forbidden_scope"}
+        session.commit()
+        audits = list(
+            session.scalars(
+                select(McpAudit).where(
+                    McpAudit.binding_id == binding2_id,
+                    McpAudit.outcome == "denied",
+                )
+            )
+        )
+        assert audits
 
 
 def test_machine_verifier_seam_positive_and_fail_closed(client: TestClient) -> None:

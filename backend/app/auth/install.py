@@ -45,11 +45,14 @@ from .route_rules import study_route_rules
 logger = logging.getLogger(__name__)
 
 
-def _machine_verifier(session_factory: Any) -> Any:
+def _machine_verifier(application: FastAPI, session_factory: Any) -> Any:
     """Fail-closed auth-kit machine-route seam for local binding tokens."""
     from ..services.mcp.bindings import make_machine_verifier
 
-    return make_machine_verifier(session_factory)
+    def ready() -> bool:
+        return bool(getattr(application.state, "mcp_store_ready", False))
+
+    return make_machine_verifier(session_factory, readiness=ready)
 
 
 def _settings_knob(settings: Settings, name: str) -> object | None:
@@ -158,8 +161,10 @@ def install_identity(
     auth_config = replace(
         auth_config,
         # Plan 258: only exact /instance/config is public; update-check is a
-        # session route. Route-class rules are the authority (below).
-        auth_exempt_prefixes=("/api/v1/instance/config",),
+        # session route. Route-class rules are the sole exemption authority;
+        # the prefix exemption list stays empty so no sibling prefix (e.g.
+        # /instance/config-extra) can inherit an exemption in any fallback.
+        auth_exempt_prefixes=(),
         route_rules=study_route_rules(spa_build=spa_build),
         public_origin=resolved_public_origin,
     )
@@ -217,6 +222,6 @@ def install_identity(
             "/api/v1/blobs",
             "/api/v1/personas/media/",
         ),
-        machine_verifier=_machine_verifier(session_factory),
+        machine_verifier=_machine_verifier(application, session_factory),
         owner_email="owner@local",
     )

@@ -391,6 +391,8 @@ PROFILE_SCOPE: dict[str, str] = {
     "mcp_epochs": INSTANCE,
     "mcp_grants": "binding_id → mcp_bindings → profiles/profile write scope",
     "mcp_pairing_codes": "user_id + profile_id (one-time pairing code row)",
+    "mcp_payloads": "binding_id → mcp_bindings → profiles (transient payload-hash artifacts)",
+    "mcp_receipts": "binding_id → mcp_bindings → profiles (transient receipt artifacts)",
     "mcp_replay": "binding_id → mcp_bindings → profiles (operational replay rows)",
     "mcp_revocations": "operational (instance revocation markers; ids/refs only, no content)",
     "media_segments": "profile_id",

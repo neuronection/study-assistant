@@ -237,6 +237,9 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
     approvals = getattr(request.app.state, "evidence_approvals", None)
     if approvals is not None:
         approvals.clear()
+    # Fail closed for MCP serving for the whole swap/recovery window; only a
+    # completed recovery re-enables machine verification/pairing/exchange.
+    request.app.state.mcp_store_ready = False
     request.app.state.engine.dispose()
     if target_pg is not None:
         # server mode: the dump goes through `pg_restore --clean --if-exists`
@@ -285,14 +288,30 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         seed_default_task_assignments(db)
         db.commit()
         count = db.execute(text("SELECT COUNT(*) FROM materials")).one()
-    # Plan 258 T3.1: a restore forces an MCP epoch bump/revocation before
-    # serving continues — old bindings/replay/pairing artifacts are rejected.
+    # Plan 258 T3.1: a restore forces an MCP epoch bump/revocation (and auth
+    # session/refresh invalidation) before serving continues — old bindings,
+    # replay/pairing/receipt/payload artifacts and auth refresh/session
+    # families are rejected.
     from ..services.mcp.bindings import recover_after_restore
 
-    recover_after_restore(
-        request.app.state.session_factory,
-        data_dir=settings.data_dir,
-    )
+    try:
+        recover_after_restore(
+            request.app.state.session_factory,
+            data_dir=settings.data_dir,
+        )
+    except Exception as error:
+        # Recovery failure after the DB swap must stay fail-closed: MCP
+        # verifier/pairing/exchange remain disabled until a successful boot.
+        request.app.state.mcp_store_ready = False
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "mcp_restore_unavailable",
+                "message": "restore recovery failed; restart required",
+            },
+            headers={"Cache-Control": "no-store"},
+        ) from error
+    request.app.state.mcp_store_ready = True
     if approvals is not None:
         approvals.clear()
     return {"status": "restored", "materials": int(count[0]), "blobs": len(blobs)}

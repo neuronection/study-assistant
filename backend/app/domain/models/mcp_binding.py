@@ -213,6 +213,46 @@ class McpRevocation(Base):
     )
 
 
+class McpReceipt(Base):
+    """Transient MCP receipt artifacts; cleared on restore/epoch bump."""
+
+    __tablename__ = "mcp_receipts"
+    __table_args__ = (
+        Index("ix_mcp_receipts_binding", "binding_id"),
+        CheckConstraint("receipt_hash <> ''", name="receipt_hash_nonempty"),
+    )
+
+    id: Mapped[str] = mapped_column(_UUID, primary_key=True, default=new_uuid)
+    binding_id: Mapped[str] = mapped_column(
+        _UUID, ForeignKey("mcp_bindings.id", ondelete="CASCADE"), nullable=False
+    )
+    receipt_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
+class McpPayload(Base):
+    """Transient MCP payload-hash artifacts; cleared on restore/epoch bump."""
+
+    __tablename__ = "mcp_payloads"
+    __table_args__ = (
+        Index("ix_mcp_payloads_binding", "binding_id"),
+        CheckConstraint("payload_hash <> ''", name="payload_hash_nonempty"),
+    )
+
+    id: Mapped[str] = mapped_column(_UUID, primary_key=True, default=new_uuid)
+    binding_id: Mapped[str] = mapped_column(
+        _UUID, ForeignKey("mcp_bindings.id", ondelete="CASCADE"), nullable=False
+    )
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
 class McpAudit(Base):
     """Operational redacted audit trail for MCP calls and management actions."""
 
@@ -250,6 +290,8 @@ __all__ = [
     "McpEpoch",
     "McpGrant",
     "McpPairingCode",
+    "McpPayload",
+    "McpReceipt",
     "McpReplay",
     "McpRevocation",
 ]

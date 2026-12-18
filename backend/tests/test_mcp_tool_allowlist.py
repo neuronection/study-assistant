@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any, cast
 
 import anyio
@@ -12,7 +13,7 @@ from sqlalchemy import select
 
 from app.ai.mcp_resources import RESOURCE_TOOLS, create_resource_server
 from app.core.vocab import McpAuditOutcome
-from app.domain.models import McpAudit
+from app.domain.models import McpAudit, TreeNode
 from app.services.mcp import service as mcp_service
 from app.services.mcp import tool_registry
 from app.services.mcp.bindings import verify_binding_token
@@ -113,3 +114,205 @@ def test_execute_tool_rejects_profile_arguments_and_mutation_names(
         )
         assert audits
         assert all(row.created_via == "stdio" for row in audits)
+
+
+def _wait_material_ready(client: TestClient, material_id: str) -> None:
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if client.get(f"/api/v1/materials/{material_id}").json()["material"]["status"] == "ready":
+            return
+        time.sleep(0.05)
+    raise AssertionError("material not ready before timeout")
+
+
+def _upload_linked(
+    client: TestClient, course_id: str, node_id: str, filename: str, text: str
+) -> tuple[str, str]:
+    upload = client.post(
+        "/api/v1/materials",
+        params={"course_id": course_id},
+        files={"file": (filename, text.encode("utf-8"), "text/plain")},
+    )
+    assert upload.status_code == 200, upload.text
+    material = upload.json()["material"]
+    material_id = str(material["id"])
+    _wait_material_ready(client, material_id)
+    linked = client.post(f"/api/v1/nodes/{node_id}/materials", json={"material_id": material_id})
+    assert linked.status_code in {200, 201}, linked.text
+    return material_id, str(material["title"])
+
+
+def test_node_limited_binding_filters_context_and_rejects_course_scope(
+    client: TestClient,
+) -> None:
+    app = cast(FastAPI, client.app)
+    course = client.post("/api/v1/courses", json={"title": "NodeAllow Course"})
+    assert course.status_code == 201, course.text
+    course_id = str(course.json()["id"])
+    root_id = str(client.get(f"/api/v1/courses/{course_id}/tree").json()[0]["id"])
+    allowed = client.post(
+        f"/api/v1/courses/{course_id}/nodes",
+        json={"course_id": course_id, "parent_id": root_id, "title": "ALLOWED_NODE_TITLE"},
+    )
+    assert allowed.status_code == 201, allowed.text
+    allowed_id = str(allowed.json()["id"])
+    allowed_child = client.post(
+        f"/api/v1/courses/{course_id}/nodes",
+        json={"course_id": course_id, "parent_id": allowed_id, "title": "ALLOWED_CHILD_TITLE"},
+    )
+    assert allowed_child.status_code == 201
+    allowed_child_id = str(allowed_child.json()["id"])
+    sibling = client.post(
+        f"/api/v1/courses/{course_id}/nodes",
+        json={"course_id": course_id, "parent_id": root_id, "title": "SIBLING_TITLE_SECRET"},
+    )
+    assert sibling.status_code == 201
+    sibling_id = str(sibling.json()["id"])
+    other_course = client.post("/api/v1/courses", json={"title": "OTHER_COURSE_SECRET"})
+    assert other_course.status_code == 201
+
+    allowed_material_id, allowed_material_title = _upload_linked(
+        client,
+        course_id,
+        allowed_id,
+        "ALLOWED_MATERIAL_SECRET.txt",
+        "allowed excerpt text and allowed notes about integrals",
+    )
+    child_material_id, child_material_title = _upload_linked(
+        client,
+        course_id,
+        allowed_child_id,
+        "ALLOWED_CHILD_MATERIAL.txt",
+        "allowed child subtree excerpt text",
+    )
+    sibling_material_id, sibling_material_title = _upload_linked(
+        client,
+        course_id,
+        sibling_id,
+        "SIBLING_MATERIAL_SECRET.txt",
+        "sibling excerpt text SIBLING_BODY_SECRET about derivatives",
+    )
+    for title, node_id in (
+        ("ALLOWED_NOTE_TITLE", allowed_id),
+        ("SIBLING_NOTE_TITLE_SECRET", sibling_id),
+    ):
+        note = client.post(
+            "/api/v1/notes",
+            json={"title": title, "course_id": course_id, "node_id": node_id},
+        )
+        assert note.status_code == 201, note.text
+
+    with app.state.session_factory() as session:
+        for node_id, summary, hint in (
+            (root_id, "ROOT_SUMMARY_SECRET", "ROOT_HINT_SECRET"),
+            (allowed_id, "ALLOWED_SUMMARY", "ALLOWED_HINT"),
+            (allowed_child_id, "ALLOWED_CHILD_SUMMARY", "ALLOWED_CHILD_HINT"),
+            (sibling_id, "SIBLING_SUMMARY_SECRET", "SIBLING_HINT_SECRET"),
+        ):
+            row = session.get(TreeNode, node_id)
+            assert row is not None
+            row.summary = summary
+            row.ai_hint = hint
+        session.commit()
+
+    profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+    token, _binding_id = mint_binding_token(
+        app, profile_id=profile_id, allowed_node_ids=[allowed_id]
+    )
+    sentinels = (
+        "SIBLING_TITLE_SECRET",
+        "SIBLING_SUMMARY_SECRET",
+        "SIBLING_HINT_SECRET",
+        "SIBLING_NOTE_TITLE_SECRET",
+        sibling_material_title,
+        sibling_material_id,
+        "SIBLING_BODY_SECRET",
+        "ROOT_SUMMARY_SECRET",
+        "ROOT_HINT_SECRET",
+        "OTHER_COURSE_SECRET",
+    )
+
+    course_scope = mcp_service.execute_bound_tool(
+        app.state.session_factory,
+        token,
+        "get_node_context",
+        {"node_id": allowed_id, "scope": "course"},
+    )
+    assert "course scope is not allowed" in str(course_scope)
+    assert all(sentinel not in str(course_scope) for sentinel in sentinels)
+
+    subtree = mcp_service.execute_bound_tool(
+        app.state.session_factory,
+        token,
+        "get_node_context",
+        {"node_id": allowed_id, "scope": "subtree", "query": "excerpt"},
+    )
+    assert "error" not in subtree, subtree
+    subtree_text = str(subtree)
+    assert all(sentinel not in subtree_text for sentinel in sentinels)
+    assert allowed_material_id in subtree_text
+    assert allowed_material_title in subtree_text
+    assert child_material_id in subtree_text
+    assert child_material_title in subtree_text
+    assert "ALLOWED_HINT" in subtree_text
+    node_ids = {entry["id"] for entry in subtree["stats"]["nodes"]}
+    assert node_ids <= {allowed_id, allowed_child_id}
+    chunk_materials = {chunk["material_id"] for chunk in subtree["stats"]["chunks"]}
+    assert chunk_materials <= {allowed_material_id, child_material_id}
+
+    node_scope = mcp_service.execute_bound_tool(
+        app.state.session_factory,
+        token,
+        "get_node_context",
+        {"node_id": allowed_id, "scope": "node"},
+    )
+    assert "error" not in node_scope, node_scope
+    assert all(sentinel not in str(node_scope) for sentinel in sentinels)
+    assert allowed_material_id in str(node_scope)
+
+    listed = mcp_service.execute_bound_tool(app.state.session_factory, token, "list_courses", {})
+    assert [entry["id"] for entry in listed["courses"]] == [course_id]
+    assert "OTHER_COURSE_SECRET" not in str(listed)
+
+    # A node-only grant must not use course-scoped aggregate tools unless a
+    # course allowlist is explicit.
+    denied_course_tool = mcp_service.execute_bound_tool(
+        app.state.session_factory,
+        token,
+        "get_course_plan",
+        {"course_id": course_id},
+    )
+    assert denied_course_tool == {"error": "course not found"}
+
+
+def test_unexpected_errors_and_unknown_tool_names_never_leak_raw_text(
+    client: TestClient, caplog: Any, monkeypatch: Any
+) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+    token, binding_id = mint_binding_token(app, profile_id=profile_id)
+    sentinel = "SENTINEL_EXCEPTION_AND_TOOL_SECRET"
+
+    def _boom(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError(f"{sentinel} raw database params")
+
+    with app.state.session_factory() as session:
+        binding = verify_binding_token(session, token)
+        monkeypatch.setitem(mcp_service._CALLABLES, "list_courses", _boom)
+        with caplog.at_level("ERROR", logger="app.services.mcp.service"):
+            failed = mcp_service.execute_tool(session, binding, "list_courses", {})
+        assert failed == {"error": "internal_error"}
+        unknown_name = f"{sentinel}_UNKNOWN_TOOL"
+        unknown = mcp_service.execute_tool(session, binding, unknown_name, {"query": sentinel})
+        assert unknown == {"error": "unknown tool"}
+        assert sentinel not in caplog.text
+        session.commit()
+        rows = list(session.scalars(select(McpAudit).where(McpAudit.binding_id == binding_id)))
+        assert rows
+        serialized = str([(row.tool, row.details) for row in rows])
+        assert sentinel not in serialized
+        assert all(
+            row.tool in {"list_courses", "mcp.unknown", "mcp.pairing.exchange"} for row in rows
+        )
+        assert any(row.tool == "mcp.unknown" and row.outcome == "denied" for row in rows)
+        assert any(row.tool == "list_courses" and row.outcome == "error" for row in rows)
