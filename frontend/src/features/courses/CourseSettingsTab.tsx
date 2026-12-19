@@ -24,7 +24,6 @@ import {
   updateCourse,
   type Course,
 } from '@/lib/api'
-import { getCurrentUser } from '@/lib/auth-session'
 import { Combobox } from '@/components/ui/combobox'
 import { SegmentedControl } from '@/components/motion/SegmentedControl'
 import { contentLanguageOptions } from '@/lib/content-language'
@@ -32,6 +31,7 @@ import { contentLanguageOptions } from '@/lib/content-language'
 const SUB_TABS = ['general', 'tasks'] as const
 
 const CAP_ORDER = ['text', 'vision', 'stt', 'tts'] as const
+const REDACTED_OVERRIDE = '__redacted_override__'
 
 type SubTab = (typeof SUB_TABS)[number]
 
@@ -188,7 +188,6 @@ function GeneralSection({
 function TasksSection({ courseId }: { courseId: string }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const isAdmin = getCurrentUser()?.is_admin ?? false
   const tasks = useQuery({
     queryKey: ['course-tasks', courseId],
     queryFn: () => listCourseTasks(courseId),
@@ -197,6 +196,12 @@ function TasksSection({ courseId }: { courseId: string }) {
     queryKey: ['course-task-defaults', courseId],
     queryFn: () => listCourseTaskDefaults(courseId),
   })
+  const ownershipRows = [
+    ...(tasks.data ?? []).map((row) => row.is_owner),
+    ...(defaults.data ?? []).map((row) => row.is_owner),
+  ]
+  const isOwner =
+    ownershipRows.length > 0 && ownershipRows.every((owned) => owned === true)
   const systemModels = useQuery({
     queryKey: aiKeys.models('system'),
     queryFn: () => listModels('system'),
@@ -204,16 +209,13 @@ function TasksSection({ courseId }: { courseId: string }) {
   const personalModels = useQuery({
     queryKey: aiKeys.models('user'),
     queryFn: () => listModels('user'),
-    enabled: !isAdmin,
+    enabled: isOwner,
   })
-  const personalModelLabels = new Set(
-    (!isAdmin ? (personalModels.data ?? []) : []).map((model) => model.label)
-  )
   const mergedModels = Array.from(
     new Map(
       [
         ...(systemModels.data ?? []),
-        ...(!isAdmin ? (personalModels.data ?? []) : []),
+        ...(isOwner ? (personalModels.data ?? []) : []),
       ].map((model) => [String(model.id), model])
     ).values()
   )
@@ -261,20 +263,20 @@ function TasksSection({ courseId }: { courseId: string }) {
   const visibleTasks = (tasks.data ?? []).filter(
     (task) => task.requires !== 'embeddings' && task.task !== 'embeddings'
   )
-  const inheritedLabel = (label: string) =>
-    personalModelLabels.has(label)
+  const inheritedLabel = (label: string, scope: string | null) =>
+    scope === 'user'
       ? t('courseSettings.inheritedPersonal', { label })
       : t('courseSettings.inheritedInstance', { label })
   const queryLoading =
     tasks.isLoading ||
     defaults.isLoading ||
     systemModels.isLoading ||
-    (!isAdmin && personalModels.isLoading)
+    (isOwner && personalModels.isLoading)
   const queryError =
     tasks.error ??
     defaults.error ??
     systemModels.error ??
-    (!isAdmin ? personalModels.error : null)
+    (isOwner ? personalModels.error : null)
 
   return (
     <div className="space-y-2">
@@ -303,7 +305,7 @@ function TasksSection({ courseId }: { courseId: string }) {
               void tasks.refetch()
               void defaults.refetch()
               void systemModels.refetch()
-              if (!isAdmin) void personalModels.refetch()
+              if (isOwner) void personalModels.refetch()
             }}
           >
             {t('settings.retry')}
@@ -328,7 +330,11 @@ function TasksSection({ courseId }: { courseId: string }) {
           const entry = defaultByCap.get(requires)
           const options = assignable(requires)
           const redactedOverride =
-            entry?.model_id != null && entry.model_label === null
+            !isOwner &&
+            entry?.has_override === true &&
+            entry.model_id === null &&
+            entry.model_label === null &&
+            entry.model_scope === null
           return (
             <div key={requires} className="flex flex-wrap items-center gap-3">
               <div className="min-w-0 flex-1">
@@ -337,7 +343,7 @@ function TasksSection({ courseId }: { courseId: string }) {
                 </p>
                 {entry?.global_model_label != null && (
                   <p className="text-muted-foreground text-xs">
-                    {inheritedLabel(entry.global_model_label)}
+                    {inheritedLabel(entry.global_model_label, entry.global_model_scope)}
                   </p>
                 )}
                 {redactedOverride ? (
@@ -348,9 +354,10 @@ function TasksSection({ courseId }: { courseId: string }) {
               </div>
               <select
                 className="bg-surface border-border max-w-52 rounded-md border px-2 py-1.5 text-xs"
-                value={entry?.model_id ?? ''}
+                value={redactedOverride ? REDACTED_OVERRIDE : entry?.model_id ?? ''}
                 onChange={(event) => {
                   const value = event.target.value
+                  if (value === REDACTED_OVERRIDE) return
                   assignDefault.mutate({
                     requires,
                     modelId: value === '' ? null : value,
@@ -360,7 +367,7 @@ function TasksSection({ courseId }: { courseId: string }) {
               >
                 <option value="">{t('settings.unassigned')}</option>
                 {redactedOverride ? (
-                  <option value={entry!.model_id!}>
+                  <option value={REDACTED_OVERRIDE} disabled>
                     {t('courseSettings.redactedModel')}
                   </option>
                 ) : null}
@@ -375,8 +382,19 @@ function TasksSection({ courseId }: { courseId: string }) {
         })}
       </div>
       {visibleTasks.map((task) => {
-        const redactedOverride =
-          task.model_id !== null && task.model_label === null
+        const primaryRedacted =
+          !isOwner &&
+          task.has_override &&
+          task.model_id === null &&
+          task.model_label === null &&
+          task.model_scope === null
+        const fallbackRedacted =
+          !isOwner &&
+          task.has_override &&
+          task.fallback_model_id === null &&
+          task.fallback_model_label === null &&
+          task.fallback_scope === null
+        const redactedOverride = primaryRedacted || fallbackRedacted
         return (
         <div
           key={task.task}
@@ -396,7 +414,7 @@ function TasksSection({ courseId }: { courseId: string }) {
               <p className="text-muted-foreground truncate text-xs">{task.description}</p>
               {task.model_id === null && task.global_model_label !== null ? (
                 <p className="text-muted-foreground text-[11px]">
-                  {inheritedLabel(task.global_model_label)}
+                  {inheritedLabel(task.global_model_label, task.global_model_scope)}
                 </p>
               ) : null}
               {redactedOverride ? (
@@ -407,9 +425,10 @@ function TasksSection({ courseId }: { courseId: string }) {
             </div>
             <select
               className="bg-surface border-border max-w-52 rounded-md border px-2 py-1.5 text-xs"
-              value={task.model_id ?? ''}
+              value={primaryRedacted ? REDACTED_OVERRIDE : task.model_id ?? ''}
               onChange={(event) => {
                 const value = event.target.value
+                if (value === REDACTED_OVERRIDE) return
                 assign.mutate({
                   task: task.task,
                   field: 'model',
@@ -424,8 +443,8 @@ function TasksSection({ courseId }: { courseId: string }) {
                   ? t('settings.inheritDefault')
                   : t('settings.unassigned')}
               </option>
-              {redactedOverride ? (
-                <option value={task.model_id!}>
+              {primaryRedacted ? (
+                <option value={REDACTED_OVERRIDE} disabled>
                   {t('courseSettings.redactedModel')}
                 </option>
               ) : null}
@@ -437,9 +456,10 @@ function TasksSection({ courseId }: { courseId: string }) {
             </select>
             <select
               className="bg-surface border-border max-w-52 rounded-md border px-2 py-1.5 text-xs"
-              value={task.fallback_model_id ?? ''}
+              value={fallbackRedacted ? REDACTED_OVERRIDE : task.fallback_model_id ?? ''}
               onChange={(event) => {
                 const value = event.target.value
+                if (value === REDACTED_OVERRIDE) return
                 assign.mutate({
                   task: task.task,
                   field: 'fallback',
@@ -454,8 +474,8 @@ function TasksSection({ courseId }: { courseId: string }) {
                   ? t('settings.inheritDefault')
                   : t('settings.unassigned')}
               </option>
-              {task.fallback_model_id !== null && task.fallback_model_label === null ? (
-                <option value={task.fallback_model_id}>
+              {fallbackRedacted ? (
+                <option value={REDACTED_OVERRIDE} disabled>
                   {t('courseSettings.redactedModel')}
                 </option>
               ) : null}

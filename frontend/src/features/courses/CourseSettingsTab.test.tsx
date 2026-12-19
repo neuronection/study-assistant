@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CourseSettingsTab } from './CourseSettingsTab'
-import type { Course } from '@/lib/api'
+import type { Course, CourseDefaultTaskInfo, CourseTaskInfo } from '@/lib/api'
 
 const authState = vi.hoisted(() => ({ isAdmin: false }))
 
@@ -50,6 +50,62 @@ const COURSE: Course = {
   origin: 'manual',
 }
 
+const SYSTEM_MODEL = {
+  id: 's1',
+  provider_id: 'sp',
+  external_id: 'sys-text',
+  label: 'System Model',
+  caps: ['text', 'vision', 'embeddings'],
+  enabled: true,
+  missing: false,
+}
+const PERSONAL_MODEL = {
+  id: 'p1',
+  provider_id: 'pp',
+  external_id: 'my-text',
+  label: 'My Personal',
+  caps: ['text', 'vision'],
+  enabled: true,
+  missing: false,
+}
+
+function taskRow(overrides: Partial<CourseTaskInfo> = {}): CourseTaskInfo {
+  return {
+    task: 'chat',
+    description: 'Course chat',
+    requires: 'text',
+    model_id: null,
+    fallback_model_id: null,
+    model_label: null,
+    fallback_model_label: null,
+    model_scope: null,
+    fallback_scope: null,
+    is_owner: true,
+    has_override: false,
+    global_model_label: null,
+    global_fallback_model_label: null,
+    global_model_scope: null,
+    global_fallback_model_scope: null,
+    ...overrides,
+  }
+}
+
+function defaultRow(
+  overrides: Partial<CourseDefaultTaskInfo> = {}
+): CourseDefaultTaskInfo {
+  return {
+    requires: 'text',
+    model_id: null,
+    model_label: null,
+    model_scope: null,
+    is_owner: true,
+    has_override: false,
+    global_model_label: null,
+    global_model_scope: null,
+    ...overrides,
+  }
+}
+
 function renderTab(course: Course = COURSE) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -61,6 +117,13 @@ function renderTab(course: Course = COURSE) {
 
 beforeEach(() => {
   authState.isAdmin = false
+  listModels.mockReset().mockResolvedValue([])
+  listCourseTasks.mockReset().mockResolvedValue([])
+  listCourseTaskDefaults.mockReset().mockResolvedValue([])
+  assignCourseTask.mockReset()
+  assignCourseTaskDefault.mockReset()
+  updateCourse.mockReset()
+  getProfilePreferences.mockReset()
 })
 
 describe('CourseSettingsTab', () => {
@@ -125,44 +188,37 @@ describe('CourseSettingsTab', () => {
 
   test('switching to tasks lists per-task overrides with inherited labels', async () => {
     listModels.mockResolvedValue([
-      { id: '1', label: 'local-mini', caps: ['text'], enabled: true, missing: false },
-      { id: '2', label: 'vision-pro', caps: ['vision'], enabled: true, missing: false },
+      { ...SYSTEM_MODEL, id: '1', label: 'local-mini', caps: ['text'] },
+      { ...SYSTEM_MODEL, id: '2', label: 'vision-pro', caps: ['vision'] },
     ])
     listCourseTaskDefaults.mockResolvedValue([])
     listCourseTasks.mockResolvedValue([
-      {
-        task: 'chat',
-        description: 'Tutor chat turns',
-        requires: 'text',
-        model_id: null,
-        fallback_model_id: null,
-        model_label: null,
-        fallback_model_label: null,
+      taskRow({
         global_model_label: 'global-chat',
         global_fallback_model_label: 'global-fallback',
-      },
-      {
+        global_model_scope: 'system',
+        global_fallback_model_scope: 'system',
+      }),
+      taskRow({
         task: 'ocr',
         description: 'Scanned page OCR',
         requires: 'vision',
         model_id: '2',
-        fallback_model_id: null,
         model_label: 'vision-pro',
-        fallback_model_label: null,
-        global_model_label: null,
-        global_fallback_model_label: null,
-      },
+        model_scope: 'system',
+        has_override: true,
+      }),
     ])
 
     renderTab()
     fireEvent.click(screen.getByRole('tab', { name: 'Tasks' }))
 
     expect(await screen.findByText('chat')).toBeInTheDocument()
-    expect(screen.getByText('Tutor chat turns')).toBeInTheDocument()
-    expect(screen.getByText(/using global-chat/i)).toBeInTheDocument()
+    expect(screen.getByText('Course chat')).toBeInTheDocument()
+    expect(await screen.findByText(/using global-chat/i)).toBeInTheDocument()
     expect(listCourseTasks).toHaveBeenCalledWith('3')
 
-    const chatModel = screen.getByRole('combobox', { name: 'chat course model' })
+    const chatModel = await screen.findByRole('combobox', { name: 'chat course model' })
     expect(within(chatModel).getAllByRole('option')[0]).toHaveTextContent(
       '— inherit default —'
     )
@@ -174,20 +230,18 @@ describe('CourseSettingsTab', () => {
     expect(chatModel).toHaveValue('')
   })
 
-  test('picking a course override assigns it; picking the inherit option clears it', async () => {    listModels.mockResolvedValue([
-      { id: '1', label: 'local-mini', caps: ['text'], enabled: true, missing: false },
+  test('picking a course override assigns it; picking the inherit option clears it', async () => {
+    listModels.mockResolvedValue([
+      { ...SYSTEM_MODEL, id: '1', label: 'local-mini', caps: ['text'] },
     ])
-    const row = {
+    const row = taskRow({
       task: 'quizgen',
       description: 'Quiz generation',
-      requires: 'text',
-      model_id: '1' as string | null,
-      fallback_model_id: null as string | null,
-      model_label: 'local-mini' as string | null,
-      fallback_model_label: null as string | null,
-      global_model_label: null,
-      global_fallback_model_label: null,
-    }
+      model_id: '1',
+      model_label: 'local-mini',
+      model_scope: 'system',
+      has_override: true,
+    })
     listCourseTaskDefaults.mockResolvedValue([])
     listCourseTasks.mockResolvedValue([row])
     assignCourseTask.mockImplementation(
@@ -195,6 +249,8 @@ describe('CourseSettingsTab', () => {
         row.model_id = modelId
         row.fallback_model_id = fallbackModelId
         row.model_label = modelId === null ? null : 'local-mini'
+        row.model_scope = modelId === null ? null : 'system'
+        row.has_override = modelId !== null || fallbackModelId !== null
         return Promise.resolve({ ...row })
       }
     )
@@ -227,33 +283,22 @@ describe('CourseSettingsTab', () => {
 describe('CourseSettingsTab defaults card', () => {
   test('lists capability defaults, shows inherited global label and assigns a course default', async () => {
     listModels.mockResolvedValue([
-      { id: '1', label: 'local-mini', caps: ['text'], enabled: true, missing: false },
-      { id: '2', label: 'vision-pro', caps: ['vision'], enabled: true, missing: false },
+      { ...SYSTEM_MODEL, id: '1', label: 'local-mini', caps: ['text'] },
+      { ...SYSTEM_MODEL, id: '2', label: 'vision-pro', caps: ['vision'] },
     ])
-    const textRow = {
-      requires: 'text',
-      model_id: null as string | null,
-      fallback_model_id: null as string | null,
-      model_label: null as string | null,
-      fallback_model_label: null as string | null,
+    const textRow = defaultRow({
       global_model_label: 'cloud-default',
-      global_fallback_model_label: null,
-    }
-    const visionRow = {
-      requires: 'vision',
-      model_id: null,
-      fallback_model_id: null,
-      model_label: null,
-      fallback_model_label: null,
-      global_model_label: null,
-      global_fallback_model_label: null,
-    }
+      global_model_scope: 'system',
+    })
+    const visionRow = defaultRow({ requires: 'vision' })
     listCourseTaskDefaults.mockResolvedValue([textRow, visionRow])
     assignCourseTaskDefault.mockImplementation(
       (_courseId: string, requires: string, modelId: string | null) => {
         if (requires === 'text') {
           textRow.model_id = modelId
           textRow.model_label = modelId === null ? null : 'local-mini'
+          textRow.model_scope = modelId === null ? null : 'system'
+          textRow.has_override = modelId !== null
         }
         return Promise.resolve({ ...textRow })
       }
@@ -281,64 +326,31 @@ describe('CourseSettingsTab defaults card', () => {
 })
 
 describe('CourseSettingsTab scope and embeddings', () => {
-  const SYSTEM_MODEL = {
-    id: 's1',
-    provider_id: 'sp',
-    external_id: 'sys-text',
-    label: 'System Model',
-    caps: ['text', 'vision', 'embeddings'],
-    enabled: true,
-    missing: false,
-  }
-  const PERSONAL_MODEL = {
-    id: 'p1',
-    provider_id: 'pp',
-    external_id: 'my-text',
-    label: 'My Personal',
-    caps: ['text', 'vision'],
-    enabled: true,
-    missing: false,
-  }
-
   test('hides embeddings overrides and explains shared embeddings', async () => {
     listModels.mockResolvedValue([SYSTEM_MODEL])
     listCourseTaskDefaults.mockResolvedValue([
-      {
+      defaultRow({
         requires: 'embeddings',
-        model_id: null,
-        model_label: null,
         global_model_label: 'System Embeddings',
-      },
-      {
-        requires: 'text',
-        model_id: null,
-        model_label: null,
+        global_model_scope: 'system',
+      }),
+      defaultRow({
         global_model_label: 'System Model',
-      },
+        global_model_scope: 'system',
+      }),
     ])
     listCourseTasks.mockResolvedValue([
-      {
+      taskRow({
         task: 'embeddings',
         description: 'Chunk embeddings',
         requires: 'embeddings',
-        model_id: null,
-        fallback_model_id: null,
-        model_label: null,
-        fallback_model_label: null,
         global_model_label: 'System Embeddings',
-        global_fallback_model_label: null,
-      },
-      {
-        task: 'chat',
-        description: 'Course chat',
-        requires: 'text',
-        model_id: null,
-        fallback_model_id: null,
-        model_label: null,
-        fallback_model_label: null,
+        global_model_scope: 'system',
+      }),
+      taskRow({
         global_model_label: 'System Model',
-        global_fallback_model_label: null,
-      },
+        global_model_scope: 'system',
+      }),
     ])
 
     renderTab()
@@ -349,7 +361,7 @@ describe('CourseSettingsTab scope and embeddings', () => {
     expect(screen.queryByText('Chunk embeddings')).not.toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Embeddings' })).not.toBeInTheDocument()
     expect(listModels).toHaveBeenCalledWith('system')
-    expect(listModels).toHaveBeenCalledWith('user')
+    await waitFor(() => expect(listModels).toHaveBeenCalledWith('user'))
   })
 
   test('distinguishes inherited instance and personal labels for the owner', async () => {
@@ -357,36 +369,22 @@ describe('CourseSettingsTab scope and embeddings', () => {
       Promise.resolve(scope === 'user' ? [PERSONAL_MODEL] : [SYSTEM_MODEL])
     )
     listCourseTaskDefaults.mockResolvedValue([
-      {
-        requires: 'text',
-        model_id: null,
-        model_label: null,
+      defaultRow({
         global_model_label: 'System Model',
-      },
+        global_model_scope: 'system',
+      }),
     ])
     listCourseTasks.mockResolvedValue([
-      {
-        task: 'chat',
-        description: 'Course chat',
-        requires: 'text',
-        model_id: null,
-        fallback_model_id: null,
-        model_label: null,
-        fallback_model_label: null,
+      taskRow({
         global_model_label: 'My Personal',
-        global_fallback_model_label: null,
-      },
-      {
+        global_model_scope: 'user',
+      }),
+      taskRow({
         task: 'quizgen',
         description: 'Quiz generation',
-        requires: 'text',
-        model_id: null,
-        fallback_model_id: null,
-        model_label: null,
-        fallback_model_label: null,
         global_model_label: 'System Model',
-        global_fallback_model_label: null,
-      },
+        global_model_scope: 'system',
+      }),
     ])
 
     renderTab()
@@ -406,40 +404,181 @@ describe('CourseSettingsTab scope and embeddings', () => {
     expect(within(chatModel).getByRole('option', { name: 'System Model' })).toBeInTheDocument()
   })
 
-  test('shows neutral redacted labels for foreign personal overrides and offers only system models to admins', async () => {
+  test('admin owner fetches personal models, renders personal overrides/defaults and inherited personal labels', async () => {
     authState.isAdmin = true
-    listModels.mockClear()
-    listModels.mockResolvedValue([SYSTEM_MODEL])
+    listModels.mockImplementation((scope: string) =>
+      Promise.resolve(scope === 'user' ? [PERSONAL_MODEL] : [SYSTEM_MODEL])
+    )
     listCourseTaskDefaults.mockResolvedValue([
-      {
-        requires: 'text',
-        model_id: 'owner-personal',
-        model_label: null,
-        global_model_label: null,
-      },
+      defaultRow({
+        model_id: 'p1',
+        model_label: 'My Personal',
+        model_scope: 'user',
+        has_override: true,
+        global_model_label: 'My Personal',
+        global_model_scope: 'user',
+      }),
+      defaultRow({
+        requires: 'vision',
+        global_model_label: 'My Personal',
+        global_model_scope: 'user',
+      }),
     ])
     listCourseTasks.mockResolvedValue([
-      {
-        task: 'chat',
-        description: 'Course chat',
-        requires: 'text',
-        model_id: 'owner-personal',
-        fallback_model_id: 'owner-personal',
-        model_label: null,
-        fallback_model_label: null,
-        global_model_label: null,
-        global_fallback_model_label: null,
-      },
+      taskRow({
+        model_id: 'p1',
+        model_label: 'My Personal',
+        model_scope: 'user',
+        has_override: true,
+        global_model_label: 'My Personal',
+        global_model_scope: 'user',
+      }),
+      taskRow({
+        task: 'quizgen',
+        description: 'Quiz generation',
+        global_model_label: 'My Personal',
+        global_model_scope: 'user',
+      }),
     ])
 
     renderTab()
     fireEvent.click(screen.getByRole('tab', { name: 'Tasks' }))
+
+    const llm = await screen.findByRole('combobox', { name: 'LLM' })
+    await waitFor(() => expect(llm).toHaveValue('p1'))
+    const chat = await screen.findByRole('combobox', { name: 'chat course model' })
+    await waitFor(() => expect(chat).toHaveValue('p1'))
+    expect(
+      (await screen.findAllByText(
+        'Inherited from your personal AI configuration — using My Personal'
+      )).length
+    ).toBeGreaterThanOrEqual(2)
+    expect(within(chat).getByRole('option', { name: 'My Personal' })).toBeInTheDocument()
+    expect(listModels).toHaveBeenCalledWith('user')
+    expect(listModels).toHaveBeenCalledWith('system')
+    expect(screen.queryByText("Owner's personal model (hidden)")).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'LLM' }), {
+      target: { value: 's1' },
+    })
+    await waitFor(() =>
+      expect(assignCourseTaskDefault).toHaveBeenCalledWith('3', 'text', 's1')
+    )
+    fireEvent.change(screen.getByRole('combobox', { name: 'chat course model' }), {
+      target: { value: 's1' },
+    })
+    await waitFor(() =>
+      expect(assignCourseTask).toHaveBeenCalledWith('3', 'chat', 's1', null)
+    )
+  })
+
+  test('foreign admin gets neutral redacted defaults/overrides and only system models', async () => {
+    authState.isAdmin = true
+    listModels.mockClear()
+    listModels.mockResolvedValue([SYSTEM_MODEL])
+    listCourseTaskDefaults.mockResolvedValue([
+      defaultRow({
+        model_id: null,
+        model_label: null,
+        model_scope: null,
+        is_owner: false,
+        has_override: true,
+        global_model_label: null,
+        global_model_scope: null,
+      }),
+    ])
+    listCourseTasks.mockResolvedValue([
+      taskRow({
+        model_id: null,
+        fallback_model_id: null,
+        model_label: null,
+        fallback_model_label: null,
+        model_scope: null,
+        fallback_scope: null,
+        is_owner: false,
+        has_override: true,
+        global_model_label: null,
+        global_fallback_model_label: null,
+        global_model_scope: null,
+        global_fallback_model_scope: null,
+      }),
+    ])
+
+    renderTab()
+    fireEvent.click(screen.getByRole('tab', { name: 'Tasks' }))
+    const llm = await screen.findByRole('combobox', { name: 'LLM' })
+    await waitFor(() =>
+      expect(llm).toHaveDisplayValue("Owner's personal model (hidden)")
+    )
     const chatModel = await screen.findByRole('combobox', { name: 'chat course model' })
-    expect(chatModel).toHaveValue('owner-personal')
+    await waitFor(() =>
+      expect(chatModel).toHaveDisplayValue("Owner's personal model (hidden)")
+    )
     expect(
       within(chatModel).getByRole('option', { name: "Owner's personal model (hidden)" })
     ).toBeInTheDocument()
     expect(within(chatModel).queryByRole('option', { name: 'My Personal' })).not.toBeInTheDocument()
+    expect(
+      screen.getAllByText(
+        "This course uses the owner's personal model; its name is hidden from other administrators."
+      ).length
+    ).toBeGreaterThan(0)
+    expect(listModels).toHaveBeenCalledWith('system')
+    expect(listModels).not.toHaveBeenCalledWith('user')
+  })
+
+  test('foreign admin fallback-only and mixed hidden overrides show neutral fallback option and hint', async () => {
+    authState.isAdmin = true
+    listModels.mockClear()
+    listModels.mockResolvedValue([SYSTEM_MODEL])
+    listCourseTaskDefaults.mockResolvedValue([])
+    listCourseTasks.mockResolvedValue([
+      taskRow({
+        is_owner: false,
+        has_override: true,
+        model_id: null,
+        fallback_model_id: null,
+        model_label: null,
+        fallback_model_label: null,
+        model_scope: null,
+        fallback_scope: null,
+      }),
+      taskRow({
+        task: 'quizgen',
+        description: 'Quiz generation',
+        is_owner: false,
+        has_override: true,
+        model_id: 's1',
+        model_label: 'System Model',
+        model_scope: 'system',
+        fallback_model_id: null,
+        fallback_model_label: null,
+        fallback_scope: null,
+      }),
+    ])
+
+    renderTab()
+    fireEvent.click(screen.getByRole('tab', { name: 'Tasks' }))
+
+    const chatFallback = await screen.findByRole('combobox', {
+      name: 'chat course fallback model',
+    })
+    await waitFor(() =>
+      expect(chatFallback).toHaveDisplayValue("Owner's personal model (hidden)")
+    )
+    expect(
+      within(chatFallback).getByRole('option', { name: "Owner's personal model (hidden)" })
+    ).toBeInTheDocument()
+
+    const quizPrimary = screen.getByRole('combobox', { name: 'quizgen course model' })
+    const quizFallback = screen.getByRole('combobox', {
+      name: 'quizgen course fallback model',
+    })
+    await waitFor(() => expect(quizPrimary).toHaveValue('s1'))
+    expect(quizPrimary).toHaveDisplayValue('System Model')
+    await waitFor(() =>
+      expect(quizFallback).toHaveDisplayValue("Owner's personal model (hidden)")
+    )
     expect(
       screen.getAllByText(
         "This course uses the owner's personal model; its name is hidden from other administrators."
