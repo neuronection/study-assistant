@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from ....domain.models import AiModel, Provider
-from ...providers.errors import sanitize_provider_error
 from ..types import DECISION_PROBE_TIMEOUT_SECONDS, DecisionCapability
 from .client import (
     SystemOneCallParams,
@@ -78,6 +77,8 @@ def probe_decision_provider(probe_input: DecisionProbeInput) -> DecisionProbeRes
             resolved_model=result.model or None,
         )
     except TypeSafeError as error:
+        from ...providers.errors import sanitize_provider_error
+
         return DecisionProbeResult(
             ok=False,
             latency_ms=elapsed_ms(),
@@ -86,6 +87,8 @@ def probe_decision_provider(probe_input: DecisionProbeInput) -> DecisionProbeRes
             error=sanitize_provider_error(error.message, api_key=probe_input.api_key),
         )
     except Exception as error:
+        from ...providers.errors import sanitize_provider_error
+
         return DecisionProbeResult(
             ok=False,
             latency_ms=elapsed_ms(),

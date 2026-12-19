@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import io
+import os
+import subprocess
+import sys
 import zipfile
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -50,6 +54,29 @@ def _plain_client(app: FastAPI, email: str) -> TestClient:
 def _assert_no_secrets(text: str, *, extra: tuple[str, ...] = ()) -> None:
     for marker in (SECRET_QUERY, "hunter2", SECRET_KEY, PERSONAL_SECRET_KEY, *extra):
         assert marker not in text
+
+
+def test_fresh_import_order_has_no_circular_import() -> None:
+    backend = Path(__file__).resolve().parents[1]
+    scripts = (
+        "import app.ai.decide; import app.ai.providers",
+        "import app.ai.providers; import app.ai.decide",
+        (
+            "from app.ai.decide.systemone.probe import probe_decision_provider; "
+            "from app.ai.providers import setup_provider_from_preset"
+        ),
+    )
+    env = {**os.environ, "SA_APP_ENV": "test"}
+    for script in scripts:
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=backend,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert result.returncode == 0, (script, result.stderr)
 
 
 def test_sanitize_provider_error_strips_url_credentials_and_patterns() -> None:
