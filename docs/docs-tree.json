@@ -514,6 +514,12 @@
           "icon": "Wrench",
           "items": [
             {
+              "id": "server-installation",
+              "file": "dev/installation.md",
+              "title": "Server installation",
+              "description": "Choose a release or manual Compose, configure access and verify startup."
+            },
+            {
               "id": "deployment",
               "file": "dev/deployment.md",
               "title": "Deployment",
