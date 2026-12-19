@@ -55,6 +55,7 @@ from ..services.mcp.tool_registry import (
     MCP_SERVER_NAME,
     STUDY_TOOL_SPECS,
     TOOL_SPEC_BY_KEYWORD,
+    tool_parameters,
 )
 
 # Back-compat names for internal chat callers/tests: these are aliases to the
@@ -287,6 +288,13 @@ def create_resource_server(
             },
         )
 
+    # Bind the live tools/list JSON schema to the product capability registry
+    # so MCP clients, the descriptor and the registry cannot drift.
+    registered = server._tool_manager._tools
+    if set(registered) != {spec.name for spec in STUDY_TOOL_SPECS}:
+        raise AssertionError("registered MCP tools do not match the Study tool allowlist")
+    for spec in STUDY_TOOL_SPECS:
+        registered[spec.name].parameters = tool_parameters(spec)
     return server
 
 
