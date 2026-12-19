@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Webapp mode: serve the built SPA from the backend and open it in the default browser.
 # Fresh profiles boot in authenticated desktop login/register mode (first user
-# becomes admin); an existing open desktop profile is refused with instructions
-# (use `pnpm app` to enable login, or `--reset --yes` for a fresh profile).
+# becomes admin); an existing open desktop profile is refused read-only before
+# migrations, startup seeds or boot maintenance (use `pnpm app` to enable login,
+# or `--reset --yes` for a fresh profile).
 # Usage: scripts/webapp.sh [--rebuild] [--force] [--reset [--yes] [--all]]
 #   --rebuild  rebuild the frontend even if dist exists
 #   --force    kill any process holding the port first

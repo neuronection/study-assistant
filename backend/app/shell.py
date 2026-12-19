@@ -17,7 +17,11 @@ from fastapi import FastAPI
 
 from .api.desktop import DesktopFileAccess
 from .core.config import get_settings
-from .local import BrowserEntrypointError, configure_browser_entrypoint
+from .local import (
+    BrowserEntrypointError,
+    configure_browser_entrypoint,
+    preflight_browser_entrypoint,
+)
 from .main import create_app
 
 logger = structlog.get_logger(__name__)
@@ -221,13 +225,14 @@ def run_browser() -> None:
     # existing open desktop profile is refused clearly instead of showing
     # a dead login gate. Existing profile mode is init-only.
     configure_browser_entrypoint()
-    settings = get_settings()
-    # Attach the cookie shell gate (plan 258 §4.6) before the app is built
-    # — create_app arms it only for shell-attached processes; shell-less
-    # desktop dev (run-dev.sh) stays ungated. (The desktop identity itself
-    # is declared by app/local.py's bootstrap.)
-    os.environ["SA_SHELL"] = "1"
     try:
+        preflight_browser_entrypoint()
+        settings = get_settings()
+        # Attach the cookie shell gate (plan 258 §4.6) before the app is
+        # built — create_app arms it only for shell-attached processes;
+        # shell-less desktop dev (run-dev.sh) stays ungated. (The desktop
+        # identity itself is declared by app/local.py's bootstrap.)
+        os.environ["SA_SHELL"] = "1"
         app = create_app(settings)
     except BrowserEntrypointError as error:
         raise SystemExit(f"\n{error}\n") from None

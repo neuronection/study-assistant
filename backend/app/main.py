@@ -283,6 +283,9 @@ def create_app(
     describer: GatewayDescriber | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    from .local import preflight_browser_entrypoint
+
+    preflight_browser_entrypoint(settings=settings)
     if settings.mcp_remote_enabled:
         raise RuntimeError(
             "MCP remote/OAuth is not supported in H0; keep SA_MCP_REMOTE_ENABLED=false"

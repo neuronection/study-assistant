@@ -54,17 +54,26 @@ def _bootstrap() -> None:
         raise
 
 
-if __name__ == "__main__":
-    mode = resolve_mode(sys.argv)
+def main(argv: list[str] | None = None) -> None:
+    args = sys.argv if argv is None else argv
+    mode = resolve_mode(args)
     if mode == "mcp":
         _bootstrap()
         from app.ai.mcp_resources import run_mcp_stdio
 
         run_mcp_stdio()
     elif mode == "web":
-        from app.local import configure_browser_entrypoint
+        from app.local import (
+            BrowserEntrypointError,
+            configure_browser_entrypoint,
+            preflight_browser_entrypoint,
+        )
 
         configure_browser_entrypoint()
+        try:
+            preflight_browser_entrypoint()
+        except BrowserEntrypointError as error:
+            raise SystemExit(f"\n{error}\n") from None
         _bootstrap()
         from app.shell import run_browser
 
@@ -72,7 +81,7 @@ if __name__ == "__main__":
     elif mode == "reset":
         from app.reset import run_reset
 
-        include_backups, assume_yes = _reset_flags(sys.argv)
+        include_backups, assume_yes = _reset_flags(args)
         if not run_reset(include_backups=include_backups, assume_yes=assume_yes):
             raise SystemExit(1)
     else:
@@ -80,3 +89,7 @@ if __name__ == "__main__":
         from app.shell import run
 
         run()
+
+
+if __name__ == "__main__":
+    main()

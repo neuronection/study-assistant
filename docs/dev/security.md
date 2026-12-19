@@ -351,8 +351,9 @@ a configuration rollback.
   via `/shell/exchange` and re-verifies `/auth/me`). Browser/dev modes
   (`pnpm webapp`, `pnpm dev`, `studyassistant web`) have no bridge: fresh
   profiles initialize authenticated desktop login/register, and an
-  existing open desktop profile is refused with a clear error (use the
-  desktop app to enable login or reset a loginable profile). The Docker
+  existing open desktop profile is refused with a clear read-only preflight
+  error before migrations, startup seeds, boot-integrity writes or any file/DB
+  mutation (use the desktop app to enable login or reset a loginable profile). The Docker
   stack runs `SA_HOST=0.0.0.0` behind nginx and
   terminates there. The shipped `nginx.conf` is HTTP-only
   (loopback/VPN/dev); internet-facing deployments use `nginx-TLS.conf`

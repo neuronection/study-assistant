@@ -19,8 +19,9 @@ account on the sign-in screen, then sign in. Because browser mode has no pywebvi
 bridge, an existing **open** desktop profile is refused with instructions: open the
 desktop app (`pnpm app`) and enable **Settings → Users → Require login**, or reset to a
 fresh loginable profile (`pnpm webapp --reset`, or `python -m studyassistant reset --yes`
-with `--all` to remove backups first). Your existing data is not modified by a
-refusal. Alternatively `pnpm dev` runs the frontend with hot reload at
+with `--all` to remove backups first). The refusal runs read-only before migrations,
+startup seeds, boot maintenance or any database/file write, so existing data is
+untouched. Alternatively `pnpm dev` runs the frontend with hot reload at
 `http://localhost:3200` (same fresh-profile login/register default and open-profile
 refusal), and `pnpm app` opens the desktop window (pywebview, zero-setup bridge
 exchange) — currently not recommended, see the known-issues note in

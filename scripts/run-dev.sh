@@ -125,6 +125,8 @@ else
   export SA_IDENTITY_MODE=desktop
   export SA_AUTH_MODE="${SA_AUTH_MODE:-authenticated}"
   export SA_BROWSER_ENTRYPOINT=1
+  dc_info "preflight → read-only browser entrypoint profile check"
+  uv run --directory backend python -m app.local
   dc_info "desktop dev mode → identity: desktop, login/register on fresh profile, database: SQLite (local profile)"
 fi
 

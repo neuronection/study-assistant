@@ -42,8 +42,8 @@ def configure_browser_entrypoint(
     an open desktop profile's password-less implicit owner cannot be
     booted there. A fresh profile therefore initializes as authenticated
     (first-user registration/login). Real OS env values still win; an
-    existing profile's stored auth_mode is init-only and is checked by
-    `ensure_browser_profile_loginable`.
+    existing profile's stored auth_mode is init-only and is checked by the
+    read-only `preflight_browser_entrypoint` before any boot mutation.
     """
     env = os.environ if environ is None else environ
     if not env.get("SA_AUTH_MODE"):
@@ -66,8 +66,135 @@ def ensure_browser_profile_loginable(auth_mode: str) -> None:
         "(`pnpm app`) to sign in and enable login (Settings → Users → Require "
         "login), or reset a fresh loginable profile with "
         "`python -m studyassistant reset --yes` (or `pnpm webapp --reset`) "
-        "and relaunch. Existing data was not modified."
+        "and relaunch. Refused before migrations, startup seeds, boot "
+        "maintenance or any database/file write; existing data was not modified."
     )
+
+
+def _fresh_open_profile_error() -> BrowserEntrypointError:
+    return BrowserEntrypointError(
+        "Browser/dev mode cannot start a fresh 'open' desktop profile "
+        "(SA_AUTH_MODE=open): the retired URL shell secret is gone and a "
+        "browser has no pywebview bridge to exchange a one-time desktop code. "
+        "Use the desktop app (`pnpm app`) for an open desktop profile, or "
+        "unset SA_AUTH_MODE / set SA_AUTH_MODE=authenticated to boot the fresh "
+        "profile in login/register mode. Refused before migrations, startup "
+        "seeds, boot maintenance or any database/file write; no data was created."
+    )
+
+
+def _read_stored_auth_mode(db_url: str) -> str | None:
+    """Read `instance_settings.auth_mode` without creating or writing files."""
+    if not db_url:
+        return None
+    try:
+        from sqlalchemy.engine import make_url
+
+        parsed = make_url(db_url)
+    except Exception:
+        return None
+    if parsed.get_backend_name() == "sqlite":
+        database = parsed.database
+        if not database or database == ":memory:":
+            return None
+        db_path = Path(database)
+        try:
+            if not db_path.exists() or db_path.stat().st_size == 0:
+                return None
+        except OSError:
+            return None
+        import sqlite3
+
+        try:
+            sqlite_connection = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        except sqlite3.DatabaseError:
+            return None
+        try:
+            try:
+                row = sqlite_connection.execute(
+                    "SELECT value FROM instance_settings WHERE key = 'auth_mode'"
+                ).fetchone()
+            except sqlite3.DatabaseError:
+                return None
+            return str(row[0]) if row else None
+        finally:
+            sqlite_connection.close()
+    try:
+        from sqlalchemy import create_engine, text
+
+        engine = create_engine(db_url)
+        try:
+            with engine.connect() as sqlalchemy_connection:
+                try:
+                    db_row = sqlalchemy_connection.execute(
+                        text("SELECT value FROM instance_settings WHERE key = 'auth_mode'")
+                    ).first()
+                except Exception:
+                    sqlalchemy_connection.rollback()
+                    return None
+                return str(db_row[0]) if db_row else None
+        finally:
+            engine.dispose()
+    except Exception:
+        return None
+
+
+def preflight_browser_entrypoint(
+    *,
+    settings: Any | None = None,
+    environ: MutableMapping[str, str] | None = None,
+) -> None:
+    """Read-only refusal for browser/dev entrypoints before any boot mutation.
+
+    Runs before migrations, `run_startup_seeds`, boot-integrity writes and
+    `initialize_instance`: an existing stored `open` desktop profile and an
+    explicit fresh `SA_AUTH_MODE=open` are both refused without creating the
+    data directory, migrating, seeding, pruning trash, writing scan/recovery
+    files or writing instance settings.
+    """
+    env = os.environ if environ is None else environ
+    if not browser_entrypoint_enabled(env):
+        return
+    if settings is not None:
+        raw_identity = getattr(settings, "identity_mode", "")
+        identity = getattr(raw_identity, "value", str(raw_identity)).strip().lower()
+        db_url = str(settings.db_url)
+        auth_mode_env = str(getattr(settings, "auth_mode", "") or "")
+    else:
+        raw_identity = env.get("SA_IDENTITY_MODE")
+        if raw_identity is None or not raw_identity.strip():
+            # `bootstrap_environment` defaults the CLI desktop entrypoints
+            # to desktop identity; mirror that without creating directories.
+            identity = "desktop"
+        else:
+            identity = "desktop" if raw_identity.strip().lower() == "desktop" else "server"
+        data_dir = default_data_dir(env)
+        raw_db_url = env.get("SA_DATABASE_URL")
+        db_url = (
+            raw_db_url.strip()
+            if raw_db_url and raw_db_url.strip()
+            else f"sqlite:///{data_dir / 'study.sqlite3'}"
+        )
+        auth_mode_env = env.get("SA_AUTH_MODE", "") or ""
+    if identity != "desktop":
+        return
+    stored = _read_stored_auth_mode(db_url)
+    if stored is not None:
+        if stored.strip().lower() == "open":
+            ensure_browser_profile_loginable("open")
+        return
+    if auth_mode_env.strip().lower() == "open":
+        raise _fresh_open_profile_error()
+
+
+def _preflight_cli() -> int:
+    configure_browser_entrypoint()
+    try:
+        preflight_browser_entrypoint()
+    except BrowserEntrypointError as error:
+        sys.stderr.write(f"\n{error}\n")
+        return 2
+    return 0
 
 
 def default_data_dir(environ: MutableMapping[str, str] | None = None) -> Path:
@@ -232,3 +359,7 @@ def migrate_datastore(url: str) -> None:
         run_migrations(engine)
     finally:
         engine.dispose()
+
+
+if __name__ == "__main__":
+    raise SystemExit(_preflight_cli())

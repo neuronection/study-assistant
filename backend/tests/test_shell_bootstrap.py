@@ -746,10 +746,74 @@ def test_browser_entrypoint_fresh_profile_is_loginable_without_bridge(
         assert login_client.get("/api/v1/auth/me").status_code == 200
 
 
+def _data_snapshot(data_dir: Path) -> dict[str, str]:
+    import hashlib
+
+    snapshot: dict[str, str] = {}
+    for path in sorted(data_dir.rglob("*")):
+        relative = str(path.relative_to(data_dir))
+        if path.is_dir():
+            snapshot[f"{relative}/"] = "dir"
+        elif path.is_file():
+            snapshot[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return snapshot
+
+
+def _seed_observable_boot_changes(app: Any) -> tuple[Path, Path, int, int]:
+    """Leave state a normal boot would mutate (seed row, expired trash, files)."""
+    import shutil
+    import sqlite3
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    from app.domain.models import DeletedItem, Profile, TaskAssignment
+
+    settings = app.state.settings
+    data_dir = settings.data_dir
+    db_path = settings.db_path
+    with app.state.session_factory() as session:
+        if session.scalars(select(Profile)).first() is None:
+            app.state.auth.users.create(email="seed-profile@study.local", password_hash=None)
+    with app.state.session_factory() as session:
+        task = session.scalars(select(TaskAssignment)).first()
+        profile = session.scalars(select(Profile)).first()
+        assert task is not None and profile is not None
+        session.delete(task)
+        session.add(
+            DeletedItem(
+                profile_id=profile.id,
+                entity_type="note",
+                title="expired-before-refusal",
+                payload={},
+                deleted_at=datetime.now(UTC) - timedelta(days=30),
+                purge_after=datetime.now(UTC) - timedelta(days=1),
+            )
+        )
+        session.commit()
+    marker = data_dir / "skill-template-scan.json"
+    assert marker.exists()
+    marker.unlink()
+    cache_dir = data_dir / "cache"
+    shutil.rmtree(cache_dir, ignore_errors=True)
+    app.state.engine.dispose()
+    with sqlite3.connect(db_path) as connection:
+        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    for sidecar in ("-wal", "-shm"):
+        Path(f"{db_path}{sidecar}").unlink(missing_ok=True)
+    with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as connection:
+        tasks = int(connection.execute("SELECT COUNT(*) FROM task_assignments").fetchone()[0])
+        trash = int(connection.execute("SELECT COUNT(*) FROM deleted_items").fetchone()[0])
+        _revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+    return marker, cache_dir, tasks, trash
+
+
 def test_browser_entrypoint_refuses_existing_open_desktop_profile(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import sqlite3
+
     from app.auth.stores import StudyInstanceStore
     from app.local import BrowserEntrypointError
 
@@ -761,7 +825,10 @@ def test_browser_entrypoint_refuses_existing_open_desktop_profile(
     )
     factory = existing.state.session_factory
     assert StudyInstanceStore(factory).get("auth_mode") == "open"
-    existing.state.engine.dispose()
+    marker, cache_dir, tasks_before, trash_before = _seed_observable_boot_changes(existing)
+    data_dir = existing.state.settings.data_dir
+    db_path = existing.state.settings.db_path
+    files_before = _data_snapshot(data_dir)
 
     monkeypatch.setenv("SA_AUTH_MODE", "authenticated")
     monkeypatch.setenv("SA_BROWSER_ENTRYPOINT", "1")
@@ -778,6 +845,113 @@ def test_browser_entrypoint_refuses_existing_open_desktop_profile(
     assert "'open' desktop profile" in message
     assert "pnpm app" in message
     assert "reset" in message
+    assert "before migrations, startup seeds, boot maintenance" in message
+    assert _data_snapshot(data_dir) == files_before
+    assert not marker.exists()
+    assert not cache_dir.exists()
+    with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as connection:
+        assert (
+            int(connection.execute("SELECT COUNT(*) FROM task_assignments").fetchone()[0])
+            == tasks_before
+        )
+        assert (
+            int(connection.execute("SELECT COUNT(*) FROM deleted_items").fetchone()[0])
+            == trash_before
+        )
+
+
+def test_browser_entrypoint_preflight_refuses_before_migrations_and_bootstrap(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app import local as local_module
+    from app.storage import datastore_guard
+    from studyassistant import __main__ as main_module
+
+    existing = _desktop_app(
+        tmp_path,
+        monkeypatch,
+        name="browser-preflight",
+        auth_mode="open",
+    )
+    marker, cache_dir, tasks_before, trash_before = _seed_observable_boot_changes(existing)
+    data_dir = existing.state.settings.data_dir
+    config_dir = existing.state.settings.config_dir
+    db_path = existing.state.settings.db_path
+    files_before = _data_snapshot(data_dir)
+
+    called: list[str] = []
+
+    def fail(name: str) -> Any:
+        def _raise(*args: Any, **kwargs: Any) -> Any:
+            called.append(name)
+            raise AssertionError(f"{name} must not run before browser preflight")
+
+        return _raise
+
+    monkeypatch.setattr(local_module, "bootstrap_environment", fail("bootstrap_environment"))
+    monkeypatch.setattr(local_module, "run_migrations", fail("run_migrations"))
+    monkeypatch.setattr(datastore_guard, "guard_datastore", fail("guard_datastore"))
+    monkeypatch.setenv("SA_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("SA_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("SA_IDENTITY_MODE", "desktop")
+    monkeypatch.setenv("SA_AUTH_MODE", "authenticated")
+    monkeypatch.setenv("SA_BROWSER_ENTRYPOINT", "1")
+    monkeypatch.delenv("SA_DATABASE_URL", raising=False)
+
+    with pytest.raises(SystemExit, match="open' desktop profile"):
+        main_module.main(["studyassistant", "web"])
+    assert called == []
+    assert _data_snapshot(data_dir) == files_before
+    assert not marker.exists()
+    assert not cache_dir.exists()
+    import sqlite3
+
+    with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as connection:
+        assert (
+            int(connection.execute("SELECT COUNT(*) FROM task_assignments").fetchone()[0])
+            == tasks_before
+        )
+        assert (
+            int(connection.execute("SELECT COUNT(*) FROM deleted_items").fetchone()[0])
+            == trash_before
+        )
+
+
+def test_browser_entrypoint_refuses_fresh_explicit_open_without_mutation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app import local as local_module
+    from app.storage import datastore_guard
+    from studyassistant import __main__ as main_module
+
+    data_dir = tmp_path / "fresh-open-data"
+    config_dir = tmp_path / "fresh-open-config"
+    called: list[str] = []
+
+    def fail(name: str) -> Any:
+        def _raise(*args: Any, **kwargs: Any) -> Any:
+            called.append(name)
+            raise AssertionError(f"{name} must not run before browser preflight")
+
+        return _raise
+
+    monkeypatch.setattr(local_module, "bootstrap_environment", fail("bootstrap_environment"))
+    monkeypatch.setattr(local_module, "run_migrations", fail("run_migrations"))
+    monkeypatch.setattr(datastore_guard, "guard_datastore", fail("guard_datastore"))
+    monkeypatch.setenv("SA_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("SA_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("SA_IDENTITY_MODE", "desktop")
+    monkeypatch.setenv("SA_AUTH_MODE", "open")
+    monkeypatch.setenv("SA_BROWSER_ENTRYPOINT", "1")
+    monkeypatch.delenv("SA_DATABASE_URL", raising=False)
+
+    with pytest.raises(SystemExit, match="fresh 'open' desktop profile"):
+        main_module.main(["studyassistant", "web"])
+    assert called == []
+    assert not data_dir.exists()
+    assert not config_dir.exists()
 
 
 def test_demo_login_arms_shell_and_marker_in_desktop(
