@@ -72,9 +72,14 @@ implemented. Study stores tokens hashed, and a paired client can only read its
 allowed scope or create pending note/card proposals with evidence you already
 own. Proposals are untrusted until you approve them on the Client proposals
 page (`/proposals`); approval re-checks evidence and target and is the only way
-a note or card is created. Revoking a binding (or a restore/epoch change)
-expires its pending proposals. Remote MCP/OAuth/Cloudflare is off by default
-and this build adds no remote or Desktop support.
+a note or card is created. Proposal evidence caches are scrubbed when evidence
+retention is downgraded, so offline or remounted views do not show cleared
+quotes. Revoking a binding (or a restore/epoch change) expires its pending
+proposals. Terminal (approved, rejected, expired or stale) proposal content is
+not purged separately: it stays stored until the profile/course is deleted or a
+backup replaces the store, and backups keep their copies. Remote
+MCP/OAuth/Cloudflare is off by default and this build adds no remote or Desktop
+support.
 
 ## The AI trust boundary
 

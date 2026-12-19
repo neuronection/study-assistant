@@ -44,17 +44,23 @@ propose grant/scope is revoked or expired, or an exact normalized duplicate
 card exists in the same profile/course/node/kind (`duplicate_card`, no duplicate
 write); reject is idempotent/conflict-checked, binding/grant revoke, expiry and
 epoch bump/restore expire pending proposals and block approval, proposal note
-tags are rejected (not truncated) over 60 chars/control characters, note bodies
-with embedded `sa-drawing://`/`sa-image://` references are rejected, and
-`/notifications` lazily expires proposals before counting pending client
-proposals. Terminal proposal payloads and evidence links remain retained until
-evidence/profile deletion or backup replacement (accepted residual; no terminal
-purge is claimed). The
-native `/proposals` page adds pending/all-status filters, `?proposal=<id>`
-deep-link, safe inert markdown preview plus evidence chips/inspector and origin
-metadata, focus-trapped approve/reject confirmations, result links
-(note/review), and loading/empty/offline/error/not-found/stale/expired/rejected/
-conflict states with axe/a11y checks and six-locale copy; the notification bell
+tags are rejected (not truncated) over 60 chars/control/bidi/surrogate
+characters, note bodies with embedded `sa-drawing://`/`sa-image://` references
+are rejected at parsing and drawing blocks are validated at approval (tampered
+drawings mark stale), and `/notifications` lazily expires proposals before
+counting pending client proposals. Terminal proposal payloads are not purged on
+decision: they remain until the proposal/profile/course is deleted or a backup
+replaces the store, while linked evidence rows cascade with evidence deletion
+(accepted residual; no terminal purge/redaction is claimed). The
+native `/proposals` page adds pending/all-status filters, paginated
+`useInfiniteQuery` list with `next_cursor` **Load more** (busy, error/retry,
+preserved filter/deep link), `?proposal=<id>` deep-link, safe inert markdown
+preview plus evidence chips/inspector and origin metadata, complete note/card
+detail in bounded scroll previews for review before approval, focus-trapped
+approve/reject confirmations, result links (note/review), retention/evidence
+cache scrubbing on downgrade (fail-closed, offline/remount-safe), and
+loading/empty/offline/error/not-found/stale/expired/rejected/conflict states
+with axe/a11y checks and six-locale copy; the notification bell
 and `/notifications` show one combined pending count with separate links to chat
 tutor suggestions and client proposals, and Settings → Tools → Connected clients
 offers read + propose or propose-only scopes (at least one) while stage is
@@ -67,11 +73,13 @@ exists, and all flags remain unchanged/default-off.
 Implementation evidence: 555 targeted backend tests and 74 contract tests passed
 after the concurrency/readiness/full-content/validation hardening follow-up,
 mypy across 842 files, ruff clean, route/schema extraction, and frontend
-`pnpm verify` green. Tests:
+`pnpm verify` green in the recorded implementation evidence, with the
+pagination/cache-scrub follow-up tests added. Tests:
 `test_study_proposals.py`, `test_proposals_api.py`, `test_mcp_proposals.py`,
 `test_study_proposals_migration.py`, `ProposalsPage.test.tsx`,
-`ConnectedClientsSection.test.tsx`, `NotificationBell.test.tsx`,
-`NotificationsPage.test.tsx` and the PostgreSQL-gated migration twin (CI-gated
+`evidenceCache.test.ts`, `ConnectedClientsSection.test.tsx`,
+`NotificationBell.test.tsx`, `NotificationsPage.test.tsx` and the
+PostgreSQL-gated migration twin (CI-gated
 only; a local skip is not a PostgreSQL pass); route extraction, schema
 inventory, OpenAPI and generated frontend types are regenerated.
 

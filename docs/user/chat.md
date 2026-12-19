@@ -107,9 +107,13 @@ Notes and cards proposed by a paired local client wait for your review on the
 **Client proposals** page (`/proposals`), also reachable from the notification
 bell and `/notifications` (the pending count combines tutor suggestions and
 client proposals, with a link to each). The page filters **Pending** or **All
-statuses**, supports a `?proposal=<id>` deep link, shows a safe preview (remote
-images and clickable links are not rendered) plus evidence chips and the
-evidence inspector, client kind/origin, course/topic and created/expires times.
+statuses**, loads 50 proposals at a time with **Load more**, supports a
+`?proposal=<id>` deep link, and shows a safe preview (remote images and
+clickable links are not rendered) plus evidence chips and the evidence
+inspector, client kind/origin, course/topic and created/expires times. Opening
+a proposal shows the complete note body or card front and back in a scrollable
+preview so you can review everything before approving; list rows stay bounded
+previews.
 
 Nothing is created until you confirm **Approve** in the dialog; **Reject**
 creates nothing. Approval creates the note or card with the shown evidence and

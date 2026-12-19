@@ -1127,15 +1127,22 @@ creates `FsrsState`, is idempotent on repeat, and marks stale (`409
 proposal_stale`) on missing/retention-changed evidence, invalid target,
 rejected/revoked propose grant or an exact normalized duplicate card in the
 same profile/course/node/kind; reject is idempotent and binding
-revoke/expiry/epoch bump/restore expire pending proposals. Terminal payloads
-and evidence links remain retained until evidence/profile deletion or backup
-replacement (no terminal purge; accepted residual). Proposal note tags are
-rejected over 60 chars/control characters and internal embedded drawing/image
-references are rejected at parsing. The `/proposals` UI page
-shows pending/all filters, `?proposal=<id>` deep links, safe inert previews,
-evidence chips/inspector, confirmation dialogs and result links;
-`/notifications` lazily expires proposals before counting pending client
-proposals. The stdio adapter keeps the
+revoke/expiry/epoch bump/restore expire pending proposals. Terminal proposal
+payloads are never purged on decision: they remain until the proposal/profile/
+course is deleted or a backup replaces the store, while linked evidence rows
+cascade with evidence deletion (no terminal purge/redaction; accepted
+residual). Proposal note tags are rejected (not truncated) over 60 chars or
+containing control/bidi/surrogate characters; note proposals reject internal
+embedded `sa-drawing://`/`sa-image://` references at parsing, and drawing blocks
+are validated before creating notes (tampered drawings mark the proposal stale).
+The `/proposals` UI page shows pending/all filters, cursor-paginated lists
+(`limit=50`, `next_cursor` **Load more** with busy/error-retry and preserved
+filter/deep link), `?proposal=<id>` deep links, safe inert previews, evidence
+chips/inspector, complete note/card detail in bounded scroll containers before
+approval, confirmation dialogs and result links; proposal list/detail evidence
+caches are fail-closed and rewritten/purged on retention downgrade so offline or
+remounted views cannot serve cleared quotes/locators. `/notifications` lazily
+expires proposals before counting pending client proposals. The stdio adapter keeps the
 plain-dict H0 proposal result/error shape (`{proposal_id, kind, status,
 expires_at, approval_path}` / `{proposal_id, kind, status, expires_at,
 result_kind?, result_id?}` / `{error: code}`); alignment with the closed family
