@@ -30,11 +30,13 @@ with a fresh database, and shows a one-time notice with the exact path.
 The app starts unconfigured on purpose — AI features return an error until you
 connect a provider and assign models.
 
-1. Open **Settings → AI → Providers** and add a provider (or run the setup
-   wizard from the Home onboarding card).
+1. Open **Settings → AI → Providers** and add a provider preset (or run the
+   setup wizard from the Home onboarding card). Admins managing instance-wide
+   custom/local providers or shared embeddings use **Settings → Instance AI**.
 2. Go to **Tasks** and set at least one default model per capability you use:
-   **text** for chat/quiz generation, **vision** for OCR, **embeddings** for
-   semantic search, **speech-to-text** for dictation.
+   **text** for chat/quiz generation, **vision** for OCR, **speech-to-text**
+   for dictation. **Embeddings** (for semantic search) is instance-managed in
+   **Instance AI → Tasks**.
 3. If a key was rejected, nothing was saved — re-check the key or try the
    provider's **Test** button.
 
@@ -93,7 +95,8 @@ See [Getting started](getting-started.md) for the working-directory rules.
 
 Semantic search needs an **embeddings** model assigned to the `embeddings` task.
 Without it, search falls back to keyword-only (FTS + fuzzy) and still works. To
-enable semantic search, assign an embeddings model in Settings → AI → Tasks.
+enable semantic search, an admin assigns an embeddings model in Settings →
+Instance AI → Tasks; shared embeddings are instance-wide.
 
 ## Backup or restore problems
 

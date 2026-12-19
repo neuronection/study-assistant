@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import ProviderError
+from ..ai.providers.errors import sanitize_provider_error
 from ..domain.models import (
     Concept,
     Material,
@@ -485,7 +486,7 @@ def outline_draft(
     except CourseError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
 
 
 @router.post("/courses/{course_id}/outline/commit", response_model=OutlineCommitOut)
@@ -558,7 +559,7 @@ def extract_course_concepts(
     except ConceptsError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     draft["nodes"] = [
         entry for entry in draft["nodes"] if not known_nodes or entry["node_title"] in known_nodes
     ]
@@ -609,7 +610,7 @@ def review_node_endpoint(
     except OrganizerError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     from datetime import UTC
     from datetime import datetime as dt
 
@@ -691,7 +692,7 @@ def draft_node_note(
     try:
         markdown = missing_note_markdown(request.app.state.gateway, node, materials)
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     note = Note(
         profile_id=profile.id,
         course_id=node.course_id,

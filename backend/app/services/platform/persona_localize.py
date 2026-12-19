@@ -109,18 +109,28 @@ def persona_localize_enabled(db: Session) -> bool:
     return str(row.value).strip().lower() in {"1", "true", "on", "yes"}
 
 
-def localize_task_assigned(db: Session) -> bool:
+def localize_task_assigned(db: Session, owner_user_id: str | None = None) -> bool:
     """Both the feature flag and a per-task model assignment are required."""
+    if owner_user_id is not None:
+        from ...domain.models import UserTaskAssignment
+
+        user_assignment = db.get(UserTaskAssignment, (owner_user_id, PERSONA_LOCALIZE_TASK))
+        if user_assignment is not None and (
+            user_assignment.model_id is not None or user_assignment.fallback_model_id is not None
+        ):
+            return True
     assignment = db.get(TaskAssignment, PERSONA_LOCALIZE_TASK)
     if assignment is None:
         return False
     return assignment.model_id is not None or assignment.fallback_model_id is not None
 
 
-def localize_availability(db: Session) -> tuple[bool, Literal["disabled", "unassigned"] | None]:
+def localize_availability(
+    db: Session, *, owner_user_id: str | None = None
+) -> tuple[bool, Literal["disabled", "unassigned"] | None]:
     if not persona_localize_enabled(db):
         return False, "disabled"
-    if not localize_task_assigned(db):
+    if not localize_task_assigned(db, owner_user_id=owner_user_id):
         return False, "unassigned"
     return True, None
 
@@ -319,7 +329,7 @@ def localize_persona_metadata(
         source=source,
         target_locales=target_locales,
     )
-    available, reason = localize_availability(db)
+    available, reason = localize_availability(db, owner_user_id=actor_id)
     if not available:
         if reason == "disabled":
             raise PersonaLocalizeError(
@@ -356,7 +366,7 @@ def localize_persona_metadata(
             _items, problems = _parse_output(draft, clean_targets)
             return problems
 
-        runner = TaskRunner(db, gateway)
+        runner = TaskRunner(db, gateway, owner_user_id=actor_id)
         try:
             result = runner.run_json(
                 task=PERSONA_LOCALIZE_TASK,

@@ -52,10 +52,11 @@ tour below. For the exhaustive list of everything the app does, see the
 
 1. **Install** from the [Releases](https://github.com/neuronection/study-assistant/releases)
    page (Linux and Windows installers), or run from source (`pnpm webapp`).
-2. **Connect an AI provider** in **Settings → AI → Providers** — pick a preset,
-   paste the key (stored in your OS keyring), and let it set up models
-   automatically. Any OpenAI-compatible endpoint works, including a local
-   Ollama or LM Studio.
+2. **Connect an AI provider** in **Settings → AI → Providers** — pick a preset
+   tile and paste the key (stored in your OS keyring); it sets up models for
+   your account across profiles. Custom/local OpenAI-compatible endpoints and
+   shared embeddings are configured by an admin in **Settings → Instance AI**
+   (`/settings?tab=ai-admin`).
 3. **Create a course** and drop in your material; extraction, OCR and indexing
    run in the background.
 4. **Learn**: review due flashcards, take a generated quiz, work an exercise,

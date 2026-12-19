@@ -31,6 +31,8 @@ class TranslateGateway(QuizGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.calls.append(messages)
         return self.response
@@ -43,6 +45,8 @@ class UnassignedGateway(TranslateGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         raise TaskUnassigned(task)
 
@@ -54,6 +58,8 @@ class BudgetGateway(TranslateGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         raise BudgetExceeded(task, 10.0, 5.0)
 

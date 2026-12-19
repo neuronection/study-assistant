@@ -792,17 +792,24 @@ export {
 
 export type {
   AiModel,
+  AiScope,
   BackupEntryInfo,
   BackupRecoveryInfo,
   BackupSettingsInfo,
   BackupStatus,
   DefaultTaskInfo,
+  DefaultTaskView,
   LocalEngineHit,
+  PersonalDefaultTaskInfo,
+  PersonalProviderUpdateInput,
+  PersonalSetupOptions,
+  PersonalTaskInfo,
   Provider,
   ProviderPreset,
   ProviderSetupErrorDetail,
   ProviderSetupOptions,
   ProviderSetupResult,
+  ProviderUpdateInput,
   RemoteModelInfo,
   SkillInfo,
   SkillVersionInfo,
@@ -810,10 +817,13 @@ export type {
   SkillPackCommit,
   SkillPackPreview,
   TaskInfo,
+  TaskView,
 } from './settings'
 
 export {
   activateSkillVersion,
+  aiBasePath,
+  aiKeys,
   assignTask,
   assignTaskDefault,
   backupExportUrl,

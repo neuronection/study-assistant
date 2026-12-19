@@ -21,5 +21,7 @@ class OcrEngine(ABC):
         instruction: str | None = None,
         session: Session | None = None,
         preprocess: str = "auto",
+        course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> OcrPageResult:
         raise NotImplementedError

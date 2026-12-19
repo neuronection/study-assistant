@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..ai.embeddings import embed_with_tags
 from ..ai.gateway import ProviderError
+from ..ai.providers.errors import sanitize_provider_error
 from ..domain.models import Chunk, Extraction, Material, MaterialIndexCard
 from ..jobs.cancellation import ensure_target_exists
 from ..jobs.payloads import PostprocessPayload
@@ -146,7 +147,19 @@ def _embed_token_extraction(
 def describe_material(
     session: Session, material: Material, extraction: Extraction, describer: Describer
 ) -> bool:
-    result = describer(material.title, extraction.markdown, material.course_id)
+    from ..ai.gateway import accepts_keyword
+    from ..ai.scope import owner_user_id_for_profile
+
+    owner_id = owner_user_id_for_profile(session, str(material.profile_id))
+    if accepts_keyword(describer, "owner_user_id"):
+        result = describer(
+            material.title,
+            extraction.markdown,
+            material.course_id,
+            owner_user_id=owner_id,
+        )  # type: ignore[call-arg]
+    else:
+        result = describer(material.title, extraction.markdown, material.course_id)
     if result is None:
         return False
     summary = result.get("summary")
@@ -185,7 +198,11 @@ def make_postprocess_handler(embedder: Embedder, describer: Describer) -> JobHan
         try:
             embedded = embed_extraction(session, extraction, embedder)
         except ProviderError as error:
-            logger.warning("embeddings_failed", material_id=material.id, reason=str(error))
+            logger.warning(
+                "embeddings_failed",
+                material_id=material.id,
+                reason=sanitize_provider_error(error),
+            )
             session.rollback()
             extraction = _latest_extraction(session, payload.get("extraction_id"), material.id)
             embedded = 0
@@ -200,7 +217,11 @@ def make_postprocess_handler(embedder: Embedder, describer: Describer) -> JobHan
         try:
             described = describe_material(session, material, extraction, describer)
         except ProviderError as error:
-            logger.warning("describe_failed", material_id=material.id, reason=str(error))
+            logger.warning(
+                "describe_failed",
+                material_id=material.id,
+                reason=sanitize_provider_error(error),
+            )
             session.rollback()
             described = False
         except Exception:

@@ -23,9 +23,7 @@ class NotesGateway(LLMGateway):
         self.calls: list[list[Message]] = []
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -43,6 +41,8 @@ class NotesGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.calls.append(messages)
         return self.responses.pop(0)
@@ -315,6 +315,8 @@ def test_drawing_save_is_immediate_and_pending_state_serialized() -> None:
             messages: list[Message],
             model: Any = None,
             course_id: str | None = None,
+            *,
+            owner_user_id: str | None = None,
         ) -> str:
             self.started.set()
             if not self.release.wait(timeout=10.0):
@@ -371,6 +373,8 @@ def test_drawing_ocr_failure_is_a_retriable_job_not_a_502() -> None:
             messages: list[Message],
             model: Any = None,
             course_id: str | None = None,
+            *,
+            owner_user_id: str | None = None,
         ) -> str:
             resolved = ResolvedModel(
                 provider_id="1",

@@ -21,6 +21,7 @@ from ..ai.gateway import (
 )
 from ..ai.mentions import registry_from_json
 from ..ai.proposals import GENERATE_ACTIONS
+from ..ai.providers.errors import sanitize_provider_error
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..core.errors import sanitize_error_detail
 from ..core.events import EventBus
@@ -113,7 +114,7 @@ from ..services.platform.quizme import (
 )
 from ..services.source.errors import SourceError
 from .api_errors import raise_api_error
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 from .evidence import EvidenceInput, EvidenceLinkOut, evidence_link_out
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -517,6 +518,8 @@ def create_session(
     body: SessionCreate, request: Request, session: Session = Depends(get_session)
 ) -> SessionOut:
     profile = ensure_default_profile(session)
+    if body.course_id is not None:
+        owned_course_or_404(session, body.course_id)
     try:
         node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:
@@ -865,7 +868,7 @@ def approve_proposal(
         try:
             result = _execute_create_note(session, profile.id, chat_session, proposal)
         except ProposalActionError as error:
-            mark_stale(proposal, str(error))
+            mark_stale(proposal, sanitize_provider_error(error))
             session.commit()
             return _proposal_row_out(proposal)
     else:
@@ -882,7 +885,7 @@ def approve_proposal(
                 ),
             )
         except ProposalActionError as error:
-            mark_stale(proposal, str(error))
+            mark_stale(proposal, sanitize_provider_error(error))
             session.commit()
             return _proposal_row_out(proposal)
         if status != "executed":
@@ -955,7 +958,7 @@ def _execute_compose_material(
             blobs=request.app.state.blobs,
         )
     except (ComposeError, ContextError, ProviderError) as error:
-        mark_stale(proposal, str(error))
+        mark_stale(proposal, sanitize_provider_error(error))
         session.commit()
         return None
     job_id = MaterialsService(session, request.app.state.blobs).queue_ingest(
@@ -1335,7 +1338,10 @@ def send_message(
                     settings=request.app.state.settings,
                 )
                 current_digest = resolve_send_provider_digest(
-                    request.app.state.gateway, CHAT_TASK, chat_session.course_id
+                    request.app.state.gateway,
+                    CHAT_TASK,
+                    chat_session.course_id,
+                    owner_user_id=str(profile.user_id),
                 )
                 if current_digest != record.provider_config_digest:
                     raise ApprovalStale("approved provider configuration changed")
@@ -1870,7 +1876,15 @@ def make_chat_turn_handler(
             try:
                 if pending.approved_provider_digest is not None:
                     try:
-                        chain = gateway.resolve_chain(CHAT_TASK, chat_session.course_id)
+                        from ..ai.gateway import owner_kwargs
+                        from ..ai.scope import owner_user_id_for_profile
+
+                        owner_id = owner_user_id_for_profile(session, chat_session.profile_id)
+                        chain = gateway.resolve_chain(
+                            CHAT_TASK,
+                            chat_session.course_id,
+                            **owner_kwargs(gateway.resolve_chain, owner_id),
+                        )
                         current_digest = provider_chain_digest(chain) if chain else None
                     except Exception as error:
                         raise ApprovalStale("approved provider is unavailable") from error

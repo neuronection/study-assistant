@@ -77,16 +77,20 @@ def probe_decision_provider(probe_input: DecisionProbeInput) -> DecisionProbeRes
             resolved_model=result.model or None,
         )
     except TypeSafeError as error:
+        from ...providers.errors import sanitize_provider_error
+
         return DecisionProbeResult(
             ok=False,
             latency_ms=elapsed_ms(),
             status=error.status,
             kind=error.kind.value,
-            error=error.message[:300],
+            error=sanitize_provider_error(error.message, api_key=probe_input.api_key),
         )
     except Exception as error:
+        from ...providers.errors import sanitize_provider_error
+
         return DecisionProbeResult(
             ok=False,
             latency_ms=elapsed_ms(),
-            error=str(error)[:300],
+            error=sanitize_provider_error(error, api_key=probe_input.api_key),
         )

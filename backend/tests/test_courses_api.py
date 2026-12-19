@@ -63,9 +63,7 @@ class FakeOutlineGateway(LLMGateway):
         self.error = error
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         raise TaskUnassigned(task)
 
@@ -75,6 +73,8 @@ class FakeOutlineGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         if self.response is None and self.error is None:
             prompt = "\n".join(

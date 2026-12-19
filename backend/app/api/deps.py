@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from typing import Any
 from urllib.parse import quote
 
 from fastapi import Depends, Header, HTTPException, Request
@@ -124,3 +125,20 @@ def get_profile_id(
     if profile_id is None:
         raise HTTPException(status_code=400, detail="X-Profile-Id required")
     return profile_id
+
+
+def owned_course_or_404(session: Session, course_id: str) -> Any:
+    """The request-supplied course must belong to the bound profile.
+
+    AI resolution derives the account from the course row; validating the
+    owner at the boundary prevents a foreign course id from pinning another
+    account's personal provider or course overrides. Foreign ids stay hidden
+    404 (indistinguishable from missing).
+    """
+    from ..domain.models import Course
+
+    profile = ensure_default_profile(session)
+    course = session.get(Course, course_id)
+    if course is None or course.profile_id != profile.id:
+        raise HTTPException(status_code=404, detail="course not found")
+    return course

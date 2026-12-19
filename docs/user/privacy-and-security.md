@@ -39,10 +39,26 @@ llama.cpp) and assign local models to every task. See
 - Keys are stored in your **operating system's keyring** (the same secure store
   your desktop uses for passwords) — never in the database, a config file or an
   environment block.
+- API keys are scoped to their owner: system/instance providers use
+  `provider:<id>` slots and personal account providers use
+  `user:<user-id>:provider:<id>` slots. Personal AI settings are tied to your
+  account and shared across your study profiles; an admin cannot read or
+  change another account's personal settings or keys through system routes,
+  and shared embeddings stay instance-managed.
 - The app shows only a masked form of a key (for example `••••1234`); the full
-  value is used only for the outbound provider call.
+  value is used only for the outbound provider call. Provider errors are
+  sanitized so URLs, query parameters and key material are not stored or
+  returned; Google requests send the key in an `x-goog-api-key` header.
 - If your keyring is unavailable, the app refuses to save the key rather than
   falling back to an insecure store.
+- Backups and exports never contain API keys or keyring entries, and restoring
+  a backup does not restore secrets — keys stay in the operating system
+  keyring. Deleting a provider requests keyring deletion after the database
+  change commits; that deletion is best-effort, so a failed secret-store delete
+  can leave an unreferenced keyring entry to remove manually (the operator
+  runbook is in the [developer security page](../dev/security.md)). Downgrading
+  the database migration that introduced personal AI scope also does not
+  delete keyring entries.
 
 Connected sources follow the same rule. Token-auth sources (for example
 WebDAV/Nextcloud) store their app password in the keyring slot the source

@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import ProviderError, TaskUnassigned
+from ..ai.providers.errors import sanitize_provider_error
 from ..core.profile_context import active_user_id
 from ..core.vocab import (
     CitationKind,
@@ -68,7 +69,7 @@ from ..services.source.revisions import ensure_current_revision
 from ..storage.object_storage import ObjectNotFound, StorageError
 from .api_errors import raise_api_error
 from .courses_schemas import ViaFolderOut
-from .deps import content_disposition, get_session, storage_http_exception
+from .deps import content_disposition, get_session, owned_course_or_404, storage_http_exception
 from .schemas import (
     CitationAuthorOut,
     DrawingIn,
@@ -379,6 +380,7 @@ def compose_material(
     session: Session = Depends(get_session),
 ) -> MaterialUploadOut:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     from ..pipelines.compose import ComposeError, ComposeService
     from ..services.knowledge.context import (
         ContextError,
@@ -456,11 +458,11 @@ def compose_material(
             language=language,
         )
     except ComposeError as error:
-        message = str(error)
+        message = sanitize_provider_error(error)
         status = 502 if "provider" in message.lower() else 422
         raise HTTPException(status_code=status, detail=message) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     services = MaterialsService(session, request.app.state.blobs)
     job_id = services.queue_ingest(material, request.app.state.jobs) if live is None else None
     session.commit()
@@ -482,6 +484,7 @@ def compose_material_async(
     session: Session = Depends(get_session),
 ) -> ComposeQueuedOut:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     from ..jobs.payloads import ComposePayload
     from ..pipelines.compose import find_live_artifact
     from ..services.knowledge.context import (
@@ -724,6 +727,10 @@ def mindmap_edit(
     user_prompt = f"Current mindmap:\n\n{extraction.markdown}\n\n{guidance}".strip()
 
     gateway = request.app.state.gateway
+    from ..ai.gateway import owner_kwargs
+    from ..ai.scope import owner_user_id_for_profile
+
+    owner_id = owner_user_id_for_profile(session, str(profile.id))
     try:
         output = gateway.generate(
             "material_compose",
@@ -732,9 +739,10 @@ def mindmap_edit(
                 Message(role="user", content=user_prompt),
             ],
             course_id=material.course_id,
+            **owner_kwargs(gateway.generate, owner_id),
         )
     except (TaskUnassigned, ProviderError) as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     if not output.strip():
         raise HTTPException(status_code=422, detail="the model returned an empty mindmap")
     return MindmapEditOut(markdown=output.strip())
@@ -1217,7 +1225,7 @@ def translate_material(
     except BudgetExceeded as error:
         raise HTTPException(status_code=429, detail=str(error)) from error
     except (TaskUnassigned, ProviderError) as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     from ..services.content.annotations import reanchor_material
 
     reanchor_material(session, material.id)

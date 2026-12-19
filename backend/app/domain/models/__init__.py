@@ -240,6 +240,12 @@ from .ops import (
 from .ops import (
     TaskAssignment as TaskAssignment,
 )
+from .ops import (
+    UserDefaultTaskAssignment as UserDefaultTaskAssignment,
+)
+from .ops import (
+    UserTaskAssignment as UserTaskAssignment,
+)
 from .persona import (
     AiPersona as AiPersona,
 )

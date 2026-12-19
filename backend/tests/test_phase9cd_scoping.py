@@ -163,6 +163,8 @@ def test_scoped_chat_retrieval_narrows_to_subtree(tmp_path: Path) -> None:
             messages: list[Message],
             model: Any = None,
             course_id: str | None = None,
+            *,
+            owner_user_id: str | None = None,
         ) -> str:
             gateway_calls.append(messages)
             return super().generate(task, messages, model)

@@ -585,6 +585,26 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
 
 ## Migration notes
 
+- **0054_study_ai_user_scope (plan 243):** adds `providers.scope`
+  (`system`|`user`, check-constrained with `user_id` nullability and a
+  `users.id` FK), deterministic `provider:<id>` /
+  `user:<user_id>:provider:<id>` keyring refs (backfilling system rows to
+  canonical UUID form), per-scope partial unique provider-name indexes, and
+  the account-scoped `user_task_assignments` / `user_default_task_assignments`
+  tables (composite `(user_id, task|requires)` PKs, `embeddings` check
+  forbidden); it also retires and forbids course-level `embeddings` rows.
+  Downgrade drops the personal tables/columns and is lossy for
+  user-scoped providers/models/assignments: it explicitly clears surviving
+  assignment references, deletes those models, then deletes the provider rows
+  on both dialects, and does **not** delete keyring entries (Alembic has no
+  keyring access; operator cleanup runbook is in `docs/dev/security.md`).
+  SQLite and PostgreSQL-gated shape/constraint/round-trip coverage lives in
+  `test_ai_user_scope_migration.py` and `test_migrations_postgres.py`;
+  backup/restore validates provider refs pre-swap on both dialects (PostgreSQL
+  parses the dump locally with `pg_restore --data-only`, requiring no scratch
+  database/`CREATEDB`; see `docs/dev/deployment.md` for the split-role restore
+  caveat) in `test_ai_user_scope_secrets_backup.py` and
+  `test_backup_postgres.py`.
 - **0053_study_proposals (plan 243 H1A):** adds `study_proposals` and
   `study_proposal_evidence` for external-harness note/card proposals with closed
   kind/status/created-via/result/stale vocabularies, binding-scoped
@@ -1075,7 +1095,8 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   `chat_sessions.quiz_pending` (JSON — the pending quiz: question, choices,
   expected answer material **never exposed to the model**, verdict after
   grading). Downgrade drops both columns.
-- **0054 (planner)**: new `plan_items` table — per-course planner
+- **0054 (historical pre-squash planner note — not the live
+  `0054_study_ai_user_scope` revision):** new `plan_items` table — per-course planner
   rows (profile_id, course_id, node_id nullable via the placement composite
   FK `(node_id, course_id)` — items follow node merge-delete and
   promote-to-course automatically), `title`, `detail?` (evidence line),

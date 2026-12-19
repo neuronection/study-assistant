@@ -20,9 +20,7 @@ class ScriptedGateway(LLMGateway):
         self.calls: list[list[Message]] = []
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -40,6 +38,8 @@ class ScriptedGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.calls.append(messages)
         return self.responses.pop(0)
@@ -51,6 +51,8 @@ class ScriptedGateway(LLMGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> Any:
         del bound_tool_keys
         text = self.generate(task, messages, model)
@@ -64,6 +66,8 @@ class ScriptedGateway(LLMGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> Any:
         from app.ai.gateway import StreamChunk
 

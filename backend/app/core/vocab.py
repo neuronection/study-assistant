@@ -491,6 +491,11 @@ class Capability(StrVocab):
     DECISION = "decision"
 
 
+class ProviderScope(StrVocab):
+    SYSTEM = "system"
+    USER = "user"
+
+
 class DecisionCapability(StrVocab):
     TOOL_DISPATCH = "tool-dispatch"
     BOOLEAN_GATE = "boolean-gate"

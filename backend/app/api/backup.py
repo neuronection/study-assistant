@@ -1,8 +1,12 @@
 import json
 import os
+import sqlite3
+import subprocess
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
@@ -189,6 +193,277 @@ def export_backup(request: Request) -> Response:
     )
 
 
+def _is_local_provider(is_local: Any, base_url: Any) -> bool:
+    if bool(is_local):
+        return True
+    try:
+        host = (urlparse(str(base_url or "")).hostname or "").lower()
+    except ValueError:
+        return False
+    return host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".local")
+
+
+def _validate_provider_records(
+    records: list[tuple[Any, Any, Any, Any, Any, Any]], user_ids: set[str]
+) -> None:
+    from uuid import UUID
+
+    from ..ai.scope import valid_keyring_refs
+    from ..core import secrets
+
+    def _canonical(value: str) -> str:
+        try:
+            return str(UUID(str(value)))
+        except (ValueError, AttributeError):
+            return str(value)
+
+    canonical_users = {_canonical(uid) for uid in user_ids}
+
+    for provider_id, scope, user_id, keyring_ref, is_local, base_url in records:
+        pid = _canonical(str(provider_id))
+        uid = _canonical(str(user_id)) if user_id is not None else None
+        try:
+            allowed_refs = valid_keyring_refs(str(scope), pid, uid)
+        except Exception as error:
+            raise BackupError("backup contains an invalid provider scope") from error
+        if str(scope) == "system":
+            if uid is not None:
+                raise BackupError("backup contains an invalid provider credential reference")
+        elif str(scope) == "user" and (not uid or uid not in canonical_users):
+            raise BackupError("backup contains a foreign provider owner reference")
+        if str(keyring_ref) not in allowed_refs:
+            raise BackupError("backup contains a forged provider credential reference")
+        if (
+            not _is_local_provider(is_local, base_url)
+            and secrets.get_secret(str(keyring_ref)) is None
+        ):
+            raise BackupError("backup provider credential is missing on this host")
+
+
+def _validate_restored_provider_refs_sqlite(database: bytes) -> None:
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as handle:
+        handle.write(database)
+        path = handle.name
+    try:
+        connection = sqlite3.connect(path)
+        try:
+            user_ids = {
+                str(row[0]) for row in connection.execute("SELECT id FROM users").fetchall()
+            }
+            records = connection.execute(
+                "SELECT id, scope, user_id, keyring_ref, is_local, base_url FROM providers"
+            ).fetchall()
+        finally:
+            connection.close()
+    finally:
+        Path(path).unlink(missing_ok=True)
+    _validate_provider_records(records, user_ids)
+
+
+def _validate_restored_provider_refs_session(factory: Any) -> None:
+    from sqlalchemy import select
+
+    from ..domain.models import Provider, User
+
+    with factory() as session:
+        user_ids = {str(uid) for uid in session.scalars(select(User.id))}
+        records = [
+            (
+                row.id,
+                row.scope,
+                row.user_id,
+                row.keyring_ref,
+                row.is_local,
+                row.base_url,
+            )
+            for row in session.scalars(select(Provider))
+        ]
+    _validate_provider_records(records, user_ids)
+
+
+def _unescape_pg_copy(value: str) -> str | None:
+    if value == r"\N":
+        return None
+    escapes = {
+        "b": "\b",
+        "f": "\f",
+        "n": "\n",
+        "r": "\r",
+        "t": "\t",
+        "v": "\v",
+        "\\": "\\",
+    }
+    out: list[str] = []
+    index = 0
+    length = len(value)
+    while index < length:
+        char = value[index]
+        if char != "\\" or index + 1 >= length:
+            out.append(char)
+            index += 1
+            continue
+        code = value[index + 1]
+        if code in escapes:
+            out.append(escapes[code])
+            index += 2
+        elif code in "01234567":
+            end = index + 1
+            digits = ""
+            while end < length and len(digits) < 3 and value[end] in "01234567":
+                digits += value[end]
+                end += 1
+            out.append(chr(int(digits, 8)))
+            index = end
+        elif code == "x" and index + 2 < length:
+            end = index + 2
+            digits = ""
+            while end < length and len(digits) < 2 and value[end] in "0123456789abcdefABCDEF":
+                digits += value[end]
+                end += 1
+            if digits:
+                out.append(chr(int(digits, 16)))
+                index = end
+            else:
+                out.append("x")
+                index += 2
+        else:
+            out.append(code)
+            index += 2
+    return "".join(out)
+
+
+def _pg_copy_rows(dump: bytes, tables: tuple[str, ...]) -> dict[str, list[dict[str, str | None]]]:
+    """Read selected table rows from a custom-format dump without a server.
+
+    `pg_restore --data-only` renders the archive's COPY blocks locally, so
+    validation needs only the client tools + the host keyring (never CREATEDB
+    or a maintenance database connection from the DML-only app role).
+    """
+    with tempfile.NamedTemporaryFile(suffix=".dump", delete=False) as handle:
+        handle.write(dump)
+        path = handle.name
+    try:
+        result = subprocess.run(
+            [
+                "pg_restore",
+                "--data-only",
+                *[f"--table={table}" for table in tables],
+                "--file=-",
+                path,
+            ],
+            capture_output=True,
+        )
+    except OSError as error:
+        raise BackupError("pg_restore is unavailable to validate the backup") from error
+    finally:
+        Path(path).unlink(missing_ok=True)
+    if result.returncode != 0:
+        raise BackupError("backup database could not be read for provider validation")
+    try:
+        text = result.stdout.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise BackupError("backup database metadata is not readable") from error
+    rows: dict[str, list[dict[str, str | None]]] = {table: [] for table in tables}
+    seen: set[str] = set()
+    current: str | None = None
+    columns: list[str] = []
+    for line in text.splitlines():
+        if line.startswith("COPY "):
+            header = line.removeprefix("COPY ").split(" FROM stdin;", 1)[0].strip()
+            table_part, _, columns_part = header.partition("(")
+            table = table_part.strip().split(".")[-1].strip('"')
+            current = table if table in rows else None
+            if current is not None:
+                seen.add(current)
+                columns = [
+                    part.strip().strip('"')
+                    for part in columns_part.rstrip(")").split(",")
+                    if part.strip()
+                ]
+            continue
+        if current is None:
+            continue
+        if line == r"\.":
+            current = None
+            continue
+        values = line.split("\t")
+        if len(values) != len(columns):
+            raise BackupError("backup provider metadata is malformed")
+        rows.setdefault(current, []).append(
+            dict(zip(columns, (_unescape_pg_copy(value) for value in values), strict=True))
+        )
+    missing = [table for table in tables if table not in seen]
+    if missing:
+        raise BackupError("backup database is missing metadata for " + ", ".join(sorted(missing)))
+    return rows
+
+
+def _validate_restored_provider_refs_pg(dump: bytes) -> None:
+    """Validate provider/user refs from the dump before the live swap.
+
+    Parses the archive's COPY rows locally with `pg_restore --data-only` and
+    applies the same keyring-reference validation as SQLite; no database
+    connection or CREATE DATABASE privilege is required, so the production
+    DML-only app role can fail closed before touching the live database.
+    """
+    parsed = _pg_copy_rows(dump, ("users", "providers"))
+    user_ids = {str(row["id"]) for row in parsed["users"] if row.get("id") is not None}
+
+    def _bool(value: str | None) -> bool | None:
+        if value is None:
+            return None
+        return value.strip().lower() in {"t", "true", "1", "yes", "on"}
+
+    records = [
+        (
+            row.get("id"),
+            row.get("scope"),
+            row.get("user_id"),
+            row.get("keyring_ref"),
+            _bool(row.get("is_local")),
+            row.get("base_url"),
+        )
+        for row in parsed["providers"]
+    ]
+    _validate_provider_records(records, user_ids)
+
+
+def _require_restore_privileges_pg(target_url: str) -> None:
+    """Fail closed unless the app connection can run the DDL restore.
+
+    PostgreSQL restore pre-validation no longer needs CREATEDB (it reads the
+    dump locally), but the live `pg_restore --clean` still drops and recreates
+    schema objects. Under the split deployment the web role is DML-only, so
+    check before touching the live database or blobs/markers.
+    """
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.pool import NullPool
+
+    engine = create_engine(target_url, poolclass=NullPool)
+    try:
+        with engine.connect() as connection:
+            allowed = connection.execute(
+                text(
+                    "SELECT r.rolsuper OR pg_has_role(r.oid, d.datdba, 'USAGE') "
+                    "FROM pg_database d JOIN pg_roles r ON r.rolname = current_user "
+                    "WHERE d.datname = current_database()"
+                )
+            ).scalar()
+    except SQLAlchemyError as error:
+        raise HTTPException(status_code=503, detail="restore database is unavailable") from error
+    finally:
+        engine.dispose()
+    if not allowed:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "in-app restore requires database owner privileges; "
+                "use the restore runbook or scripts/restore.sh"
+            ),
+        )
+
+
 def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
     if len(data) > MAX_UPLOAD:
         raise HTTPException(status_code=422, detail="backup too large")
@@ -217,6 +492,11 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         raise HTTPException(
             status_code=422, detail="backup database schema does not match this release"
         )
+    if database.kind == DB_KIND_SQLITE:
+        try:
+            _validate_restored_provider_refs_sqlite(database.data)
+        except BackupError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     settings = request.app.state.settings
     target_pg = postgres_url(settings.db_url)
@@ -225,6 +505,12 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         raise HTTPException(
             status_code=422, detail="backup database kind does not match this deployment"
         )
+    if target_pg is not None:
+        try:
+            _validate_restored_provider_refs_pg(database.data)
+            _require_restore_privileges_pg(target_pg)
+        except BackupError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     blobs_root = request.app.state.blobs.local_root().resolve()
     destinations: list[tuple[Path, bytes]] = []
@@ -264,6 +550,9 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
             os.replace(tmp_path, settings.db_path)
         finally:
             tmp_path.unlink(missing_ok=True)
+    from ..ai.decide import clear_decision_resolution_cache
+
+    clear_decision_resolution_cache()
     for target, blob_data in destinations:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(blob_data)
@@ -294,6 +583,14 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         seed_default_task_assignments(db)
         db.commit()
         count = db.execute(text("SELECT COUNT(*) FROM materials")).one()
+    if target_pg is not None:
+        try:
+            _validate_restored_provider_refs_session(request.app.state.session_factory)
+        except BackupError as error:
+            request.app.state.mcp_store_ready = False
+            invalidate_restore_marker(settings.data_dir)
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
     # Plan 258 T3.1: a restore forces an MCP epoch bump/revocation (and auth
     # session/refresh invalidation) before serving continues — old bindings,
     # replay/pairing/receipt/payload artifacts and auth refresh/session

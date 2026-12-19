@@ -23,7 +23,14 @@ class NotesOcrEngine:
         self._gateway = gateway
 
     def transcribe(
-        self, data: bytes, mime: str, session: Session | None = None, preprocess: str = "auto"
+        self,
+        data: bytes,
+        mime: str,
+        session: Session | None = None,
+        preprocess: str = "auto",
+        *,
+        course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> str:
         payload, payload_mime = prepare_ocr_image(
             data, mime, ocr_image_max_edge(session), preprocess=preprocess
@@ -35,6 +42,8 @@ class NotesOcrEngine:
             if version is not None:
                 rendered, _user = skills.render(version, {})
                 system = rendered
+        from ..ai.gateway import owner_kwargs
+
         text = self._gateway.generate(
             NOTES_OCR_TASK,
             [
@@ -47,5 +56,7 @@ class NotesOcrEngine:
                     ],
                 ),
             ],
+            course_id=course_id,
+            **owner_kwargs(self._gateway.generate, owner_user_id),
         )
         return _strip_outer_fence(text)

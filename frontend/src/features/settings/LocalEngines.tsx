@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import {
+  aiKeys,
   createProvider,
   detectLocalEngines,
   listPresets,
@@ -46,40 +47,47 @@ export function LocalEngines({
     retry: false,
   })
   const presets = useQuery({
-    queryKey: ['presets'],
-    queryFn: listPresets,
+    queryKey: aiKeys.presets('system'),
+    queryFn: () => listPresets('system'),
     staleTime: Infinity,
   })
 
   const add = useMutation({
     mutationFn: async (hit: LocalEngineHit) => {
       if (presets.data?.[hit.preset_id]) {
-        const result = await setupProviderPreset(hit.preset_id, {
-          api_key: null,
-          name: hit.name,
-          options: bindDefaults
-            ? {
-                bind_chat: true,
-                bind_vision: true,
-                bind_stt: true,
-                bind_embeddings: true,
-                bind_decision: true,
-              }
-            : BIND_LESS,
-        })
+        const result = await setupProviderPreset(
+          hit.preset_id,
+          {
+            api_key: null,
+            name: hit.name,
+            options: bindDefaults
+              ? {
+                  bind_chat: true,
+                  bind_vision: true,
+                  bind_stt: true,
+                  bind_embeddings: true,
+                  bind_decision: true,
+                }
+              : BIND_LESS,
+          },
+          'system'
+        )
         return result.provider
       }
-      return createProvider({
-        name: hit.name,
-        type: 'openai_compatible',
-        base_url: hit.base_url,
-        api_key: null,
-        is_local: true,
-      })
+      return createProvider(
+        {
+          name: hit.name,
+          type: 'openai_compatible',
+          base_url: hit.base_url,
+          api_key: null,
+          is_local: true,
+        },
+        'system'
+      )
     },
     onSuccess: async (provider) => {
-      await queryClient.invalidateQueries({ queryKey: ['providers'] })
-      await queryClient.invalidateQueries({ queryKey: ['models'] })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.providers('system') })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.models('system') })
       onCreated?.(provider)
     },
     onError: (err: Error) => setError(err.message),

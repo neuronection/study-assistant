@@ -81,7 +81,9 @@ class KindsGateway(LLMGateway):
         self.responses = list(responses)
         self.prompts: list[str] = []
 
-    def resolve(self, task: str, course_id: str | None = None) -> ResolvedModel:
+    def resolve(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
             provider_type="openai_compatible",
@@ -98,6 +100,8 @@ class KindsGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.prompts.append(str(messages[-1].content))
         return self.responses.pop(0)

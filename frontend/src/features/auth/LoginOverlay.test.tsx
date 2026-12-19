@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -23,6 +24,20 @@ vi.mock('@/lib/use-identity-mode', () => ({
 
 const mockedFetch = vi.mocked(apiFetch)
 
+function renderOverlay(
+  onSignedIn: () => void = vi.fn(),
+  client: QueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+) {
+  return {
+    client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <LoginOverlay onSignedIn={onSignedIn} />
+      </QueryClientProvider>
+    ),
+  }
+}
+
 function respond(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -41,7 +56,7 @@ describe('LoginOverlay', () => {
       respond(200, { id: 'u1', email: 'a@b.c', is_admin: true }),
     )
     const onSignedIn = vi.fn()
-    render(<LoginOverlay onSignedIn={onSignedIn} />)
+    renderOverlay(onSignedIn)
 
     fireEvent.change(screen.getByLabelText(/email/i), {
       target: { value: 'a@b.c' },
@@ -58,10 +73,29 @@ describe('LoginOverlay', () => {
     )
   })
 
+  it('clears the query cache before reporting a successful sign-in', async () => {
+    mockedFetch.mockResolvedValue(respond(200, { id: 'u1' }))
+    const onSignedIn = vi.fn()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['providers', 'user'], [{ name: 'Old Account Provider' }])
+    renderOverlay(onSignedIn, client)
+
+    fireEvent.change(screen.getByLabelText(/email/i), {
+      target: { value: 'a@b.c' },
+    })
+    fireEvent.change(screen.getByLabelText(/^password$/i), {
+      target: { value: 'correct-horse-battery' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /sign in|anmelden/i }))
+
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1))
+    expect(client.getQueryData(['providers', 'user'])).toBeUndefined()
+  })
+
   it('switches to register and posts the register payload', async () => {
     mockedFetch.mockResolvedValue(respond(201, { id: 'u2' }))
     const onSignedIn = vi.fn()
-    render(<LoginOverlay onSignedIn={onSignedIn} />)
+    renderOverlay(onSignedIn)
 
     fireEvent.click(screen.getByRole('button', { name: /create one|konto/i }))
     fireEvent.change(screen.getByLabelText(/email/i), {
@@ -86,7 +120,7 @@ describe('LoginOverlay', () => {
 
   it('hides the sign-up link when registration is closed', () => {
     registrationState.open = false
-    render(<LoginOverlay onSignedIn={vi.fn()} />)
+    renderOverlay(vi.fn())
     expect(
       screen.queryByRole('button', { name: /create one|konto/i }),
     ).not.toBeInTheDocument()
@@ -95,7 +129,7 @@ describe('LoginOverlay', () => {
 
   it('shows the server error detail on failure', async () => {
     mockedFetch.mockResolvedValue(respond(401, { detail: 'Invalid email or password' }))
-    render(<LoginOverlay onSignedIn={vi.fn()} />)
+    renderOverlay(vi.fn())
 
     fireEvent.change(screen.getByLabelText(/email/i), {
       target: { value: 'a@b.c' },
@@ -111,7 +145,7 @@ describe('LoginOverlay', () => {
   })
 
   it('blocks register when the confirm password mismatches', async () => {
-    render(<LoginOverlay onSignedIn={vi.fn()} />)
+    renderOverlay(vi.fn())
 
     fireEvent.click(screen.getByRole('button', { name: /create one|konto/i }))
     fireEvent.change(screen.getByLabelText(/email/i), {
@@ -130,7 +164,7 @@ describe('LoginOverlay', () => {
   })
 
   it('toggles password visibility from the login form', () => {
-    render(<LoginOverlay onSignedIn={vi.fn()} />)
+    renderOverlay(vi.fn())
 
     const password = screen.getByLabelText(/^password$/i)
     expect(password).toHaveAttribute('type', 'password')
@@ -139,7 +173,7 @@ describe('LoginOverlay', () => {
   })
 
   it('renders the shared auth shell with a way back to Neuronection', () => {
-    render(<LoginOverlay onSignedIn={vi.fn()} />)
+    renderOverlay(vi.fn())
     expect(screen.getByRole('link', { name: 'Neuronection home' })).toHaveAttribute(
       'href',
       'https://neuronection.com',

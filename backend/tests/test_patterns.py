@@ -76,9 +76,7 @@ class PatternGateway(LLMGateway):
         self.calls: dict[str, list[list[Message]]] = defaultdict(list)
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -96,6 +94,8 @@ class PatternGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.calls[task].append(messages)
         return self.responses[task].pop(0)

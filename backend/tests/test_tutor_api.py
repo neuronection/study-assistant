@@ -17,9 +17,7 @@ class TutorGateway(LLMGateway):
         self.calls: list[list[Message]] = []
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -37,6 +35,8 @@ class TutorGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.calls.append(messages)
         return self.responses.pop(0)

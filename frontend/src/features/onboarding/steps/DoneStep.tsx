@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { CheckCircle2, Circle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { getOnboardingState } from '@/lib/api'
+import { getCurrentUser } from '@/lib/auth-session'
 
 import type { WizardCourse } from './CourseStep'
 
@@ -15,6 +17,7 @@ export function DoneStep({
   onFinish: (target: 'home' | 'course') => void
 }) {
   const { t } = useTranslation()
+  const isAdmin = getCurrentUser()?.is_admin ?? false
   const state = useQuery({
     queryKey: ['onboarding-state'],
     queryFn: getOnboardingState,
@@ -50,6 +53,15 @@ export function DoneStep({
           </li>
         ))}
       </ul>
+      {isAdmin ? (
+        <Link
+          to="/settings"
+          search={{ tab: 'ai-admin' }}
+          className="text-primary inline-block text-xs underline underline-offset-2"
+        >
+          {t('onboarding.adminAiLink')}
+        </Link>
+      ) : null}
       <div className="flex flex-wrap justify-end gap-2">
         {course !== null ? (
           <Button size="sm" onClick={() => onFinish('course')}>

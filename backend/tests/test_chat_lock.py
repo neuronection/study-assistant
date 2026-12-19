@@ -23,9 +23,7 @@ class LockCheckGateway(LLMGateway):
         self.session_id: str | None = None
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -44,6 +42,8 @@ class LockCheckGateway(LLMGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> Any:
         from app.ai.gateway import StreamChunk
 

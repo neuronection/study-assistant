@@ -25,11 +25,18 @@ def _audio(
     script = spec.get("script", "").strip()
     if not script:
         raise ValueError("audio brief has no script")
+    from ...ai.gateway import owner_kwargs
+    from ...ai.scope import owner_user_id_for_profile
+
     try:
         speech = gateway.speak(
             script,
             voice=artifact.voice,
             course_id=artifact.course_id,
+            **owner_kwargs(
+                gateway.speak,
+                owner_user_id_for_profile(session, artifact.profile_id),
+            ),
         )
     except (TaskUnassigned, ProviderError, BudgetExceeded):
         from .render import make_script_material

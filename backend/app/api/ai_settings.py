@@ -35,15 +35,17 @@ from ..ai.providers import (
     list_course_assignments,
     list_course_default_assignments,
     list_default_assignments,
+    sanitize_provider_error,
     set_default_model,
     setup_provider_from_preset,
 )
 from ..ai.providers import (
     detect_local_engines as probe_local_engines,
 )
+from ..ai.resolution import resolve_task_models
 from ..ai.tasks import TASK_DEFS, TaskDef
 from ..core.secrets import get_secret
-from ..core.vocab import DecisionTransport
+from ..core.vocab import DecisionTransport, ProviderScope
 from ..domain.models import (
     AiModel,
     AuditEvent,
@@ -54,6 +56,8 @@ from ..domain.models import (
     Profile,
     Provider,
     TaskAssignment,
+    UserDefaultTaskAssignment,
+    UserTaskAssignment,
 )
 from ..domain.payloads import PresetDecisionModel, PresetModelRef, TaskParams
 from ..extensions.search import (
@@ -119,6 +123,75 @@ def _audit_ai(session: Session, actor: Principal, action: str, resource: str) ->
             outcome="ok",
         )
     )
+
+
+def _system_provider_or_404(session: Session, provider_id: str) -> Provider:
+    provider = session.get(Provider, provider_id)
+    if (
+        provider is None
+        or getattr(provider, "scope", ProviderScope.SYSTEM.value) != ProviderScope.SYSTEM.value
+        or provider.user_id is not None
+    ):
+        raise HTTPException(status_code=404, detail="provider not found")
+    return provider
+
+
+def _system_model_or_404(session: Session, model_id: str) -> AiModel:
+    model = session.get(AiModel, model_id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="model not found")
+    provider = session.get(Provider, model.provider_id)
+    if (
+        provider is None
+        or getattr(provider, "scope", ProviderScope.SYSTEM.value) != ProviderScope.SYSTEM.value
+        or provider.user_id is not None
+    ):
+        raise HTTPException(status_code=404, detail="model not found")
+    return model
+
+
+def _system_model_labels(session: Session) -> dict[str, str]:
+    return {
+        model.id: model.label
+        for model in session.scalars(
+            select(AiModel)
+            .join(Provider, Provider.id == AiModel.provider_id)
+            .where(
+                Provider.scope == ProviderScope.SYSTEM.value,
+                Provider.user_id.is_(None),
+            )
+        )
+    }
+
+
+def _visible_course_models(
+    session: Session, actor: Principal, course_owner_id: str | None
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Labels and scopes a course viewer may see.
+
+    System models are always visible; the course owner's personal models are
+    visible only to that owner. A foreign admin sees neither labels nor IDs
+    for the owner's personal models (the callers redact hidden IDs to None).
+    """
+    actor_is_owner = course_owner_id is not None and str(actor.user_id) == str(course_owner_id)
+    rows = session.execute(
+        select(AiModel, Provider).join(Provider, Provider.id == AiModel.provider_id)
+    ).all()
+    labels: dict[str, str] = {}
+    scopes: dict[str, str] = {}
+    for model, provider in rows:
+        if provider.scope == ProviderScope.SYSTEM.value and provider.user_id is None:
+            labels[model.id] = model.label
+            scopes[model.id] = "system"
+        elif (
+            actor_is_owner
+            and provider.scope == ProviderScope.USER.value
+            and course_owner_id is not None
+            and str(provider.user_id) == str(course_owner_id)
+        ):
+            labels[model.id] = model.label
+            scopes[model.id] = "user"
+    return labels, scopes
 
 
 class SearchProviderOut(BaseModel):
@@ -286,6 +359,7 @@ def _provider_out(service: ProvidersService, provider: Provider) -> ProviderOut:
         masked_key=service.masked_key(provider),
         status=provider.status,
         created_at=provider.created_at,
+        scope=str(provider.scope),
     )
 
 
@@ -405,7 +479,7 @@ def setup_preset_provider(
         raise HTTPException(status_code=409, detail=str(error)) from error
     except ProviderError as error:
         session.rollback()
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     _audit_ai(session, actor, "admin.ai.provider_setup", outcome.provider_id)
     session.commit()
     provider = session.get(Provider, outcome.provider_id)
@@ -440,18 +514,17 @@ def set_provider_default(
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> TaskOut:
-    if session.get(Provider, provider_id) is None:
-        raise HTTPException(status_code=404, detail="provider not found")
+    _system_provider_or_404(session, provider_id)
     _require_ai_config_proof(request, actor)
     try:
         set_default_model(session, provider_id, body.model_name, body.task)
     except ProviderError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     except CrossProviderModelError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     _audit_ai(session, actor, "admin.ai.default.set", f"{provider_id}:{body.task}")
     session.commit()
-    labels = {model.id: model.label for model in session.scalars(select(AiModel))}
+    labels = _system_model_labels(session)
     task_def = next(t for t in TASK_DEFS if t.task == body.task)
     assignment = session.get(TaskAssignment, body.task)
     default = session.get(DefaultTaskAssignment, task_def.requires)
@@ -471,7 +544,14 @@ class LocalEngineHitOut(BaseModel):
     dependencies=[Depends(require_admin)],
 )
 def detect_local(session: Session = Depends(get_session)) -> list[LocalEngineHitOut]:
-    configured = set(session.scalars(select(Provider.base_url)).all())
+    configured = set(
+        session.scalars(
+            select(Provider.base_url).where(
+                Provider.scope == ProviderScope.SYSTEM.value,
+                Provider.user_id.is_(None),
+            )
+        ).all()
+    )
     hits = probe_local_engines(configured_base_urls=configured)
     return [
         LocalEngineHitOut(
@@ -493,7 +573,14 @@ def list_providers(session: Session = Depends(get_session)) -> list[ProviderOut]
     service = ProvidersService(session)
     return [
         _provider_out(service, provider)
-        for provider in session.scalars(select(Provider).order_by(Provider.created_at, Provider.id))
+        for provider in session.scalars(
+            select(Provider)
+            .where(
+                Provider.scope == ProviderScope.SYSTEM.value,
+                Provider.user_id.is_(None),
+            )
+            .order_by(Provider.created_at, Provider.id)
+        )
     ]
 
 
@@ -528,12 +615,19 @@ def create_provider(
         raise HTTPException(status_code=409, detail=str(error)) from error
     except ProviderError as error:
         session.rollback()
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     except Exception as error:
         if provider is None:
             session.rollback()
-            raise HTTPException(status_code=422, detail=str(error)) from error
-        service.record_status(provider, ok=False, error=str(error)[:300])
+            raise HTTPException(
+                status_code=422,
+                detail=sanitize_provider_error(error),
+            ) from error
+        service.record_status(
+            provider,
+            ok=False,
+            error=sanitize_provider_error(error, api_key=service.api_key(provider)),
+        )
     _audit_ai(session, actor, "admin.ai.provider_create", provider.id)
     session.commit()
     return _provider_out(service, provider)
@@ -551,8 +645,7 @@ def update_provider(
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> ProviderOut:
-    if session.get(Provider, provider_id) is None:
-        raise HTTPException(status_code=404, detail="provider not found")
+    _system_provider_or_404(session, provider_id)
     _require_ai_config_proof(request, actor)
     service = ProvidersService(session)
     try:
@@ -562,6 +655,7 @@ def update_provider(
             base_url=body.base_url,
             enabled=body.enabled,
             api_key=body.api_key,
+            scope=ProviderScope.SYSTEM.value,
         )
         if provider is not None:
             if "is_local" in body.model_fields_set:
@@ -572,7 +666,7 @@ def update_provider(
         session.rollback()
         raise HTTPException(status_code=409, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     if provider is None:
         raise HTTPException(status_code=404, detail="provider not found")
     _audit_ai(session, actor, "admin.ai.provider_update", provider_id)
@@ -591,13 +685,22 @@ def delete_provider(
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> None:
-    if session.get(Provider, provider_id) is None:
-        raise HTTPException(status_code=404, detail="provider not found")
+    _system_provider_or_404(session, provider_id)
     _require_ai_config_proof(request, actor)
-    if not ProvidersService(session).delete(provider_id):
+    service = ProvidersService(session)
+    try:
+        deleted = service.delete(provider_id, scope=ProviderScope.SYSTEM.value)
+    except ProviderError as error:
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
+    if not deleted:
         raise HTTPException(status_code=404, detail="provider not found")
     _audit_ai(session, actor, "admin.ai.provider_delete", provider_id)
-    session.commit()
+    try:
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    service.purge_deleted_secrets()
 
 
 @providers_router.post(
@@ -612,9 +715,7 @@ def test_provider(
     session: Session = Depends(get_session),
 ) -> ProviderOut:
     service = ProvidersService(session)
-    provider = session.get(Provider, provider_id)
-    if provider is None:
-        raise HTTPException(status_code=404, detail="provider not found")
+    provider = _system_provider_or_404(session, provider_id)
     _require_ai_config_proof(request, actor)
     if provider.type == "decision":
         probe = _probe_provider(session, provider)
@@ -630,7 +731,7 @@ def test_provider(
         remote = fetch_remote_models(provider.type, provider.base_url, service.api_key(provider))
         service.record_status(provider, ok=True, error=None, model_count=len(remote))
     except Exception as error:
-        service.record_status(provider, ok=False, error=str(error)[:300])
+        service.record_status(provider, ok=False, error=sanitize_provider_error(error))
     _audit_ai(session, actor, "admin.ai.provider_test", provider_id)
     session.commit()
     return _provider_out(service, provider)
@@ -669,8 +770,9 @@ def _probe_provider(session: Session, provider: Provider) -> DecisionProbeResult
 
 
 def _remote_error_detail(service: ProvidersService, provider: Provider, error: Exception) -> str:
+    api_key = service.api_key(provider)
     if isinstance(error, httpx.HTTPStatusError) and error.response.status_code in (401, 403):
-        if service.api_key(provider) is None:
+        if api_key is None:
             state = "no API key is stored for this provider"
         else:
             state = "the stored API key was rejected by the provider"
@@ -678,7 +780,7 @@ def _remote_error_detail(service: ProvidersService, provider: Provider, error: E
             f"{error.response.status_code} — {state}. Fix the key with the "
             "provider's Edit button, or add the model manually."
         )
-    return str(error)[:300]
+    return sanitize_provider_error(error, api_key=api_key)
 
 
 @providers_router.post(
@@ -693,9 +795,7 @@ def discover_models(
     session: Session = Depends(get_session),
 ) -> list[ModelOut]:
     service = ProvidersService(session)
-    provider = session.get(Provider, provider_id)
-    if provider is None:
-        raise HTTPException(status_code=404, detail="provider not found")
+    provider = _system_provider_or_404(session, provider_id)
     _require_ai_config_proof(request, actor)
     try:
         models = service.discover(provider)
@@ -718,9 +818,7 @@ def remote_models(
     provider_id: str, session: Session = Depends(get_session)
 ) -> list[RemoteModelOut]:
     service = ProvidersService(session)
-    provider = session.get(Provider, provider_id)
-    if provider is None:
-        raise HTTPException(status_code=404, detail="provider not found")
+    provider = _system_provider_or_404(session, provider_id)
     try:
         remote = fetch_remote_models(provider.type, provider.base_url, service.api_key(provider))
     except Exception as error:
@@ -750,7 +848,15 @@ def _model_out(model: AiModel) -> ModelOut:
 def list_models(
     provider_id: str | None = None, session: Session = Depends(get_session)
 ) -> list[ModelOut]:
-    query = select(AiModel).order_by(AiModel.provider_id, AiModel.external_id)
+    query = (
+        select(AiModel)
+        .join(Provider, Provider.id == AiModel.provider_id)
+        .where(
+            Provider.scope == ProviderScope.SYSTEM.value,
+            Provider.user_id.is_(None),
+        )
+        .order_by(AiModel.provider_id, AiModel.external_id)
+    )
     if provider_id is not None:
         query = query.where(AiModel.provider_id == provider_id)
     return [_model_out(model) for model in session.scalars(query)]
@@ -770,9 +876,7 @@ def create_model(
 ) -> ModelOut:
     from ..ai.providers import infer_caps
 
-    provider = session.get(Provider, body.provider_id)
-    if provider is None:
-        raise HTTPException(status_code=404, detail="provider not found")
+    provider = _system_provider_or_404(session, body.provider_id)
     _require_ai_config_proof(request, actor)
     external_id = body.external_id.strip()
     if not external_id:
@@ -856,9 +960,7 @@ def delete_model(
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> None:
-    model = session.get(AiModel, model_id)
-    if model is None:
-        raise HTTPException(status_code=404, detail="model not found")
+    model = _system_model_or_404(session, model_id)
     _require_ai_config_proof(request, actor)
     for assignment in session.scalars(select(TaskAssignment)):
         if assignment.model_id == model_id:
@@ -872,6 +974,16 @@ def delete_model(
         # null-out is safe for every row kind.
         if default_assignment.fallback_model_id == model_id:
             default_assignment.fallback_model_id = None
+    for user_assignment in session.scalars(select(UserTaskAssignment)):
+        if user_assignment.model_id == model_id:
+            user_assignment.model_id = None
+        if user_assignment.fallback_model_id == model_id:
+            user_assignment.fallback_model_id = None
+    for user_default in session.scalars(select(UserDefaultTaskAssignment)):
+        if user_default.model_id == model_id:
+            user_default.model_id = None
+        if user_default.fallback_model_id == model_id:
+            user_default.fallback_model_id = None
     for course_assignment in session.scalars(select(CourseTaskAssignment)):
         if course_assignment.model_id == model_id:
             course_assignment.model_id = None
@@ -897,9 +1009,7 @@ def update_model(
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> ModelOut:
-    model = session.get(AiModel, model_id)
-    if model is None:
-        raise HTTPException(status_code=404, detail="model not found")
+    model = _system_model_or_404(session, model_id)
     _require_ai_config_proof(request, actor)
     if body.label is not None:
         label = body.label.strip()
@@ -977,7 +1087,7 @@ def _task_out(
 def list_tasks(session: Session = Depends(get_session)) -> list[TaskOut]:
     assignments = list_assignments(session)
     defaults = list_default_assignments(session)
-    labels = {model.id: model.label for model in session.scalars(select(AiModel))}
+    labels = _system_model_labels(session)
     result: list[TaskOut] = []
     for task_def in TASK_DEFS:
         assignment = assignments.get(task_def.task)
@@ -998,7 +1108,7 @@ def list_tasks(session: Session = Depends(get_session)) -> list[TaskOut]:
 @tasks_router.get("/tasks/defaults", response_model=list[DefaultTaskOut])
 def list_task_defaults(session: Session = Depends(get_session)) -> list[DefaultTaskOut]:
     defaults = list_default_assignments(session)
-    labels = {model.id: model.label for model in session.scalars(select(AiModel))}
+    labels = _system_model_labels(session)
     result: list[DefaultTaskOut] = []
     for requires in DEFAULT_REQUIRES:
         default = defaults.get(requires)
@@ -1055,10 +1165,10 @@ def put_task_default(
     try:
         assignment = assign_default_task(session, requires, body.model_id, body.fallback_model_id)
     except ProviderError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     _audit_ai(session, actor, "admin.ai.task_default", requires)
     session.commit()
-    labels = {model.id: model.label for model in session.scalars(select(AiModel))}
+    labels = _system_model_labels(session)
     return DefaultTaskOut(
         requires=requires,
         model_id=assignment.model_id,
@@ -1102,7 +1212,7 @@ def put_task_budget(
     assignment.params = cast(TaskParams, params)
     _audit_ai(session, actor, "admin.ai.task_budget", task)
     session.commit()
-    labels = {model.id: model.label for model in session.scalars(select(AiModel))}
+    labels = _system_model_labels(session)
     task_def = next((entry for entry in TASK_DEFS if entry.task == task), None)
     if task_def is None:
         raise HTTPException(status_code=404, detail="unknown task")
@@ -1136,53 +1246,51 @@ def put_task(
     try:
         assignment = assign_task(session, task, body.model_id, body.fallback_model_id)
     except ProviderError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     _audit_ai(session, actor, "admin.ai.task_update", task)
     session.commit()
-    labels = {model.id: model.label for model in session.scalars(select(AiModel))}
+    labels = _system_model_labels(session)
     task_def = next(t for t in TASK_DEFS if t.task == task)
     default = session.get(DefaultTaskAssignment, task_def.requires)
     return _task_out(task_def, assignment, default, labels)
 
 
-def _course_inherited_labels(
-    session: Session, task_def: TaskDef, course_id: str
-) -> tuple[str | None, str | None]:
+def _course_owner_id(session: Session, course_id: str) -> str | None:
+    course = session.get(Course, course_id)
+    if course is None:
+        return None
+    profile = session.get(Profile, course.profile_id)
+    return str(profile.user_id) if profile is not None and profile.user_id else None
+
+
+def _course_inherited_meta(
+    session: Session,
+    task_def: TaskDef,
+    course_id: str,
+    actor: Principal,
+) -> tuple[str | None, str | None, str | None, str | None]:
     """What a task uses when the course sets no per-task override.
 
-    Chain (low → high): capability default → global task assignment →
-    per-course capability default.
+    Chain (low → high): system capability default → system task assignment
+    → user capability default → user task override → course capability
+    default. Course-owner personal labels/IDs stay hidden for foreign admins;
+    the scope pair only names a visible model ("system" or "user").
     """
-    assignment = session.get(TaskAssignment, task_def.task)
-    default: DefaultTaskAssignment | None = session.get(DefaultTaskAssignment, task_def.requires)
-    course_default: CourseDefaultTaskAssignment | None = session.get(
-        CourseDefaultTaskAssignment, (course_id, task_def.requires)
+    owner = _course_owner_id(session, course_id)
+    resolution = resolve_task_models(
+        session,
+        task_def.task,
+        course_id=course_id,
+        include_course_task=False,
     )
-
-    def slot(
-        task_value: str | None,
-        default_value: str | None,
-        course_default_value: str | None,
-    ) -> str | None:
-        value = default_value
-        if assignment is not None and task_value is not None:
-            value = task_value
-        if course_default is not None and course_default_value is not None:
-            value = course_default_value
-        return value
-
-    model_id = slot(
-        assignment.model_id if assignment else None,
-        default.model_id if default else None,
-        course_default.model_id if course_default else None,
-    )
-    # ADR-0037: capability defaults are single-slot — the only fallback
-    # leg is the task's own assignment.
-    fallback_id = assignment.fallback_model_id if assignment is not None else None
-    labels = {model.id: model.label for model in session.scalars(select(AiModel))}
+    labels, scopes = _visible_course_models(session, actor, owner)
+    primary_id = resolution.primary.model_id
+    fallback_id = resolution.fallback.model_id
     return (
-        labels.get(model_id) if model_id is not None else None,
+        labels.get(primary_id) if primary_id is not None else None,
+        scopes.get(primary_id) if primary_id is not None else None,
         labels.get(fallback_id) if fallback_id is not None else None,
+        scopes.get(fallback_id) if fallback_id is not None else None,
     )
 
 
@@ -1202,7 +1310,7 @@ def _global_task_labels(session: Session, task_def: TaskDef) -> tuple[str | None
         if assignment and assignment.fallback_model_id is not None
         else None
     )
-    labels = {model.id: model.label for model in session.scalars(select(AiModel))}
+    labels = _system_model_labels(session)
     return (
         labels.get(global_model_id) if global_model_id is not None else None,
         labels.get(global_fallback_id) if global_fallback_id is not None else None,
@@ -1214,13 +1322,26 @@ def _course_task_out(
     task_def: TaskDef,
     override: CourseTaskAssignment | None,
     course_id: str,
+    actor: Principal,
 ) -> CourseTaskOut:
-    labels = {model.id: model.label for model in session.scalars(select(AiModel))}
-    inherited_model_label, inherited_fallback_label = _course_inherited_labels(
-        session, task_def, course_id
+    owner = _course_owner_id(session, course_id)
+    is_owner = owner is not None and str(actor.user_id) == str(owner)
+    labels, scopes = _visible_course_models(session, actor, owner)
+    (
+        inherited_model_label,
+        inherited_model_scope,
+        inherited_fallback_label,
+        inherited_fallback_scope,
+    ) = _course_inherited_meta(session, task_def, course_id, actor)
+    raw_model_id = override.model_id if override else None
+    raw_fallback_id = override.fallback_model_id if override else None
+    has_override = override is not None and (
+        raw_model_id is not None or raw_fallback_id is not None
     )
-    model_id = override.model_id if override else None
-    fallback_id = override.fallback_model_id if override else None
+    model_id = raw_model_id if raw_model_id is not None and raw_model_id in scopes else None
+    fallback_id = (
+        raw_fallback_id if raw_fallback_id is not None and raw_fallback_id in scopes else None
+    )
     return CourseTaskOut(
         task=task_def.task,
         description=task_def.description,
@@ -1229,8 +1350,14 @@ def _course_task_out(
         fallback_model_id=fallback_id,
         model_label=labels.get(model_id) if model_id is not None else None,
         fallback_model_label=(labels.get(fallback_id) if fallback_id is not None else None),
+        model_scope=scopes.get(model_id) if model_id is not None else None,
+        fallback_scope=scopes.get(fallback_id) if fallback_id is not None else None,
+        is_owner=is_owner,
+        has_override=has_override,
         global_model_label=inherited_model_label,
         global_fallback_model_label=inherited_fallback_label,
+        global_model_scope=inherited_model_scope,
+        global_fallback_model_scope=inherited_fallback_scope,
     )
 
 
@@ -1238,18 +1365,41 @@ def _course_default_out(
     session: Session,
     requires: str,
     row: CourseDefaultTaskAssignment | None,
+    course_id: str,
+    actor: Principal,
 ) -> CourseDefaultTaskOut:
-    labels = {model.id: model.label for model in session.scalars(select(AiModel))}
+    owner = _course_owner_id(session, course_id)
+    is_owner = owner is not None and str(actor.user_id) == str(owner)
+    labels, scopes = _visible_course_models(session, actor, owner)
     # ADR-0037: course defaults are single-slot; the inherited view is the
-    # global default's primary.
-    default = session.get(DefaultTaskAssignment, requires)
-    global_model_id = default.model_id if default is not None else None
-    model_id = row.model_id if row else None
+    # user default (when set) else the system default primary.
+    inherited_id: str | None = None
+    if owner is not None and requires != "embeddings":
+        user_default = session.get(UserDefaultTaskAssignment, (owner, requires))
+        if user_default is not None and user_default.model_id is not None:
+            inherited_id = user_default.model_id
+    if inherited_id is None:
+        default = session.get(DefaultTaskAssignment, requires)
+        inherited_id = default.model_id if default is not None else None
+    raw_model_id = row.model_id if row else None
+    has_override = row is not None and raw_model_id is not None
+    model_id = raw_model_id if raw_model_id is not None and raw_model_id in scopes else None
+    inherited_visible_id = (
+        inherited_id if inherited_id is not None and inherited_id in scopes else None
+    )
     return CourseDefaultTaskOut(
         requires=requires,
         model_id=model_id,
         model_label=labels.get(model_id) if model_id is not None else None,
-        global_model_label=(labels.get(global_model_id) if global_model_id is not None else None),
+        model_scope=scopes.get(model_id) if model_id is not None else None,
+        is_owner=is_owner,
+        has_override=has_override,
+        global_model_label=(
+            labels.get(inherited_visible_id) if inherited_visible_id is not None else None
+        ),
+        global_model_scope=(
+            scopes.get(inherited_visible_id) if inherited_visible_id is not None else None
+        ),
     )
 
 
@@ -1278,7 +1428,7 @@ def list_course_tasks(
     _get_course_or_404(course_id, session, actor)
     overrides = list_course_assignments(session, course_id)
     return [
-        _course_task_out(session, task_def, overrides.get(task_def.task), course_id)
+        _course_task_out(session, task_def, overrides.get(task_def.task), course_id, actor)
         for task_def in TASK_DEFS
     ]
 
@@ -1295,7 +1445,8 @@ def list_course_task_defaults(
     _get_course_or_404(course_id, session, actor)
     rows = list_course_default_assignments(session, course_id)
     return [
-        _course_default_out(session, requires, rows.get(requires)) for requires in DEFAULT_REQUIRES
+        _course_default_out(session, requires, rows.get(requires), course_id, actor)
+        for requires in DEFAULT_REQUIRES
     ]
 
 
@@ -1321,13 +1472,21 @@ def put_course_task_default(
             ),
         )
     _get_course_or_404(course_id, session, actor)
+    owner = _course_owner_id(session, course_id)
+    allow_personal = owner is not None and str(actor.user_id) == str(owner)
     try:
-        row = assign_course_default_task(session, course_id, requires, body.model_id)
+        row = assign_course_default_task(
+            session,
+            course_id,
+            requires,
+            body.model_id,
+            allow_personal=allow_personal,
+        )
     except ProviderError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     _audit_ai(session, actor, "admin.ai.course_task_default", f"{course_id}:{requires}")
     session.commit()
-    return _course_default_out(session, requires, row)
+    return _course_default_out(session, requires, row, course_id, actor)
 
 
 @courses_router.put("/courses/{course_id}/tasks/{task}", response_model=CourseTaskOut)
@@ -1339,16 +1498,23 @@ def put_course_task(
     session: Session = Depends(get_session),
 ) -> CourseTaskOut:
     _get_course_or_404(course_id, session, actor)
+    owner = _course_owner_id(session, course_id)
+    allow_personal = owner is not None and str(actor.user_id) == str(owner)
     try:
         override = assign_course_task(
-            session, course_id, task, body.model_id, body.fallback_model_id
+            session,
+            course_id,
+            task,
+            body.model_id,
+            body.fallback_model_id,
+            allow_personal=allow_personal,
         )
     except ProviderError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     _audit_ai(session, actor, "admin.ai.course_task_update", f"{course_id}:{task}")
     session.commit()
     task_def = next(t for t in TASK_DEFS if t.task == task)
-    return _course_task_out(session, task_def, override, course_id)
+    return _course_task_out(session, task_def, override, course_id, actor)
 
 
 # Plan 89-2 (ADR-0084): resource-first canonical paths, with the old root

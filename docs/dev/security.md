@@ -52,6 +52,31 @@ page's sections below in sync with it when security behavior changes.
   generated `auth_keys.json` at 0600 in the config dir
   (`~/.config/StudyAssistant/`); no key is derived from another. They never
   appear in backup archives or the database.
+- **Provider keys are scoped and validated before every secret access.**
+  Provider rows carry `scope` (`system` or `user`) and deterministic keyring
+  refs (`provider:<id>` / `user:<user_id>:provider:<id>`); forged or malformed
+  refs fail closed before any decrypt. Outbound Google chat, transcription,
+  embedding, remote-model and TTS calls send the key in the `x-goog-api-key`
+  header (never a query parameter). Provider errors returned, persisted or
+  logged (provider status, setup/test/discovery/remote responses, transcribe/
+  speak/API details, `jobs.error`, `lecture.error`, streaming/editor failures,
+  `ai_interactions` metadata, backup exports and retrieval/background logs) are
+  bounded and sanitized (`app/ai/providers/errors.py` + the shared job/chat
+  scrubber): URL userinfo/query/fragment, bearer/API-key headers, query
+  credentials and known key shapes are stripped, and the live key is redacted;
+  raw exception text is never persisted or returned. Pinned by
+  `tests/test_ai_provider_error_redaction.py` and
+  `tests/test_google_provider_error_redaction.py`.
+- **Decision resolutions never cache decrypted keys.** The decision resolver
+  cache is key-free, bounded LRU (256 entries), rehydrates session-bound rows
+  and resolves/validates credentials per call, resolves the effective scope
+  before revision checks so an explicit owner/course mismatch returns
+  `UnconfiguredResolution` instead of leaking `ScopeMismatchError`, and
+  invalidates on provider/model/task/user flush mutations plus backup restore.
+  Provider key rotation through the settings API invalidates explicitly;
+  restore clears the cache after the swap before serving resumes. Pinned by
+  `tests/test_ai_user_scope_resolution.py`, `tests/test_decide_conformance.py`
+  and the restore test in `tests/test_ai_user_scope_secrets_backup.py`.
 - **Tests must never touch the real keyring.** `backend/tests/conftest.py`
   installs an in-memory backend for the whole suite and points
   `SA_CONFIG_DIR` at a per-process scratch dir (the cipher's `KeyRing`
@@ -73,7 +98,8 @@ ciphertext loss** — nothing recovers it):
    keeps reading.
 3. Census — the bare `enc::` strings carry no `_kid` tags, so the proof
    is a **decrypt probe per secret surface**: every provider key
-   (Settings → AI Configuration must still show its `••••` mask), the
+   (Settings → Instance AI or your personal AI settings must still show
+   their `••••` masks), the
    web-search key, and each MCP server token/env must still resolve. A
    secret that suddenly reads empty where one was stored is a stale
    entry — the old key is missing from the ring.
@@ -88,6 +114,33 @@ Fernet's authentication. Study's surfaces are keyring-held
 (ruled 2026-10-09: no DB ciphertext, no backfill script); a strict flip
 would require a full keyring census first and stays tracked in the
 per-product plaintext-tolerance ledger.
+
+### Provider credential cleanup and 0054 downgrade
+
+Provider deletes schedule their deterministic keyring deletion **after the DB
+transaction commits** (`app/ai/scope.py`) so a rollback never loses a live key.
+Keyring deletion is best-effort: a backend failure logs only the provider id
+(and user id when applicable) and leaves the entry in place; that is an
+explicitly accepted residual, not a silent claim of erasure. To reclaim a
+stranded entry, remove `provider:<id>` or `user:<user_id>:provider:<id>` from
+the configured secret store (OS keyring or the sealed file) after confirming
+the provider row no longer exists.
+
+Migration `0054_study_ai_user_scope` downgrade deletes user-scoped provider
+rows, their models (clearing task/default assignment references first) and the
+personal assignment tables. Alembic cannot access the keyring, so it does
+**not** delete keyring entries; the migration comment says so explicitly.
+Operator runbook before downgrading (SQLite or PostgreSQL):
+
+1. Record user-scoped provider ids and owners:
+   `SELECT id, user_id FROM providers WHERE scope = 'user';`
+2. For each row, remove the deterministic ref
+   `user:<user_id>:provider:<id>` through the configured secret store.
+3. Run `alembic downgrade 0053_study_proposals`.
+
+Any entries left behind after downgrade are inert (no row points at them) and
+remain until removed manually; this is a documented residual, never described
+as discarded by the migration.
 
 ### Rotating evidence MAC keys (plan 116)
 
@@ -229,11 +282,15 @@ a configuration rollback.
     under the `ai.tasks` resource — provider create/update/delete/test,
     model discovery, preset setup, set-default, model create/update/delete,
     task assignments, capability defaults and budgets — asks for a fresh
-    proof. Study's
-    `ai.tasks` scopes are `system` only, so there is no user-scope exception.
-    The web-search provider routes (`/tools/web-search`) and the user-safe
-    effective reads/summaries/usage/preset reads stay un-gated; the admin
-    route manifest is the authority for the mapping.
+    proof after admin authz and target-row 404 resolution. Personal
+    `/api/v1/me/ai/*` routes are owner-implicit account settings: they require
+    an authenticated session only (no admin requirement and no step-up), every
+    row lookup is scoped to the caller's own account (foreign/user-scope ids
+    are hidden-404, including for admins), and a system admin cannot read or
+    mutate another user's personal rows. The web-search provider routes
+    (`/tools/web-search`) and the user-safe effective reads/summaries/usage/
+    preset reads stay un-gated; the admin route manifest is the authority for
+    the mapping.
   - **Instance personas (`persona_admin`):** every `/api/v1/admin/personas`
     mutation (create, update, duplicate, delete, publish, archive,
     move-to-draft, discard-draft, restore, scoped `PUT` locales and locale
@@ -294,9 +351,11 @@ a configuration rollback.
   per request (`0` disables a general bucket; the AUTH/AUTH_EMAIL knobs
   also feed the kit's auth-flow limiters, which keep their F8 `>= 1`
   floor), login-shaped endpoints ride AUTH, the AI surfaces
-  (`/api/v1/ai/*`, `/api/v1/chat/*`) ride AI, other `/api/` paths ride
-  DEFAULT, and per-IP identity trusts only rightmost
-  `SA_TRUSTED_PROXY_COUNT` hops of `X-Forwarded-For`. Responses carry the
+  (`/api/v1/ai/*`, `/api/v1/chat/*`, `/api/v1/me/ai/*`) ride AI, other
+  `/api/` paths ride DEFAULT, and per-IP identity trusts only rightmost
+  `SA_TRUSTED_PROXY_COUNT` hops of `X-Forwarded-For`. Personal AI writes
+  also carry a 64 KiB body cap before JSON/Pydantic parsing (413 without
+  echoing input). Responses carry the
   family baseline (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`,
   CSP with `frame-ancestors 'none'`) from `nx_auth.headers` — web CSP
   strict; the desktop shell document gets the `'unsafe-eval'` variant for
@@ -402,9 +461,33 @@ a configuration rollback.
   intentionally not admin routes.
 - `frontend/src/features/settings/adminSurface.test.ts` proves route ↔ resource
   coverage, rejects an undeclared admin resource, and records the query-grammar
-  homes (`/settings?tab=users`, `/settings?tab=ai`) exactly — a bare
-  `/settings` would lose the tab. The test also pins the Users and AI tabs as
-  admin-only in `SettingsPage.tsx`.
+  homes (`/settings?tab=users`, `/settings?tab=ai-admin` for the system
+  `ai.tasks` surface, `/settings?tab=ai` for personal account overrides)
+  exactly — a bare `/settings` would lose the tab. The test also pins Users,
+  Instance AI (`ai-admin`) and Instance personas as admin-only in
+  `SettingsPage.tsx`, while the personal AI tab stays available to every
+  authenticated account.
+- `ai.tasks` visibility predicate for Study is owner-only for personal rows
+  (`user_id = actor.id`), never `OR actor.system`: a system admin manages
+  system rows through the admin routes but cannot read or mutate another
+  account's personal provider/model/assignment rows (hidden-404). System reads
+  remain admin-only; personal `/api/v1/me/ai` reads/writes are authenticated
+  self-service. Study's vendored `contracts/admin-surface.json` carries the
+  owner-only `study-assistant` predicate and the `ai-admin`/`ai` UI routes;
+  the dev ADR-0069 amendment is recorded, while a Property/shared-family audit
+  of the contract predicate remains pending (no dev edits here).
+- **Course AI override metadata and foreign-admin redaction.** Course
+  task/default reads and writes expose `is_owner`, `has_override`, the own-slot
+  scopes `model_scope`/`fallback_scope`, and the inherited scopes
+  `global_model_scope`/`global_fallback_model_scope`. A foreign admin gets only
+  system model IDs/labels/scopes: owner-personal override and global fields are
+  nulled while `has_override` still marks a hidden override (foreign admins
+  cannot assign owner or own personal model ids — 422), and the course settings
+  UI shows a disabled neutral hidden-model option/hint for primary, mixed and
+  fallback-only hidden overrides. A course owner (including an admin who owns
+  the course) can select personal models/defaults and sees personal inherited
+  labels/scopes; pinned by `test_ai_user_scope_api.py` and
+  `CourseSettingsTab.test.tsx`.
 - Regenerate and gate with the family dev tooling (canonical contract, this
   checkout as `--repo-root`):
 

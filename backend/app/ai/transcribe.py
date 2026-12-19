@@ -126,7 +126,7 @@ def _transcribe_google(
 ) -> tuple[str, Usage | None]:
     response = client.post(
         f"{resolved.base_url}/v1beta/models/{resolved.external_id}:generateContent",
-        params={"key": resolved.api_key},
+        headers={"x-goog-api-key": resolved.api_key} if resolved.api_key else {},
         json={
             "systemInstruction": {
                 "parts": [{"text": instruction or DEFAULT_TRANSCRIBE_INSTRUCTION}]

@@ -16,13 +16,17 @@ import { SetupSteps } from '@/components/ui/setup-steps'
 import { LocalEngines } from '@/features/settings/LocalEngines'
 import { ERROR_CODES, SetupErrorPanel } from '@/features/settings/setupErrors'
 import {
+  aiKeys,
   createProvider,
   listPresets,
   setupErrorDetail,
   setupProviderPreset,
+  type AiScope,
+  type PersonalSetupOptions,
   type Provider,
   type ProviderPreset,
   type ProviderSetupErrorDetail,
+  type ProviderSetupOptions,
   type ProviderSetupResult,
 } from '@/lib/api'
 
@@ -53,6 +57,7 @@ export interface ProviderConnectOutcome {
 }
 
 export interface ProviderSetupConnectProps {
+  scope: AiScope
   showName?: boolean
   showHosting?: boolean
   showCountry?: boolean
@@ -69,6 +74,28 @@ const BIND_LESS = {
   bind_stt: false,
   bind_embeddings: false,
   bind_decision: false,
+}
+
+const PERSONAL_BIND_LESS: PersonalSetupOptions = {
+  bind_chat: false,
+  bind_vision: false,
+  bind_stt: false,
+  bind_decision: false,
+}
+
+const PERSONAL_BIND_DEFAULTS: PersonalSetupOptions = {
+  bind_chat: true,
+  bind_vision: true,
+  bind_stt: true,
+  bind_decision: true,
+}
+
+const SYSTEM_BIND_DEFAULTS: ProviderSetupOptions = {
+  bind_chat: true,
+  bind_vision: true,
+  bind_stt: true,
+  bind_embeddings: true,
+  bind_decision: true,
 }
 
 function valuesFrom(
@@ -88,6 +115,7 @@ function valuesFrom(
 }
 
 export function ProviderSetupConnect({
+  scope,
   showName = true,
   showHosting = true,
   showCountry = true,
@@ -99,7 +127,11 @@ export function ProviderSetupConnect({
 }: ProviderSetupConnectProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const presets = useQuery({ queryKey: ['presets'], queryFn: listPresets })
+  const personal = scope === 'user'
+  const presets = useQuery({
+    queryKey: aiKeys.presets(scope),
+    queryFn: () => listPresets(scope),
+  })
   const [phase, setPhase] = useState<ProviderConnectPhase>('tiles')
   const [presetKey, setPresetKey] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -110,10 +142,13 @@ export function ProviderSetupConnect({
   const [error, setError] = useState<ProviderSetupErrorDetail | null>(null)
   const [plainError, setPlainError] = useState<string | null>(null)
 
-  const order = orderedPresetKeys(presets.data)
+  const order = orderedPresetKeys(presets.data).filter(
+    (key) => !personal || !presets.data?.[key]?.local
+  )
   const preset = presetKey !== null ? presets.data?.[presetKey] ?? null : null
 
   const notifyPhase = (next: ProviderConnectPhase, nextPreset: string | null) => {
+    if (personal && (next === 'manual' || next === 'local')) return
     setPhase(next)
     onPhaseChange?.(next, nextPreset)
   }
@@ -132,6 +167,7 @@ export function ProviderSetupConnect({
   }
 
   const openManual = () => {
+    if (personal) return
     setPresetKey(null)
     setName('')
     setAdvancedBase('')
@@ -144,6 +180,7 @@ export function ProviderSetupConnect({
   }
 
   const openLocal = () => {
+    if (personal) return
     setError(null)
     setPlainError(null)
     notifyPhase('local', null)
@@ -157,19 +194,21 @@ export function ProviderSetupConnect({
   }
 
   const baseEdited =
+    !personal &&
     preset !== null &&
     !preset.fixed_base &&
     advancedBase.trim() !== '' &&
     advancedBase.trim() !== preset.base_url
   const forcedManual =
+    !personal &&
     preset !== null &&
     (baseEdited || (!preset.local && isLocal) || country.trim() !== '')
 
   const invalidate = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['providers'] })
-    await queryClient.invalidateQueries({ queryKey: ['models'] })
-    await queryClient.invalidateQueries({ queryKey: ['tasks'] })
-    await queryClient.invalidateQueries({ queryKey: ['task-defaults'] })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.providers(scope) })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.models(scope) })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.tasks(scope) })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.taskDefaults(scope) })
   }
 
   const connect = useMutation({
@@ -179,14 +218,20 @@ export function ProviderSetupConnect({
       }
       const values = valuesFrom(name, apiKey, advancedBase, isLocal, country)
       if (forcedManual) {
-        const provider = await createProvider({
-          name: values.name || preset.name,
-          type: preset.type,
-          base_url: preset.fixed_base ? null : values.baseUrl || preset.base_url,
-          api_key: values.apiKey || null,
-          is_local: values.isLocal,
-          country: values.country || null,
-        })
+        if (personal) {
+          throw new Error('personal providers are preset-only')
+        }
+        const provider = await createProvider(
+          {
+            name: values.name || preset.name,
+            type: preset.type,
+            base_url: preset.fixed_base ? null : values.baseUrl || preset.base_url,
+            api_key: values.apiKey || null,
+            is_local: values.isLocal,
+            country: values.country || null,
+          },
+          'system'
+        )
         return {
           mode: 'manual',
           presetKey: null,
@@ -196,19 +241,22 @@ export function ProviderSetupConnect({
           values,
         }
       }
-      const result = await setupProviderPreset(presetKey, {
-        api_key: preset.local ? null : values.apiKey || null,
-        name: values.name || null,
-        options: bindDefaults
-          ? {
-              bind_chat: true,
-              bind_vision: true,
-              bind_stt: true,
-              bind_embeddings: true,
-              bind_decision: true,
-            }
-          : BIND_LESS,
-      })
+      const options = bindDefaults
+        ? personal
+          ? PERSONAL_BIND_DEFAULTS
+          : SYSTEM_BIND_DEFAULTS
+        : personal
+          ? PERSONAL_BIND_LESS
+          : BIND_LESS
+      const result = await setupProviderPreset(
+        presetKey,
+        {
+          api_key: preset.local ? null : values.apiKey || null,
+          name: values.name || null,
+          options,
+        },
+        scope
+      )
       return {
         mode: 'preset',
         presetKey,
@@ -230,15 +278,21 @@ export function ProviderSetupConnect({
 
   const connectManual = useMutation({
     mutationFn: async (): Promise<ProviderConnectOutcome> => {
+      if (personal) {
+        throw new Error('personal providers are preset-only')
+      }
       const values = valuesFrom(name, apiKey, advancedBase, isLocal, country)
-      const provider = await createProvider({
-        name: values.name,
-        type: 'openai_compatible',
-        base_url: values.baseUrl || null,
-        api_key: values.apiKey || null,
-        is_local: values.isLocal,
-        country: values.country || null,
-      })
+      const provider = await createProvider(
+        {
+          name: values.name,
+          type: 'openai_compatible',
+          base_url: values.baseUrl || null,
+          api_key: values.apiKey || null,
+          is_local: values.isLocal,
+          country: values.country || null,
+        },
+        'system'
+      )
       return {
         mode: 'manual',
         presetKey: null,
@@ -256,6 +310,7 @@ export function ProviderSetupConnect({
   })
 
   const handleLocalCreated = (provider: Provider) => {
+    if (personal) return
     void invalidate()
     onConnected({
       mode: 'local',
@@ -308,18 +363,25 @@ export function ProviderSetupConnect({
           label={t('settings.setup.title')}
           localLabel={t('settings.setup.local')}
         >
-          <ProviderSetupManualTile onClick={openManual}>
-            {t('settings.setup.custom')}
-          </ProviderSetupManualTile>
-          <ProviderSetupManualTile icon={HardDriveDownload} onClick={openLocal}>
-            {t('settings.setup.localEngines')}
-          </ProviderSetupManualTile>
+          {personal ? null : (
+            <>
+              <ProviderSetupManualTile onClick={openManual}>
+                {t('settings.setup.custom')}
+              </ProviderSetupManualTile>
+              <ProviderSetupManualTile icon={HardDriveDownload} onClick={openLocal}>
+                {t('settings.setup.localEngines')}
+              </ProviderSetupManualTile>
+            </>
+          )}
         </ProviderSetupTiles>
       ) : null}
 
       {phase === 'form' && preset ? (
         <ProviderSetupForm
-          preset={presetToFormPreset(presetKey ?? '', preset)}
+          preset={{
+            ...presetToFormPreset(presetKey ?? '', preset),
+            fixedBase: personal ? true : preset.fixed_base,
+          }}
           value={{ name, apiKey, baseUrl: advancedBase }}
           onChange={(value: ProviderSetupFormValue) => {
             setName(value.name)
@@ -334,7 +396,7 @@ export function ProviderSetupConnect({
           })}
           hideName={!showName}
           advancedExtra={
-            showHosting || showCountry ? (
+            !personal && (showHosting || showCountry) ? (
               <>
                 {showHosting ? (
                   <HostingToggle local={isLocal} onChange={setIsLocal} disabled={preset.local} />
@@ -358,7 +420,7 @@ export function ProviderSetupConnect({
         />
       ) : null}
 
-      {phase === 'manual' ? (
+      {phase === 'manual' && !personal ? (
         <div className="space-y-3">
           <p className="text-muted-foreground flex items-center gap-2 text-xs">
             {t('settings.setup.manualHint')}
@@ -419,7 +481,7 @@ export function ProviderSetupConnect({
         </div>
       ) : null}
 
-      {phase === 'local' ? (
+      {phase === 'local' && !personal ? (
         <div className="space-y-3">
           <div>
             <h3 className="text-sm font-semibold">{t('settings.setup.localEnginesTitle')}</h3>

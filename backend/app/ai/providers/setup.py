@@ -6,11 +6,29 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...core import secrets
-from ...domain.models import AiModel, DefaultTaskAssignment, Provider, TaskAssignment
+from ...core.vocab import ProviderScope
+from ...domain.models import (
+    AiModel,
+    DefaultTaskAssignment,
+    Provider,
+    TaskAssignment,
+    User,
+    UserDefaultTaskAssignment,
+    UserTaskAssignment,
+)
 from ..decide.systemone.probe import DecisionProbeInput, probe_decision_provider
 from ..decide.types import DECISION_DEFAULT_SLOT
+from ..scope import (
+    expected_keyring_ref,
+    read_provider_secret,
+    validate_provider_scope,
+)
 from ..tasks import TASKS_BY_NAME
-from .errors import ClassifiedProviderError, classify_provider_error
+from .errors import (
+    ClassifiedProviderError,
+    classify_provider_error,
+    sanitize_provider_error,
+)
 from .presets import ALL_PRESETS, decision_probe_model_id
 from .service import (
     ProviderConflictError,
@@ -67,11 +85,25 @@ class _PersistedModel:
 
 
 def _resolve_target_row(
-    session: Session, preset_key: str, preset: dict[str, Any]
+    session: Session,
+    preset_key: str,
+    preset: dict[str, Any],
+    *,
+    scope: str = ProviderScope.SYSTEM.value,
+    owner_user_id: str | None = None,
 ) -> Provider | None:
+    scope_clause = (
+        Provider.user_id == owner_user_id
+        if scope == ProviderScope.USER.value
+        else Provider.user_id.is_(None)
+    )
     existing = session.scalars(
         select(Provider)
-        .where(Provider.preset_key == preset_key)
+        .where(
+            Provider.preset_key == preset_key,
+            Provider.scope == scope,
+            scope_clause,
+        )
         .order_by(Provider.created_at, Provider.id)
     ).first()
     if existing is not None:
@@ -80,6 +112,8 @@ def _resolve_target_row(
         select(Provider)
         .where(
             Provider.preset_key.is_(None),
+            Provider.scope == scope,
+            scope_clause,
             Provider.type == preset["type"],
             Provider.base_url == preset["base_url"],
         )
@@ -114,13 +148,39 @@ def _upsert_persisted_models(
         item.model_id = model.id
 
 
-def _slot_alive(session: Session, requires: str) -> tuple[DefaultTaskAssignment, AiModel | None]:
-    row = session.get(DefaultTaskAssignment, requires)
-    if row is None:
-        row = DefaultTaskAssignment(requires=requires, model_id=None, fallback_model_id=None)
-        session.add(row)
-        session.flush()
-        return row, None
+def _slot_alive(
+    session: Session,
+    requires: str,
+    *,
+    scope: str = ProviderScope.SYSTEM.value,
+    owner_user_id: str | None = None,
+) -> tuple[DefaultTaskAssignment | UserDefaultTaskAssignment, AiModel | None]:
+    if scope == ProviderScope.USER.value:
+        if requires == "embeddings":
+            raise ProviderError("embeddings are system-only and cannot be overridden")
+        assert owner_user_id is not None
+        user_row = session.get(UserDefaultTaskAssignment, (owner_user_id, requires))
+        if user_row is None:
+            user_row = UserDefaultTaskAssignment(
+                user_id=owner_user_id,
+                requires=requires,
+                model_id=None,
+                fallback_model_id=None,
+            )
+            session.add(user_row)
+            session.flush()
+            return user_row, None
+        row: DefaultTaskAssignment | UserDefaultTaskAssignment = user_row
+    else:
+        system_row = session.get(DefaultTaskAssignment, requires)
+        if system_row is None:
+            system_row = DefaultTaskAssignment(
+                requires=requires, model_id=None, fallback_model_id=None
+            )
+            session.add(system_row)
+            session.flush()
+            return system_row, None
+        row = system_row
     if row.model_id is None:
         return row, None
     model = session.get(AiModel, row.model_id)
@@ -210,17 +270,45 @@ def setup_provider_from_preset(
     name: str | None = None,
     options: SetupOptions | None = None,
     transport: httpx.BaseTransport | None = None,
+    owner_user_id: str | None = None,
 ) -> SetupOutcome:
-    options = options or SetupOptions()
+    scope = ProviderScope.USER.value if owner_user_id is not None else ProviderScope.SYSTEM.value
+    if owner_user_id is not None and session.get(User, owner_user_id) is None:
+        raise ProviderError("provider owner not found")
+    if owner_user_id is not None:
+        options = options or SetupOptions(bind_embeddings=False)
+        if options.bind_embeddings:
+            raise ProviderError("embeddings are system-only and cannot be overridden")
+    else:
+        options = options or SetupOptions()
     preset = ALL_PRESETS.get(preset_key)
     if preset is None:
         raise UnknownPresetError(f"unknown provider preset '{preset_key}'")
+    if owner_user_id is not None and preset.get("local"):
+        raise ProviderError("local providers are not available for personal AI settings")
 
     decision_only = preset["type"] == "decision"
-    existing = _resolve_target_row(session, preset_key, preset)
+    existing = _resolve_target_row(
+        session,
+        preset_key,
+        preset,
+        scope=scope,
+        owner_user_id=owner_user_id,
+    )
     key = "" if (preset["local"] and not decision_only) else (api_key or "").strip()
+    if key:
+        from ..decide.registry import clear_decision_resolution_cache
+
+        clear_decision_resolution_cache()
     if not key and existing is not None:
-        key = secrets.get_secret(existing.keyring_ref) or ""
+        try:
+            key = read_provider_secret(session, existing) or ""
+        except Exception as error:
+            from ..scope import InvalidProviderScope
+
+            if isinstance(error, InvalidProviderScope):
+                raise ProviderError("provider credential reference is invalid") from error
+            raise
 
     resolved_base = preset["base_url"]
     if existing is not None:
@@ -229,20 +317,22 @@ def setup_provider_from_preset(
         provider = existing
     else:
         provider_name = (name or "").strip() or preset["name"]
-        if provider_name_taken(session, provider_name):
+        if provider_name_taken(session, provider_name, scope=scope, user_id=owner_user_id):
             raise ProviderConflictError(f"A provider named '{provider_name}' already exists.")
         provider = Provider(
             name=provider_name,
             type=preset["type"],
             base_url=resolved_base,
             keyring_ref="pending",
+            scope=scope,
+            user_id=owner_user_id,
             enabled=True,
             is_local=preset["local"],
             status=None,
         )
         session.add(provider)
         session.flush()
-        provider.keyring_ref = f"provider:{provider.id}"
+        provider.keyring_ref = expected_keyring_ref(scope, str(provider.id), owner_user_id)
     provider.preset_key = preset_key
     session.flush()
 
@@ -266,7 +356,7 @@ def setup_provider_from_preset(
             attempted_preset=preset_key,
         )
         session.rollback()
-        raise SetupError(classified, str(error)[:300]) from error
+        raise SetupError(classified, sanitize_provider_error(error, api_key=key or None)) from error
 
     use_preset_curated = options.curated_ids is None
     curated = preset["curated_models"] if use_preset_curated else options.curated_ids
@@ -275,6 +365,9 @@ def setup_provider_from_preset(
     for item in persist_catalog:
         if not item.caps:
             item.caps = infer_caps(item.external_id)
+    if scope == ProviderScope.USER.value:
+        # Embeddings remain system-only; personal catalogs never surface them.
+        persist_catalog = [item for item in persist_catalog if "embeddings" not in item.caps]
 
     def curated_match(item: _PersistedModel) -> str | None:
         return _match_curated(item.external_id, curated)
@@ -291,8 +384,17 @@ def setup_provider_from_preset(
 
     _upsert_persisted_models(session, provider, persist_catalog)
     if key:
+        validate_provider_scope(session, provider)
         secrets.set_secret(provider.keyring_ref, key)
+        from ..decide.registry import clear_decision_resolution_cache
+
+        clear_decision_resolution_cache()
     session.flush()
+
+    def slot(
+        requires: str,
+    ) -> tuple[DefaultTaskAssignment | UserDefaultTaskAssignment, AiModel | None]:
+        return _slot_alive(session, requires, scope=scope, owner_user_id=owner_user_id)
 
     assigned_chat: str | None = None
     assigned_vision: str | None = None
@@ -330,7 +432,7 @@ def setup_provider_from_preset(
     else:
         assignment_vision_capable = False
 
-    chat_row, chat_model = _slot_alive(session, "text")
+    chat_row, chat_model = slot("text")
     vision_candidate_id: str | None = None
     vision_capable_flag = False
     chat_wire_id = chat_model.external_id if chat_model is not None else None
@@ -346,7 +448,7 @@ def setup_provider_from_preset(
         chat_row.model_id = by_wire_id[assignment_candidate_id].model_id
         session.flush()
     if options.bind_vision and vision_candidate_id and vision_capable_flag:
-        vision_row, vision_model = _slot_alive(session, "vision")
+        vision_row, vision_model = slot("vision")
         if vision_model is None:
             assigned_vision = vision_candidate_id
             vision_row.model_id = by_wire_id[vision_candidate_id].model_id
@@ -365,7 +467,7 @@ def setup_provider_from_preset(
             None,
         )
     if options.bind_stt and stt_resolved_id:
-        stt_row, stt_model = _slot_alive(session, "stt")
+        stt_row, stt_model = slot("stt")
         if stt_model is None:
             assigned_stt = stt_resolved_id
             stt_row.model_id = by_wire_id[stt_resolved_id].model_id
@@ -383,8 +485,8 @@ def setup_provider_from_preset(
             ),
             None,
         )
-    if options.bind_embeddings and embeddings_resolved_id:
-        embeddings_row, embeddings_model = _slot_alive(session, "embeddings")
+    if scope == ProviderScope.SYSTEM.value and options.bind_embeddings and embeddings_resolved_id:
+        embeddings_row, embeddings_model = slot("embeddings")
         if embeddings_model is None:
             assigned_embeddings = embeddings_resolved_id
             embeddings_row.model_id = by_wire_id[embeddings_resolved_id].model_id
@@ -404,7 +506,7 @@ def setup_provider_from_preset(
         # ADR-0036 §3: setup binds the `decision` default slot only — one
         # assignment, one review row; kind slots inherit (their per-kind
         # fill is retired). Empty slot only, never clobbering a live row.
-        row, live_model = _slot_alive(session, DECISION_DEFAULT_SLOT)
+        row, live_model = slot(DECISION_DEFAULT_SLOT)
         if live_model is None:
             assigned_decision[DECISION_DEFAULT_SLOT] = candidate.external_id
             row.model_id = candidate.id
@@ -427,13 +529,24 @@ def set_default_model(
     provider_id: str,
     model_name: str,
     task: str = "chat",
+    *,
+    owner_user_id: str | None = None,
 ) -> AiModel:
     provider = session.get(Provider, provider_id)
     if provider is None:
         raise ProviderError("provider not found")
+    scope = ProviderScope.USER.value if owner_user_id is not None else ProviderScope.SYSTEM.value
+    if provider.scope != scope:
+        raise ProviderError("provider not found")
+    if scope == ProviderScope.USER.value and str(provider.user_id) != str(owner_user_id):
+        raise ProviderError("provider not found")
+    if scope == ProviderScope.SYSTEM.value and provider.user_id is not None:
+        raise ProviderError("provider not found")
     task_def = TASKS_BY_NAME.get(task)
     if task_def is None:
         raise ProviderError(f"unknown task '{task}'")
+    if task_def.requires == "embeddings" or task == "embeddings":
+        raise ProviderError("embeddings are system-only and cannot be overridden")
     model_name = model_name.strip()
     if not model_name:
         raise ProviderError("model_name is required")
@@ -459,7 +572,28 @@ def set_default_model(
         )
         session.add(model)
         session.flush()
-    _check_capability(session, model.id, task_def.requires, "assigned")
+    _check_capability(
+        session,
+        model.id,
+        task_def.requires,
+        "assigned",
+        system_only=scope == ProviderScope.SYSTEM.value,
+        owner_user_id=owner_user_id,
+        allow_personal=scope == ProviderScope.USER.value,
+    )
+
+    if scope == ProviderScope.USER.value:
+        assert owner_user_id is not None
+        user_assignment = session.get(UserTaskAssignment, (owner_user_id, task))
+        if user_assignment is None:
+            user_assignment = UserTaskAssignment(
+                user_id=owner_user_id, task=task, model_id=model.id, fallback_model_id=None
+            )
+            session.add(user_assignment)
+        else:
+            user_assignment.model_id = model.id
+        session.flush()
+        return model
 
     assignment = session.get(TaskAssignment, task)
     if assignment is None:

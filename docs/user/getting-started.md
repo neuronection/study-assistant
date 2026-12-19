@@ -29,8 +29,9 @@ exchange) — currently not recommended, see the known-issues note in
 
 ## First-run wizard
 
-On a fresh install (no AI provider and no course yet) a setup wizard opens
-automatically. It walks you through the same steps described below, in order:
+On a fresh install (no personal provider, no configured instance AI and no
+course yet) a setup wizard opens automatically. It walks you through the same
+steps described below, in order:
 
 1. **Working directory (desktop only)** — where your database, files and backups
    live. The default is fine for most people; change it only if you want your data
@@ -38,16 +39,19 @@ automatically. It walks you through the same steps described below, in order:
    **Change folder…**, which opens the system folder picker (browser development
    falls back to typing the path). A change applies the next time you start the
    app. Web/server instances do not show this step.
-2. **AI provider** — choose a provider tile (or **Local engines** / **Custom**),
-   paste the API key (straight into your OS keyring). Preset connections use
-   the provider's name and hide the advanced name/hosting/country fields; a
-   successful setup moves on to Models and registers the curated catalog.
-3. **Models** — enable the models the provider discovered; *Enable all* takes one
-   click.
-4. **Default models** — one default per capability (text / vision / embeddings /
-   audio). Curated presets bind their defaults during setup; any still-empty
-   capability is auto-filled from the enabled models. The picker is the same one
-   used in Settings → AI → Tasks, so you can adjust or clear a slot here.
+2. **AI provider** — choose a provider preset tile, paste the API key (straight
+   into your OS keyring) and let setup register the curated catalog for your
+   account. The wizard's personal setup is preset-only; custom and local
+   endpoints and shared embeddings belong to **Instance AI Configuration**
+   (`/settings?tab=ai-admin`, admin only). When instance AI is already
+   configured, the wizard explains that every step is optional.
+3. **Models** — enable the personal models the provider discovered; *Enable all*
+   takes one click.
+4. **Default models** — one personal default per capability (text / vision /
+   audio — speech-to-text and text-to-speech). Curated presets bind their
+   defaults during setup; any still-empty capability is auto-filled from the
+   enabled models. The picker is the same one used in Settings → AI → Tasks, so
+   you can adjust or clear a slot here.
 5. **First course** — create your own, or load the ready-made *Calculus I (sample)*
    course.
 6. **First materials** — drop PDFs/slides/Markdown onto the course; extraction and
@@ -55,7 +59,9 @@ automatically. It walks you through the same steps described below, in order:
 
 Every step can be skipped, and the wizard is never forced on you again — but you
 can re-run it any time via **Run setup wizard** on the Home onboarding card or in
-the empty state of Settings → AI → Providers.
+the empty state of Settings → AI → Providers. Admins can also manage
+instance-wide providers, models and task defaults (including local engines) in
+**Settings → Instance AI**.
 
 ## The sample course
 
@@ -70,38 +76,40 @@ something to count. Everything is editable or deletable like any other course.
 
 ## Connect an AI provider (required for AI features)
 
-**Quick way — one-click setup tiles.** Open **Settings → AI → Providers** and press
-**Add provider**: a dialog opens with a provider grid (OpenAI, Google Gemini,
-OpenRouter, Anthropic, Groq, Mistral, DeepSeek, Ollama for a local setup, or
-Custom for any OpenAI-compatible endpoint). Picking a tile shows that
-provider's own key steps (each with a copy button) and, where one exists, the
-free-tier note and a "get an API key" link. Paste the key and press **Set up
-automatically** — the key is validated against the provider's real catalog
-first (a rejected key stores nothing), a curated set of current models is
-saved, and default chat/vision models plus a speech-to-text model (where the
-provider offers one, e.g. OpenAI's whisper) are assigned automatically —
-without overwriting any model you already assigned to a task. If none of the
-curated ids match the provider's current catalog, the full catalog is saved
-instead and the result tells you so (then pick defaults manually under
-**Tasks**). If the key is mis-typed or belongs to a different vendor (e.g. an
-OpenRouter key pasted for OpenAI), the error says so with a hint. **Advanced**
-discloses the API base URL (fixed for providers that have one true endpoint),
-the hosting option and the country — changing any of them saves through the
-manual form, exactly like the **Custom** tile does (name, base URL, key,
-hosting, country).
+**Quick way — one-click setup tiles.** Open **Settings → AI → Providers** and
+press **Add provider**: a dialog opens with the provider preset grid (OpenAI,
+Google Gemini, OpenRouter, Anthropic, Groq, Mistral, DeepSeek for personal
+accounts; custom endpoints and **Local engines** are in **Settings → Instance
+AI** for admins). Picking a tile shows that provider's own key steps (each with
+a copy button) and, where one exists, the free-tier note and a "get an API key"
+link. Paste the key and press **Set up automatically** — the key is validated
+against the provider's real catalog first (a rejected key stores nothing), a
+curated set of current models is saved, and default chat/vision models plus a
+speech-to-text model (where the provider offers one, e.g. OpenAI's whisper) are
+assigned automatically — without overwriting any model you already assigned to
+a task. If none of the curated ids match the provider's current catalog, the
+full catalog is saved instead and the result tells you so (then pick defaults
+manually under **Tasks**). If the key is mis-typed or belongs to a different
+vendor (e.g. an OpenRouter key pasted for OpenAI), the error says so with a
+hint. Personal setup is preset-only and keeps the provider's fixed endpoint;
+use **Instance AI** for any OpenAI-compatible custom endpoint, local engine or
+shared embeddings setup.
 
-**Manual / advanced way.** Use **Add provider → Custom** for anything else
-(e.g. LM Studio, llama.cpp, or a self-hosted OpenAI-compatible endpoint):1. Open **Settings → AI → Providers → Add provider** (settings tabs are URL-addressable —
-   e.g. `/settings?tab=models` — so you can bookmark or share deep links).
+**Manual / advanced way (Instance AI, admin).** Use **Settings → Instance AI →
+Providers → Add provider → Custom** for anything else (e.g. LM Studio,
+llama.cpp, or a self-hosted OpenAI-compatible endpoint): 1. Open **Settings →
+Instance AI → Providers → Add provider** (settings tabs are URL-addressable —
+e.g. `/settings?tab=ai-admin&section=providers` — so you can bookmark or share
+deep links). Personal deep links use `/settings?tab=ai&section=models`.
 2. Pick a provider from the dropdown (OpenAI, Google Gemini, OpenRouter,
-   Anthropic, Groq, Mistral, DeepSeek, Ollama for a local setup, or Custom for
-   any OpenAI-compatible endpoint — Custom needs a base
-   URL). The choice sets the connection type; the name prefills but stays editable.
+Anthropic, Groq, Mistral, DeepSeek, local engines, or Custom for any
+OpenAI-compatible endpoint — Custom needs a base URL). The choice sets the
+connection type; the name prefills but stays editable.
 3. Paste your API key — it is stored in your **operating system's keyring**, never in
    the database or any file.
 4. Press **Test** to check connectivity (the row shows Connected/Failed and the
    model count), then go to **Models**:
-   - The list shows **your selected models** per provider. **Add model** opens the
+   - The list shows **selected models** per provider. **Add model** opens the
      provider's *live* catalog inline: a searchable list (substring match, e.g.
      "vision" lists vision models), **capability filters** (text / image-vision /
      tools / embeddings / audio, plus *Unclassified*), **Add all N** for everything
@@ -117,18 +125,18 @@ hosting, country).
      re-run their setup anytime with the stored key — pick which curated models
      to save and which empty defaults (chat / vision / transcription) to fill.
      Whatever you already assigned is never touched.
-5. Go to **Tasks**. Set one **default model** per capability (text / vision /
-   embeddings / speech-to-text / text-to-speech) in the *Default models* section at the
-   top — every task without a custom model uses its capability's default. To pin a
-   specific model to a single task, pick
-   it in that task's dropdown (it becomes an override; choose *— inherit default —* to
-   go back). Notes:
+5. Go to **Tasks** (personal or Instance AI). Set one **default model** per
+   capability (text / vision / speech-to-text / text-to-speech; embeddings are
+   system-only and managed in Instance AI) in the *Default models* section at the
+   top — every task without a custom model uses its capability's default. To pin
+   a specific model to a single task, pick it in that task's dropdown (it becomes
+   an override; choose *— inherit default —* to go back). Notes:
    - **OCR** and **notes OCR** require a *vision-capable* model — the dropdown only
      offers those.
    - **Transcribe** (dictation) requires a speech-to-text model.
    - All other tasks (chat, quizgen, outline, description, tutor…) accept any model.
-   - **Embeddings** enables semantic search; without it, search falls back to
-     keyword-only (still fully functional).
+   - **Embeddings** enables semantic search and is managed only in Instance AI;
+     without it, search falls back to keyword-only (still fully functional).
 
 Nothing is hardcoded to a specific vendor — Gemini is just one example provider.
 

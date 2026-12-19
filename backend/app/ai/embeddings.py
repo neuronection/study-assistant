@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from .gateway import LLMGateway, ResolvedModel, TaskUnassigned
+from .gateway import LLMGateway, ProviderError, ResolvedModel, TaskUnassigned
 
 EMBEDDINGS_TASK = "embeddings"
 
@@ -29,8 +29,16 @@ class GatewayEmbedder:
         except TaskUnassigned:
             return None
         started = time.monotonic()
-        with httpx.Client(timeout=180, transport=self._transport) as client:
-            vectors = _embed_with(client, resolved, texts)
+        try:
+            with httpx.Client(timeout=180, transport=self._transport) as client:
+                vectors = _embed_with(client, resolved, texts)
+        except ProviderError:
+            raise
+        except Exception as error:
+            from .providers.errors import sanitize_provider_error
+
+            detail = sanitize_provider_error(error, api_key=resolved.api_key)
+            raise ProviderError(resolved, detail) from error
         self._gateway.record_usage(
             EMBEDDINGS_TASK,
             resolved,
@@ -85,7 +93,7 @@ def _embed_google(
 ) -> list[list[float]]:
     response = client.post(
         f"{model.base_url}/v1beta/models/{model.external_id}:batchEmbedContents",
-        params={"key": model.api_key},
+        headers={"x-goog-api-key": model.api_key} if model.api_key else {},
         json={
             "requests": [
                 {

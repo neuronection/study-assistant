@@ -1,11 +1,13 @@
 # AI layer
 
 Nothing is hardcoded to a vendor. Providers, models, and per-task assignment are
-user-configured in **Settings**; Gemini is just one example. **Everything can run
+configured in **Settings**; Gemini is just one example. **Everything can run
 fully local** — llama.cpp, LM Studio, Ollama and whisper-class servers are
-presets, the wizard auto-detects running local engines, and API keys are optional
-for local engines (no in-process ML models, ever). See
-`../user/local-ai.md`.
+presets, the instance admin wizard/settings auto-detects running local engines,
+and API keys are optional for local engines (no in-process ML models, ever).
+Personal account settings are preset-only (no custom/local endpoints in v1);
+local engines, custom endpoints and shared embeddings are managed in Instance
+AI Configuration. See `../user/local-ai.md`.
 
 ## Concepts
 
@@ -15,23 +17,58 @@ for local engines (no in-process ML models, ever). See
 | **Model** | Settings → Models | Auto-discovered from the provider (`/models` endpoints); capability heuristics (text/vision/tools/embeddings/audio/speech) pre-fill, always user-overridable; vanished models flagged `missing` so assignments aren't destroyed. `audio` is inferred for Whisper-class ids (`whisper`, `transcribe`) and every `gemini` model (audio input on `generateContent`); `speech` is inferred for TTS-class ids (`tts`, e.g. `tts-1`, `gpt-4o-mini-tts`, Gemini TTS previews). |
 | **Task** | Settings → Tasks | Fixed registry (`app/ai/tasks.py`): `ocr`*, `notes_ocr`*, `description`, `outline`, `concepts`, `quizgen`, `exgen`, `tutor`, `grade`, `chat`, `flashcards`, `embeddings`, `transcribe`**, `tts`†. * = hard-requires a vision-capable model, ** = hard-requires a speech-to-text (audio) model, † = hard-requires a text-to-speech (speech) model (all enforced at assignment time, UI and API). Each task: assigned model + optional fallback, or **"(Inherit default)"** — a per-capability **default model** (`text`/`vision`/`embeddings`/`audio`/`speech`, `default_task_assignments`) supplies any task without a custom model; a custom model on a task is an override that shadows the default. |
 
-### Per-course overrides
+### Account and per-course overrides
 
-Every generation call carries an optional `course_id` into the gateway. Model
-resolution is a four-level per-slot chain (lowest → highest priority):
+Every generation call carries an optional `course_id` into the gateway. Scope
+is owner-aware: Study has no tenant layer, so personal AI settings are keyed by
+`users.id` (shared across all profiles of an account) and course work resolves
+its account through the course owner (`courses.profile_id → profiles.user_id`).
+The resolution chain for an ordinary task is (lowest → highest priority):
 
-1. **global capability default** (`default_task_assignments`)
-2. **global task assignment** (`task_assignments`)
-3. **per-course capability default** (`course_default_task_assignments`, 0043) — set in the workspace root Settings tab's *Default models* card
-4. **per-course task override** (`course_task_assignments`) — the Tasks list below it
+1. **system capability default** (`default_task_assignments`)
+2. **system task assignment** (`task_assignments`)
+3. **user capability default** (`user_default_task_assignments`)
+4. **user task override** (`user_task_assignments`)
+5. **per-course capability default** (`course_default_task_assignments`) — set in the workspace root Settings tab's *Default models* card
+6. **per-course task override** (`course_task_assignments`) — the Tasks list below it
 
 Each slot (model / fallback) is resolved independently; an unset level never
-blocks a lower one except by a higher level setting that slot. Threading covers
-all course-scoped generators — quiz/exercise/flashcard generation, compose,
-chat, tutor hints, rubric grading, drills, pattern discovery, outline,
-organizer, concepts, note drafting/actions and material index cards — while
-embeddings stay global (search infrastructure). Course deletion purges both
-tables; deleting a model nulls it out of every row.
+blocks a lower one except by a higher level setting that slot. `embeddings` is
+system-only: every personal/course layer is ignored and personal models/tasks
+cannot declare or assign it. Decision capabilities use the same scope chain
+over decision kind rows and the `decision` default slot; the personal defaults
+view reports inherited scope from the actual selected layer (user vs system
+default), not a guessed label. Threading covers all course-scoped generators —
+quiz/exercise/flashcard generation, compose, chat, tutor hints, rubric grading,
+drills, pattern discovery, outline, organizer, concepts, note drafting/actions,
+material index cards and OCR — while embeddings stay global (search
+infrastructure). Course deletion purges both course tables; deleting a model
+nulls it out of every row.
+
+**Personal `/api/v1/me/ai` surface.** Account-scoped provider/model/task
+settings live behind owner-implicit routes (no admin requirement and no
+step-up; every lookup is restricted to the authenticated account, cross-user
+and system ids are hidden-404, and an admin sees only their own personal rows
+here). Personal setup is preset-only; personal models/catalogs never accept
+embeddings. System-scoped `/api/v1/providers`, `/api/v1/models` and
+`/api/v1/tasks` administration stays admin-only with a fresh `AI_CONFIG`
+step-up proof (including `PUT /providers/{id}/set-default`), resolving the
+target row/404 before the proof challenge; admin system routes cannot address
+personal rows. Every request-supplied `course_id` is validated against the
+bound profile before AI resolution (hidden 404), and an explicit `owner_user_id`
+that differs from the course owner is rejected in `resolution.effective_scope`
+as defense in depth. Personal `/api/v1/me/ai/*` requests ride the AI rate-limit
+bucket. Provider errors surfaced by setup/test/discovery/remote-model routes
+are bounded and sanitized (URL query/userinfo, bearer/API-key shapes and the
+live key stripped); Google outbound requests carry the key in
+`x-goog-api-key` rather than a query parameter. The decision resolver cache
+holds key-free resolutions only (resolved per call, bounded LRU, invalidated on
+provider/model/task/user mutations and restore). Course task/default DTOs
+expose `is_owner`, `has_override`, override and global scope fields so the
+course settings UI can label inherited personal vs instance models and redact
+foreign-admin owner-personal overrides; a course owner (including an admin
+owner) may select personal models/defaults, while a foreign admin sees only
+system models and null owner-personal metadata except `has_override`.
 
 ## Context engine (`app/services/context.py` — Phase 10A)
 
@@ -1153,11 +1190,15 @@ unchanged/default-off.
 ## Setup workflow and advanced overrides
 
 `ProviderSetupModal` is ordered connect → choose defaults → task
-assignments. The connect step binds nothing; the review step selects curated
-models and fills capability defaults (text, vision, stt, embeddings,
-decision default only — no per-kind binding). When no model/default is
+assignments, scoped to either the personal `/me/ai` user scope or the admin
+system scope. The connect step binds nothing; the review step selects curated
+models and fills capability defaults (text, vision, stt, decision default
+only — no per-kind binding; the system scope also fills embeddings, while the
+personal scope never offers embeddings). When no model/default is
 available the finish panel asks for a chat model and links to **Models**;
-`Continue to task assignments` closes the modal and opens
-`?tab=ai&section=tasks`. The Tasks surface keeps **Default models** visible
-and places decision kinds plus specialist task overrides under a collapsed
-**Advanced** disclosure.
+`Continue to task assignments` closes the modal and opens the scope's Tasks
+section (`?tab=ai&section=tasks` personal, `?tab=ai-admin&section=tasks`
+instance). The Tasks surface keeps **Default models** visible and places
+decision kinds plus specialist task overrides under a collapsed **Advanced**
+disclosure; the personal Tasks view hides the embeddings task/slot as well as
+personal budgets and cost views.

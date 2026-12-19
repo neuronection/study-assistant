@@ -6,21 +6,24 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ProviderForm } from '@/components/ui/provider-form'
-import { updateProvider, type Provider } from '@/lib/api'
+import { aiKeys, updateProvider, type AiScope, type Provider } from '@/lib/api'
 import { COUNTRIES, countryDisplayName } from '@neuronection/assistant-ui/countries'
 import { useCloseFloatings } from '@/lib/ui-overlays'
 
 function ProviderEditForm({
   provider,
+  scope,
   onSaved,
   onClose,
 }: {
   provider: Provider
+  scope: AiScope
   onSaved?: () => void
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage ?? 'en'
+  const personal = scope === 'user'
   const queryClient = useQueryClient()
   const [name, setName] = useState(provider.name)
   const [baseUrl, setBaseUrl] = useState(provider.base_url ?? '')
@@ -33,18 +36,30 @@ function ProviderEditForm({
   const save = useMutation({
     mutationFn: () => {
       const trimmedKey = apiKey.trim()
-      return updateProvider(provider.id, {
-        name: name.trim(),
-        base_url: provider.type === 'openai_compatible' ? baseUrl.trim() || null : undefined,
-        enabled,
-        is_local: isLocal,
-        country: country.trim() || null,
-        ...(trimmedKey ? { api_key: trimmedKey } : {}),
-      })
+      const keyPatch = trimmedKey ? { api_key: trimmedKey } : {}
+      if (personal) {
+        return updateProvider(
+          provider.id,
+          { name: name.trim(), enabled, ...keyPatch },
+          scope
+        )
+      }
+      return updateProvider(
+        provider.id,
+        {
+          name: name.trim(),
+          base_url: provider.type === 'openai_compatible' ? baseUrl.trim() || null : undefined,
+          enabled,
+          is_local: isLocal,
+          country: country.trim() || null,
+          ...keyPatch,
+        },
+        scope
+      )
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['providers'] })
-      await queryClient.invalidateQueries({ queryKey: ['models'] })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.providers(scope) })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.models(scope) })
       onSaved?.()
       onClose()
     },
@@ -72,21 +87,26 @@ function ProviderEditForm({
         apiKeyHelp={t('settings.apiKeyKeepHint')}
         hasStoredKey={Boolean(provider.masked_key)}
         storedKeyLabel={provider.masked_key ?? undefined}
-        showLocationKind
+        hideBaseUrl={personal}
+        showLocationKind={!personal}
         locationKind={isLocal ? 'local' : 'cloud'}
         onLocationKindChange={(kind) => setIsLocal(kind === 'local')}
         locationLabel={t('settings.hosting')}
         localLabel={t('settings.localKind')}
         cloudLabel={t('settings.cloudKind')}
-        showCountry
+        showCountry={!personal}
         country={country}
         onCountryChange={setCountry}
         countryLabel={t('settings.country')}
         countryPlaceholder={t('settings.countryPlaceholder')}
-        countryOptions={COUNTRIES.map((entry) => ({
-          value: entry.code,
-          label: `${entry.flag} ${countryDisplayName(entry.code, locale)}`,
-        }))}
+        countryOptions={
+          personal
+            ? undefined
+            : COUNTRIES.map((entry) => ({
+                value: entry.code,
+                label: `${entry.flag} ${countryDisplayName(entry.code, locale)}`,
+              }))
+        }
       />
       <label className="flex cursor-pointer items-center gap-2 text-sm">
         <input
@@ -116,10 +136,12 @@ function ProviderEditForm({
 
 export function ProviderFormDialog({
   provider,
+  scope,
   onSaved,
   onClose,
 }: {
   provider: Provider
+  scope: AiScope
   onSaved?: () => void
   onClose: () => void
 }) {
@@ -130,9 +152,18 @@ export function ProviderFormDialog({
       <Card className="max-h-[90vh] w-full max-w-md overflow-y-auto">
         <CardHeader>
           <CardTitle className="text-base">{t('settings.editProvider')}</CardTitle>
-          <CardDescription>{t('settings.editProviderHint')}</CardDescription>
+          <CardDescription>
+            {scope === 'user'
+              ? t('settings.editPersonalProviderHint')
+              : t('settings.editProviderHint')}
+          </CardDescription>
         </CardHeader>
-        <ProviderEditForm provider={provider} onSaved={onSaved} onClose={onClose} />
+        <ProviderEditForm
+          provider={provider}
+          scope={scope}
+          onSaved={onSaved}
+          onClose={onClose}
+        />
       </Card>
     </div>
   )

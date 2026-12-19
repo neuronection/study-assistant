@@ -297,13 +297,23 @@ are set. At the course root the Title/Description edit the course itself.
   - *General* — edit the course **title** and **description**; Save syncs the
     root node so breadcrumbs and lists follow.
   - *Tasks* — per-course **AI model overrides**. The *Default models* card sets
-    the course-wide default per capability (text / image / embeddings): every
-    task in this course without its own model uses it. The list below assigns
-    specific models (and fallbacks) to single tasks for this course only, each
-    select showing what it inherits when left empty.
-  Resolution order per slot: global capability default → global per-task
-  assignment → course capability default → course task assignment. Chapter
-  nodes don't show this tab — overrides are a property of the whole course.
+    the course-wide default per capability (text / vision / speech-to-text /
+    text-to-speech; embeddings are shared and remain with Instance AI
+    Configuration): every task in this course without its own model uses it.
+    The list below assigns specific models (and fallbacks) to single tasks for
+    this course only, each select showing what it inherits when left empty.
+  Resolution order per slot: system capability default → system task
+  assignment → your account's capability default → your account's task
+  assignment → course capability default → course task assignment.
+  The course owner (including an admin who owns the course) can select both
+  instance models and their own personal models/defaults here, and inherited
+  labels say whether the shown model comes from your personal AI settings or
+  Instance AI Configuration. A non-owner admin sees only instance models and no
+  owner personal model IDs, names or scopes; when the course has a hidden
+  owner-personal override (primary, fallback or fallback-only), the select
+  shows the disabled neutral **Owner's personal model (hidden)** option with
+  the hint that the name is hidden from other administrators. Chapter nodes
+  don't show this tab — overrides are a property of the whole course.
 
 ## Concepts (knowledge graph)
 

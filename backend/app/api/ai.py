@@ -2,12 +2,15 @@ import re
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from nx_auth.deps import get_current_user
+from nx_auth.principal import Principal
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from ..ai.gateway import BudgetExceeded, ProviderError, TaskUnassigned
 from ..ai.mcp_resources import RESOURCE_TOOLS
+from ..ai.providers.errors import sanitize_provider_error
 from ..ai.speech import MAX_TTS_CHARS
 from ..ai.tools import CHAT_CAPABILITY_CATALOG, CHAT_TOOL_CATALOG
 from ..core.vocab import ToolEntryKind
@@ -27,7 +30,7 @@ from ..services.platform.editor_ai import (
 )
 from ..services.platform.skills import SkillService
 from .deprecations import deprecation_headers
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 from .mcp_server import McpDescriptorOut, build_descriptor
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -115,6 +118,8 @@ def editor_transform(
         raise HTTPException(status_code=422, detail="text is required in transform mode")
     if body.ground_in_material and body.course_id is None:
         raise HTTPException(status_code=422, detail="ground_in_material requires course_id")
+    if body.course_id is not None:
+        owned_course_or_404(session, body.course_id)
     context_material: str | None = None
     if body.ground_in_material:
         try:
@@ -181,6 +186,7 @@ async def transcribe_audio(
     request: Request,
     file: Annotated[UploadFile, File()],
     language: Annotated[str | None, Form()] = None,
+    actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> TranscribeOut:
     if language is not None:
@@ -201,19 +207,24 @@ async def transcribe_audio(
     version = SkillService(session).resolve("transcribe.audio")
     instruction = version.system_template if version is not None else None
     try:
+        from ..ai.gateway import owner_kwargs
+
+        gateway = request.app.state.gateway
+        owner_id = str(actor.user_id)
         return await run_in_threadpool(
-            request.app.state.gateway.transcribe,
+            gateway.transcribe,
             data,
             mime,
             language=language,
             instruction=instruction,
+            **owner_kwargs(gateway.transcribe, owner_id),
         )
     except TaskUnassigned as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except BudgetExceeded as error:
         raise HTTPException(status_code=429, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
 
 
 class SpeakIn(BaseModel):
@@ -225,19 +236,24 @@ class SpeakIn(BaseModel):
 async def speak_text(
     body: SpeakIn,
     request: Request,
+    actor: Principal = Depends(get_current_user),
 ) -> Response:
     try:
+        from ..ai.gateway import owner_kwargs
+
+        gateway = request.app.state.gateway
         result = await run_in_threadpool(
-            request.app.state.gateway.speak,
+            gateway.speak,
             body.text,
             voice=body.voice,
+            **owner_kwargs(gateway.speak, str(actor.user_id)),
         )
     except TaskUnassigned as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except BudgetExceeded as error:
         raise HTTPException(status_code=429, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     return Response(
         content=result.audio,
         media_type=result.mime,
@@ -251,6 +267,7 @@ def preview_context(
     request: Request,
     session: Session = Depends(get_session),
 ) -> PreviewOut:
+    owned_course_or_404(session, body.course_id)
     try:
         bundle = ContextResolver(session, request.app.state.embedder.embed).resolve(
             body.to_spec(

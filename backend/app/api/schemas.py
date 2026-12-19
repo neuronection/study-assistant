@@ -128,6 +128,7 @@ class ProviderOut(BaseModel):
     masked_key: str | None
     status: ProviderStatus | None
     created_at: datetime
+    scope: str = "system"
 
 
 class ModelOut(BaseModel):
@@ -211,8 +212,14 @@ class CourseTaskOut(BaseModel):
     fallback_model_id: str | None
     model_label: str | None
     fallback_model_label: str | None
+    model_scope: str | None
+    fallback_scope: str | None
+    is_owner: bool
+    has_override: bool
     global_model_label: str | None
     global_fallback_model_label: str | None
+    global_model_scope: str | None
+    global_fallback_model_scope: str | None
 
 
 class CourseDefaultTaskOut(BaseModel):
@@ -221,7 +228,11 @@ class CourseDefaultTaskOut(BaseModel):
     requires: str
     model_id: str | None
     model_label: str | None
+    model_scope: str | None
+    is_owner: bool
+    has_override: bool
     global_model_label: str | None
+    global_model_scope: str | None
 
 
 class CitationAuthorOut(BaseModel):

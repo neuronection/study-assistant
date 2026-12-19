@@ -3,6 +3,7 @@ from typing import Any, cast
 from sqlalchemy.orm import Session
 
 from ...ai.gateway import BudgetExceeded, ProviderError, TaskUnassigned
+from ...ai.providers.errors import sanitize_provider_error
 from ...core.vocab import ArtifactStatus
 from ...domain.models import Artifact
 from ...domain.payloads import ArtifactSpec
@@ -44,7 +45,7 @@ def render_artifact(
 def _mark_failed(session: Session, artifact: Artifact, error: Exception) -> None:
     artifact.status = ArtifactStatus.FAILED.value
     session.commit()
-    raise JobError(f"artifact render failed: {error}") from error
+    raise JobError(f"artifact render failed: {sanitize_provider_error(error)}") from error
 
 
 def make_artifact_render_handler(gateway: Any, blobs: Any, jobs_provider: Any = None) -> JobHandler:

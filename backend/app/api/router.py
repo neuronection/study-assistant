@@ -33,6 +33,7 @@ from . import (
     mcp_server,
     me_profile,
     media,
+    my_ai_settings,
     nodes,
     notes,
     notifications,
@@ -152,6 +153,7 @@ api_router.include_router(
 )
 api_router.include_router(onboarding.router)
 api_router.include_router(ai_settings.router)
+api_router.include_router(my_ai_settings.router)
 api_router.include_router(activation.router)
 api_router.include_router(ai.router)
 # Tool catalog: canonical /tools/catalog, /ai/tools kept as the registered

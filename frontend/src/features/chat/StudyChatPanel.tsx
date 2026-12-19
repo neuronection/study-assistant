@@ -66,6 +66,7 @@ import { chatUploadFolderName, chatUploadFolderPattern, resolveUploadCourse } fr
 import { ToolsDialog } from '@/features/chat/ToolsDialog'
 import { useMaterialUpload, type UploadItem } from '@/components/materials/materialUpload'
 import {
+  aiKeys,
   createChatSession,
   createFolder,
   getChatContext,
@@ -598,13 +599,26 @@ export function StudyChatPanel({
 
   const prefs = useInterfacePrefs()
   const [historyClose, setHistoryClose] = useState(0)
-  const tasks = useQuery({ queryKey: ['tasks'], queryFn: listTasks })
+  const tasks = useQuery({
+    queryKey: aiKeys.tasks('user'),
+    queryFn: () => listTasks('user'),
+  })
   const sttTask = (tasks.data ?? []).find((task) => task.requires === 'stt')
+  const sttPersonal = sttTask as
+    | {
+        effective_model_id?: string | null
+        effective_model_label?: string | null
+        inherited_model_label?: string | null
+      }
+    | undefined
   const sttAssigned =
     sttTask === undefined ||
-    sttTask.model_id !== null ||
-    sttTask.fallback_model_id !== null ||
-    sttTask.default_model_label !== null
+    sttTask.model_id != null ||
+    sttTask.fallback_model_id != null ||
+    sttTask.default_model_label != null ||
+    sttPersonal?.effective_model_id != null ||
+    sttPersonal?.effective_model_label != null ||
+    sttPersonal?.inherited_model_label != null
 
   const activeTitle = activeSession === null
     ? t('chat.newSession')

@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import ProviderError
+from ..ai.providers.errors import sanitize_provider_error
 from ..extensions.search.provider import (
     SearchError,
     search_with_fallback,
@@ -95,16 +96,19 @@ def genesis_draft(
                 lines.append(f"- {hit['title']} — {hit['url']}\n  {hit['content']}")
         sources_block = "\n".join(lines) if lines else None
     try:
+        from ..ai.scope import owner_user_id_for_profile
+
         draft = OutlineService(request.app.state.gateway).draft_genesis(
             profile_id=profile.id,
             topic=body.topic,
             level=body.level,
             sources_block=sources_block,
+            owner_user_id=owner_user_id_for_profile(session, str(profile.id)),
         )
     except CourseError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     session.commit()
     out = GenesisDraftOut.model_validate(draft)
     out.sources = found_sources

@@ -60,6 +60,7 @@ _AUTH_BUCKET_SUFFIXES = (
 _AI_BUCKET_PREFIXES = (
     "/api/v1/ai",
     "/api/v1/chat",
+    "/api/v1/me/ai",
     "/api/v1/evidence/preview",
     # Plan 89-2 aliases and their canonical tool paths. The old root paths
     # must ride the same bucket as the canonical path (ADR-0084 alias
@@ -211,6 +212,7 @@ PERSONA_REQUEST_MAX_BYTES = 512 * 1024
 PERSONA_MEDIA_UPLOAD_BODY_MAX_BYTES = (5 * 1024 * 1024) + (64 * 1024)
 EVIDENCE_REQUEST_MAX_BYTES = 512 * 1024
 CHAT_MESSAGE_REQUEST_MAX_BYTES = 512 * 1024
+AI_SETTINGS_REQUEST_MAX_BYTES = 64 * 1024
 BODY_CAP_MAX_CHUNKS = 1024
 REQUEST_ID_HEADER = "X-Request-ID"
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -243,6 +245,13 @@ def _body_cap_for(method: str, path: str) -> tuple[int, str] | None:
         return (
             PERSONA_REQUEST_MAX_BYTES,
             f"persona request body exceeds {PERSONA_REQUEST_MAX_BYTES // 1024} KiB",
+        )
+    if method in {"POST", "PUT", "PATCH", "DELETE"} and (
+        path == "/api/v1/me/ai" or path.startswith("/api/v1/me/ai/")
+    ):
+        return (
+            AI_SETTINGS_REQUEST_MAX_BYTES,
+            f"AI settings request body exceeds {AI_SETTINGS_REQUEST_MAX_BYTES // 1024} KiB",
         )
     if method == "POST" and path.rstrip("/") == "/api/v1/evidence":
         return (
@@ -454,8 +463,9 @@ async def _send_body_too_large(send: Any, message: str, *, request_id: str | Non
 class PersonaBodyCapMiddleware:
     """Route-scoped request body cap before JSON/Pydantic parsing.
 
-    Covers persona writes (plan 244/246 media hardening) and ``POST
-    /api/v1/evidence``. Both declared ``Content-Length`` and the actual
+    Covers persona writes (plan 244/246 media hardening), ``POST
+    /api/v1/evidence`` and personal ``/api/v1/me/ai`` writes (setup keys and
+    model/task payloads stay small). Both declared ``Content-Length`` and the actual
     streamed/chunked body are bounded (accumulated in a capped bytearray with
     a chunk-event ceiling); oversized requests receive a JSON 413 without
     echoing input. Registered inside the kit limiter/security headers so 413

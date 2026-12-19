@@ -4017,6 +4017,25 @@
             ],
             "title": "Global Model Label"
           },
+          "global_model_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Global Model Scope"
+          },
+          "has_override": {
+            "title": "Has Override",
+            "type": "boolean"
+          },
+          "is_owner": {
+            "title": "Is Owner",
+            "type": "boolean"
+          },
           "model_id": {
             "anyOf": [
               {
@@ -4039,6 +4058,17 @@
             ],
             "title": "Model Label"
           },
+          "model_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Scope"
+          },
           "requires": {
             "title": "Requires",
             "type": "string"
@@ -4048,7 +4078,11 @@
           "requires",
           "model_id",
           "model_label",
-          "global_model_label"
+          "model_scope",
+          "is_owner",
+          "has_override",
+          "global_model_label",
+          "global_model_scope"
         ],
         "title": "CourseDefaultTaskOut",
         "type": "object"
@@ -4342,6 +4376,17 @@
             ],
             "title": "Fallback Model Label"
           },
+          "fallback_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Scope"
+          },
           "global_fallback_model_label": {
             "anyOf": [
               {
@@ -4353,6 +4398,17 @@
             ],
             "title": "Global Fallback Model Label"
           },
+          "global_fallback_model_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Global Fallback Model Scope"
+          },
           "global_model_label": {
             "anyOf": [
               {
@@ -4363,6 +4419,25 @@
               }
             ],
             "title": "Global Model Label"
+          },
+          "global_model_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Global Model Scope"
+          },
+          "has_override": {
+            "title": "Has Override",
+            "type": "boolean"
+          },
+          "is_owner": {
+            "title": "Is Owner",
+            "type": "boolean"
           },
           "model_id": {
             "anyOf": [
@@ -4386,6 +4461,17 @@
             ],
             "title": "Model Label"
           },
+          "model_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Scope"
+          },
           "requires": {
             "title": "Requires",
             "type": "string"
@@ -4403,8 +4489,14 @@
           "fallback_model_id",
           "model_label",
           "fallback_model_label",
+          "model_scope",
+          "fallback_scope",
+          "is_owner",
+          "has_override",
           "global_model_label",
-          "global_fallback_model_label"
+          "global_fallback_model_label",
+          "global_model_scope",
+          "global_fallback_model_scope"
         ],
         "title": "CourseTaskOut",
         "type": "object"
@@ -13717,6 +13809,11 @@
           "has_provider": {
             "title": "Has Provider",
             "type": "boolean"
+          },
+          "has_system_ai": {
+            "default": false,
+            "title": "Has System Ai",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16752,6 +16849,597 @@
         "title": "PersonaVersionOut",
         "type": "object"
       },
+      "PersonalDefaultTaskOut": {
+        "properties": {
+          "effective_fallback_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Fallback Model Id"
+          },
+          "effective_fallback_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Fallback Model Label"
+          },
+          "effective_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Model Id"
+          },
+          "effective_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Model Label"
+          },
+          "fallback_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Model Id"
+          },
+          "fallback_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Model Label"
+          },
+          "has_override": {
+            "default": false,
+            "title": "Has Override",
+            "type": "boolean"
+          },
+          "inherited_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inherited Model Id"
+          },
+          "inherited_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inherited Model Label"
+          },
+          "inherited_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inherited Scope"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Label"
+          },
+          "override_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Scope"
+          },
+          "requires": {
+            "title": "Requires",
+            "type": "string"
+          },
+          "resolved_inherit_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Inherit Label"
+          },
+          "resolved_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Source"
+          },
+          "scope": {
+            "default": "user",
+            "title": "Scope",
+            "type": "string"
+          },
+          "system_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Model Label"
+          }
+        },
+        "required": [
+          "requires",
+          "model_id",
+          "fallback_model_id",
+          "model_label",
+          "fallback_model_label"
+        ],
+        "title": "PersonalDefaultTaskOut",
+        "type": "object"
+      },
+      "PersonalProviderSetupIn": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonalSetupOptionsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "PersonalProviderSetupIn",
+        "type": "object"
+      },
+      "PersonalProviderUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "PersonalProviderUpdate",
+        "type": "object"
+      },
+      "PersonalSetDefaultIn": {
+        "additionalProperties": false,
+        "properties": {
+          "model_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model Name",
+            "type": "string"
+          },
+          "task": {
+            "default": "chat",
+            "maxLength": 40,
+            "title": "Task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_name"
+        ],
+        "title": "PersonalSetDefaultIn",
+        "type": "object"
+      },
+      "PersonalSetupOptionsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "bind_chat": {
+            "default": true,
+            "title": "Bind Chat",
+            "type": "boolean"
+          },
+          "bind_decision": {
+            "default": true,
+            "title": "Bind Decision",
+            "type": "boolean"
+          },
+          "bind_embeddings": {
+            "default": false,
+            "title": "Bind Embeddings",
+            "type": "boolean"
+          },
+          "bind_stt": {
+            "default": true,
+            "title": "Bind Stt",
+            "type": "boolean"
+          },
+          "bind_vision": {
+            "default": true,
+            "title": "Bind Vision",
+            "type": "boolean"
+          },
+          "curated_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Curated Ids"
+          }
+        },
+        "title": "PersonalSetupOptionsIn",
+        "type": "object"
+      },
+      "PersonalTaskAssignmentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "fallback_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Model Id"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          }
+        },
+        "title": "PersonalTaskAssignmentIn",
+        "type": "object"
+      },
+      "PersonalTaskOut": {
+        "properties": {
+          "default_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Model Label"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "effective_fallback_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Fallback Model Id"
+          },
+          "effective_fallback_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Fallback Model Label"
+          },
+          "effective_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Model Id"
+          },
+          "effective_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Model Label"
+          },
+          "fallback_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Model Id"
+          },
+          "fallback_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Model Label"
+          },
+          "has_override": {
+            "default": false,
+            "title": "Has Override",
+            "type": "boolean"
+          },
+          "inherited_fallback_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inherited Fallback Model Label"
+          },
+          "inherited_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inherited Model Label"
+          },
+          "inherits_default": {
+            "default": false,
+            "title": "Inherits Default",
+            "type": "boolean"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Label"
+          },
+          "monthly_cap_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Cap Usd"
+          },
+          "override_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Scope"
+          },
+          "requires": {
+            "title": "Requires",
+            "type": "string"
+          },
+          "resolved_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Source"
+          },
+          "scope": {
+            "default": "user",
+            "title": "Scope",
+            "type": "string"
+          },
+          "system_fallback_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Fallback Model Label"
+          },
+          "system_model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Model Label"
+          },
+          "task": {
+            "title": "Task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task",
+          "description",
+          "requires",
+          "model_id",
+          "fallback_model_id",
+          "model_label",
+          "fallback_model_label"
+        ],
+        "title": "PersonalTaskOut",
+        "type": "object"
+      },
       "PlacementCandidateOut": {
         "properties": {
           "breadcrumb": {
@@ -18334,6 +19022,11 @@
               }
             ],
             "title": "Preset Key"
+          },
+          "scope": {
+            "default": "system",
+            "title": "Scope",
+            "type": "string"
           },
           "status": {
             "anyOf": [
@@ -44744,6 +45437,710 @@
         "summary": "Delete Me",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/api/v1/me/ai/models": {
+      "get": {
+        "operationId": "personal_list_models_api_v1_me_ai_models_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "provider_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelOut"
+                  },
+                  "title": "Response Personal List Models Api V1 Me Ai Models Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal List Models",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "operationId": "personal_create_model_api_v1_me_ai_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Create Model",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/models/{model_id}": {
+      "delete": {
+        "operationId": "personal_delete_model_api_v1_me_ai_models__model_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Delete Model",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "operationId": "personal_update_model_api_v1_me_ai_models__model_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Update Model",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/providers": {
+      "get": {
+        "operationId": "personal_list_providers_api_v1_me_ai_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderOut"
+                  },
+                  "title": "Response Personal List Providers Api V1 Me Ai Providers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Personal List Providers",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/providers/presets": {
+      "get": {
+        "operationId": "personal_provider_presets_api_v1_me_ai_providers_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/PresetOut"
+                  },
+                  "title": "Response Personal Provider Presets Api V1 Me Ai Providers Presets Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Personal Provider Presets",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/providers/{preset_key}/setup": {
+      "post": {
+        "operationId": "personal_setup_provider_api_v1_me_ai_providers__preset_key__setup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_key",
+            "required": true,
+            "schema": {
+              "title": "Preset Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalProviderSetupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Setup Provider",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/providers/{provider_id}": {
+      "delete": {
+        "operationId": "personal_delete_provider_api_v1_me_ai_providers__provider_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Delete Provider",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "operationId": "personal_update_provider_api_v1_me_ai_providers__provider_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalProviderUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Update Provider",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/providers/{provider_id}/models": {
+      "post": {
+        "operationId": "personal_discover_models_api_v1_me_ai_providers__provider_id__models_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelOut"
+                  },
+                  "title": "Response Personal Discover Models Api V1 Me Ai Providers  Provider Id  Models Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Discover Models",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/providers/{provider_id}/remote-models": {
+      "get": {
+        "operationId": "personal_remote_models_api_v1_me_ai_providers__provider_id__remote_models_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RemoteModelOut"
+                  },
+                  "title": "Response Personal Remote Models Api V1 Me Ai Providers  Provider Id  Remote Models Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Remote Models",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/providers/{provider_id}/set-default": {
+      "put": {
+        "operationId": "personal_set_provider_default_api_v1_me_ai_providers__provider_id__set_default_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalSetDefaultIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalTaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Set Provider Default",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/providers/{provider_id}/test": {
+      "post": {
+        "operationId": "personal_test_provider_api_v1_me_ai_providers__provider_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Test Provider",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/tasks": {
+      "get": {
+        "operationId": "personal_list_tasks_api_v1_me_ai_tasks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonalTaskOut"
+                  },
+                  "title": "Response Personal List Tasks Api V1 Me Ai Tasks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Personal List Tasks",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/tasks/defaults": {
+      "get": {
+        "operationId": "personal_list_task_defaults_api_v1_me_ai_tasks_defaults_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonalDefaultTaskOut"
+                  },
+                  "title": "Response Personal List Task Defaults Api V1 Me Ai Tasks Defaults Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Personal List Task Defaults",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/tasks/defaults/{requires}": {
+      "put": {
+        "operationId": "personal_put_task_default_api_v1_me_ai_tasks_defaults__requires__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requires",
+            "required": true,
+            "schema": {
+              "title": "Requires",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalTaskAssignmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalDefaultTaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Put Task Default",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/me/ai/tasks/{task}": {
+      "put": {
+        "operationId": "personal_put_task_api_v1_me_ai_tasks__task__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "title": "Task",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalTaskAssignmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalTaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Personal Put Task",
+        "tags": [
+          "ai"
         ]
       }
     },

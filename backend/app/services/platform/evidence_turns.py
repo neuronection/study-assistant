@@ -880,9 +880,17 @@ def provider_preview(
     gateway: LLMGateway,
     task: str,
     course_id: str | None,
+    *,
+    owner_user_id: str | None = None,
 ) -> tuple[dict[str, Any], str | None]:
     try:
-        chain = gateway.resolve_chain(task, course_id)
+        from ...ai.gateway import owner_kwargs
+
+        chain = gateway.resolve_chain(
+            task,
+            course_id,
+            **owner_kwargs(gateway.resolve_chain, owner_user_id),
+        )
     except TaskUnassigned:
         return {"available": False, "reason_code": "provider_not_configured"}, None
     except Exception:
@@ -901,9 +909,17 @@ def resolve_send_provider_digest(
     gateway: LLMGateway,
     task: str,
     course_id: str | None,
+    *,
+    owner_user_id: str | None = None,
 ) -> str:
     try:
-        chain = gateway.resolve_chain(task, course_id)
+        from ...ai.gateway import owner_kwargs
+
+        chain = gateway.resolve_chain(
+            task,
+            course_id,
+            **owner_kwargs(gateway.resolve_chain, owner_user_id),
+        )
     except Exception as error:
         raise EvidenceFlowError(409, "provider_unavailable", "provider is unavailable") from error
     if not chain:

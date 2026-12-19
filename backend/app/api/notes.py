@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from ..ai.contracts.contracts import Constraint, validate
 from ..ai.gateway import LLMGateway, Message, ProviderError, TaskUnassigned
 from ..ai.language import repair_reminder
+from ..ai.providers.errors import sanitize_provider_error
 from ..ai.skills import NOTE_ACTION_SYSTEM, NOTE_COMPOSE_SYSTEM
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..core.vocab import OperationResultKind, OperationStatus
@@ -71,7 +72,7 @@ from ..services.platform.profiles import ensure_default_profile
 from ..services.platform.skills import SkillService
 from ..services.search import fuzzy_text_match
 from .api_errors import raise_api_error
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 from .evidence import EvidenceLinksOut, evidence_link_out
 from .schemas import ViewBox
 
@@ -302,6 +303,7 @@ def create_note(
             digest, version = evidence_service.request_mac_for_payload(canonical)
         except EvidenceUnavailable as error:
             raise_api_error(request, 503, "evidence_unavailable", str(error))
+    owned_course_or_404(session, body.course_id)
     try:
         node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:
@@ -428,6 +430,7 @@ def compose_note(
     session: Session = Depends(get_session),
 ) -> NoteDetail:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     from ..services.knowledge.context import (
         ContextError,
         ContextResolver,
@@ -502,12 +505,20 @@ def compose_note(
                 )
             )
         messages.append(Message(role="user", content=prompt))
+        from ..ai.gateway import owner_kwargs
+        from ..ai.scope import owner_user_id_for_profile
+
+        owner_id = owner_user_id_for_profile(session, str(profile.id))
         try:
             output = gateway.generate_with_language(
-                "description", messages, course_id=body.course_id, language=language
+                "description",
+                messages,
+                course_id=body.course_id,
+                language=language,
+                **owner_kwargs(gateway.generate_with_language, owner_id),
             )
         except (TaskUnassigned, ProviderError) as error:
-            raise HTTPException(status_code=502, detail=str(error)) from error
+            raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
         validation = validate(output, constraints, {})
         if validation.ok:
             feedback = ""
@@ -1211,10 +1222,19 @@ def run_note_action(
                 )
             )
         messages.append(Message(role="user", content=prompt))
+        from ..ai.gateway import owner_kwargs
+        from ..ai.scope import owner_user_id_for_profile
+
+        owner_id = owner_user_id_for_profile(session, str(profile.id))
         try:
-            output = gateway.generate("description", messages, course_id=note.course_id)
+            output = gateway.generate(
+                "description",
+                messages,
+                course_id=note.course_id,
+                **owner_kwargs(gateway.generate, owner_id),
+            )
         except (TaskUnassigned, ProviderError) as error:
-            raise HTTPException(status_code=502, detail=str(error)) from error
+            raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
         validation = validate(output, constraints, {})
         if validation.ok:
             feedback = ""

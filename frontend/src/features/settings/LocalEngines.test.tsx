@@ -14,7 +14,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   return {
     ...actual,
     detectLocalEngines: () => detectLocalEngines(),
-    createProvider: (...args: unknown[]) => createProvider(...(args as [object])),
+    createProvider: (...args: unknown[]) => createProvider(...(args as [object, string])),
     listPresets: () => listPresets(),
     setupProviderPreset: (key: string, body: unknown) => setupProviderPreset(key, body),
   }
@@ -53,13 +53,16 @@ describe('LocalEngines', () => {
     expect(screen.getByText('http://localhost:11434/v1 · 2 models')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /add ollama \(local\)/i }))
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: '7' })))
-    expect(createProvider).toHaveBeenCalledWith({
-      name: 'Ollama (local)',
-      type: 'openai_compatible',
-      base_url: 'http://localhost:11434/v1',
-      api_key: null,
-      is_local: true,
-    })
+    expect(createProvider).toHaveBeenCalledWith(
+      {
+        name: 'Ollama (local)',
+        type: 'openai_compatible',
+        base_url: 'http://localhost:11434/v1',
+        api_key: null,
+        is_local: true,
+      },
+      'system'
+    )
   })
 
   test('routes a known local preset through the shared preset setup', async () => {

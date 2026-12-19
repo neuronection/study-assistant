@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..domain.models import AiInteraction
 from ..services.platform.skills import SkillService
-from .gateway import LLMGateway, Message
+from .gateway import LLMGateway, Message, owner_kwargs
 from .language import LanguageSelection, effective_selection, repair_reminder
 from .parsing import estimate_tokens, extract_json_object
 from .tokenizers import embedding_accounting
@@ -45,13 +45,24 @@ def _repair_feedback(task: str, language: LanguageSelection | None, feedback: st
 
 
 class TaskRunner:
-    def __init__(self, session: Session, gateway: LLMGateway) -> None:
+    def __init__(
+        self,
+        session: Session,
+        gateway: LLMGateway,
+        *,
+        owner_user_id: str | None = None,
+    ) -> None:
         self._session = session
         self._gateway = gateway
+        self._owner_user_id = owner_user_id
 
     def model_label(self, task: str, course_id: str | None = None) -> str | None:
         try:
-            return self._gateway.resolve(task, course_id).label
+            return self._gateway.resolve(
+                task,
+                course_id,
+                **owner_kwargs(self._gateway.resolve, self._owner_user_id),
+            ).label
         except Exception:
             return None
 
@@ -114,11 +125,26 @@ class TaskRunner:
             if schema is not None:
                 if language is None:
                     structured_draft = self._gateway.generate_structured(
-                        task, messages, schema, course_id
+                        task,
+                        messages,
+                        schema,
+                        course_id,
+                        **owner_kwargs(
+                            self._gateway.generate_structured,
+                            self._owner_user_id,
+                        ),
                     )
                 else:
                     structured_draft = self._gateway.generate_structured_with_language(
-                        task, messages, schema, course_id=course_id, language=language
+                        task,
+                        messages,
+                        schema,
+                        course_id=course_id,
+                        language=language,
+                        **owner_kwargs(
+                            self._gateway.generate_structured_with_language,
+                            self._owner_user_id,
+                        ),
                     )
                 if structured_draft is not None:
                     draft = structured_draft
@@ -129,10 +155,19 @@ class TaskRunner:
                     feedback = "; ".join(str(problem) for problem in problems[:12])
                     continue
             if language is None:
-                text = self._gateway.generate(task, messages, course_id=course_id)
+                text = self._gateway.generate(
+                    task,
+                    messages,
+                    course_id=course_id,
+                    **owner_kwargs(self._gateway.generate, self._owner_user_id),
+                )
             else:
                 text = self._gateway.generate_with_language(
-                    task, messages, course_id=course_id, language=language
+                    task,
+                    messages,
+                    course_id=course_id,
+                    language=language,
+                    **owner_kwargs(self._gateway.generate_with_language, self._owner_user_id),
                 )
             draft = extract_json_object(text, error_type)
             problems = validate(draft)
@@ -208,10 +243,19 @@ class TaskRunner:
                 )
             messages.append(Message(role="user", content=prompt))
             if language is None:
-                text = self._gateway.generate(task, messages, course_id=course_id)
+                text = self._gateway.generate(
+                    task,
+                    messages,
+                    course_id=course_id,
+                    **owner_kwargs(self._gateway.generate, self._owner_user_id),
+                )
             else:
                 text = self._gateway.generate_with_language(
-                    task, messages, course_id=course_id, language=language
+                    task,
+                    messages,
+                    course_id=course_id,
+                    language=language,
+                    **owner_kwargs(self._gateway.generate_with_language, self._owner_user_id),
                 )
             problems = validate(text)
             if not problems:
@@ -297,10 +341,19 @@ class TaskRunner:
             messages.append(Message(role="user", content=prompt))
             round_parts: list[str] = []
             chunks = (
-                self._gateway.stream(task, messages, course_id=course_id)
+                self._gateway.stream(
+                    task,
+                    messages,
+                    course_id=course_id,
+                    **owner_kwargs(self._gateway.stream, self._owner_user_id),
+                )
                 if language is None
                 else self._gateway.stream_with_language(
-                    task, messages, course_id=course_id, language=language
+                    task,
+                    messages,
+                    course_id=course_id,
+                    language=language,
+                    **owner_kwargs(self._gateway.stream_with_language, self._owner_user_id),
                 )
             )
             for chunk in chunks:

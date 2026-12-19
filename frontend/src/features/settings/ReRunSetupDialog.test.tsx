@@ -17,7 +17,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...actual,
     listPresets: () => listPresets(),
     listTaskDefaults: () => listTaskDefaults(),
-    setupProviderPreset: (presetKey: string, body: unknown) => setupMutation(presetKey, body),
+    setupProviderPreset: (presetKey: string, body: unknown, scope: string) =>
+      setupMutation(presetKey, body, scope),
   }
 })
 
@@ -92,6 +93,7 @@ const PROVIDER: Provider = {
   masked_key: '••••xv4s',
   status: null,
   created_at: '',
+  scope: 'system',
 }
 
 const TASK_DEFAULTS = [
@@ -102,11 +104,11 @@ const TASK_DEFAULTS = [
   { requires: 'decision', model_id: null, fallback_model_id: null, model_label: null, fallback_model_label: null },
 ]
 
-function renderDialog(provider: Provider = PROVIDER) {
+function renderDialog(provider: Provider = PROVIDER, scope: 'system' | 'user' = 'system') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <ReRunSetupDialog provider={provider} onClose={() => {}} />
+      <ReRunSetupDialog provider={provider} scope={scope} onClose={() => {}} />
     </QueryClientProvider>,
   )
 }
@@ -156,7 +158,7 @@ describe('ReRunSetupDialog', () => {
           bind_embeddings: true,
           bind_decision: false,
         },
-      })
+      }, 'system')
     )
   })
 
@@ -193,7 +195,7 @@ describe('ReRunSetupDialog', () => {
           bind_embeddings: true,
           bind_decision: true,
         },
-      })
+      }, 'system')
     )
   })
 
@@ -233,5 +235,87 @@ describe('ReRunSetupDialog', () => {
     expect(
       screen.getByText('This looks like a openrouter key pasted into the wrong field.')
     ).toBeInTheDocument()
+  })
+})
+
+describe('ReRunSetupDialog personal scope', () => {
+  test('pins scope to user and omits bind_embeddings from re-run payload', async () => {
+    setupMutation.mockResolvedValue({ ok: true })
+    const personal: Provider = { ...PROVIDER, scope: 'user' }
+    renderDialog(personal, 'user')
+    await screen.findByText(/uses the stored key for/i)
+    await screen.findByRole('button', { pressed: true, name: /gemini-3\.8-flash/i })
+    fireEvent.click(screen.getByRole('button', { name: /^apply$/i }))
+
+    await waitFor(() =>
+      expect(setupMutation).toHaveBeenCalledWith(
+        'gemini',
+        {
+          api_key: null,
+          options: {
+            curated_ids: ['gemini-3.8-flash'],
+            bind_chat: true,
+            bind_vision: true,
+            bind_stt: true,
+            bind_decision: false,
+          },
+        },
+        'user'
+      )
+    )
+    const body = setupMutation.mock.calls[0][1] as {
+      options: Record<string, unknown>
+    }
+    expect(body.options).not.toHaveProperty('bind_embeddings')
+  })
+})
+
+describe('ReRunSetupDialog personal curated models', () => {
+  test('personal review omits embedding curated models and payload curated_ids', async () => {
+    listPresets.mockResolvedValue({
+      ...PRESETS,
+      openai: {
+        ...(PRESETS.openai as Record<string, unknown>),
+        curated_models: ['gpt-5.6-terra', 'whisper-1', 'text-embedding-3-small'],
+      },
+    })
+    setupMutation.mockResolvedValue({ ok: true })
+    const personal: Provider = {
+      ...PROVIDER,
+      id: '4',
+      name: 'OpenAI',
+      type: 'openai_compatible',
+      preset_key: 'openai',
+      scope: 'user',
+    }
+    renderDialog(personal, 'user')
+    await screen.findByText(/uses the stored key for/i)
+    expect(await screen.findByRole('button', { name: /gpt-5.6-terra/i })).toBeInTheDocument()
+    expect(screen.queryByText('text-embedding-3-small')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /text-embedding-3-small/i })).not.toBeInTheDocument()
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /gpt-5.6-terra/i })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^apply$/i }))
+    await waitFor(() =>
+      expect(setupMutation).toHaveBeenCalledWith(
+        'openai',
+        expect.objectContaining({
+          options: expect.objectContaining({
+            curated_ids: expect.not.arrayContaining(['text-embedding-3-small']),
+          }),
+        }),
+        'user'
+      )
+    )
+    const body = setupMutation.mock.calls[0][1] as {
+      options: { curated_ids: string[]; bind_embeddings?: boolean }
+    }
+    expect(body.options.curated_ids).not.toContain('text-embedding-3-small')
+    expect(body.options).not.toHaveProperty('bind_embeddings')
   })
 })

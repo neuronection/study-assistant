@@ -14,6 +14,7 @@ import { useNavigate } from '@tanstack/react-router'
 
 import { Button } from '@/components/ui/button'
 import {
+  aiKeys,
   getExamStatus,
   getOverview,
   listCourses,
@@ -56,7 +57,10 @@ export function StudyCoachStrip() {
   const materials = useQuery({ queryKey: ['materials', null], queryFn: () => listMaterials() })
   const exams = useQuery({ queryKey: ['exam-status'], queryFn: getExamStatus })
   const quizzes = useQuery({ queryKey: ['quizzes'], queryFn: () => listQuizzes() })
-  const tasks = useQuery({ queryKey: ['tasks'], queryFn: listTasks })
+  const tasks = useQuery({
+    queryKey: aiKeys.tasks('user'),
+    queryFn: () => listTasks('user'),
+  })
 
   const courseId =
     courses.data?.[0]?.id !== undefined ? String(courses.data[0].id) : null
@@ -66,9 +70,22 @@ export function StudyCoachStrip() {
     .filter((entry) => entry.days_left >= 0)
     .sort((a, b) => a.days_left - b.days_left)[0]
   const hasPractice = (quizzes.data?.length ?? 0) > 0
-  const hasProvider = (tasks.data ?? []).some(
-    (task) => task.model_id !== null || task.model_label !== null
-  )
+  const taskRows = Array.isArray(tasks.data) ? tasks.data : []
+  const hasProvider = taskRows.some((task) => {
+    const personal = task as {
+      effective_model_id?: string | null
+      effective_model_label?: string | null
+      inherited_model_label?: string | null
+    }
+    return (
+      task.model_id != null ||
+      task.model_label != null ||
+      task.default_model_label != null ||
+      personal.effective_model_id != null ||
+      personal.effective_model_label != null ||
+      personal.inherited_model_label != null
+    )
+  })
 
   if (
     overview.isLoading ||

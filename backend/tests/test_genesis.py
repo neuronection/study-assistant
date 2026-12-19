@@ -92,6 +92,8 @@ class GenesisGateway(ScriptedGateway):
         messages: Any,
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.calls.append(list(messages))
         prompt = "\n".join(str(message.content) for message in messages)

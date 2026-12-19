@@ -114,6 +114,8 @@ operation_ledger :: operational
 plan_items :: record
 profiles :: record
 providers :: record
+user_task_assignments :: record
+user_default_task_assignments :: record
 questions :: record
 quiz_help_events :: operational
 quizme_answers :: record

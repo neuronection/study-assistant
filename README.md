@@ -151,7 +151,7 @@ Check supported math answers with a deterministic grader. The [hint ladder](docs
 
 ## Supported providers
 
-Choose **Settings → AI → Providers → Add provider**. Assign vision for scans and embeddings for semantic search. Without embeddings, search uses keywords.
+Choose **Settings → AI → Providers → Add provider** for personal preset providers (all signed-in accounts at `/settings?tab=ai`). Instance admins also get **Settings → Instance AI** (`/settings?tab=ai-admin`) for instance-wide providers/models/tasks, including **Custom** OpenAI-compatible endpoints, **Local engines** and shared embeddings. Assign vision for scans and embeddings for semantic search (shared embeddings are managed in Instance AI). Without embeddings, search uses keywords.
 
 <!-- NEURONECTION:PROVIDERS:START -->
 <table>
@@ -170,7 +170,7 @@ Choose **Settings → AI → Providers → Add provider**. Assign vision for sca
 </table>
 <!-- NEURONECTION:PROVIDERS:END -->
 
-Use **Custom** for another OpenAI-compatible endpoint. Check which models support the tasks you enable.
+Use **Custom** in **Settings → Instance AI → Providers** for another OpenAI-compatible endpoint (and **Local engines** for Ollama, llama.cpp or LM Studio). Check which models support the tasks you enable.
 
 <!-- NEURONECTION:LANGUAGES:START -->
 ## Languages

@@ -16,10 +16,12 @@ from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from alembic.config import Config
+from fastapi import HTTPException
 from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.engine import URL, Engine, make_url
 from sqlalchemy.orm import sessionmaker
@@ -27,10 +29,11 @@ from sqlalchemy.pool import NullPool
 
 from alembic import command
 from app.ai.graphs.checkpointer import prune_checkpoints
+from app.api.backup import apply_restore
 from app.core import config as app_config
 from app.core import secrets as secret_store
 from app.core.config import Settings
-from app.domain.models import OperationLedger, Profile, StudyEvidence, User
+from app.domain.models import OperationLedger, Profile, Provider, StudyEvidence, User
 from app.services.platform import evidence as evidence_service
 from app.services.platform.backup import (
     DB_KIND_POSTGRES,
@@ -690,3 +693,121 @@ def test_source_tables_anchor_mac_and_evidence_pins_backup_restore_postgres(
         if engine is not None:
             engine.dispose()
         _drop_database(base, scratch)
+
+
+@pytest.mark.parametrize("mode", ["missing", "forged", "dml_role"])
+def test_restore_validates_provider_refs_before_pg_swap(tmp_path: Path, mode: str) -> None:
+    """Invalid refs fail closed on a DML-only role; valid restore requires DDL."""
+    base = make_url(DATABASE_URL)
+    archive_name = f"{base.database or 'postgres'}_arch_{uuid.uuid4().hex[:8]}"
+    live_name = f"{base.database or 'postgres'}_live_{uuid.uuid4().hex[:8]}"
+    _create_database(base, archive_name)
+    _create_database(base, live_name)
+    try:
+        archive_url = base.set(database=archive_name)
+        live_url = base.set(database=live_name)
+        cfg = Config("alembic.ini")
+        cfg.set_main_option("sqlalchemy.url", archive_url.render_as_string(hide_password=False))
+        command.upgrade(cfg, "head")
+        cfg.set_main_option("sqlalchemy.url", live_url.render_as_string(hide_password=False))
+        command.upgrade(cfg, "head")
+
+        archive_engine = create_engine(archive_url, poolclass=NullPool)
+        live_engine = create_engine(live_url, poolclass=NullPool)
+        app_role = f"sa_dml_{uuid.uuid4().hex[:8]}"
+        with live_engine.begin() as conn:
+            conn.execute(
+                text(
+                    f"CREATE ROLE \"{app_role}\" LOGIN PASSWORD 'dml-only-pw' "
+                    "NOCREATEDB NOSUPERUSER"
+                )
+            )
+        try:
+            archive_factory = sessionmaker(bind=archive_engine, expire_on_commit=False)
+            with archive_factory() as session:
+                user = User(email=f"pg-archive-{mode}@test.local", password_hash=None)
+                session.add(user)
+                session.flush()
+                provider = Provider(
+                    name=f"Archive {mode} provider",
+                    type="openai_compatible",
+                    base_url="https://api.example.test/v1",
+                    keyring_ref="pending",
+                    scope="user",
+                    user_id=user.id,
+                    enabled=True,
+                    is_local=mode == "dml_role",
+                )
+                session.add(provider)
+                session.flush()
+                if mode == "missing":
+                    provider.keyring_ref = f"user:{user.id}:provider:{provider.id}"
+                elif mode == "forged":
+                    provider.keyring_ref = f"user:{uuid.uuid4()}:provider:{provider.id}"
+                else:
+                    provider.keyring_ref = f"user:{user.id}:provider:{provider.id}"
+                session.commit()
+                archive_provider_id = provider.id
+
+            live_factory = sessionmaker(bind=live_engine, expire_on_commit=False)
+            with live_factory() as session:
+                sentinel = Provider(
+                    name="Live sentinel",
+                    type="openai_compatible",
+                    base_url="https://live.example.test/v1",
+                    keyring_ref="pending",
+                    scope="system",
+                    user_id=None,
+                    enabled=True,
+                )
+                session.add(sentinel)
+                session.flush()
+                sentinel.keyring_ref = f"provider:{sentinel.id}"
+                session.commit()
+                sentinel_id = sentinel.id
+
+            blobs_dir = tmp_path / "blobs"
+            blobs_dir.mkdir()
+            package = build_backup(
+                tmp_path / "unused.sqlite3",
+                blobs_dir,
+                database_url=archive_url.render_as_string(hide_password=False),
+            )
+            app_url = live_url.set(username=app_role, password="dml-only-pw").render_as_string(
+                hide_password=False
+            )
+            request = SimpleNamespace(
+                app=SimpleNamespace(
+                    state=SimpleNamespace(
+                        settings=Settings(
+                            data_dir=tmp_path,
+                            database_url=app_url,
+                        ),
+                        blobs=SimpleNamespace(local_root=lambda: blobs_dir),
+                        evidence_approvals=None,
+                        mcp_store_ready=True,
+                    )
+                )
+            )
+            with pytest.raises(HTTPException) as raised:
+                apply_restore(request, package)  # type: ignore[arg-type]
+            if mode == "dml_role":
+                assert raised.value.status_code == 503
+                assert "privilege" in str(raised.value.detail).lower()
+            else:
+                assert raised.value.status_code == 422
+                assert "credential" in str(raised.value.detail).lower() or (
+                    "provider" in str(raised.value.detail).lower()
+                )
+            with live_factory() as session:
+                assert session.get(Provider, sentinel_id) is not None
+                assert session.get(Provider, archive_provider_id) is None
+                assert session.scalars(select(Provider)).all()[0].name == "Live sentinel"
+        finally:
+            archive_engine.dispose()
+            with live_engine.begin() as conn:
+                conn.execute(text(f'DROP ROLE IF EXISTS "{app_role}"'))
+            live_engine.dispose()
+    finally:
+        _drop_database(base, archive_name)
+        _drop_database(base, live_name)

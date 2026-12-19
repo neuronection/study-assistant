@@ -226,6 +226,7 @@ class EditorTransformService:
         context_material: str | None = None,
         course_id: str | None = None,
         diagnostic: str | None = None,
+        owner_user_id: str | None = None,
     ) -> EditorTransformResult:
         prompt = build_prompt(
             text=text,
@@ -237,7 +238,7 @@ class EditorTransformService:
         )
         preset_key = preset if preset in EDITOR_PRESETS else None
         with self._session_factory() as session:
-            runner = TaskRunner(session, self._gateway)
+            runner = TaskRunner(session, self._gateway, owner_user_id=owner_user_id)
             result = runner.run_text(
                 task=EDITOR_TASK,
                 prompt=prompt,
@@ -320,7 +321,7 @@ class EditorTransformService:
         self._publish(bus, job.id, {"type": "editor_start", "job_id": job.id})
         try:
             with self._session_factory() as session:
-                runner = TaskRunner(session, self._gateway)
+                runner = TaskRunner(session, self._gateway, owner_user_id=job.user_id)
 
                 def stopped() -> bool:
                     return job.cancelled
@@ -360,17 +361,23 @@ class EditorTransformService:
                         job.model_label = value.model_label
                 session.commit()
         except (TaskUnassigned, ProviderError) as error:
+            from ...ai.providers.errors import sanitize_provider_error
+
+            detail = sanitize_provider_error(error)
             job.status = "error"
-            job.error = str(error)
+            job.error = detail
             self._publish(
-                bus, job.id, {"type": "editor_error", "job_id": job.id, "message": str(error)}
+                bus, job.id, {"type": "editor_error", "job_id": job.id, "message": detail}
             )
             return
         except Exception as error:
+            from ...ai.providers.errors import sanitize_provider_error
+
+            detail = sanitize_provider_error(error)
             job.status = "error"
-            job.error = str(error)
+            job.error = detail
             self._publish(
-                bus, job.id, {"type": "editor_error", "job_id": job.id, "message": str(error)}
+                bus, job.id, {"type": "editor_error", "job_id": job.id, "message": detail}
             )
             return
         if job.cancelled:

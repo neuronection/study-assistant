@@ -20,6 +20,9 @@ from ...core.vocab import (
     PriceSource as PriceSource,
 )
 from ...core.vocab import (
+    ProviderScope as ProviderScope,
+)
+from ...core.vocab import (
     SkillActivation as SkillActivation,
 )
 from ...core.vocab import (
@@ -155,12 +158,43 @@ class Job(Base):
 
 class Provider(Base):
     __tablename__ = "providers"
+    __table_args__ = (
+        vocab_check("scope", ProviderScope),
+        CheckConstraint(
+            "(scope = 'system' AND user_id IS NULL) OR (scope = 'user' AND user_id IS NOT NULL)",
+            name="scope_user_consistent",
+        ),
+        Index(
+            "uq_providers_system_name",
+            "name",
+            unique=True,
+            sqlite_where=text("scope = 'system'"),
+            postgresql_where=text("scope = 'system'"),
+        ),
+        Index(
+            "uq_providers_user_name",
+            "user_id",
+            "name",
+            unique=True,
+            sqlite_where=text("scope = 'user'"),
+            postgresql_where=text("scope = 'user'"),
+        ),
+        Index("ix_providers_scope_user_id", "scope", "user_id"),
+    )
 
     id: Mapped[str] = mapped_column(_UUID, primary_key=True, default=new_uuid)
     name: Mapped[str] = mapped_column(String(120))
     type: Mapped[str] = mapped_column(String(30))
     base_url: Mapped[str] = mapped_column(String(300))
     keyring_ref: Mapped[str] = mapped_column(String(200))
+    scope: Mapped[ProviderScope] = mapped_column(
+        String(10), default=ProviderScope.SYSTEM, server_default="system"
+    )
+    user_id: Mapped[str | None] = mapped_column(
+        _UUID,
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_providers_user_id"),
+        nullable=True,
+    )
     preset_key: Mapped[str | None] = mapped_column(String(40))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     is_local: Mapped[bool | None] = mapped_column(Boolean)
@@ -225,8 +259,57 @@ class DefaultTaskAssignment(Base):
     )
 
 
+class UserTaskAssignment(Base):
+    __tablename__ = "user_task_assignments"
+    __table_args__ = (CheckConstraint("task <> 'embeddings'", name="task_not_embeddings"),)
+
+    user_id: Mapped[str] = mapped_column(
+        _UUID,
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_user_task_assignments_user_id"),
+        primary_key=True,
+    )
+    task: Mapped[str] = mapped_column(String(40), primary_key=True)
+    model_id: Mapped[str | None] = mapped_column(
+        _UUID,
+        ForeignKey("models.id", ondelete="SET NULL", name="fk_user_task_assignments_model_id"),
+    )
+    fallback_model_id: Mapped[str | None] = mapped_column(
+        _UUID,
+        ForeignKey(
+            "models.id", ondelete="SET NULL", name="fk_user_task_assignments_fallback_model_id"
+        ),
+    )
+
+
+class UserDefaultTaskAssignment(Base):
+    __tablename__ = "user_default_task_assignments"
+    __table_args__ = (CheckConstraint("requires <> 'embeddings'", name="requires_not_embeddings"),)
+
+    user_id: Mapped[str] = mapped_column(
+        _UUID,
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_user_default_task_assignments_user_id"),
+        primary_key=True,
+    )
+    requires: Mapped[str] = mapped_column(String(40), primary_key=True)
+    model_id: Mapped[str | None] = mapped_column(
+        _UUID,
+        ForeignKey(
+            "models.id", ondelete="SET NULL", name="fk_user_default_task_assignments_model_id"
+        ),
+    )
+    fallback_model_id: Mapped[str | None] = mapped_column(
+        _UUID,
+        ForeignKey(
+            "models.id",
+            ondelete="SET NULL",
+            name="fk_user_default_task_assignments_fallback_model_id",
+        ),
+    )
+
+
 class CourseTaskAssignment(Base):
     __tablename__ = "course_task_assignments"
+    __table_args__ = (CheckConstraint("task <> 'embeddings'", name="task_not_embeddings"),)
 
     course_id: Mapped[str] = mapped_column(
         _UUID, ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True
@@ -242,6 +325,7 @@ class CourseTaskAssignment(Base):
 
 class CourseDefaultTaskAssignment(Base):
     __tablename__ = "course_default_task_assignments"
+    __table_args__ = (CheckConstraint("requires <> 'embeddings'", name="requires_not_embeddings"),)
 
     # ADR-0037: capability defaults (global and per-course) are
     # single-slot — no fallback. Only specialist assignments carry one.

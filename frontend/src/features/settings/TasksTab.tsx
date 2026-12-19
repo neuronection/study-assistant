@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next'
 
 import { beautifyId } from '@neuronection/assistant-ui/fuzzy'
 import type { LucideIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type { ModelPickerProvider } from '@/components/ui/model-picker'
 import { ModelPicker } from '@/components/ui/model-picker'
 import {
@@ -31,6 +32,7 @@ import {
   type TaskAssignmentSection,
 } from '@/components/ui/task-assignment-picker'
 import {
+  aiKeys,
   assignTask,
   assignTaskDefault,
   getCosts,
@@ -39,6 +41,9 @@ import {
   listPresets,
   listTaskDefaults,
   listTasks,
+  type AiScope,
+  type DefaultTaskView,
+  type TaskView,
 } from '@/lib/api'
 import { formatMonth, formatNumber } from '@/lib/format'
 
@@ -47,7 +52,36 @@ const CONSEQUENCE: Record<string, string> = {
   concepts: 'concept extraction is unavailable',
 }
 
-const CAP_ORDER = ['text', 'vision', 'embeddings', 'stt', 'tts'] as const
+const ALL_CAP_ORDER = ['text', 'vision', 'embeddings', 'stt', 'tts'] as const
+
+function defaultLabel(entry: DefaultTaskView | undefined): string | null {
+  if (!entry) return null
+  const personal = entry as {
+    effective_model_label?: string | null
+    inherited_model_label?: string | null
+  }
+  return entry.model_label ?? personal.effective_model_label ?? personal.inherited_model_label ?? null
+}
+
+function inheritedTaskLabel(task: TaskView | undefined): string | null {
+  if (!task) return null
+  const personal = task as {
+    inherited_model_label?: string | null
+    effective_model_label?: string | null
+  }
+  return (
+    personal.inherited_model_label ??
+    personal.effective_model_label ??
+    task.default_model_label ??
+    task.model_label
+  )
+}
+
+function resolvedSource(entry: DefaultTaskView | TaskView | undefined): string | null {
+  if (!entry) return null
+  const meta = entry as { resolved_source?: string | null; inherited_scope?: string | null }
+  return meta.resolved_source ?? meta.inherited_scope ?? null
+}
 const DEFAULT_PREFIX = 'default:'
 const DECISION_SLOTS = [
   'decision:tool-dispatch',
@@ -160,16 +194,42 @@ function DecisionKindRow({
   )
 }
 
-export function TasksTab() {
+export function TasksTab({ scope }: { scope: AiScope }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const providersQ = useQuery({ queryKey: ['providers'], queryFn: listProviders })
-  const models = useQuery({ queryKey: ['models'], queryFn: listModels })
-  const tasks = useQuery({ queryKey: ['tasks'], queryFn: listTasks })
-  const defaults = useQuery({ queryKey: ['task-defaults'], queryFn: listTaskDefaults })
-  const costs = useQuery({ queryKey: ['costs'], queryFn: getCosts })
-  const presetsQ = useQuery({ queryKey: ['presets'], queryFn: listPresets })
+  const personal = scope === 'user'
+  const providersQ = useQuery({
+    queryKey: aiKeys.providers(scope),
+    queryFn: () => listProviders(scope),
+  })
+  const models = useQuery({
+    queryKey: aiKeys.models(scope),
+    queryFn: () => listModels(scope),
+  })
+  const systemModels = useQuery({
+    queryKey: aiKeys.models('system'),
+    queryFn: () => listModels('system'),
+    enabled: personal,
+  })
+  const tasks = useQuery({
+    queryKey: aiKeys.tasks(scope),
+    queryFn: () => listTasks(scope),
+  })
+  const defaults = useQuery({
+    queryKey: aiKeys.taskDefaults(scope),
+    queryFn: () => listTaskDefaults(scope),
+  })
+  const costs = useQuery({
+    queryKey: aiKeys.costs(),
+    queryFn: getCosts,
+    enabled: !personal,
+  })
+  const presetsQ = useQuery({
+    queryKey: aiKeys.presets(scope),
+    queryFn: () => listPresets(scope),
+  })
   const [error, setError] = useState<string | null>(null)
+  const CAP_ORDER = ALL_CAP_ORDER.filter((cap) => !personal || cap !== 'embeddings')
 
   // The family's basic decision default: the first canonical preset (in
   // presetOrder) declaring one — a display-level suggestion for the empty
@@ -183,20 +243,28 @@ export function TasksTab() {
     return null
   })()
 
-  const enabledModels = (models.data ?? []).filter(
-    (model) => model.enabled && !model.missing
+  const modelSources = personal
+    ? [...(models.data ?? []), ...(systemModels.data ?? [])]
+    : (models.data ?? [])
+  const uniqueModels = Array.from(
+    new Map(modelSources.map((model) => [String(model.id), model])).values()
   )
+  const enabledModels = uniqueModels.filter((model) => model.enabled && !model.missing)
   const providerNames = new Map(
     (providersQ.data ?? []).map((provider) => [provider.id, provider.name])
   )
   const modelLabels = new Map(
-    (models.data ?? []).map((model) => [String(model.id), model.label || model.external_id])
+    uniqueModels.map((model) => [String(model.id), model.label || model.external_id])
   )
   const catalog = Object.values(
     enabledModels.reduce<Record<string, ModelPickerProvider>>((acc, model) => {
       acc[model.provider_id] = acc[model.provider_id] ?? {
         id: String(model.provider_id),
-        name: providerNames.get(model.provider_id) ?? `#${model.provider_id}`,
+        name:
+          providerNames.get(model.provider_id) ??
+          (personal
+            ? `${t('settings.instanceProviderName')} #${model.provider_id}`
+            : `#${model.provider_id}`),
         models: [],
       }
       acc[model.provider_id].models.push({
@@ -218,9 +286,9 @@ export function TasksTab() {
 
   const assign = useMutation({
     mutationFn: ({ task, modelId }: { task: string; modelId: string | null }) =>
-      assignTask(task, modelId),
+      assignTask(task, modelId, null, scope),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.tasks(scope) })
     },
     onError: (err: Error) => setError(err.message),
   })
@@ -233,10 +301,10 @@ export function TasksTab() {
       requires: string
       modelId: string | null
       fallbackModelId: string | null
-    }) => assignTaskDefault(requires, modelId, fallbackModelId),
+    }) => assignTaskDefault(requires, modelId, fallbackModelId, scope),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['tasks'] })
-      await queryClient.invalidateQueries({ queryKey: ['task-defaults'] })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.tasks(scope) })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.taskDefaults(scope) })
     },
     onError: (err: Error) => setError(err.message),
   })
@@ -245,7 +313,13 @@ export function TasksTab() {
     (costs.data?.per_task ?? []).map((entry) => [entry.task, entry])
   )
   const defaultByCap = new Map(
-    (defaults.data ?? []).map((entry) => [entry.requires, entry])
+    (defaults.data ?? [])
+      .filter((entry) => !personal || entry.requires !== 'embeddings')
+      .map((entry) => [entry.requires, entry])
+  )
+  const taskList = (tasks.data ?? []).filter(
+    (task) =>
+      !personal || (task.requires !== 'embeddings' && task.task !== 'embeddings')
   )
 
   const value: Record<string, string | null> = {}
@@ -258,7 +332,7 @@ export function TasksTab() {
   const decisionDefaultEntry = defaultByCap.get('decision')
   value[`${DEFAULT_PREFIX}decision`] =
     decisionDefaultEntry?.model_id != null ? String(decisionDefaultEntry.model_id) : null
-  for (const task of tasks.data ?? []) {
+  for (const task of taskList) {
     value[task.task] = task.model_id != null ? String(task.model_id) : null
   }
 
@@ -359,7 +433,7 @@ export function TasksTab() {
   const overridesSection: TaskAssignmentSection = {
     id: 'overrides',
     label: t('settings.taskOverrides'),
-    tasks: (tasks.data ?? []).map((task) => ({
+    tasks: taskList.map((task) => ({
       id: task.task,
       label: beautifyId(task.task),
       description: t(`settings.taskDescriptions.${task.task}`, {
@@ -372,13 +446,82 @@ export function TasksTab() {
 
   const decisionDefaultEmpty = decisionDefaultEntry?.model_id == null
   const overrideCount =
-    (tasks.data ?? []).filter((task) => task.model_id != null).length +
+    taskList.filter((task) => task.model_id != null).length +
     DECISION_SLOTS.filter((slot) => defaultByCap.get(slot)?.model_id != null).length
+
+  const personalDefaultMeta = (taskId: string): React.ReactNode => {
+    if (!personal || !taskId.startsWith(DEFAULT_PREFIX)) return null
+    const requires = taskId.slice(DEFAULT_PREFIX.length)
+    const entry = defaultByCap.get(requires)
+    if (!entry || entry.model_id != null) return null
+    const label = defaultLabel(entry)
+    if (label === null) {
+      return (
+        <p className="text-warning text-[11px]" data-testid={`personal-default-unassigned-${requires}`}>
+          {t('settings.personalDefaultUnassigned')}
+        </p>
+      )
+    }
+    const source = resolvedSource(entry)
+    const fromPersonal = source?.startsWith('user') === true
+    return (
+      <p className="text-[11px] text-[var(--as-muted-fg)]" data-testid={`personal-default-inherited-${requires}`}>
+        {t(
+          fromPersonal
+            ? 'settings.inheritedFromYourPersonal'
+            : 'settings.inheritedFromInstance',
+          { label }
+        )}
+      </p>
+    )
+  }
+
+  const queryLoading =
+    tasks.isLoading ||
+    defaults.isLoading ||
+    models.isLoading ||
+    providersQ.isLoading ||
+    (personal && systemModels.isLoading)
+  const queryError =
+    tasks.error ?? defaults.error ?? models.error ?? providersQ.error ?? (personal ? systemModels.error : null)
+  const retryQueries = () => {
+    void tasks.refetch()
+    void defaults.refetch()
+    void models.refetch()
+    void providersQ.refetch()
+    if (personal) void systemModels.refetch()
+  }
 
   return (
     <div className="space-y-2">
-      <p className="text-muted-foreground text-sm">{t('settings.tasksHint')}</p>
-      {costs.data && costs.data.total_micros > 0 ? (
+      <p className="text-muted-foreground text-sm">
+        {personal ? t('settings.personalTasksHint') : t('settings.tasksHint')}
+      </p>
+      {personal ? (
+        <p
+          className="text-muted-foreground text-xs"
+          data-testid="personal-embeddings-note"
+        >
+          {t('settings.personalEmbeddingsNote')}
+        </p>
+      ) : null}
+      {queryLoading ? (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t('settings.loadingTasks')}
+        </p>
+      ) : null}
+      {queryError ? (
+        <div
+          role="alert"
+          className="border-danger/40 bg-danger/10 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs"
+        >
+          <span className="text-danger">{t('settings.tasksLoadError')}</span>
+          <Button variant="outline" size="sm" onClick={retryQueries}>
+            {t('settings.retry')}
+          </Button>
+        </div>
+      ) : null}
+      {!personal && costs.data && costs.data.total_micros > 0 ? (
         <p className="text-muted-foreground text-xs">
           <a className="underline underline-offset-2" href="/settings?tab=data">
             {t('settings.costSummary', {
@@ -393,14 +536,16 @@ export function TasksTab() {
         sections={[defaultsSection]}
         {...sharedPickerProps}
         renderMeta={(task) => {
+          const personalMeta = personalDefaultMeta(task.id)
           // Per-row context for the decision default row only: the
           // empty-default hint + the canonical preset suggestion, and the
           // D7 "Simplify" chip — a suggestion, never automatic.
           if (task.id !== `${DEFAULT_PREFIX}decision`) {
-            return null
+            return personalMeta
           }
           return (
             <div className="space-y-1">
+              {personalMeta}
               {decisionDefaultEmpty ? (
                 <p className="text-xs text-[var(--as-muted-fg)]">
                   {t('settings.decisionDefaultsEmptyHint')}
@@ -485,11 +630,44 @@ export function TasksTab() {
         sections={[overridesSection]}
         {...sharedPickerProps}
         renderMeta={(task) => {
-          const info = (tasks.data ?? []).find((entry) => entry.task === task.id)
+          const info = taskList.find((entry) => entry.task === task.id)
           if (!info) {
             return null
           }
           const cost = costByTask.get(info.task)
+          if (personal) {
+            const inherited = inheritedTaskLabel(info)
+            const source = resolvedSource(info)
+            const fromPersonal = source?.startsWith('user') === true
+            return (
+              <div className="space-y-0.5">
+                <p>
+                  <span className="text-muted-foreground rounded-full bg-subtle px-2 py-0.5 text-[11px]">
+                    {info.requires}
+                  </span>
+                </p>
+                {info.model_id === null ? (
+                  inherited && inherited !== info.model_label ? (
+                    <p className="text-muted-foreground text-[11px]">
+                      {t(
+                        fromPersonal
+                          ? 'settings.inheritedFromYourPersonal'
+                          : 'settings.inheritedFromInstance',
+                        { label: inherited }
+                      )}
+                    </p>
+                  ) : (
+                    <p
+                      className="text-warning text-[11px]"
+                      data-testid={`personal-task-unassigned-${info.task}`}
+                    >
+                      {t('settings.personalTaskUnassigned')}
+                    </p>
+                  )
+                ) : null}
+              </div>
+            )
+          }
           const effectivelyUnassigned =
             info.model_id === null && info.default_model_label === null
           return (

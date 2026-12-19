@@ -95,9 +95,7 @@ class UnassignedGateway(LLMGateway):
         super().__init__(session_factory=None)
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         raise TaskUnassigned(task)
 
@@ -107,6 +105,8 @@ class UnassignedGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         raise TaskUnassigned(task)
 

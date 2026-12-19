@@ -53,9 +53,7 @@ class QuietGateway(LLMGateway):
         super().__init__(session_factory=None)
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         raise TaskUnassigned(task)
 
@@ -65,6 +63,8 @@ class QuietGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         return "ok"
 

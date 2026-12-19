@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..ai.gateway import ProviderError, TaskUnassigned
+from ..ai.providers.errors import sanitize_provider_error
 from ..core.vocab import FlashcardKind, OperationResultKind, OperationStatus, WsTopic
 from ..domain.models import (
     Exercise,
@@ -48,7 +49,7 @@ from ..services.study.cards import (
 )
 from ..services.study.exercise_kinds import CARD_KINDS
 from .api_errors import raise_api_error
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 from .evidence import EvidenceLinksOut, evidence_link_out
 
 router = APIRouter(prefix="/flashcards", tags=["flashcards"])
@@ -200,6 +201,7 @@ def generate_cards(
     if body.source not in SOURCES:
         raise HTTPException(status_code=422, detail="source must be one of {SOURCES}")
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     try:
         language = language_for_generation(
             session,
@@ -244,7 +246,7 @@ def generate_cards(
         session.rollback()
         raise HTTPException(
             status_code=502 if isinstance(error, (TaskUnassigned, ProviderError)) else 422,
-            detail=str(error),
+            detail=sanitize_provider_error(error),
         ) from error
     session.commit()
     return [

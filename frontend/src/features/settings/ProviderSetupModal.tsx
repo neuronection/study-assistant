@@ -10,17 +10,20 @@ import { SetupReview, type SetupReviewOptions } from '@/components/ui/setup-revi
 import { SetupAssignments } from '@/components/ui/setup-assignments'
 import { SetupSteps } from '@/components/ui/setup-steps'
 import {
+  aiKeys,
   assignTaskDefault,
   listModels,
   listTaskDefaults,
   setupErrorDetail,
   setupProviderPreset,
+  type AiScope,
+  type DefaultTaskView,
   type ProviderSetupErrorDetail,
   type ProviderSetupResult,
 } from '@/lib/api'
 import { useCloseFloatings } from '@/lib/ui-overlays'
 
-import { CAP_ICONS, guessCaps } from './ReRunSetupDialog'
+import { CAP_ICONS, guessCaps, setupCuratedModels } from './ReRunSetupDialog'
 import { SetupErrorPanel } from './setupErrors'
 import {
   ProviderSetupConnect,
@@ -60,7 +63,17 @@ function ModalShell({
   )
 }
 
+function defaultLabel(entry: DefaultTaskView | undefined): string | null {
+  if (!entry) return null
+  const personal = entry as {
+    effective_model_label?: string | null
+    inherited_model_label?: string | null
+  }
+  return entry.model_label ?? personal.effective_model_label ?? personal.inherited_model_label ?? null
+}
+
 function SuccessDefaults({
+  scope,
   providerId,
   providerName,
   result,
@@ -68,6 +81,7 @@ function SuccessDefaults({
   onOpenModels,
   onClose,
 }: {
+  scope: AiScope
   providerId: string
   providerName: string
   result: ProviderSetupResult
@@ -77,8 +91,14 @@ function SuccessDefaults({
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const models = useQuery({ queryKey: ['models'], queryFn: listModels })
-  const defaults = useQuery({ queryKey: ['task-defaults'], queryFn: listTaskDefaults })
+  const models = useQuery({
+    queryKey: aiKeys.models(scope),
+    queryFn: () => listModels(scope),
+  })
+  const defaults = useQuery({
+    queryKey: aiKeys.taskDefaults(scope),
+    queryFn: () => listTaskDefaults(scope),
+  })
   const [error, setError] = useState<string | null>(null)
 
   const providerModels = (models.data ?? []).filter(
@@ -121,11 +141,11 @@ function SuccessDefaults({
   const bind = useMutation({
     mutationFn: ({ requires, modelId }: { requires: string; modelId: string }) => {
       const fallback = defaultByCap.get(requires)?.fallback_model_id ?? null
-      return assignTaskDefault(requires, modelId, fallback)
+      return assignTaskDefault(requires, modelId, fallback, scope)
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['tasks'] })
-      await queryClient.invalidateQueries({ queryKey: ['task-defaults'] })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.tasks(scope) })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.taskDefaults(scope) })
     },
     onError: (err: Error) => setError(err.message),
   })
@@ -158,7 +178,7 @@ function SuccessDefaults({
           },
         ]
       : []),
-    ...(hasCap('embeddings') || result.assigned_embeddings_model
+    ...(scope === 'system' && (hasCap('embeddings') || result.assigned_embeddings_model)
       ? [
           {
             requires: 'embeddings',
@@ -257,12 +277,14 @@ function SuccessDefaults({
 }
 
 function SuccessPanel({
+  scope,
   result,
   presetName,
   onContinueToTasks,
   onOpenModels,
   onClose,
 }: {
+  scope: AiScope
   result: ProviderSetupResult
   presetName: string
   onContinueToTasks?: () => void
@@ -283,6 +305,7 @@ function SuccessPanel({
         <p className="text-warning text-xs">{t('settings.setup.curatedMissed')}</p>
       ) : null}
       <SuccessDefaults
+        scope={scope}
         providerId={result.provider.id}
         providerName={result.provider.name}
         result={result}
@@ -295,10 +318,12 @@ function SuccessPanel({
 }
 
 export function ProviderSetupModal({
+  scope,
   onClose,
   onContinueToTasks,
   onOpenModels,
 }: {
+  scope: AiScope
   onClose: () => void
   onContinueToTasks?: () => void
   onOpenModels?: () => void
@@ -328,17 +353,17 @@ export function ProviderSetupModal({
     preset?.decision_models?.find((entry) => entry.id === preset.decision_default) ?? null
   const decisionDeclared = decisionCandidate !== null
   const defaults = useQuery({
-    queryKey: ['task-defaults'],
-    queryFn: listTaskDefaults,
+    queryKey: aiKeys.taskDefaults(scope),
+    queryFn: () => listTaskDefaults(scope),
     enabled: phase === 'review',
   })
   const defaultByCap = new Map((defaults.data ?? []).map((entry) => [entry.requires, entry]))
 
   const invalidate = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['providers'] })
-    await queryClient.invalidateQueries({ queryKey: ['models'] })
-    await queryClient.invalidateQueries({ queryKey: ['tasks'] })
-    await queryClient.invalidateQueries({ queryKey: ['task-defaults'] })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.providers(scope) })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.models(scope) })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.tasks(scope) })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.taskDefaults(scope) })
   }
 
   const handleConnected = async (next: ProviderConnectOutcome) => {
@@ -352,7 +377,7 @@ export function ProviderSetupModal({
           (entry) => entry.id === next.preset?.decision_default
         ) ?? false
       setReviewOptions({
-        curatedIds: next.preset.curated_models ?? [],
+        curatedIds: setupCuratedModels(next.preset.curated_models, scope),
         bindChat: true,
         bindVision: true,
         bindStt: true,
@@ -371,18 +396,28 @@ export function ProviderSetupModal({
       if (outcome?.presetKey == null || outcome.preset == null) {
         throw new Error('no preset selected')
       }
-      return setupProviderPreset(outcome.presetKey, {
-        api_key: outcome.values.apiKey || null,
-        name: outcome.values.name || null,
-        options: {
-          curated_ids: outcome.preset.curated_models ? reviewOptions.curatedIds : undefined,
-          bind_chat: reviewOptions.bindChat,
-          bind_vision: reviewOptions.bindVision,
-          bind_stt: reviewOptions.bindStt,
-          bind_embeddings: true,
-          bind_decision: reviewOptions.bindDecision && decisionDeclared,
+      const curatedModels = setupCuratedModels(outcome.preset.curated_models, scope)
+      const baseOptions = {
+        curated_ids: outcome.preset.curated_models
+          ? curatedModels.filter((modelId) => reviewOptions.curatedIds.includes(modelId))
+          : undefined,
+        bind_chat: reviewOptions.bindChat,
+        bind_vision: reviewOptions.bindVision,
+        bind_stt: reviewOptions.bindStt,
+        bind_decision: reviewOptions.bindDecision && decisionDeclared,
+      }
+      return setupProviderPreset(
+        outcome.presetKey,
+        {
+          api_key: outcome.values.apiKey || null,
+          name: outcome.values.name || null,
+          options:
+            scope === 'system'
+              ? { ...baseOptions, bind_embeddings: true }
+              : baseOptions,
         },
-      })
+        scope
+      )
     },
     onSuccess: async (data) => {
       await invalidate()
@@ -396,7 +431,8 @@ export function ProviderSetupModal({
   })
 
   if (phase === 'review' && result && preset) {
-    const selectedCurated = (preset.curated_models ?? []).filter((id) =>
+    const curatedModels = setupCuratedModels(preset.curated_models, scope)
+    const selectedCurated = curatedModels.filter((id) =>
       reviewOptions.curatedIds.includes(id)
     )
     const preferredId = preset.preferred_model?.id ?? null
@@ -415,7 +451,7 @@ export function ProviderSetupModal({
       preset.stt_model && selectedCurated.includes(preset.stt_model) ? preset.stt_model : null
 
     const nowLabel = (requires: string) => {
-      const label = defaultByCap.get(requires)?.model_label
+      const label = defaultLabel(defaultByCap.get(requires))
       return t('settings.setup.review.now', { model: label ?? t('settings.setup.review.unset') })
     }
     const fillsLabel = (candidate: string | null, requires: string) =>
@@ -493,7 +529,7 @@ export function ProviderSetupModal({
           label={t('settings.setup.step.progress')}
         />
 
-        {(preset.curated_models ?? []).length > 0 ? (
+        {curatedModels.length > 0 ? (
           <section className="space-y-2">
             <div>
               <h3 className="text-sm font-semibold">{t('settings.setup.review.modelsTitle')}</h3>
@@ -502,7 +538,7 @@ export function ProviderSetupModal({
               </p>
             </div>
             <SetupReview
-              models={(preset.curated_models ?? []).map((modelId) => ({
+              models={curatedModels.map((modelId) => ({
                 id: modelId,
                 name: modelId,
                 caps: guessCaps(modelId),
@@ -513,7 +549,12 @@ export function ProviderSetupModal({
               modelsLabel={t('settings.setup.review.modelsTitle')}
               footnote={t('settings.setup.review.modelsFootnote')}
               onOptionsChange={(options) =>
-                setReviewOptions((current) => ({ ...current, curatedIds: options.curatedIds }))
+                setReviewOptions((current) => ({
+                  ...current,
+                  curatedIds: options.curatedIds.filter((modelId) =>
+                    curatedModels.includes(modelId)
+                  ),
+                }))
               }
             />
           </section>
@@ -573,6 +614,7 @@ export function ProviderSetupModal({
         />
         {result && outcome?.mode === 'preset' ? (
           <SuccessPanel
+            scope={scope}
             result={result}
             presetName={resultName}
             onContinueToTasks={onContinueToTasks}
@@ -612,10 +654,13 @@ export function ProviderSetupModal({
           ? t('settings.setup.formTitle', { name: connectPresetName })
           : t('settings.setup.title')
       }
-      description={t('settings.setup.modalHint')}
+      description={t(
+        scope === 'user' ? 'settings.setup.personalModalHint' : 'settings.setup.modalHint'
+      )}
       onClose={onClose}
     >
       <ProviderSetupConnect
+        scope={scope}
         showSteps
         onPhaseChange={(next, name) => {
           setConnectPhase(next)

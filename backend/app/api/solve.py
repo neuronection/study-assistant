@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import ProviderError, TaskUnassigned
+from ..ai.providers.errors import sanitize_provider_error
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..domain.models import AiInteraction, SolveEntry
 from ..math.leak_guard import extract_math
@@ -178,17 +179,21 @@ async def recognize_solve(
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
 ) -> SolveRecognizeOut:
-    ensure_default_profile(session)
+    profile = ensure_default_profile(session)
     data = await file.read()
     if not data or len(data) > 20 * 1024 * 1024:
         raise HTTPException(status_code=422, detail="image must be between 1 byte and 20 MB")
     engine = NotesOcrEngine(request.app.state.gateway)
     try:
         markdown = engine.transcribe(
-            data, file.content_type or "image/png", session=session, preprocess="auto"
+            data,
+            file.content_type or "image/png",
+            session=session,
+            preprocess="auto",
+            owner_user_id=str(profile.user_id) if profile.user_id else None,
         )
     except (TaskUnassigned, ProviderError) as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     candidates = [entry for entry in extract_math(markdown) if entry.strip()]
     accounting = embedding_accounting(session)
     session.add(

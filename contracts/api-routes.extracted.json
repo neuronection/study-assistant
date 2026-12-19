@@ -2454,6 +2454,125 @@
     },
     {
       "method": "GET",
+      "name": "personal_list_models_api_v1_me_ai_models_get",
+      "path": "/api/v1/me/ai/models",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "personal_create_model_api_v1_me_ai_models_post",
+      "path": "/api/v1/me/ai/models",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "DELETE",
+      "name": "personal_delete_model_api_v1_me_ai_models__model_id__delete",
+      "path": "/api/v1/me/ai/models/{model_id}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "PATCH",
+      "name": "personal_update_model_api_v1_me_ai_models__model_id__patch",
+      "path": "/api/v1/me/ai/models/{model_id}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "personal_list_providers_api_v1_me_ai_providers_get",
+      "path": "/api/v1/me/ai/providers",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "personal_provider_presets_api_v1_me_ai_providers_presets_get",
+      "path": "/api/v1/me/ai/providers/presets",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "personal_setup_provider_api_v1_me_ai_providers__preset_key__setup_post",
+      "path": "/api/v1/me/ai/providers/{preset_key}/setup",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "DELETE",
+      "name": "personal_delete_provider_api_v1_me_ai_providers__provider_id__delete",
+      "path": "/api/v1/me/ai/providers/{provider_id}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "PATCH",
+      "name": "personal_update_provider_api_v1_me_ai_providers__provider_id__patch",
+      "path": "/api/v1/me/ai/providers/{provider_id}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "personal_discover_models_api_v1_me_ai_providers__provider_id__models_post",
+      "path": "/api/v1/me/ai/providers/{provider_id}/models",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "personal_remote_models_api_v1_me_ai_providers__provider_id__remote_models_get",
+      "path": "/api/v1/me/ai/providers/{provider_id}/remote-models",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "PUT",
+      "name": "personal_set_provider_default_api_v1_me_ai_providers__provider_id__set_default_put",
+      "path": "/api/v1/me/ai/providers/{provider_id}/set-default",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "personal_test_provider_api_v1_me_ai_providers__provider_id__test_post",
+      "path": "/api/v1/me/ai/providers/{provider_id}/test",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "personal_list_tasks_api_v1_me_ai_tasks_get",
+      "path": "/api/v1/me/ai/tasks",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "personal_list_task_defaults_api_v1_me_ai_tasks_defaults_get",
+      "path": "/api/v1/me/ai/tasks/defaults",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "PUT",
+      "name": "personal_put_task_default_api_v1_me_ai_tasks_defaults__requires__put",
+      "path": "/api/v1/me/ai/tasks/defaults/{requires}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "PUT",
+      "name": "personal_put_task_api_v1_me_ai_tasks__task__put",
+      "path": "/api/v1/me/ai/tasks/{task}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
       "name": "get_bindings_api_v1_me_mcp_clients_get",
       "path": "/api/v1/me/mcp-clients",
       "route_class": "management",

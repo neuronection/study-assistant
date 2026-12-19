@@ -44,16 +44,22 @@ vi.mock('@/lib/api', async (importOriginal) => {
     getOnboardingState: () => getOnboardingState(),
     getInstanceConfig: () => getInstanceConfig(),
     getWorkingDir: () => getWorkingDir(),
-    listPresets: () => listPresets(),
-    listProviders: () => listProviders(),
-    setupProviderPreset: (key: string, body: unknown) => setupProviderPreset(key, body),
+    listPresets: (...args: unknown[]) => listPresets(...args),
+    listProviders: (...args: unknown[]) => listProviders(...args),
+    setupProviderPreset: (key: string, body: unknown, scope: string) =>
+      setupProviderPreset(key, body, scope),
     createProvider: (body: unknown) => createProvider(body),
     detectLocalEngines: () => detectLocalEngines(),
-    listModels: () => listModels(),
-    updateModel: (id: string, body: unknown) => updateModel(id, body),
-    listTaskDefaults: () => listTaskDefaults(),
-    assignTaskDefault: (requires: string, modelId: string | null) =>
-      assignTaskDefault(requires, modelId),
+    listModels: (...args: unknown[]) => listModels(...args),
+    updateModel: (id: string, body: unknown, scope: string) =>
+      updateModel(id, body, scope),
+    listTaskDefaults: (...args: unknown[]) => listTaskDefaults(...args),
+    assignTaskDefault: (
+      requires: string,
+      modelId: string | null,
+      fallback: string | null,
+      scope: string
+    ) => assignTaskDefault(requires, modelId, fallback, scope),
     createCourse: (body: unknown) => createCourse(body),
     createSampleCourse: () => createSampleCourse(),
     listCourses: () => listCourses(),
@@ -62,7 +68,19 @@ vi.mock('@/lib/api', async (importOriginal) => {
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
-  Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a>,
+  Link: ({
+    children,
+    to,
+    search,
+  }: {
+    children: React.ReactNode
+    to?: string
+    search?: Record<string, string>
+  }) => (
+    <a href={`${to ?? ''}${search ? `?${new URLSearchParams(search).toString()}` : ''}`}>
+      {children}
+    </a>
+  ),
 }))
 
 const FRESH_STATE = {
@@ -71,6 +89,7 @@ const FRESH_STATE = {
   defaults_set: [],
   has_course: false,
   has_material: false,
+  has_system_ai: false,
 }
 
 const WORKING_DIR = {
@@ -175,7 +194,7 @@ describe('OnboardingWizard', () => {
     expect(screen.queryByText('Where should your data live?')).not.toBeInTheDocument()
   })
 
-  test('non-admin sees the ask-your-administrator state and no AI setup steps', async () => {
+  test('non-admin gets the personal AI setup steps with no admin requirement', async () => {
     getCurrentUser.mockReturnValue({
       id: 'u-plain',
       email: 'grace@example.com',
@@ -185,14 +204,29 @@ describe('OnboardingWizard', () => {
     })
     renderWizard()
     expect(await screen.findByText('Welcome to Study Assistant')).toBeInTheDocument()
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'AI setup needs an administrator'
-    )
+    expect(screen.queryByText('AI setup needs an administrator')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Connect an AI provider')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Choose your models')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Pick default models')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(await screen.findByText('Create your first course')).toBeInTheDocument()
-    expect(screen.queryByText('Connect an AI provider')).not.toBeInTheDocument()
-    expect(screen.queryByText('Choose your models')).not.toBeInTheDocument()
+  })
+
+  test('system AI configured does not auto-open the wizard but is noted when opened manually', async () => {
+    getOnboardingState.mockResolvedValue({
+      ...FRESH_STATE,
+      has_system_ai: true,
+    })
+    renderWizard()
+    await waitFor(() => expect(getOnboardingState).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    act(() => useWizardStore.getState().openWizard())
+    expect(await screen.findByText(/Instance AI is already configured/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Skip for now' })).toBeInTheDocument()
   })
 
   test('welcome step offers a language picker that applies instantly', async () => {
@@ -245,32 +279,16 @@ describe('OnboardingWizard', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  test('provider step offers a detected local engine with one-click add', async () => {
-    detectLocalEngines.mockResolvedValue([
-      {
-        preset_id: 'ollama',
-        name: 'Ollama (local)',
-        base_url: 'http://localhost:11434/v1',
-        models: ['qwen3:8b', 'nomic-embed-text'],
-      },
-    ])
-    createProvider.mockResolvedValue({ id: '9', name: 'Ollama (local)' })
+  test('personal provider step is preset-only — no custom or local engines', async () => {
     renderWizard()
     fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Local engines' }))
-    expect(await screen.findByText('Ollama (local)')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /add ollama \(local\)/i }))
-    await waitFor(() =>
-      expect(createProvider).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'Ollama (local)',
-          base_url: 'http://localhost:11434/v1',
-          is_local: true,
-        })
-      )
-    )
-    expect(await screen.findByText('Choose your models')).toBeInTheDocument()
+    expect(await screen.findByText('Connect an AI provider')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Google/ })).toBeInTheDocument()
+    expect(screen.queryByText('Local engines')).not.toBeInTheDocument()
+    expect(screen.queryByText('Custom')).not.toBeInTheDocument()
+    expect(listProviders).toHaveBeenCalledWith('user')
+    expect(listPresets).toHaveBeenCalledWith('user')
   })
 
   test('provider creation advances to the models step', async () => {
@@ -294,10 +312,16 @@ describe('OnboardingWizard', () => {
           bind_chat: true,
           bind_vision: true,
           bind_stt: true,
-          bind_embeddings: true,
+          bind_decision: true,
         }),
-      })
+      }),
+      'user'
     )
+    const setupOptions = setupProviderPreset.mock.calls[0][1].options as Record<string, unknown>
+    expect(setupOptions).not.toHaveProperty('bind_embeddings')
+    expect(listModels).toHaveBeenCalledWith('user')
+    expect(listPresets).toHaveBeenCalledWith('user')
+    expect(updateModel).not.toHaveBeenCalled()
     expect(await screen.findByText('Choose your models')).toBeInTheDocument()
   })
 
@@ -310,6 +334,7 @@ describe('OnboardingWizard', () => {
       defaults_set: ['text'],
       has_course: true,
       has_material: true,
+      has_system_ai: false,
     })
     renderWizard()
     await waitFor(() => expect(getOnboardingState).toHaveBeenCalled())
@@ -341,6 +366,10 @@ describe('OnboardingWizard', () => {
     const setUpRows = screen.getAllByText('set up')
     expect(setUpRows).toHaveLength(5)
     expect(setUpRows[0].className).toContain('text-success')
+    expect(screen.getByRole('link', { name: 'Manage Instance AI configuration' })).toHaveAttribute(
+      'href',
+      '/settings?tab=ai-admin'
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Go to Today' }))
     await waitFor(() =>

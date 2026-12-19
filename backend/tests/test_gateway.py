@@ -179,10 +179,11 @@ def test_resolve_follows_assignment_and_fallback(tmp_path: object) -> None:
             name="p",
             type="openai_compatible",
             base_url="http://localhost/v1",
-            keyring_ref="provider:1",
+            keyring_ref="pending",
         )
         session.add(provider)
         session.flush()
+        provider.keyring_ref = f"provider:{provider.id}"
         model = AiModel(
             provider_id=provider.id,
             external_id="m1",
@@ -227,10 +228,11 @@ def test_resolve_falls_back_to_capability_default(tmp_path: object) -> None:
             name="p",
             type="openai_compatible",
             base_url="http://localhost/v1",
-            keyring_ref="provider:1",
+            keyring_ref="pending",
         )
         session.add(provider)
         session.flush()
+        provider.keyring_ref = f"provider:{provider.id}"
         default_model = AiModel(
             provider_id=provider.id,
             external_id="default-text",
@@ -403,10 +405,11 @@ def test_fallback_model_answers_and_is_billed(tmp_path: object) -> None:
             name="p",
             type="openai_compatible",
             base_url="http://localhost/v1",
-            keyring_ref="provider:1",
+            keyring_ref="pending",
         )
         session.add(provider)
         session.flush()
+        provider.keyring_ref = f"provider:{provider.id}"
         primary = AiModel(
             provider_id=provider.id,
             external_id="primary",
@@ -784,10 +787,11 @@ def test_structured_generation_bills_real_usage(tmp_path: object) -> None:
             name="p",
             type="openai_compatible",
             base_url="http://localhost/v1",
-            keyring_ref="provider:1",
+            keyring_ref="pending",
         )
         session.add(provider)
         session.flush()
+        provider.keyring_ref = f"provider:{provider.id}"
         model = AiModel(
             provider_id=provider.id,
             external_id="m",
@@ -882,10 +886,11 @@ def test_embedder_records_embeddings_in_ledger(tmp_path: object) -> None:
             name="p",
             type="openai_compatible",
             base_url="http://localhost/v1",
-            keyring_ref="provider:1",
+            keyring_ref="pending",
         )
         session.add(provider)
         session.flush()
+        provider.keyring_ref = f"provider:{provider.id}"
         model = AiModel(
             provider_id=provider.id,
             external_id="nomic",
@@ -938,10 +943,11 @@ def test_resolve_requires_remote_credential_and_allows_local_keyless(
             name="remote",
             type="openai_compatible",
             base_url="https://api.example.test/v1",
-            keyring_ref="provider:remote",
+            keyring_ref="pending",
         )
         session.add(remote)
         session.flush()
+        remote.keyring_ref = f"provider:{remote.id}"
         remote_model = AiModel(
             provider_id=remote.id,
             external_id="remote-model",
@@ -957,11 +963,12 @@ def test_resolve_requires_remote_credential_and_allows_local_keyless(
             name="local",
             type="openai_compatible",
             base_url="http://localhost/v1",
-            keyring_ref="provider:local",
+            keyring_ref="pending",
             is_local=True,
         )
         session.add(local)
         session.flush()
+        local.keyring_ref = f"provider:{local.id}"
         local_model = AiModel(
             provider_id=local.id,
             external_id="local-model",

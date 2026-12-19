@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from .. import __version__
 from ..ai.gateway import ProviderError, TaskUnassigned
+from ..ai.providers.errors import sanitize_provider_error
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..core.vocab import AttemptMode, QuestionType
 from ..domain.models import (
@@ -58,7 +59,7 @@ from ..services.study.grading import GradeResult, grade
 from ..services.study.inbox import InboxService
 from ..services.study.patterns import ErrorPatternService
 from ..services.study.tutor import TutorError, TutorService
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 
 router = APIRouter(prefix="/quiz", tags=["quiz"])
 
@@ -262,6 +263,7 @@ def generate_quiz(
     session: Session = Depends(get_session),
 ) -> ActivityOut:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     node = None
     try:
         placement_node_id = TreeService(session).placement_node(body.course_id, body.node_id)
@@ -344,7 +346,7 @@ def generate_quiz(
     except (TaskUnassigned, ProviderError) as error:
         session.delete(activity)
         session.commit()
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     except Exception:
         session.delete(activity)
         session.commit()
@@ -941,7 +943,7 @@ def submit_answer(
             session.rollback()
             raise HTTPException(
                 status_code=502 if isinstance(error, (TaskUnassigned, ProviderError)) else 422,
-                detail=str(error),
+                detail=sanitize_provider_error(error),
             ) from error
         verdict = str(assessment["verdict"])
         feedback = [
@@ -1196,16 +1198,21 @@ def recognize_handwriting(
     request: Request,
     session: Session = Depends(get_session),
 ) -> RecognizeOut:
-    ensure_default_profile(session)
+    profile = ensure_default_profile(session)
     try:
         png = base64.b64decode(body.png_base64, validate=True)
     except (ValueError, TypeError) as error:
         raise HTTPException(status_code=422, detail="invalid png_base64") from error
     engine = NotesOcrEngine(request.app.state.gateway)
     try:
-        markdown = engine.transcribe(png, "image/png", session=session)
+        markdown = engine.transcribe(
+            png,
+            "image/png",
+            session=session,
+            owner_user_id=str(profile.user_id) if profile.user_id else None,
+        )
     except (TaskUnassigned, ProviderError) as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     from ..math.leak_guard import extract_math
 
     candidates = [entry for entry in extract_math(markdown) if entry.strip()]

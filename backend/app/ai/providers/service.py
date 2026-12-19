@@ -1,4 +1,3 @@
-import contextlib
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -7,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...core import secrets
-from ...core.vocab import Capability
+from ...core.vocab import Capability, ProviderScope
 from ...domain.models import (
     AiModel,
     CourseDefaultTaskAssignment,
@@ -15,6 +14,9 @@ from ...domain.models import (
     DefaultTaskAssignment,
     Provider,
     TaskAssignment,
+    User,
+    UserDefaultTaskAssignment,
+    UserTaskAssignment,
     utcnow,
 )
 from ...domain.payloads import ProviderStatus
@@ -25,6 +27,12 @@ from ..decide.types import (
     decision_slot_capability,
     transport_decision_caps,
 )
+from ..scope import (
+    expected_keyring_ref,
+    read_provider_secret,
+    validate_provider_scope,
+)
+from .errors import sanitize_provider_error
 
 PROVIDER_TYPES = ("google", "openai_compatible", "anthropic", "decision")
 
@@ -65,12 +73,38 @@ class ProviderConflictError(ProviderError):
     """A well-defined duplicate-name / duplicate-model conflict (HTTP 409)."""
 
 
-def provider_name_taken(session: Session, name: str, *, exclude_id: str | None = None) -> bool:
-    """True when another provider already carries ``name`` (trim/case-fold)."""
-    stmt = select(Provider.id).where(func.lower(func.trim(Provider.name)) == name.strip().lower())
+def provider_name_taken(
+    session: Session,
+    name: str,
+    *,
+    exclude_id: str | None = None,
+    scope: str = ProviderScope.SYSTEM.value,
+    user_id: str | None = None,
+) -> bool:
+    """True when another provider in the same scope already carries ``name``."""
+    if scope == ProviderScope.USER.value and user_id is None:
+        raise ProviderError("personal provider requires an owner")
+    stmt = select(Provider.id).where(
+        func.lower(func.trim(Provider.name)) == name.strip().lower(),
+        Provider.scope == scope,
+    )
+    if scope == ProviderScope.USER.value:
+        stmt = stmt.where(Provider.user_id == user_id)
+    else:
+        stmt = stmt.where(Provider.user_id.is_(None))
     if exclude_id is not None:
         stmt = stmt.where(Provider.id != exclude_id)
     return session.scalars(stmt.limit(1)).first() is not None
+
+
+def _normalize_owner(scope: str, user_id: str | None) -> tuple[str, str | None]:
+    if scope == ProviderScope.USER.value:
+        if not user_id:
+            raise ProviderError("personal provider requires an owner")
+        return scope, user_id
+    if scope != ProviderScope.SYSTEM.value:
+        raise ProviderError(f"provider scope must be one of system, user, not '{scope}'")
+    return scope, None
 
 
 @dataclass(frozen=True)
@@ -193,9 +227,11 @@ def fetch_remote_models(
 ) -> list[RemoteModel]:
     with httpx.Client(timeout=30, transport=transport) as client:
         if provider_type == "google":
+            headers = {"x-goog-api-key": api_key} if api_key else {}
             response = client.get(
                 f"{base_url}/v1beta/models",
-                params={"key": api_key, "pageSize": 200},
+                params={"pageSize": 200},
+                headers=headers,
             )
             response.raise_for_status()
             items: list[dict[str, Any]] = response.json().get("models", [])
@@ -235,6 +271,26 @@ def fetch_remote_models(
 class ProvidersService:
     def __init__(self, session: Session) -> None:
         self._session = session
+        self._pending_secret_cleanups: list[tuple[str, str, str | None]] = []
+
+    def _find(
+        self,
+        provider_id: str,
+        *,
+        scope: str = ProviderScope.SYSTEM.value,
+        user_id: str | None = None,
+    ) -> Provider | None:
+        provider = self._session.get(Provider, provider_id)
+        if provider is None:
+            return None
+        scope, user_id = _normalize_owner(scope, user_id)
+        if provider.scope != scope:
+            return None
+        if scope == ProviderScope.USER.value and provider.user_id != user_id:
+            return None
+        if scope == ProviderScope.SYSTEM.value and provider.user_id is not None:
+            return None
+        return provider
 
     def create(
         self,
@@ -244,14 +300,23 @@ class ProvidersService:
         base_url: str | None,
         api_key: str | None,
         enabled: bool = True,
+        scope: str = ProviderScope.SYSTEM.value,
+        user_id: str | None = None,
     ) -> Provider:
+        scope, user_id = _normalize_owner(scope, user_id)
+        if scope == ProviderScope.USER.value and self._session.get(User, user_id) is None:
+            raise ProviderError("provider owner not found")
         name = name.strip()
         if not name:
             raise ProviderError("provider name is required")
-        if provider_name_taken(self._session, name):
+        if provider_name_taken(self._session, name, scope=scope, user_id=user_id):
             raise ProviderConflictError(f"A provider named '{name}' already exists.")
         if provider_type not in PROVIDER_TYPES:
             raise ProviderError(f"provider type must be one of {PROVIDER_TYPES}")
+        if scope == ProviderScope.USER.value and provider_type == "decision":
+            # Personal presets only; a decision-typed provider is still a
+            # preset-owned shape, never a free-form personal create.
+            raise ProviderError("personal providers must be created from a preset")
         resolved_base = (base_url or DEFAULT_BASE_URLS.get(provider_type) or "").strip().rstrip("/")
         if not resolved_base:
             raise ProviderError("base URL is required for openai_compatible providers")
@@ -260,14 +325,20 @@ class ProvidersService:
             type=provider_type,
             base_url=resolved_base,
             keyring_ref="pending",
+            scope=scope,
+            user_id=user_id,
             enabled=enabled,
             status=None,
         )
         self._session.add(provider)
         self._session.flush()
-        provider.keyring_ref = f"provider:{provider.id}"
+        provider.keyring_ref = expected_keyring_ref(scope, str(provider.id), user_id)
         if api_key:
+            validate_provider_scope(self._session, provider)
             secrets.set_secret(provider.keyring_ref, api_key)
+            from ..decide.registry import clear_decision_resolution_cache
+
+            clear_decision_resolution_cache()
         self._session.flush()
         return provider
 
@@ -279,30 +350,63 @@ class ProvidersService:
         base_url: str | None = None,
         enabled: bool | None = None,
         api_key: str | None = None,
+        scope: str = ProviderScope.SYSTEM.value,
+        user_id: str | None = None,
     ) -> Provider | None:
-        provider = self._session.get(Provider, provider_id)
+        provider = self._find(provider_id, scope=scope, user_id=user_id)
         if provider is None:
             return None
         if name is not None:
             name = name.strip()
             if not name:
                 raise ProviderError("provider name is required")
-            if provider_name_taken(self._session, name, exclude_id=provider.id):
+            if provider_name_taken(
+                self._session,
+                name,
+                exclude_id=provider.id,
+                scope=provider.scope,
+                user_id=str(provider.user_id) if provider.user_id else None,
+            ):
                 raise ProviderConflictError(f"A provider named '{name}' already exists.")
             provider.name = name
         if base_url is not None:
+            if provider.scope != ProviderScope.SYSTEM.value:
+                raise ProviderError("personal provider base URL cannot be changed")
             provider.base_url = base_url.strip().rstrip("/")
         if enabled is not None:
             provider.enabled = enabled
         if api_key:
+            from ..scope import InvalidProviderScope
+
+            try:
+                validate_provider_scope(self._session, provider)
+            except InvalidProviderScope as error:
+                raise ProviderError("provider credential reference is invalid") from error
             secrets.set_secret(provider.keyring_ref, api_key)
+            from ..decide.registry import clear_decision_resolution_cache
+
+            clear_decision_resolution_cache()
         self._session.flush()
         return provider
 
-    def delete(self, provider_id: str) -> bool:
-        provider = self._session.get(Provider, provider_id)
+    def delete(
+        self,
+        provider_id: str,
+        *,
+        scope: str = ProviderScope.SYSTEM.value,
+        user_id: str | None = None,
+    ) -> bool:
+        provider = self._find(provider_id, scope=scope, user_id=user_id)
         if provider is None:
             return False
+        try:
+            validated_scope = validate_provider_scope(self._session, provider)
+        except Exception as error:
+            from ..scope import InvalidProviderScope
+
+            if isinstance(error, InvalidProviderScope):
+                raise ProviderError("provider credential reference is invalid") from error
+            raise
         model_ids = list(
             self._session.scalars(select(AiModel.id).where(AiModel.provider_id == provider_id))
         )
@@ -316,34 +420,84 @@ class ProvidersService:
                 default_assignment.model_id = None
             if default_assignment.fallback_model_id in model_ids:
                 default_assignment.fallback_model_id = None
+        for user_assignment in self._session.scalars(select(UserTaskAssignment)):
+            if user_assignment.model_id in model_ids:
+                user_assignment.model_id = None
+            if user_assignment.fallback_model_id in model_ids:
+                user_assignment.fallback_model_id = None
+        for user_default in self._session.scalars(select(UserDefaultTaskAssignment)):
+            if user_default.model_id in model_ids:
+                user_default.model_id = None
+            if user_default.fallback_model_id in model_ids:
+                user_default.fallback_model_id = None
+        for course_assignment in self._session.scalars(select(CourseTaskAssignment)):
+            if course_assignment.model_id in model_ids:
+                course_assignment.model_id = None
+            if course_assignment.fallback_model_id in model_ids:
+                course_assignment.fallback_model_id = None
+        for course_default in self._session.scalars(select(CourseDefaultTaskAssignment)):
+            if course_default.model_id in model_ids:
+                course_default.model_id = None
         for model in self._session.scalars(
             select(AiModel).where(AiModel.provider_id == provider_id)
         ):
             self._session.delete(model)
-        with contextlib.suppress(Exception):
-            secrets.delete_secret(provider.keyring_ref)
+        owner_id = str(provider.user_id) if provider.user_id is not None else None
         self._session.delete(provider)
         self._session.flush()
+        # Credential deletion is deferred until the DB transaction commits
+        # (plan 243): a rollback must never lose a live key.
+        from ..scope import schedule_provider_secret_cleanup
+
+        schedule_provider_secret_cleanup(
+            self._session,
+            provider_id,
+            scope=validated_scope,
+            user_id=owner_id,
+        )
+        from ..decide.registry import clear_decision_resolution_cache
+
+        clear_decision_resolution_cache()
         return True
 
+    def purge_deleted_secrets(self) -> None:
+        # Session after_commit performs the cleanup; kept for callers that
+        # explicitly flush deferred work after a successful commit.
+        self._pending_secret_cleanups.clear()
+
     def masked_key(self, provider: Provider) -> str | None:
-        key = secrets.get_secret(provider.keyring_ref)
+        from ..scope import InvalidProviderScope
+
+        try:
+            key = read_provider_secret(self._session, provider)
+        except InvalidProviderScope:
+            return None
         if key is None:
             return None
         return f"••••{key[-4:]}"
 
     def api_key(self, provider: Provider) -> str | None:
-        return secrets.get_secret(provider.keyring_ref)
+        from ..scope import InvalidProviderScope
+
+        try:
+            return read_provider_secret(self._session, provider)
+        except InvalidProviderScope:
+            return None
 
     def record_status(
         self, provider: Provider, *, ok: bool, error: str | None, model_count: int | None = None
     ) -> None:
+        safe_error = (
+            sanitize_provider_error(error, api_key=self.api_key(provider))
+            if error is not None
+            else None
+        )
         provider.status = cast(
             ProviderStatus,
             {
                 "last_tested_at": utcnow().isoformat(),
                 "ok": ok,
-                "error": error,
+                "error": safe_error,
                 "model_count": model_count,
             },
         )
@@ -364,7 +518,10 @@ class ProvidersService:
         )
         known = {model.external_id: model for model in existing}
         seen: set[str] = set()
+        personal = getattr(provider, "scope", "system") == "user"
         for item in remote:
+            if personal and "embeddings" in item.caps:
+                continue
             seen.add(item.external_id)
             model = known.get(item.external_id)
             if model is None:
@@ -400,6 +557,10 @@ def _check_capability(
     model_id: str | None,
     requires: str,
     field: str,
+    *,
+    system_only: bool = False,
+    owner_user_id: str | None = None,
+    allow_personal: bool = True,
 ) -> None:
     if model_id is None:
         return
@@ -408,6 +569,20 @@ def _check_capability(
         raise ProviderError(f"{field} model not found")
     if not model.enabled:
         raise ProviderError(f"{field} model is not enabled")
+    provider = session.get(Provider, model.provider_id)
+    if provider is None:
+        raise ProviderError(f"{field} model not found")
+    if system_only or provider.scope == ProviderScope.SYSTEM.value:
+        if provider.scope != ProviderScope.SYSTEM.value:
+            raise ProviderError(f"{field} model is not available")
+    else:
+        if (
+            not allow_personal
+            or owner_user_id is None
+            or provider.scope != ProviderScope.USER.value
+            or str(provider.user_id) != str(owner_user_id)
+        ):
+            raise ProviderError(f"{field} model is not available")
     if requires.startswith(DECISION_SLOT_PREFIX):
         capability = decision_slot_capability(requires)
         if capability is None:
@@ -441,6 +616,16 @@ def _check_capability(
         raise ProviderError(f"{kind} models are assigned to {kind} tasks only")
 
 
+def _course_owner_user_id(session: Session, course_id: str) -> str | None:
+    from ...domain.models import Course, Profile
+
+    course = session.get(Course, course_id)
+    if course is None:
+        raise ProviderError(f"course {course_id} not found")
+    profile = session.get(Profile, course.profile_id)
+    return str(profile.user_id) if profile is not None and profile.user_id else None
+
+
 def assign_task(
     session: Session,
     task: str,
@@ -453,8 +638,8 @@ def assign_task(
     if task_def is None:
         raise ProviderError(f"unknown task '{task}'")
 
-    _check_capability(session, model_id, task_def.requires, "assigned")
-    _check_capability(session, fallback_model_id, task_def.requires, "fallback")
+    _check_capability(session, model_id, task_def.requires, "assigned", system_only=True)
+    _check_capability(session, fallback_model_id, task_def.requires, "fallback", system_only=True)
     assignment = session.get(TaskAssignment, task)
     if assignment is None:
         assignment = TaskAssignment(
@@ -484,12 +669,123 @@ def assign_default_task(
             "only decision:<kind> overrides do"
         )
 
-    _check_capability(session, model_id, requires, "assigned")
-    _check_capability(session, fallback_model_id, requires, "fallback")
+    _check_capability(session, model_id, requires, "assigned", system_only=True)
+    _check_capability(session, fallback_model_id, requires, "fallback", system_only=True)
     assignment = session.get(DefaultTaskAssignment, requires)
     if assignment is None:
         assignment = DefaultTaskAssignment(
             requires=requires, model_id=model_id, fallback_model_id=fallback_model_id
+        )
+        session.add(assignment)
+    else:
+        assignment.model_id = model_id
+        assignment.fallback_model_id = fallback_model_id
+    session.flush()
+    return assignment
+
+
+def _require_user(session: Session, user_id: str) -> None:
+    if session.get(User, user_id) is None:
+        raise ProviderError("user not found")
+
+
+def assign_user_task(
+    session: Session,
+    user_id: str,
+    task: str,
+    model_id: str | None,
+    fallback_model_id: str | None,
+) -> UserTaskAssignment | None:
+    from ..tasks import TASKS_BY_NAME
+
+    _require_user(session, user_id)
+    task_def = TASKS_BY_NAME.get(task)
+    if task_def is None:
+        raise ProviderError(f"unknown task '{task}'")
+    if task_def.requires == Capability.EMBEDDINGS.value or task == "embeddings":
+        raise ProviderError("embeddings are system-only and cannot be overridden")
+    _check_capability(
+        session,
+        model_id,
+        task_def.requires,
+        "assigned",
+        owner_user_id=user_id,
+        allow_personal=True,
+    )
+    _check_capability(
+        session,
+        fallback_model_id,
+        task_def.requires,
+        "fallback",
+        owner_user_id=user_id,
+        allow_personal=True,
+    )
+    assignment = session.get(UserTaskAssignment, (user_id, task))
+    if model_id is None and fallback_model_id is None:
+        if assignment is not None:
+            session.delete(assignment)
+            session.flush()
+        return None
+    if assignment is None:
+        assignment = UserTaskAssignment(
+            user_id=user_id,
+            task=task,
+            model_id=model_id,
+            fallback_model_id=fallback_model_id,
+        )
+        session.add(assignment)
+    else:
+        assignment.model_id = model_id
+        assignment.fallback_model_id = fallback_model_id
+    session.flush()
+    return assignment
+
+
+def assign_user_default_task(
+    session: Session,
+    user_id: str,
+    requires: str,
+    model_id: str | None,
+    fallback_model_id: str | None = None,
+) -> UserDefaultTaskAssignment | None:
+    _require_user(session, user_id)
+    if requires not in DEFAULT_REQUIRES:
+        raise ProviderError(f"unknown capability '{requires}'")
+    if requires == Capability.EMBEDDINGS.value:
+        raise ProviderError("embeddings are system-only and cannot be overridden")
+    if fallback_model_id is not None and requires not in DECISION_SLOTS:
+        raise ProviderError(
+            f"capability defaults are single-slot: '{requires}' carries no fallback — "
+            "only decision:<kind> overrides do"
+        )
+    _check_capability(
+        session,
+        model_id,
+        requires,
+        "assigned",
+        owner_user_id=user_id,
+        allow_personal=True,
+    )
+    _check_capability(
+        session,
+        fallback_model_id,
+        requires,
+        "fallback",
+        owner_user_id=user_id,
+        allow_personal=True,
+    )
+    assignment = session.get(UserDefaultTaskAssignment, (user_id, requires))
+    if model_id is None and fallback_model_id is None:
+        if assignment is not None:
+            session.delete(assignment)
+            session.flush()
+        return None
+    if assignment is None:
+        assignment = UserDefaultTaskAssignment(
+            user_id=user_id,
+            requires=requires,
+            model_id=model_id,
+            fallback_model_id=fallback_model_id,
         )
         session.add(assignment)
     else:
@@ -505,18 +801,37 @@ def assign_course_task(
     task: str,
     model_id: str | None,
     fallback_model_id: str | None,
+    *,
+    allow_personal: bool = True,
 ) -> CourseTaskAssignment:
     from ...domain.models import Course
     from ..tasks import TASKS_BY_NAME
 
+    owner_user_id = _course_owner_user_id(session, course_id)
     if session.get(Course, course_id) is None:
         raise ProviderError(f"course {course_id} not found")
     task_def = TASKS_BY_NAME.get(task)
     if task_def is None:
         raise ProviderError(f"unknown task '{task}'")
+    if task_def.requires == Capability.EMBEDDINGS.value or task == "embeddings":
+        raise ProviderError("embeddings are system-only and cannot be overridden")
 
-    _check_capability(session, model_id, task_def.requires, "assigned")
-    _check_capability(session, fallback_model_id, task_def.requires, "fallback")
+    _check_capability(
+        session,
+        model_id,
+        task_def.requires,
+        "assigned",
+        owner_user_id=owner_user_id,
+        allow_personal=allow_personal,
+    )
+    _check_capability(
+        session,
+        fallback_model_id,
+        task_def.requires,
+        "fallback",
+        owner_user_id=owner_user_id,
+        allow_personal=allow_personal,
+    )
     assignment = session.get(CourseTaskAssignment, (course_id, task))
     if assignment is None:
         assignment = CourseTaskAssignment(
@@ -538,16 +853,28 @@ def assign_course_default_task(
     course_id: str,
     requires: str,
     model_id: str | None,
+    *,
+    allow_personal: bool = True,
 ) -> CourseDefaultTaskAssignment:
     from ...domain.models import Course
 
     # ADR-0037: course capability defaults are single-slot.
     if requires not in DEFAULT_REQUIRES:
         raise ProviderError(f"unknown capability '{requires}'")
+    if requires == Capability.EMBEDDINGS.value:
+        raise ProviderError("embeddings are system-only and cannot be overridden")
+    owner_user_id = _course_owner_user_id(session, course_id)
     if session.get(Course, course_id) is None:
         raise ProviderError(f"course {course_id} not found")
 
-    _check_capability(session, model_id, requires, "assigned")
+    _check_capability(
+        session,
+        model_id,
+        requires,
+        "assigned",
+        owner_user_id=owner_user_id,
+        allow_personal=allow_personal,
+    )
     assignment = session.get(CourseDefaultTaskAssignment, (course_id, requires))
     if assignment is None:
         assignment = CourseDefaultTaskAssignment(
@@ -601,4 +928,24 @@ def list_default_assignments(session: Session) -> dict[str, DefaultTaskAssignmen
     return {
         assignment.requires: assignment
         for assignment in session.scalars(select(DefaultTaskAssignment))
+    }
+
+
+def list_user_assignments(session: Session, user_id: str) -> dict[str, UserTaskAssignment]:
+    return {
+        assignment.task: assignment
+        for assignment in session.scalars(
+            select(UserTaskAssignment).where(UserTaskAssignment.user_id == user_id)
+        )
+    }
+
+
+def list_user_default_assignments(
+    session: Session, user_id: str
+) -> dict[str, UserDefaultTaskAssignment]:
+    return {
+        assignment.requires: assignment
+        for assignment in session.scalars(
+            select(UserDefaultTaskAssignment).where(UserDefaultTaskAssignment.user_id == user_id)
+        )
     }

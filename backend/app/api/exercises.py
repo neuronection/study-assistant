@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..ai.gateway import ProviderError, TaskUnassigned
 from ..ai.language import LanguageSelection, profile_selection
 from ..ai.parsing import blocks_to_md as _blocks_to_md
+from ..ai.providers.errors import sanitize_provider_error
 from ..core.vocab import ExerciseKind
 from ..domain.models import (
     Activity,
@@ -46,7 +47,7 @@ from ..services.study.exercise_structs import (
 )
 from ..services.study.patterns import ErrorPatternService, PatternError
 from ..services.study.tutor import TutorError, TutorService
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 
 router = APIRouter(prefix="/exercises", tags=["exercises"])
 
@@ -225,7 +226,7 @@ def _run_exgen(
         session.rollback()
         raise HTTPException(
             status_code=502 if isinstance(error, (TaskUnassigned, ProviderError)) else 422,
-            detail=str(error),
+            detail=sanitize_provider_error(error),
         ) from error
     return exercise
 
@@ -353,6 +354,7 @@ def generate_exercise(
     session: Session = Depends(get_session),
 ) -> ExerciseOut:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     try:
         placement_node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:
@@ -409,7 +411,7 @@ def similar_exercise(
         session.rollback()
         raise HTTPException(
             status_code=502 if isinstance(error, (TaskUnassigned, ProviderError)) else 422,
-            detail=str(error),
+            detail=sanitize_provider_error(error),
         ) from error
     session.commit()
     return _exercise_out(exercise, len(exercise.steps))
@@ -469,6 +471,7 @@ def propose_patterns(
     session: Session = Depends(get_session),
 ) -> list[PatternProposalOut]:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     service = ErrorPatternService(session)
     mistakes = _recent_wrong_answers(session, body.course_id, profile.id)
     if not mistakes:
@@ -478,7 +481,10 @@ def propose_patterns(
         proposals = _run_pattern_discover(request, session, body.course_id, mistakes, existing)
     except (TaskUnassigned, ProviderError) as error:
         session.rollback()
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(
+            status_code=502,
+            detail=sanitize_provider_error(error),
+        ) from error
     except ValueError as error:
         session.rollback()
         raise HTTPException(status_code=422, detail=str(error)) from error
@@ -493,6 +499,7 @@ def start_drill(
     session: Session = Depends(get_session),
 ) -> ExerciseOut:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     service = ErrorPatternService(session)
     pattern = service.get(body.pattern)
     resolved = {entry.key for entry in service.resolve(body.course_id)}
@@ -517,7 +524,7 @@ def start_drill(
         session.rollback()
         raise HTTPException(
             status_code=502 if isinstance(error, (TaskUnassigned, ProviderError)) else 422,
-            detail=str(error),
+            detail=sanitize_provider_error(error),
         ) from error
     session.commit()
     return _exercise_out(exercise, len(exercise.steps))
@@ -864,7 +871,7 @@ def submit_step_answer(
                 session.rollback()
                 raise HTTPException(
                     status_code=502 if isinstance(error, (TaskUnassigned, ProviderError)) else 422,
-                    detail=str(error),
+                    detail=sanitize_provider_error(error),
                 ) from error
             correct = rubric_assessment["verdict"] == "correct"
             stage = f"{spec['kind']}: {rubric_assessment['verdict']} (AI-graded)"

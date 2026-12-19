@@ -592,6 +592,23 @@ docker run --rm -v study-assistant_data:/data -v "$PWD":/backup \
 
 In-app restore (upload or stored-by-name) is available from Settings → Data.
 
+PostgreSQL restore pre-validates every provider/user credential reference from
+the archive **before any live database change** by reading the dump locally
+with `pg_restore --data-only` and checking the host keyring — it needs no
+database connection, no scratch database and no `CREATEDB` privilege, so the
+DML-only app role can fail closed (422) while the live database remains
+untouched. Before touching blobs/markers or running `pg_restore`, the restore
+also verifies the connection has database-owner/superuser DDL privilege and
+returns 503 (live database still untouched) when it does not. The actual live
+restore (`pg_restore --clean --if-exists`) drops and recreates database objects
+and therefore needs DDL/owner privileges. Under the split deployment
+(`SA_DB_SPLIT=1`, DML-only app role) the in-app restore cannot perform those
+DDL steps and is not a supported maintenance path; use `scripts/restore.sh`
+with the owner credential/runbook, or restore through an explicitly configured
+privileged operator/migration path. Never place the owner DSN in the serving
+app's environment. SQLite keeps its copy-and-swap restore with pre-swap
+provider validation.
+
 ### Off-host upload + run ledger (the backup policy)
 
 A T1 backup must leave the host. `scripts/backup.sh` uploads the finished

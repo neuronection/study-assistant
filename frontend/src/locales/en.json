@@ -1483,7 +1483,11 @@
     "tasksHint": "Assign a custom model per task while working inside this course. A task without an override here falls back to the course defaults above, then the global settings.",
     "courseDefaultsHint": "Set a course-wide default per capability — every task in this course without a specific model uses it, beating the global default and the global per-task assignment.",
     "modelAria": "{{task}} course model",
-    "fallbackAria": "{{task}} course fallback model"
+    "fallbackAria": "{{task}} course fallback model",
+    "inheritedPersonal": "Inherited from your personal AI configuration — using {{label}}",
+    "inheritedInstance": "Inherited from Instance AI Configuration — using {{label}}",
+    "redactedModel": "Owner's personal model (hidden)",
+    "redactedModelHint": "This course uses the owner's personal model; its name is hidden from other administrators."
   },
   "settings": {
     "title": "Settings",
@@ -1509,7 +1513,8 @@
       "personas": "Personas",
       "diagnostics": "Diagnostics",
       "storage": "Storage",
-      "mcp-server": "Connected clients"
+      "mcp-server": "Connected clients",
+      "ai-admin": "Instance AI"
     },
     "nav": {
       "generalDesc": "Language, reminders & app behaviour",
@@ -1519,7 +1524,8 @@
       "personas-adminDesc": "Instance personas & defaults",
       "dataDesc": "Backup, export & trash",
       "usersDesc": "User management",
-      "developerDesc": "Diagnostics & developer tools"
+      "developerDesc": "Diagnostics & developer tools",
+      "ai-adminDesc": "Instance-wide AI providers, models & defaults"
     },
     "aiSectionsAria": "AI sections",
     "toolsSectionsAria": "Tools sections",
@@ -1821,7 +1827,7 @@
     "addModelTitle": "Add a model to {{provider}}",
     "addModelHint": "Expand a provider to browse its live catalog, correct the guessed capabilities in the draft panel, or add a model id manually.",
     "searchModels": "Search models…",
-    "loadingModels": "Fetching the model list from the provider…",
+    "loadingModels": "Loading models…",
     "noModelMatches": "No model matches your search — type a full id to add it manually.",
     "modelAdded": "Added",
     "addShort": "Add",
@@ -2048,7 +2054,8 @@
       "assignModelsTitle": "Assign models",
       "assignModelsHint": "No default model is set yet. Choose at least a chat model, or add models first — you can finish this later.",
       "openModels": "Open models",
-      "advancedHandoff": "Per-task overrides live under Advanced on the task page."
+      "advancedHandoff": "Per-task overrides live under Advanced on the task page.",
+      "personalModalHint": "Pick a provider preset and paste its API key. Personal setup creates only your own provider; custom and local providers belong to Instance AI Configuration."
     },
     "account": {
       "title": "Account",
@@ -3012,7 +3019,30 @@
         "genericBody": "The server returned an error. Try again; if it keeps failing, share the request ID."
       },
       "open": "Open Connected clients"
-    }
+    },
+    "aiAdminSectionsAria": "Instance AI sections",
+    "aiPersonalScopeNote": "These settings apply to your account across all your study profiles. Tasks without a personal override use the instance configuration.",
+    "aiAdminScopeNote": "Instance-wide AI defaults for every account. Accounts without a personal override use these settings; shared embeddings are always managed here.",
+    "openInstanceAi": "Open Instance AI configuration",
+    "openPersonalAi": "Open your personal AI settings",
+    "personalProvidersHint": "Connect AI providers for your account — their models and task overrides apply across your profiles.",
+    "instanceProvidersHint": "Connect instance-wide AI providers — API keys are stored in your system keyring, never in the database.",
+    "noPersonalProviders": "No personal providers yet — add one to override instance AI for your account.",
+    "personalModelsHint": "Your account's models per provider — expand a provider to browse its live catalog. Only your own models are listed; embeddings are managed by the instance.",
+    "instanceModelsHint": "Instance-wide models per provider — expand a provider to browse its live catalog. These are used by every account without a personal override.",
+    "personalTasksHint": "Choose your personal default model per capability, or override a single task. Empty rows inherit instance defaults; embeddings follow the instance configuration.",
+    "personalEmbeddingsNote": "Shared embeddings are managed in Instance AI Configuration.",
+    "inheritedFromInstance": "Inherited from Instance AI Configuration — using {{label}}",
+    "inheritedFromYourPersonal": "Inherited from your personal settings — using {{label}}",
+    "personalDefaultUnassigned": "Unassigned — no personal or instance default",
+    "personalTaskUnassigned": "Unassigned — no personal or instance model",
+    "instanceProviderName": "Instance AI",
+    "editPersonalProviderHint": "Rename this provider, toggle it, or replace its API key. Its endpoint is fixed by the preset.",
+    "loadingProviders": "Loading providers…",
+    "providersLoadError": "Could not load providers.",
+    "modelsLoadError": "Could not load models.",
+    "loadingTasks": "Loading task assignments…",
+    "tasksLoadError": "Could not load task assignments."
   },
   "blocks": {
     "unsupported": "Unsupported block",
@@ -3397,7 +3427,9 @@
     "doneYes": "set up",
     "doneNotYet": "not yet",
     "openCourse": "Open {{course}}",
-    "goHome": "Go to Today"
+    "goHome": "Go to Today",
+    "systemAiAvailable": "Instance AI is already configured for this instance. You can use it as-is, or connect your own provider to override it for your account — every step is optional.",
+    "adminAiLink": "Manage Instance AI configuration"
   },
   "profiles": {
     "select": "Study profile",

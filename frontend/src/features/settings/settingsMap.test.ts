@@ -32,6 +32,7 @@ const map = JSON.parse(
       tabs: {
         id: string
         group: string
+        scope?: string
         admin?: boolean
         domains?: string[]
         sections?: { id: string; domains: string[]; status?: string }[]
@@ -53,13 +54,23 @@ describe('settings-map contract', () => {
     expect(declared[1]?.id).toBe('account')
   })
 
-  test("the declared ai tab sections match the app's AI sections", () => {
+  test("the declared ai and ai-admin tab sections match the app's AI sections", () => {
     expect(declaredSections('ai')).toEqual([...AI_TAB_SECTIONS])
+    expect(declaredSections('ai-admin')).toEqual([...AI_TAB_SECTIONS])
   })
 
-  test('the ai tab is declared as an instance-admin surface (plan 88a)', () => {
+  test('the ai tab is the personal user-scoped surface (ADR-0069 amendment)', () => {
     const ai = declared.find((tab) => tab.id === 'ai')
-    expect(ai?.admin).toBe(true)
+    expect(ai?.admin).toBeUndefined()
+    expect(ai?.scope).toBe('user')
+    expect(ai?.group).toBe('ai')
+  })
+
+  test('the ai-admin tab is declared as the instance-admin system surface', () => {
+    const admin = declared.find((tab) => tab.id === 'ai-admin')
+    expect(admin?.admin).toBe(true)
+    expect(admin?.scope).toBe('system')
+    expect(admin?.group).toBe('ai')
   })
 
   test('the personas-admin tab is declared as an instance-admin surface (plan 87b)', () => {
@@ -89,12 +100,14 @@ describe('settings-map contract', () => {
   // group's domains. Pending sections are recorded debt with a target home
   // in the map — they must not gain new aligned settings on the way out.
   test('aligned ai sections host only ai.* domains (no tools drift back in)', () => {
-    const ai = declared.find((tab) => tab.id === 'ai')
-    expect(ai).toBeDefined()
-    for (const section of ai!.sections ?? []) {
-      if (section.status === 'pending') continue
-      for (const domain of section.domains) {
-        expect(domain.startsWith('ai.')).toBe(true)
+    for (const tabId of ['ai', 'ai-admin']) {
+      const ai = declared.find((tab) => tab.id === tabId)
+      expect(ai).toBeDefined()
+      for (const section of ai!.sections ?? []) {
+        if (section.status === 'pending') continue
+        for (const domain of section.domains) {
+          expect(domain.startsWith('ai.')).toBe(true)
+        }
       }
     }
   })

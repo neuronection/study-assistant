@@ -15,18 +15,34 @@ class SpeechPipeline:
         *,
         language: str | None = None,
         course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> list[str]:
+        from ...ai.gateway import owner_kwargs
+
         return [
             self._gateway.transcribe(
                 data,
                 mime,
                 language=language,
                 course_id=course_id,
+                **owner_kwargs(self._gateway.transcribe, owner_user_id),
             ).text
             for data, mime in chunks
         ]
 
     def synthesize(
-        self, text: str, *, voice: str | None = None, course_id: str | None = None
+        self,
+        text: str,
+        *,
+        voice: str | None = None,
+        course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> Any:
-        return self._gateway.speak(text, voice=voice, course_id=course_id)
+        from ...ai.gateway import owner_kwargs
+
+        return self._gateway.speak(
+            text,
+            voice=voice,
+            course_id=course_id,
+            **owner_kwargs(self._gateway.speak, owner_user_id),
+        )

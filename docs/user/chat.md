@@ -48,7 +48,8 @@ question, and click **Insert** — the transcript drops into the composer at the
 cursor, ready to edit and send. A small strip with a timer and a live level
 meter appears while you speak; **Cancel** (✕) discards the recording without
 transcribing. Transcription uses the speech-to-text model assigned to the
-*Transcribe* task (Settings → AI → Tasks) — the same model the note editor's
+*Transcribe* task (Settings → AI → Tasks for your account, or Instance AI →
+Tasks for the instance-wide fallback) — the same model the note editor's
 dictation uses — and your browser will ask for microphone permission once.
 If no speech-to-text model is assigned, the composer shows a dismissible
 notice above the input with a link to the task settings instead of the mic.
@@ -195,7 +196,8 @@ If the tutor's task fails (for example no model is assigned to the *chat* task,
 or the provider is unreachable), the panel shows a red **"The tutor failed to
 answer"** banner with the underlying error instead of spinning forever — your
 message stays in the conversation and you can simply send it again after
-fixing the cause (check Settings → AI → Tasks for unassigned models). A stalled
+fixing the cause (check Settings → AI → Tasks for your account or Instance AI →
+Tasks for unassigned instance models). A stalled
 turn also times out after 90 seconds with the same banner.
 
 ## Quiz-me

@@ -49,9 +49,7 @@ class SpeechGateway(LLMGateway):
         self.calls: list[str] = []
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -71,6 +69,7 @@ class SpeechGateway(LLMGateway):
         task: str = "tts",
         model: ResolvedModel | None = None,
         course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> Any:
         del voice, task, model, course_id
         if self.error is not None:

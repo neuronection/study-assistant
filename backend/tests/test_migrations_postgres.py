@@ -2790,3 +2790,160 @@ def test_study_proposals_migration_postgres_round_trip() -> None:
         for table in tables:
             assert _relation_exists(engine, table), table
         assert _scalar(engine, "SELECT count(*) FROM study_proposals") == 0
+
+
+def test_ai_user_scope_migration_postgres_round_trip() -> None:
+    """0054 account scope, backfill, course cleanup, constraints and downgrade."""
+    tables = ("user_task_assignments", "user_default_task_assignments")
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "0053_study_proposals")
+        user_id, profile_id = _seed_profile_pg(engine, prefix="pg-0054")
+        provider_id = uuid.uuid4()
+        model_id = uuid.uuid4()
+        course_id = uuid.uuid4()
+        now = datetime.now(UTC)
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO courses (id, profile_id, title, origin, hidden, "
+                    "created_at, updated_at) VALUES (:id, :profile_id, 'PG scope course', "
+                    "'manual', false, :now, :now)"
+                ),
+                {
+                    "id": course_id,
+                    "profile_id": uuid.UUID(profile_id),
+                    "now": now,
+                },
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO providers (id, name, type, base_url, keyring_ref, "
+                    "enabled, created_at) VALUES (:id, 'PG legacy', "
+                    "'openai_compatible', 'http://localhost/v1', 'provider:legacy', "
+                    "true, :now)"
+                ),
+                {"id": provider_id, "now": now},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO models (id, provider_id, external_id, label, caps, "
+                    "enabled, missing, discovered_at, last_seen_at) "
+                    "VALUES (:id, :provider_id, 'pg-m', 'pg-m', '[\"text\"]'::jsonb, "
+                    "true, false, :now, :now)"
+                ),
+                {"id": model_id, "provider_id": provider_id, "now": now},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO course_task_assignments (course_id, task, model_id) "
+                    "VALUES (:course_id, 'embeddings', :model_id), "
+                    "(:course_id, 'chat', :model_id)"
+                ),
+                {"course_id": course_id, "model_id": model_id},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO course_default_task_assignments "
+                    "(course_id, requires, model_id) VALUES "
+                    "(:course_id, 'embeddings', :model_id), "
+                    "(:course_id, 'text', :model_id)"
+                ),
+                {"course_id": course_id, "model_id": model_id},
+            )
+        assert all(not _relation_exists(engine, table) for table in tables)
+
+        command.upgrade(alembic_cfg, "head")
+        for table in tables:
+            assert _relation_exists(engine, table), table
+        provider_columns = _columns(engine, "providers")
+        assert provider_columns["scope"]["data_type"] == "character varying"
+        assert provider_columns["scope"]["is_nullable"] == "NO"
+        assert provider_columns["user_id"]["data_type"] == "uuid"
+        assert provider_columns["user_id"]["is_nullable"] == "YES"
+        assert (
+            _scalar(
+                engine,
+                "SELECT keyring_ref FROM providers WHERE id = :id",
+                {"id": provider_id},
+            )
+            == f"provider:{provider_id}"
+        )
+        assert (
+            _scalar(
+                engine,
+                "SELECT task FROM course_task_assignments WHERE course_id = :id",
+                {"id": course_id},
+            )
+            == "chat"
+        )
+        assert (
+            _scalar(
+                engine,
+                "SELECT requires FROM course_default_task_assignments WHERE course_id = :id",
+                {"id": course_id},
+            )
+            == "text"
+        )
+        fk = _scalar(
+            engine,
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'fk_models_provider_id'",
+        )
+        assert "providers(id)" in str(fk)
+        for index in (
+            "uq_providers_system_name",
+            "uq_providers_user_name",
+            "ix_providers_scope_user_id",
+        ):
+            assert (
+                _scalar(
+                    engine,
+                    "SELECT count(*) FROM pg_indexes WHERE indexname = :name",
+                    {"name": index},
+                )
+                == 1
+            ), index
+        for constraint, expected in (
+            ("ck_providers_scope_allowed", "user"),
+            ("ck_providers_scope_user_consistent", "scope"),
+            ("ck_course_task_assignments_task_not_embeddings", "embeddings"),
+            ("ck_course_default_task_assignments_requires_not_embeddings", "embeddings"),
+            ("ck_user_task_assignments_task_not_embeddings", "embeddings"),
+            ("ck_user_default_task_assignments_requires_not_embeddings", "embeddings"),
+        ):
+            body = _scalar(
+                engine,
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name",
+                {"name": constraint},
+            )
+            assert expected in str(body), (constraint, body)
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO user_task_assignments (user_id, task) "
+                    "VALUES (:user_id, 'embeddings')"
+                ),
+                {"user_id": uuid.UUID(user_id)},
+            )
+
+        command.downgrade(alembic_cfg, "0053_study_proposals")
+        for table in tables:
+            assert not _relation_exists(engine, table), table
+        provider_columns = _columns(engine, "providers")
+        assert "scope" not in provider_columns and "user_id" not in provider_columns
+        assert _scalar(engine, "SELECT count(*) FROM providers") == 1
+        fk = _scalar(
+            engine,
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'fk_models_provider_id'",
+        )
+        assert "providers(id)" in str(fk)
+        command.upgrade(alembic_cfg, "head")
+        assert (
+            _scalar(
+                engine,
+                "SELECT keyring_ref FROM providers WHERE id = :id",
+                {"id": provider_id},
+            )
+            == f"provider:{provider_id}"
+        )

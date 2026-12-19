@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.decide import (
     DecisionCapability,
+    DecisionEngineDeps,
     DecisionFunnelDeps,
     DecisionQuestion,
     DecisionToolSchema,
@@ -81,10 +82,12 @@ def decision_provider(
     with_key: bool = True,
     external_id: str = "jev-latest",
 ) -> tuple[Provider, AiModel]:
+    import uuid as _uuid
+
     from app.core import secrets
 
     provider = Provider(
-        name="TypeSafe",
+        name=f"TypeSafe {_uuid.uuid4().hex[:8]}",
         type="decision",
         base_url="https://api.typesafe.ai",
         keyring_ref="pending",
@@ -358,13 +361,14 @@ def test_resolution_keyless_preset_uses_the_sentinel_key(db_session: Session) ->
         name="Ollama (local)",
         type="openai_compatible",
         base_url="http://localhost:11434/v1",
-        keyring_ref="provider:ollama-local",
+        keyring_ref="pending",
         preset_key="ollama",
         enabled=True,
         status=None,
     )
     db_session.add(provider)
     db_session.flush()
+    provider.keyring_ref = f"provider:{provider.id}"
     model = AiModel(
         provider_id=provider.id,
         external_id="nimble",
@@ -382,9 +386,15 @@ def test_resolution_keyless_preset_uses_the_sentinel_key(db_session: Session) ->
     resolution = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session)
 
     assert isinstance(resolution, SystemOneResolution)
-    assert resolution.api_key == KEYLESS_SYSTEMONE_API_KEY
+    assert not hasattr(resolution, "api_key")
     assert resolution.base_url == "http://localhost:11434"
     assert resolution.model.external_id == "nimble"
+    # The sentinel is supplied by the engine factory per call, not stored on
+    # the cached resolution object.
+    from app.ai.decide.registry import _effective_systemone_api_key
+
+    deps = DecisionEngineDeps(session=db_session)
+    assert _effective_systemone_api_key(resolution.provider, deps) == KEYLESS_SYSTEMONE_API_KEY
 
 
 def test_resolution_keyed_preset_without_key_still_needs_key(db_session: Session) -> None:
@@ -394,13 +404,14 @@ def test_resolution_keyed_preset_without_key_still_needs_key(db_session: Session
         name="OpenRouter",
         type="openai_compatible",
         base_url="https://openrouter.ai/api/v1",
-        keyring_ref="provider:or-no-key",
+        keyring_ref="pending",
         preset_key="openrouter",
         enabled=True,
         status=None,
     )
     db_session.add(provider)
     db_session.flush()
+    provider.keyring_ref = f"provider:{provider.id}"
     model = AiModel(
         provider_id=provider.id,
         external_id="typesafe/jev-1.13",
@@ -423,15 +434,16 @@ def test_resolution_keyed_preset_without_key_still_needs_key(db_session: Session
 
 def test_resolution_rejects_non_decision_models_in_slots(db_session: Session) -> None:
     chat_provider = Provider(
-        name="OpenAI",
+        name="OpenAI chat",
         type="openai_compatible",
         base_url="https://api.openai.com/v1",
-        keyring_ref="provider:1",
+        keyring_ref="pending",
         enabled=True,
         status=None,
     )
     db_session.add(chat_provider)
     db_session.flush()
+    chat_provider.keyring_ref = f"provider:{chat_provider.id}"
     chat_model = AiModel(
         provider_id=chat_provider.id,
         external_id="gpt-x",
@@ -519,15 +531,16 @@ def test_resolution_override_never_hops_to_the_default_when_unusable(
     unavailable, it never silently substitutes the default."""
     _default_provider, default_model = decision_provider(db_session, external_id="default-jev")
     chat_provider = Provider(
-        name="OpenAI",
+        name="OpenAI text",
         type="openai_compatible",
         base_url="https://api.openai.com/v1",
-        keyring_ref="provider:text-1",
+        keyring_ref="pending",
         enabled=True,
         status=None,
     )
     db_session.add(chat_provider)
     db_session.flush()
+    chat_provider.keyring_ref = f"provider:{chat_provider.id}"
     text_model = AiModel(
         provider_id=chat_provider.id,
         external_id="gpt-x",
@@ -632,13 +645,20 @@ def test_resolution_caches_per_revision(db_session: Session) -> None:
     deps = DecisionFunnelDeps(session=db_session, get_api_key=counting_key)
     first = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session, deps)
     second = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session, deps)
-    assert first is second
-    assert len(key_calls) == 1
+    assert first == second
+    # The cache stores no decrypted key; each call re-validates/resolves the
+    # credential rather than serving a cached secret.
+    assert len(key_calls) == 2
+    from app.ai.decide.registry import _RESOLUTION_CACHE
+
+    assert _RESOLUTION_CACHE
+    for _revision, cached in _RESOLUTION_CACHE.values():
+        assert not hasattr(cached, "api_key")
 
     assign_slot(db_session, "decision:tool-dispatch", None)
     third = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session, deps)
     assert third.kind == "off"
-    assert len(key_calls) == 1
+    assert len(key_calls) == 2
 
 
 def test_probe_ok_reports_latency_and_resolved_model() -> None:

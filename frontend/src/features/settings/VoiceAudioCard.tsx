@@ -11,7 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { listTasks } from '@/lib/api'
+import { aiKeys, listTasks } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { storageKeys } from '@/lib/constants'
 
@@ -34,7 +34,10 @@ export function VoiceAudioCard() {
       return ''
     }
   })
-  const tasks = useQuery({ queryKey: ['tasks'], queryFn: listTasks })
+  const tasks = useQuery({
+    queryKey: aiKeys.tasks('user'),
+    queryFn: () => listTasks('user'),
+  })
   const stt = (tasks.data ?? []).find((task) => task.requires === 'stt')
   const tts = (tasks.data ?? []).find((task) => task.requires === 'tts')
   const browserSpeech =
@@ -77,8 +80,21 @@ export function VoiceAudioCard() {
     }
   }
 
-  const label = (task: typeof stt) =>
-    task?.model_label ?? task?.fallback_model_label ?? task?.default_model_label ?? null
+  const label = (task: typeof stt) => {
+    if (!task) return null
+    const personal = task as {
+      effective_model_label?: string | null
+      inherited_model_label?: string | null
+    }
+    return (
+      personal.effective_model_label ??
+      personal.inherited_model_label ??
+      task.model_label ??
+      task.fallback_model_label ??
+      task.default_model_label ??
+      null
+    )
+  }
 
   const rows = [
     {
