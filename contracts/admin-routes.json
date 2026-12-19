@@ -683,12 +683,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.models is a settings-map domain, not an admin-surface resource; /api/v1/ai/models is the system route (personal models are hidden and mutations are admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/models family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
       "name": "list_models_api_v1_ai_models_get",
       "path": "/api/v1/ai/models",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -697,12 +700,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.models is a settings-map domain, not an admin-surface resource; /api/v1/ai/models is the system route (personal models are hidden and mutations are admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/models family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
       "name": "create_model_api_v1_ai_models_post",
       "path": "/api/v1/ai/models",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -711,12 +717,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.models is a settings-map domain, not an admin-surface resource; /api/v1/ai/models is the system route (personal models are hidden and mutations are admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/models family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "DELETE",
       "name": "delete_model_api_v1_ai_models__model_id__delete",
       "path": "/api/v1/ai/models/{model_id}",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -725,12 +734,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.models is a settings-map domain, not an admin-surface resource; /api/v1/ai/models is the system route (personal models are hidden and mutations are admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/models family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "PATCH",
       "name": "update_model_api_v1_ai_models__model_id__patch",
       "path": "/api/v1/ai/models/{model_id}",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -739,12 +751,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
       "name": "list_providers_api_v1_ai_providers_get",
       "path": "/api/v1/ai/providers",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -753,12 +768,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
       "name": "create_provider_api_v1_ai_providers_post",
       "path": "/api/v1/ai/providers",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -767,12 +785,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
       "name": "detect_local_api_v1_ai_providers_detect_local_get",
       "path": "/api/v1/ai/providers/detect-local",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -781,12 +802,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
       "name": "provider_presets_api_v1_ai_providers_presets_get",
       "path": "/api/v1/ai/providers/presets",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -795,12 +819,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
       "name": "setup_preset_provider_api_v1_ai_providers__preset_key__setup_post",
       "path": "/api/v1/ai/providers/{preset_key}/setup",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -809,12 +836,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "DELETE",
       "name": "delete_provider_api_v1_ai_providers__provider_id__delete",
       "path": "/api/v1/ai/providers/{provider_id}",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -823,12 +853,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "PATCH",
       "name": "update_provider_api_v1_ai_providers__provider_id__patch",
       "path": "/api/v1/ai/providers/{provider_id}",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -837,12 +870,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
       "name": "discover_models_api_v1_ai_providers__provider_id__models_post",
       "path": "/api/v1/ai/providers/{provider_id}/models",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -851,12 +887,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
       "name": "remote_models_api_v1_ai_providers__provider_id__remote_models_get",
       "path": "/api/v1/ai/providers/{provider_id}/remote-models",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -865,12 +904,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "PUT",
       "name": "set_provider_default_api_v1_ai_providers__provider_id__set_default_put",
       "path": "/api/v1/ai/providers/{provider_id}/set-default",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -879,42 +921,39 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
       "name": "test_provider_api_v1_ai_providers__provider_id__test_post",
       "path": "/api/v1/ai/providers/{provider_id}/test",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
       "class": "session",
       "common_resource": "ai.tasks",
-      "manual_review": {
-        "baseline_count": 1,
-        "expiry": "2027-02-01",
-        "owner": "study",
-        "reason": "user-safe AI task/config reads; the study admin-surface ai.tasks resource is system-scoped, so these effective reads stay owned debt",
-        "target_phase": "4"
-      },
       "method": "GET",
       "name": "list_tasks_api_v1_ai_tasks_get",
       "path": "/api/v1/ai/tasks",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
       "class": "session",
       "common_resource": "ai.tasks",
-      "manual_review": {
-        "baseline_count": 1,
-        "expiry": "2027-02-01",
-        "owner": "study",
-        "reason": "user-safe AI task/config reads; the study admin-surface ai.tasks resource is system-scoped, so these effective reads stay owned debt",
-        "target_phase": "4"
-      },
       "method": "GET",
       "name": "list_task_defaults_api_v1_ai_tasks_defaults_get",
       "path": "/api/v1/ai/tasks/defaults",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -940,7 +979,7 @@
       "role": "is_admin",
       "scope": "system",
       "source": "nav_admin",
-      "ui_route": "/settings?tab=ai",
+      "ui_route": "/settings?tab=ai-admin",
       "variant": "user"
     },
     {
@@ -1215,6 +1254,256 @@
       "variant": "user"
     },
     {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/models route; ai.models is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "personal_list_models_api_v1_me_ai_models_get",
+      "path": "/api/v1/me/ai/models",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/models route; ai.models is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "personal_create_model_api_v1_me_ai_models_post",
+      "path": "/api/v1/me/ai/models",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/models route; ai.models is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "personal_delete_model_api_v1_me_ai_models__model_id__delete",
+      "path": "/api/v1/me/ai/models/{model_id}",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/models route; ai.models is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "personal_update_model_api_v1_me_ai_models__model_id__patch",
+      "path": "/api/v1/me/ai/models/{model_id}",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/providers route; ai.providers is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "personal_list_providers_api_v1_me_ai_providers_get",
+      "path": "/api/v1/me/ai/providers",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/providers route; ai.providers is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "personal_provider_presets_api_v1_me_ai_providers_presets_get",
+      "path": "/api/v1/me/ai/providers/presets",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/providers route; ai.providers is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "personal_setup_provider_api_v1_me_ai_providers__preset_key__setup_post",
+      "path": "/api/v1/me/ai/providers/{preset_key}/setup",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/providers route; ai.providers is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "DELETE",
+      "name": "personal_delete_provider_api_v1_me_ai_providers__provider_id__delete",
+      "path": "/api/v1/me/ai/providers/{provider_id}",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/providers route; ai.providers is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "PATCH",
+      "name": "personal_update_provider_api_v1_me_ai_providers__provider_id__patch",
+      "path": "/api/v1/me/ai/providers/{provider_id}",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/providers route; ai.providers is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "personal_discover_models_api_v1_me_ai_providers__provider_id__models_post",
+      "path": "/api/v1/me/ai/providers/{provider_id}/models",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/providers route; ai.providers is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "personal_remote_models_api_v1_me_ai_providers__provider_id__remote_models_get",
+      "path": "/api/v1/me/ai/providers/{provider_id}/remote-models",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/providers route; ai.providers is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "PUT",
+      "name": "personal_set_provider_default_api_v1_me_ai_providers__provider_id__set_default_put",
+      "path": "/api/v1/me/ai/providers/{provider_id}/set-default",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "personal owner-implicit /me/ai/providers route; ai.providers is a settings-map domain and not a declared admin-surface resource; every authenticated account manages only its own rows (no admin requirement, no step-up; ADR-0069 amendment 2026-12-20)",
+        "target_phase": "4"
+      },
+      "method": "POST",
+      "name": "personal_test_provider_api_v1_me_ai_providers__provider_id__test_post",
+      "path": "/api/v1/me/ai/providers/{provider_id}/test",
+      "permission": "authenticated",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "personal_list_tasks_api_v1_me_ai_tasks_get",
+      "path": "/api/v1/me/ai/tasks",
+      "permission": "authenticated",
+      "resource": "ai.tasks",
+      "scope": "user",
+      "source": "nav_user",
+      "ui_route": "/settings?tab=ai",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "method": "GET",
+      "name": "personal_list_task_defaults_api_v1_me_ai_tasks_defaults_get",
+      "path": "/api/v1/me/ai/tasks/defaults",
+      "permission": "authenticated",
+      "resource": "ai.tasks",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "method": "PUT",
+      "name": "personal_put_task_default_api_v1_me_ai_tasks_defaults__requires__put",
+      "path": "/api/v1/me/ai/tasks/defaults/{requires}",
+      "permission": "authenticated",
+      "resource": "ai.tasks",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
+      "class": "session",
+      "method": "PUT",
+      "name": "personal_put_task_api_v1_me_ai_tasks__task__put",
+      "path": "/api/v1/me/ai/tasks/{task}",
+      "permission": "authenticated",
+      "resource": "ai.tasks",
+      "scope": "user",
+      "variant": "user"
+    },
+    {
       "alias_kind": "prefix",
       "alias_of": "/api/v1/ai/models",
       "class": "session",
@@ -1224,12 +1513,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.models is a settings-map domain, not an admin-surface resource; /api/v1/ai/models is the system route (personal models are hidden and mutations are admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/models family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
       "name": "list_models_api_v1_models_get",
       "path": "/api/v1/models",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -1242,12 +1534,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.models is a settings-map domain, not an admin-surface resource; /api/v1/ai/models is the system route (personal models are hidden and mutations are admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/models family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
       "name": "create_model_api_v1_models_post",
       "path": "/api/v1/models",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1261,12 +1556,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.models is a settings-map domain, not an admin-surface resource; /api/v1/ai/models is the system route (personal models are hidden and mutations are admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/models family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "DELETE",
       "name": "delete_model_api_v1_models__model_id__delete",
       "path": "/api/v1/models/{model_id}",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1280,12 +1578,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.models is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.models is a settings-map domain, not an admin-surface resource; /api/v1/ai/models is the system route (personal models are hidden and mutations are admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/models family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "PATCH",
       "name": "update_model_api_v1_models__model_id__patch",
       "path": "/api/v1/models/{model_id}",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1584,12 +1885,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
       "name": "list_providers_api_v1_providers_get",
       "path": "/api/v1/providers",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1603,12 +1907,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
       "name": "create_provider_api_v1_providers_post",
       "path": "/api/v1/providers",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1622,12 +1929,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
       "name": "detect_local_api_v1_providers_detect_local_get",
       "path": "/api/v1/providers/detect-local",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1641,12 +1951,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
       "name": "provider_presets_api_v1_providers_presets_get",
       "path": "/api/v1/providers/presets",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -1659,12 +1972,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
       "name": "setup_preset_provider_api_v1_providers__preset_key__setup_post",
       "path": "/api/v1/providers/{preset_key}/setup",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1678,12 +1994,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "DELETE",
       "name": "delete_provider_api_v1_providers__provider_id__delete",
       "path": "/api/v1/providers/{provider_id}",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1697,12 +2016,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "PATCH",
       "name": "update_provider_api_v1_providers__provider_id__patch",
       "path": "/api/v1/providers/{provider_id}",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1716,12 +2038,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
       "name": "discover_models_api_v1_providers__provider_id__models_post",
       "path": "/api/v1/providers/{provider_id}/models",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1735,12 +2060,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "GET",
       "name": "remote_models_api_v1_providers__provider_id__remote_models_get",
       "path": "/api/v1/providers/{provider_id}/remote-models",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1754,12 +2082,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "PUT",
       "name": "set_provider_default_api_v1_providers__provider_id__set_default_put",
       "path": "/api/v1/providers/{provider_id}/set-default",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -1773,12 +2104,15 @@
         "baseline_count": 1,
         "expiry": "2027-02-01",
         "owner": "study",
-        "reason": "ai.providers is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
+        "reason": "ai.providers is a settings-map domain, not an admin-surface resource; /api/v1/ai/providers is the system admin route (require_admin + AI_CONFIG step-up) while personal account overrides live on the product-local /me/ai/providers family (ADR-0069 amendment 2026-12-20), so the row stays owned debt",
         "target_phase": "4"
       },
       "method": "POST",
       "name": "test_provider_api_v1_providers__provider_id__test_post",
       "path": "/api/v1/providers/{provider_id}/test",
+      "permission": "is_admin",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -2173,16 +2507,13 @@
       "common_resource": "ai.tasks",
       "deprecated": true,
       "deprecation_id": "route-study-tasks",
-      "manual_review": {
-        "baseline_count": 1,
-        "expiry": "2027-02-01",
-        "owner": "study",
-        "reason": "ai.tasks is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
-        "target_phase": "4"
-      },
       "method": "GET",
       "name": "list_tasks_api_v1_tasks_get",
       "path": "/api/v1/tasks",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -2192,16 +2523,13 @@
       "common_resource": "ai.tasks",
       "deprecated": true,
       "deprecation_id": "route-study-tasks",
-      "manual_review": {
-        "baseline_count": 1,
-        "expiry": "2027-02-01",
-        "owner": "study",
-        "reason": "ai.tasks is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
-        "target_phase": "4"
-      },
       "method": "GET",
       "name": "list_task_defaults_api_v1_tasks_defaults_get",
       "path": "/api/v1/tasks/defaults",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "role": "is_admin",
+      "scope": "system",
       "variant": "user"
     },
     {
@@ -2211,16 +2539,13 @@
       "common_resource": "ai.tasks",
       "deprecated": true,
       "deprecation_id": "route-study-tasks",
-      "manual_review": {
-        "baseline_count": 1,
-        "expiry": "2027-02-01",
-        "owner": "study",
-        "reason": "ai.tasks is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
-        "target_phase": "4"
-      },
       "method": "PUT",
       "name": "put_task_default_api_v1_tasks_defaults__requires__put",
       "path": "/api/v1/tasks/defaults/{requires}",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },
@@ -2231,17 +2556,15 @@
       "common_resource": "ai.tasks",
       "deprecated": true,
       "deprecation_id": "route-study-tasks",
-      "manual_review": {
-        "baseline_count": 1,
-        "expiry": "2027-02-01",
-        "owner": "study",
-        "reason": "ai.tasks is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
-        "target_phase": "4"
-      },
       "method": "PUT",
       "name": "put_task_api_v1_tasks__task__put",
       "path": "/api/v1/tasks/{task}",
-      "source": "require_admin",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "nav_admin",
+      "ui_route": "/settings?tab=ai-admin",
       "variant": "user"
     },
     {
@@ -2251,16 +2574,13 @@
       "common_resource": "ai.tasks",
       "deprecated": true,
       "deprecation_id": "route-study-tasks",
-      "manual_review": {
-        "baseline_count": 1,
-        "expiry": "2027-02-01",
-        "owner": "study",
-        "reason": "ai.tasks is a settings-map user/tool surface; the study admin-surface has no matching product config for this path (or its admin scope is system-only), so the row stays owned debt",
-        "target_phase": "4"
-      },
       "method": "PUT",
       "name": "put_task_budget_api_v1_tasks__task__budget_put",
       "path": "/api/v1/tasks/{task}/budget",
+      "permission": "is_admin",
+      "resource": "ai.tasks",
+      "role": "is_admin",
+      "scope": "system",
       "source": "require_admin",
       "variant": "user"
     },

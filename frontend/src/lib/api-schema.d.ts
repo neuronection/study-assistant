@@ -5020,6 +5020,247 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/ai/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal List Models */
+        get: operations["personal_list_models_api_v1_me_ai_models_get"];
+        put?: never;
+        /** Personal Create Model */
+        post: operations["personal_create_model_api_v1_me_ai_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Personal Delete Model */
+        delete: operations["personal_delete_model_api_v1_me_ai_models__model_id__delete"];
+        options?: never;
+        head?: never;
+        /** Personal Update Model */
+        patch: operations["personal_update_model_api_v1_me_ai_models__model_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/me/ai/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal List Providers */
+        get: operations["personal_list_providers_api_v1_me_ai_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/providers/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal Provider Presets */
+        get: operations["personal_provider_presets_api_v1_me_ai_providers_presets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/providers/{preset_key}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Personal Setup Provider */
+        post: operations["personal_setup_provider_api_v1_me_ai_providers__preset_key__setup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/providers/{provider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Personal Delete Provider */
+        delete: operations["personal_delete_provider_api_v1_me_ai_providers__provider_id__delete"];
+        options?: never;
+        head?: never;
+        /** Personal Update Provider */
+        patch: operations["personal_update_provider_api_v1_me_ai_providers__provider_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/me/ai/providers/{provider_id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Personal Discover Models */
+        post: operations["personal_discover_models_api_v1_me_ai_providers__provider_id__models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/providers/{provider_id}/remote-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal Remote Models */
+        get: operations["personal_remote_models_api_v1_me_ai_providers__provider_id__remote_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/providers/{provider_id}/set-default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Personal Set Provider Default */
+        put: operations["personal_set_provider_default_api_v1_me_ai_providers__provider_id__set_default_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/providers/{provider_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Personal Test Provider */
+        post: operations["personal_test_provider_api_v1_me_ai_providers__provider_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal List Tasks */
+        get: operations["personal_list_tasks_api_v1_me_ai_tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/tasks/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal List Task Defaults */
+        get: operations["personal_list_task_defaults_api_v1_me_ai_tasks_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/tasks/defaults/{requires}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Personal Put Task Default */
+        put: operations["personal_put_task_default_api_v1_me_ai_tasks_defaults__requires__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/ai/tasks/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Personal Put Task */
+        put: operations["personal_put_task_api_v1_me_ai_tasks__task__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/mcp-clients": {
         parameters: {
             query?: never;
@@ -12855,6 +13096,11 @@ export interface components {
             has_material: boolean;
             /** Has Provider */
             has_provider: boolean;
+            /**
+             * Has System Ai
+             * @default false
+             */
+            has_system_ai: boolean;
         };
         /**
          * OperationResultKind
@@ -13846,6 +14092,171 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** PersonalDefaultTaskOut */
+        PersonalDefaultTaskOut: {
+            /** Effective Fallback Model Id */
+            effective_fallback_model_id?: string | null;
+            /** Effective Fallback Model Label */
+            effective_fallback_model_label?: string | null;
+            /** Effective Model Id */
+            effective_model_id?: string | null;
+            /** Effective Model Label */
+            effective_model_label?: string | null;
+            /** Fallback Model Id */
+            fallback_model_id: string | null;
+            /** Fallback Model Label */
+            fallback_model_label: string | null;
+            /**
+             * Has Override
+             * @default false
+             */
+            has_override: boolean;
+            /** Inherited Model Id */
+            inherited_model_id?: string | null;
+            /** Inherited Model Label */
+            inherited_model_label?: string | null;
+            /** Inherited Scope */
+            inherited_scope?: string | null;
+            /** Model Id */
+            model_id: string | null;
+            /** Model Label */
+            model_label: string | null;
+            /** Override Scope */
+            override_scope?: string | null;
+            /** Requires */
+            requires: string;
+            /** Resolved Inherit Label */
+            resolved_inherit_label?: string | null;
+            /** Resolved Source */
+            resolved_source?: string | null;
+            /**
+             * Scope
+             * @default user
+             */
+            scope: string;
+            /** System Model Label */
+            system_model_label?: string | null;
+        };
+        /** PersonalProviderSetupIn */
+        PersonalProviderSetupIn: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Name */
+            name?: string | null;
+            options?: components["schemas"]["PersonalSetupOptionsIn"] | null;
+        };
+        /** PersonalProviderUpdate */
+        PersonalProviderUpdate: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Name */
+            name?: string | null;
+        };
+        /** PersonalSetDefaultIn */
+        PersonalSetDefaultIn: {
+            /** Model Name */
+            model_name: string;
+            /**
+             * Task
+             * @default chat
+             */
+            task: string;
+        };
+        /** PersonalSetupOptionsIn */
+        PersonalSetupOptionsIn: {
+            /**
+             * Bind Chat
+             * @default true
+             */
+            bind_chat: boolean;
+            /**
+             * Bind Decision
+             * @default true
+             */
+            bind_decision: boolean;
+            /**
+             * Bind Embeddings
+             * @default false
+             */
+            bind_embeddings: boolean;
+            /**
+             * Bind Stt
+             * @default true
+             */
+            bind_stt: boolean;
+            /**
+             * Bind Vision
+             * @default true
+             */
+            bind_vision: boolean;
+            /** Curated Ids */
+            curated_ids?: string[] | null;
+        };
+        /** PersonalTaskAssignmentIn */
+        PersonalTaskAssignmentIn: {
+            /** Fallback Model Id */
+            fallback_model_id?: string | null;
+            /** Model Id */
+            model_id?: string | null;
+        };
+        /** PersonalTaskOut */
+        PersonalTaskOut: {
+            /** Default Model Label */
+            default_model_label?: string | null;
+            /** Description */
+            description: string;
+            /** Effective Fallback Model Id */
+            effective_fallback_model_id?: string | null;
+            /** Effective Fallback Model Label */
+            effective_fallback_model_label?: string | null;
+            /** Effective Model Id */
+            effective_model_id?: string | null;
+            /** Effective Model Label */
+            effective_model_label?: string | null;
+            /** Fallback Model Id */
+            fallback_model_id: string | null;
+            /** Fallback Model Label */
+            fallback_model_label: string | null;
+            /**
+             * Has Override
+             * @default false
+             */
+            has_override: boolean;
+            /** Inherited Fallback Model Label */
+            inherited_fallback_model_label?: string | null;
+            /** Inherited Model Label */
+            inherited_model_label?: string | null;
+            /**
+             * Inherits Default
+             * @default false
+             */
+            inherits_default: boolean;
+            /** Model Id */
+            model_id: string | null;
+            /** Model Label */
+            model_label: string | null;
+            /** Monthly Cap Usd */
+            monthly_cap_usd?: number | null;
+            /** Override Scope */
+            override_scope?: string | null;
+            /** Requires */
+            requires: string;
+            /** Resolved Source */
+            resolved_source?: string | null;
+            /**
+             * Scope
+             * @default user
+             */
+            scope: string;
+            /** System Fallback Model Label */
+            system_fallback_model_label?: string | null;
+            /** System Model Label */
+            system_model_label?: string | null;
+            /** Task */
+            task: string;
+        };
         /** PlacementCandidateOut */
         PlacementCandidateOut: {
             /** Breadcrumb */
@@ -14346,6 +14757,11 @@ export interface components {
             name: string;
             /** Preset Key */
             preset_key?: string | null;
+            /**
+             * Scope
+             * @default system
+             */
+            scope: string;
             status: components["schemas"]["ProviderStatus"] | null;
             /** Type */
             type: string;
@@ -28636,6 +29052,513 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_list_models_api_v1_me_ai_models_get: {
+        parameters: {
+            query?: {
+                provider_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_create_model_api_v1_me_ai_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_delete_model_api_v1_me_ai_models__model_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_update_model_api_v1_me_ai_models__model_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_list_providers_api_v1_me_ai_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"][];
+                };
+            };
+        };
+    };
+    personal_provider_presets_api_v1_me_ai_providers_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["PresetOut"];
+                    };
+                };
+            };
+        };
+    };
+    personal_setup_provider_api_v1_me_ai_providers__preset_key__setup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalProviderSetupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_delete_provider_api_v1_me_ai_providers__provider_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_update_provider_api_v1_me_ai_providers__provider_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalProviderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_discover_models_api_v1_me_ai_providers__provider_id__models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_remote_models_api_v1_me_ai_providers__provider_id__remote_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteModelOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_set_provider_default_api_v1_me_ai_providers__provider_id__set_default_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalSetDefaultIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalTaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_test_provider_api_v1_me_ai_providers__provider_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_list_tasks_api_v1_me_ai_tasks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalTaskOut"][];
+                };
+            };
+        };
+    };
+    personal_list_task_defaults_api_v1_me_ai_tasks_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalDefaultTaskOut"][];
+                };
+            };
+        };
+    };
+    personal_put_task_default_api_v1_me_ai_tasks_defaults__requires__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requires: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalTaskAssignmentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalDefaultTaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    personal_put_task_api_v1_me_ai_tasks__task__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalTaskAssignmentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalTaskOut"];
+                };
             };
             /** @description Validation Error */
             422: {

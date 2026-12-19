@@ -337,8 +337,32 @@
               "ai.default.set"
             ],
             "study-assistant": [
-              "admin.ai.task.update",
-              "admin.ai.default.set"
+              "admin.ai.provider_setup",
+              "admin.ai.provider_create",
+              "admin.ai.provider_update",
+              "admin.ai.provider_delete",
+              "admin.ai.provider_test",
+              "admin.ai.provider_models_discover",
+              "admin.ai.model_create",
+              "admin.ai.model_update",
+              "admin.ai.model_delete",
+              "admin.ai.task_update",
+              "admin.ai.task_default",
+              "admin.ai.task_budget",
+              "admin.ai.default.set",
+              "admin.ai.course_task_update",
+              "admin.ai.course_task_default",
+              "ai.user.provider_setup",
+              "ai.user.provider_update",
+              "ai.user.provider_delete",
+              "ai.user.provider_test",
+              "ai.user.provider_models_discover",
+              "ai.user.default.set",
+              "ai.user.model_create",
+              "ai.user.model_update",
+              "ai.user.model_delete",
+              "ai.user.task_update",
+              "ai.user.task_default"
             ]
           },
           "fields": [
@@ -509,24 +533,27 @@
           "placement": {
             "shell": "settings",
             "settings_home": {
-              "tab": "ai"
+              "tab": "ai-admin"
             }
           },
           "ui_routes": {
-            "system": "/settings?tab=ai"
+            "system": "/settings?tab=ai-admin",
+            "user": "/settings?tab=ai"
           },
           "scopes": [
-            "system"
+            "system",
+            "user"
           ],
           "route_floor": {
-            "system": "system"
+            "system": "system",
+            "user": "user"
           },
           "visibility": {
-            "owner_field": null,
-            "scope_predicate": "actor.system",
-            "read_scope": "system",
-            "write_scope": "system",
-            "list_test": "tests/test_admin_surface.py::test_ai_task_scope"
+            "owner_field": "user_id",
+            "scope_predicate": "user_id = actor.id OR actor.system",
+            "read_scope": "system/user",
+            "write_scope": "system/user",
+            "list_test": "backend/tests/test_ai_user_scope_api.py::test_personal_crud_hides_cross_user_and_system_ids"
           },
           "adoption": {
             "status": "aligned",
@@ -558,9 +585,10 @@
           },
           "defaulting": {
             "chain": [
+              "user",
               "system"
             ],
-            "scope_field": null,
+            "scope_field": "user_id",
             "lock_action": "lock"
           },
           "locking": {

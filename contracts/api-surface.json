@@ -145,7 +145,7 @@
           }
         ]
       },
-      "note": "Model access only; admin authz is enforced inside the handler on the same path (ADR-0069)."
+      "note": "Model access only; admin authz is enforced inside the handler on the same path (ADR-0069). Study's class-D personal account overrides live on the product-local owner-implicit /me/ai/providers family (ADR-0069 amendment 2026-12-20); /ai/providers stays the system admin path."
     },
     {
       "id": "ai.models",
@@ -171,7 +171,7 @@
           }
         ]
       },
-      "note": "Model access only; admin authz is enforced inside the handler on the same path (ADR-0069)."
+      "note": "Model access only; admin authz is enforced inside the handler on the same path (ADR-0069). Study's class-D personal account overrides live on the product-local owner-implicit /me/ai/models family (ADR-0069 amendment 2026-12-20); /ai/models stays the system path and embeddings are system-only."
     },
     {
       "id": "ai.tasks",
@@ -198,7 +198,7 @@
           }
         ]
       },
-      "note": "Model assignment only; admin authz is enforced inside the handler on the same path (ADR-0069)."
+      "note": "Model assignment only; admin authz is enforced inside the handler on the same path (ADR-0069). Study's class-D personal account overrides live on the product-local owner-implicit /me/ai/tasks family (ADR-0069 amendment 2026-12-20, resolution course > user > system, embeddings system-only, no budget); /ai/tasks stays the system admin path."
     },
     {
       "id": "tools.catalog",
