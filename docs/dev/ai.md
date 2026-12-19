@@ -15,7 +15,25 @@ AI Configuration. See `../user/local-ai.md`.
 |---|---|---|
 | **Provider** | Settings → Providers | An account/endpoint: `google`, `openai_compatible` (covers OpenAI, Ollama, LM Studio, vLLM, OpenRouter, Groq…), or `anthropic`. Local presets: Ollama (`localhost:11434/v1`), llama.cpp (`localhost:8080/v1`), LM Studio (`localhost:1234/v1`) — all keyless; `GET /providers/detect-local` probes these ports (shape-validated, localhost-only) for the wizard/settings detection. API key → OS keyring only. |
 | **Model** | Settings → Models | Auto-discovered from the provider (`/models` endpoints); capability heuristics (text/vision/tools/embeddings/audio/speech) pre-fill, always user-overridable; vanished models flagged `missing` so assignments aren't destroyed. `audio` is inferred for Whisper-class ids (`whisper`, `transcribe`) and every `gemini` model (audio input on `generateContent`); `speech` is inferred for TTS-class ids (`tts`, e.g. `tts-1`, `gpt-4o-mini-tts`, Gemini TTS previews). |
-| **Task** | Settings → Tasks | Fixed registry (`app/ai/tasks.py`): `ocr`*, `notes_ocr`*, `description`, `outline`, `concepts`, `quizgen`, `exgen`, `tutor`, `grade`, `chat`, `flashcards`, `embeddings`, `transcribe`**, `tts`†. * = hard-requires a vision-capable model, ** = hard-requires a speech-to-text (audio) model, † = hard-requires a text-to-speech (speech) model (all enforced at assignment time, UI and API). Each task: assigned model + optional fallback, or **"(Inherit default)"** — a per-capability **default model** (`text`/`vision`/`embeddings`/`audio`/`speech`, `default_task_assignments`) supplies any task without a custom model; a custom model on a task is an override that shadows the default. |
+| **Task** | Settings → Tasks | Fixed registry (`app/ai/tasks.py`): `ocr`*, `notes_ocr`*, `description`, `outline`, `concepts`, `quizgen`, `exgen`, `tutor`, `grade`, `chat`, `flashcards`, `embeddings`, `material_compose`, `material_translate`, `persona_localize`, `editor_transform`, `transcribe`**, `tts`†, and the `mcp_tool_call` audit ledger row. * = hard-requires a vision-capable model, ** = hard-requires a speech-to-text (audio) model, † = hard-requires a text-to-speech (speech) model (all enforced at assignment time, UI and API). Each task: assigned model + optional fallback, or **"(Inherit default)"** — a per-capability **default model** (`text`/`vision`/`embeddings`/`stt`/`tts`/`decision`, `default_task_assignments`) supplies any task without a custom model; a custom model on a task is an override that shadows the default. |
+
+### Task scope policy (plan 260 T5)
+
+Every `TaskDef` must declare `scope_policy` (required keyword-only field, no
+default) as `system_only` or `user_overridable` (`TaskScopePolicy`):
+
+| Policy | Tasks | Behavior |
+|---|---|---|
+| `system_only` | `embeddings`, `mcp_tool_call` (MCP client invocation audit ledger; no gateway model call) | Resolution ignores every personal/course layer and any stray user/course row (effective owner/course `None`), resolving only system task/default rows. Omitted from `/api/v1/me/ai/tasks`, `/api/v1/me/ai/tasks/defaults`, course task/default lists, and rejected with 422 on personal/course task/default/provider set-default writes and personal provider setup binding/capability/model creation. Callers run with system scope. Embeddings vector spaces are unchanged. |
+| `user_overridable` | the other 17 tasks (`ocr`, `notes_ocr`, `description`, `outline`, `quizgen`, `exgen`, `concepts`, `tutor`, `grade`, `chat`, `flashcards`, `material_compose`, `material_translate`, `persona_localize`, `editor_transform`, `transcribe`, `tts`) and all decision defaults/kinds | Full chain below: course override > course default > user task > user default > system task > system default > unassigned. Personal/course surfaces show and accept overrides. |
+
+Capability-default slots inherit the policy of their requiring tasks
+(`default_scope_policy`): only `embeddings` is system-only today; decision
+default/kind slots have no task row and are `user_overridable`. `persona_localize`
+is user_overridable for the user route (owner scope) while the admin system
+persona route passes no owner so personal overrides never affect system persona
+metadata. `mcp_tool_call` is a registered system-only ledger task written by
+`audit_mcp_invocation`; it is not resolved through the gateway.
 
 ### Account and per-course overrides
 
@@ -33,12 +51,13 @@ The resolution chain for an ordinary task is (lowest → highest priority):
 6. **per-course task override** (`course_task_assignments`) — the Tasks list below it
 
 Each slot (model / fallback) is resolved independently; an unset level never
-blocks a lower one except by a higher level setting that slot. `embeddings` is
-system-only: every personal/course layer is ignored and personal models/tasks
-cannot declare or assign it. Decision capabilities use the same scope chain
-over decision kind rows and the `decision` default slot; the personal defaults
-view reports inherited scope from the actual selected layer (user vs system
-default), not a guessed label. Threading covers all course-scoped generators —
+blocks a lower one except by a higher level setting that slot. `system_only`
+tasks (currently `embeddings` plus the `mcp_tool_call` ledger row) short-circuit
+every personal/course layer and ignore stray rows; personal models/tasks cannot
+declare or assign them. Decision capabilities use the same scope chain over
+decision kind rows and the `decision` default slot (all `user_overridable`);
+the personal defaults view reports inherited scope from the actual selected
+layer (user vs system default), not a guessed label. Threading covers all course-scoped generators —
 quiz/exercise/flashcard generation, compose, chat, tutor hints, rubric grading,
 drills, pattern discovery, outline, organizer, concepts, note drafting/actions,
 material index cards and OCR — while embeddings stay global (search
@@ -50,7 +69,8 @@ settings live behind owner-implicit routes (no admin requirement and no
 step-up; every lookup is restricted to the authenticated account, cross-user
 and system ids are hidden-404, and an admin sees only their own personal rows
 here). Personal setup is preset-only; personal models/catalogs never accept
-embeddings. System-scoped `/api/v1/providers`, `/api/v1/models` and
+system-only capabilities (`embeddings`) and personal/course task/default
+surfaces omit and reject `system_only` tasks by policy. System-scoped `/api/v1/providers`, `/api/v1/models` and
 `/api/v1/tasks` administration stays admin-only with a fresh `AI_CONFIG`
 step-up proof (including `PUT /providers/{id}/set-default`), resolving the
 target row/404 before the proof challenge; admin system routes cannot address
@@ -1200,5 +1220,5 @@ available the finish panel asks for a chat model and links to **Models**;
 section (`?tab=ai&section=tasks` personal, `?tab=ai-admin&section=tasks`
 instance). The Tasks surface keeps **Default models** visible and places
 decision kinds plus specialist task overrides under a collapsed **Advanced**
-disclosure; the personal Tasks view hides the embeddings task/slot as well as
-personal budgets and cost views.
+disclosure; the personal Tasks view hides `system_only` tasks/slots (currently
+embeddings) as well as personal budgets and cost views.

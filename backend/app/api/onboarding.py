@@ -8,7 +8,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..core.vocab import ProviderScope
+from ..ai.tasks import default_scope_policy
+from ..core.vocab import ProviderScope, TaskScopePolicy
 from ..domain.models import (
     Activity,
     AiModel,
@@ -123,9 +124,9 @@ def get_onboarding_state(
         .filter(
             UserDefaultTaskAssignment.user_id == user_id,
             UserDefaultTaskAssignment.model_id.isnot(None),
-            UserDefaultTaskAssignment.requires != "embeddings",
         )
         .all()
+        if default_scope_policy(row.requires) is TaskScopePolicy.USER_OVERRIDABLE
     ]
     has_system_ai = (
         session.query(Provider.id)

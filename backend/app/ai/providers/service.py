@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...core import secrets
-from ...core.vocab import Capability, ProviderScope
+from ...core.vocab import Capability, ProviderScope, TaskScopePolicy
 from ...domain.models import (
     AiModel,
     CourseDefaultTaskAssignment,
@@ -32,6 +32,7 @@ from ..scope import (
     read_provider_secret,
     validate_provider_scope,
 )
+from ..tasks import capability_scope_policy, default_scope_policy
 from .errors import sanitize_provider_error
 
 PROVIDER_TYPES = ("google", "openai_compatible", "anthropic", "decision")
@@ -67,6 +68,14 @@ DETECT_READ_TIMEOUT = 1.5
 
 class ProviderError(ValueError):
     pass
+
+
+def system_only_task_error(task: str) -> ProviderError:
+    return ProviderError(f"task '{task}' is system-only and cannot be overridden")
+
+
+def system_only_default_error(requires: str) -> ProviderError:
+    return ProviderError(f"'{requires}' is system-only and cannot be overridden")
 
 
 class ProviderConflictError(ProviderError):
@@ -520,7 +529,9 @@ class ProvidersService:
         seen: set[str] = set()
         personal = getattr(provider, "scope", "system") == "user"
         for item in remote:
-            if personal and "embeddings" in item.caps:
+            if personal and any(
+                capability_scope_policy(cap) is TaskScopePolicy.SYSTEM_ONLY for cap in item.caps
+            ):
                 continue
             seen.add(item.external_id)
             model = known.get(item.external_id)
@@ -702,8 +713,8 @@ def assign_user_task(
     task_def = TASKS_BY_NAME.get(task)
     if task_def is None:
         raise ProviderError(f"unknown task '{task}'")
-    if task_def.requires == Capability.EMBEDDINGS.value or task == "embeddings":
-        raise ProviderError("embeddings are system-only and cannot be overridden")
+    if task_def.scope_policy is TaskScopePolicy.SYSTEM_ONLY:
+        raise system_only_task_error(task)
     _check_capability(
         session,
         model_id,
@@ -751,8 +762,8 @@ def assign_user_default_task(
     _require_user(session, user_id)
     if requires not in DEFAULT_REQUIRES:
         raise ProviderError(f"unknown capability '{requires}'")
-    if requires == Capability.EMBEDDINGS.value:
-        raise ProviderError("embeddings are system-only and cannot be overridden")
+    if default_scope_policy(requires) is TaskScopePolicy.SYSTEM_ONLY:
+        raise system_only_default_error(requires)
     if fallback_model_id is not None and requires not in DECISION_SLOTS:
         raise ProviderError(
             f"capability defaults are single-slot: '{requires}' carries no fallback — "
@@ -813,8 +824,8 @@ def assign_course_task(
     task_def = TASKS_BY_NAME.get(task)
     if task_def is None:
         raise ProviderError(f"unknown task '{task}'")
-    if task_def.requires == Capability.EMBEDDINGS.value or task == "embeddings":
-        raise ProviderError("embeddings are system-only and cannot be overridden")
+    if task_def.scope_policy is TaskScopePolicy.SYSTEM_ONLY:
+        raise system_only_task_error(task)
 
     _check_capability(
         session,
@@ -861,8 +872,8 @@ def assign_course_default_task(
     # ADR-0037: course capability defaults are single-slot.
     if requires not in DEFAULT_REQUIRES:
         raise ProviderError(f"unknown capability '{requires}'")
-    if requires == Capability.EMBEDDINGS.value:
-        raise ProviderError("embeddings are system-only and cannot be overridden")
+    if default_scope_policy(requires) is TaskScopePolicy.SYSTEM_ONLY:
+        raise system_only_default_error(requires)
     owner_user_id = _course_owner_user_id(session, course_id)
     if session.get(Course, course_id) is None:
         raise ProviderError(f"course {course_id} not found")

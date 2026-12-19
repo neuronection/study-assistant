@@ -60,10 +60,14 @@ delete, task overrides and capability defaults. Rows are keyed by the
 authenticated `users.id` (shared across that account's profiles) and every
 lookup is scoped to it — foreign/cross-user and system ids are hidden 404s
 (including for an admin calling their own `/me/ai`), and admin system routes
-cannot address personal rows. Setup is preset-only and embeddings are
-system-only: personal model/task writes reject `embeddings`, and `/me/ai/tasks`
-and `/me/ai/tasks/defaults` omit the embeddings task/slot and its system
-labels. `PUT /me/ai/providers/{id}/set-default` is personal and un-gated;
+cannot address personal rows. Setup is preset-only and task scope is enforced
+from the registry `scope_policy`: `system_only` tasks (currently `embeddings`
+and the `mcp_tool_call` audit ledger row) are omitted from `/me/ai/tasks`,
+`/me/ai/tasks/defaults` and course task/default lists, rejected on personal/
+course writes (tasks, defaults, provider set-default, provider setup binding
+and personal model capabilities), and ignored by resolution even if a stray
+user/course row exists. `user_overridable` tasks and all decision slots keep the
+full course > user > system chain. `PUT /me/ai/providers/{id}/set-default` is personal and un-gated;
 `PUT /providers/{id}/set-default` is the separate system admin route and asks
 for a fresh `AI_CONFIG` step-up proof after resolving the system row (404
 before proof). Personal `/me/ai` writes also carry a 64 KiB body cap and the
@@ -81,6 +85,11 @@ admin, owner-personal model IDs, labels and scopes are nulled in both override
 and global fields while `has_override` still marks a hidden override; the course
 owner (including an admin owner) sees their personal metadata and may select
 personal models/defaults, while a foreign admin can only select system models.
+Course task/default lists only include `user_overridable` tasks/slots and reject
+`system_only` writes. Persona localization keeps two contexts:
+`POST /personas/localize` resolves the caller's account override, while
+`POST /admin/personas/localize` resolves system assignments only (personal
+overrides cannot affect system persona metadata).
 
 ### Persona media
 

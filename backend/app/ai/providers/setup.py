@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...core import secrets
-from ...core.vocab import ProviderScope
+from ...core.vocab import Capability, ProviderScope, TaskScopePolicy
 from ...domain.models import (
     AiModel,
     DefaultTaskAssignment,
@@ -23,7 +23,7 @@ from ..scope import (
     read_provider_secret,
     validate_provider_scope,
 )
-from ..tasks import TASKS_BY_NAME
+from ..tasks import TASKS_BY_NAME, capability_scope_policy, default_scope_policy
 from .errors import (
     ClassifiedProviderError,
     classify_provider_error,
@@ -37,6 +37,8 @@ from .service import (
     fetch_remote_models,
     infer_caps,
     provider_name_taken,
+    system_only_default_error,
+    system_only_task_error,
 )
 
 
@@ -156,8 +158,8 @@ def _slot_alive(
     owner_user_id: str | None = None,
 ) -> tuple[DefaultTaskAssignment | UserDefaultTaskAssignment, AiModel | None]:
     if scope == ProviderScope.USER.value:
-        if requires == "embeddings":
-            raise ProviderError("embeddings are system-only and cannot be overridden")
+        if default_scope_policy(requires) is TaskScopePolicy.SYSTEM_ONLY:
+            raise system_only_default_error(requires)
         assert owner_user_id is not None
         user_row = session.get(UserDefaultTaskAssignment, (owner_user_id, requires))
         if user_row is None:
@@ -277,8 +279,20 @@ def setup_provider_from_preset(
         raise ProviderError("provider owner not found")
     if owner_user_id is not None:
         options = options or SetupOptions(bind_embeddings=False)
-        if options.bind_embeddings:
-            raise ProviderError("embeddings are system-only and cannot be overridden")
+        requested_slots = [
+            requires
+            for enabled, requires in (
+                (options.bind_chat, Capability.TEXT.value),
+                (options.bind_vision, Capability.VISION.value),
+                (options.bind_stt, Capability.STT.value),
+                (options.bind_embeddings, Capability.EMBEDDINGS.value),
+                (options.bind_decision, DECISION_DEFAULT_SLOT),
+            )
+            if enabled
+        ]
+        for requires in requested_slots:
+            if default_scope_policy(requires) is TaskScopePolicy.SYSTEM_ONLY:
+                raise system_only_default_error(requires)
     else:
         options = options or SetupOptions()
     preset = ALL_PRESETS.get(preset_key)
@@ -366,8 +380,14 @@ def setup_provider_from_preset(
         if not item.caps:
             item.caps = infer_caps(item.external_id)
     if scope == ProviderScope.USER.value:
-        # Embeddings remain system-only; personal catalogs never surface them.
-        persist_catalog = [item for item in persist_catalog if "embeddings" not in item.caps]
+        # System-only capabilities (shared embeddings) never enter personal catalogs.
+        persist_catalog = [
+            item
+            for item in persist_catalog
+            if not any(
+                capability_scope_policy(cap) is TaskScopePolicy.SYSTEM_ONLY for cap in item.caps
+            )
+        ]
 
     def curated_match(item: _PersistedModel) -> str | None:
         return _match_curated(item.external_id, curated)
@@ -545,8 +565,8 @@ def set_default_model(
     task_def = TASKS_BY_NAME.get(task)
     if task_def is None:
         raise ProviderError(f"unknown task '{task}'")
-    if task_def.requires == "embeddings" or task == "embeddings":
-        raise ProviderError("embeddings are system-only and cannot be overridden")
+    if scope == ProviderScope.USER.value and task_def.scope_policy is TaskScopePolicy.SYSTEM_ONLY:
+        raise system_only_task_error(task)
     model_name = model_name.strip()
     if not model_name:
         raise ProviderError("model_name is required")

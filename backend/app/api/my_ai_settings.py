@@ -42,7 +42,8 @@ from ..ai.providers import (
     setup_provider_from_preset,
 )
 from ..ai.resolution import resolve_decision_candidates, resolve_task_models
-from ..core.vocab import DecisionTransport, ProviderScope
+from ..ai.tasks import capability_scope_policy, default_scope_policy
+from ..core.vocab import Capability, DecisionTransport, ProviderScope, TaskScopePolicy
 from ..domain.models import (
     AiModel,
     CourseDefaultTaskAssignment,
@@ -420,10 +421,14 @@ def personal_setup_provider(
             status_code=422,
             detail="local providers are not available for personal AI settings",
         )
-    if body.options is not None and body.options.bind_embeddings:
+    if (
+        body.options is not None
+        and body.options.bind_embeddings
+        and default_scope_policy(Capability.EMBEDDINGS.value) is TaskScopePolicy.SYSTEM_ONLY
+    ):
         raise HTTPException(
             status_code=422,
-            detail="embeddings are system-only and cannot be overridden",
+            detail=f"{Capability.EMBEDDINGS.value} are system-only and cannot be overridden",
         )
     options = (
         SetupOptions(
@@ -654,7 +659,7 @@ def personal_remote_models(
     return [
         RemoteModelOut(external_id=item.external_id, caps=list(item.caps))
         for item in remote
-        if "embeddings" not in item.caps
+        if not any(capability_scope_policy(cap) is TaskScopePolicy.SYSTEM_ONLY for cap in item.caps)
     ]
 
 
@@ -720,10 +725,15 @@ def personal_create_model(
     decision_provider = provider.type == "decision"
     if caps is None:
         caps = ["decision"] if decision_provider else infer_caps(external_id)
-    if "embeddings" in caps:
+    system_caps = [
+        cap for cap in caps if capability_scope_policy(cap) is TaskScopePolicy.SYSTEM_ONLY
+    ]
+    if system_caps:
         raise HTTPException(
             status_code=422,
-            detail="embeddings are system-only and cannot be used for personal models",
+            detail=(
+                f"{', '.join(system_caps)} are system-only and cannot be used for personal models"
+            ),
         )
     if decision_provider or "decision" in caps:
         decision_transport = (
@@ -825,10 +835,16 @@ def personal_update_model(
     if body.enabled is not None:
         model.enabled = body.enabled
     if body.caps is not None:
-        if "embeddings" in body.caps:
+        system_caps = [
+            cap for cap in body.caps if capability_scope_policy(cap) is TaskScopePolicy.SYSTEM_ONLY
+        ]
+        if system_caps:
             raise HTTPException(
                 status_code=422,
-                detail="embeddings are system-only and cannot be used for personal models",
+                detail=(
+                    f"{', '.join(system_caps)} are system-only and cannot be used "
+                    "for personal models"
+                ),
             )
         model.caps = body.caps
     if body.reasoning_effort is not None:
@@ -892,7 +908,7 @@ def personal_list_tasks(
     return [
         _personal_task_out(session, actor, task_def, labels)
         for task_def in TASK_DEFS
-        if task_def.task != "embeddings" and task_def.requires != "embeddings"
+        if task_def.scope_policy is TaskScopePolicy.USER_OVERRIDABLE
     ]
 
 
@@ -905,7 +921,7 @@ def personal_list_task_defaults(
     return [
         _personal_default_out(session, actor, requires, labels)
         for requires in DEFAULT_REQUIRES
-        if requires != "embeddings"
+        if default_scope_policy(requires) is TaskScopePolicy.USER_OVERRIDABLE
     ]
 
 
@@ -916,10 +932,10 @@ def personal_put_task_default(
     actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> PersonalDefaultTaskOut:
-    if requires == "embeddings":
+    if default_scope_policy(requires) is TaskScopePolicy.SYSTEM_ONLY:
         raise HTTPException(
             status_code=422,
-            detail="embeddings are system-only and cannot be overridden",
+            detail=f"'{requires}' is system-only and cannot be overridden",
         )
     for model_id in (body.model_id, body.fallback_model_id):
         if model_id is not None:
@@ -953,10 +969,10 @@ def personal_put_task(
     task_def = TASKS_BY_NAME.get(task)
     if task_def is None:
         raise HTTPException(status_code=422, detail=f"unknown task '{task}'")
-    if task_def.requires == "embeddings" or task == "embeddings":
+    if task_def.scope_policy is TaskScopePolicy.SYSTEM_ONLY:
         raise HTTPException(
             status_code=422,
-            detail="embeddings are system-only and cannot be overridden",
+            detail=f"task '{task}' is system-only and cannot be overridden",
         )
     for model_id in (body.model_id, body.fallback_model_id):
         if model_id is not None:

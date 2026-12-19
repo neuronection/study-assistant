@@ -581,6 +581,7 @@
         "Personal AI settings are keyed by account and shared across its study profiles",
         "Admins manage instance-wide providers, custom/local endpoints, shared embeddings and task budgets",
         "System defaults and task assignments fall back through personal and per-course overrides",
+        "System-only tasks (shared embeddings and the MCP audit ledger) are omitted from personal/course overrides and reject personal/course writes",
         "API keys stay in the OS keyring under owner-scoped references; backups never restore secrets"
       ],
       "links": [

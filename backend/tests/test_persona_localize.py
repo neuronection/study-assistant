@@ -36,6 +36,8 @@ from app.domain.models import (
     InstanceSetting,
     Provider,
     TaskAssignment,
+    User,
+    UserTaskAssignment,
 )
 from app.main import create_app
 from app.services.platform.persona_localize import (
@@ -76,6 +78,7 @@ class LocalizeGateway(LLMGateway):
         self.responses = list(responses or [])
         self.error = error
         self.calls: list[tuple[str, list[Message]]] = []
+        self.owner_calls: list[str | None] = []
         self.text_calls = 0
 
     def resolve(
@@ -102,6 +105,7 @@ class LocalizeGateway(LLMGateway):
         owner_user_id: str | None = None,
     ) -> dict[str, Any] | None:
         del schema, course_id
+        self.owner_calls.append(owner_user_id)
         self.calls.append((task, list(messages)))
         if self.error is not None:
             raise self.error
@@ -603,6 +607,66 @@ def test_persona_visibility_and_admin_route_authz(
         json=_prompt_body(persona_id=mine["id"]),
     )
     assert hidden_admin.status_code == 404
+
+
+def test_user_localize_uses_personal_override_but_admin_route_is_system_only(
+    localize_client: tuple[TestClient, LocalizeGateway],
+) -> None:
+    client, gateway = localize_client
+    _enable_personas(client)
+    _enable_localize(client)
+    gateway.responses = [_valid_output(["fr", "de"]), _valid_output(["fr", "de"])]
+    app = cast(Any, client.app)
+    system_persona = client.post(
+        "/api/v1/admin/personas",
+        json={"name": "System localize scope", "prompt_template": "Hi"},
+    ).json()
+    with app.state.session_factory() as session:
+        admin = session.scalars(select(User).where(User.email == "session@study.local")).one()
+        assignment = session.get(TaskAssignment, PERSONA_LOCALIZE_TASK)
+        assert assignment is not None and assignment.model_id is not None
+        system_model_id = assignment.model_id
+        session.add(
+            UserTaskAssignment(
+                user_id=admin.id,
+                task=PERSONA_LOCALIZE_TASK,
+                model_id=system_model_id,
+                fallback_model_id=None,
+            )
+        )
+        assignment.model_id = None
+        session.commit()
+        admin_id = str(admin.id)
+
+    # With only a personal override, the user route/bootstrap see it (owner
+    # scope) while the admin/system route stays unassigned because system
+    # resolution ignores every personal layer.
+    bootstrap = client.get("/api/v1/personas/bootstrap").json()
+    assert bootstrap["localize_available"] is True
+    user_response = client.post("/api/v1/personas/localize", json=_prompt_body())
+    assert user_response.status_code == 200, user_response.text
+    assert gateway.owner_calls == [admin_id]
+    admin_unassigned = client.post(
+        "/api/v1/admin/personas/localize",
+        json=_prompt_body(persona_id=system_persona["id"]),
+    )
+    assert admin_unassigned.status_code == 409
+    assert admin_unassigned.json()["detail"]["code"] == "localize_unassigned"
+    assert len(gateway.calls) == 1
+
+    # Once a system assignment exists, the admin route resolves with no
+    # owner (system-only) and never the caller's personal override.
+    with app.state.session_factory() as session:
+        assignment = session.get(TaskAssignment, PERSONA_LOCALIZE_TASK)
+        assert assignment is not None
+        assignment.model_id = system_model_id
+        session.commit()
+    admin_response = client.post(
+        "/api/v1/admin/personas/localize",
+        json=_prompt_body(persona_id=system_persona["id"]),
+    )
+    assert admin_response.status_code == 200, admin_response.text
+    assert gateway.owner_calls == [admin_id, None]
 
 
 def test_machine_provenance_roundtrip_review_and_staleness(client: TestClient) -> None:

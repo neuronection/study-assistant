@@ -593,6 +593,9 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   the account-scoped `user_task_assignments` / `user_default_task_assignments`
   tables (composite `(user_id, task|requires)` PKs, `embeddings` check
   forbidden); it also retires and forbids course-level `embeddings` rows.
+  Task scope policy is registry-enforced in `app/ai/tasks.py` (no schema
+  column): `embeddings` and the `mcp_tool_call` audit ledger row are
+  `system_only`, all other tasks and decision slots are `user_overridable`.
   Downgrade drops the personal tables/columns and is lossy for
   user-scoped providers/models/assignments: it explicitly clears surviving
   assignment references, deletes those models, then deletes the provider rows

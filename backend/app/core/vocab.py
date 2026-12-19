@@ -21,6 +21,11 @@ class LanguagePolicy(StrVocab):
     NONE = "none"
 
 
+class TaskScopePolicy(StrVocab):
+    SYSTEM_ONLY = "system_only"
+    USER_OVERRIDABLE = "user_overridable"
+
+
 class JobStatus(StrVocab):
     QUEUED = "queued"
     RUNNING = "running"

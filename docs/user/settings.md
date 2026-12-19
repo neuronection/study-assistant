@@ -78,9 +78,11 @@ only when a task must use a different model than its default. Notes:
 - **OCR** and **notes OCR** require a vision-capable model — the dropdown only
   offers those.
 - **Transcribe** requires a speech-to-text model.
-- **Embeddings** is system-only: the personal Tasks section hides the
-  embeddings task and slot and shows **Shared embeddings are managed in
-  Instance AI Configuration**; without an instance embeddings model, search
+- **System-only tasks** (today shared embeddings and the MCP tool-call audit
+  ledger) cannot be overridden personally or per course: the personal Tasks
+  section hides the embeddings task and slot and shows **Shared embeddings are
+  managed in Instance AI Configuration**; without an instance embeddings model,
+  search
   falls back to keyword-only and still works.
 - Inherited rows say whether the shown model comes from **Instance AI
   Configuration** or your personal settings.

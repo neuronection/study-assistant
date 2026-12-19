@@ -142,9 +142,13 @@ without touching app code.
   `users.id` (shared across the account's profiles; preset-only, no custom/
   local endpoint, no embeddings, no personal budget). System `/api/v1/ai/*`
   administration is admin-only with `AI_CONFIG` step-up and owns shared
-  embeddings plus instance defaults. Model resolution order is system
-  capability default → system task → user capability default → user task →
-  course capability default → course task; embeddings stay system-only.
+  embeddings plus instance defaults. Every task declares a required
+  `scope_policy`: `system_only` tasks (`embeddings`, `mcp_tool_call` ledger)
+  ignore all personal/course layers, stray rows and personal/course surfaces,
+  while `user_overridable` tasks (the other 17 and all decision slots) resolve
+  course override → course default → user task → user default → system task →
+  system default → unassigned. The admin/system persona-localize route passes no
+  owner (system-only) while user localization uses the account override.
   Course requests resolve the owner through `courses.profile_id →
   profiles.user_id`, validate supplied course ids against the bound profile
   (hidden 404) and reject explicit owner/course mismatches. See
