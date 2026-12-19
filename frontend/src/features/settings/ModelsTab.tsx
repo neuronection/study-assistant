@@ -3,6 +3,7 @@ import { Database, Eye, FileText, AudioLines, ListChecks, Volume2, Wrench } from
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Button } from '@/components/ui/button'
 import type { CapabilityDescriptor } from '@/components/ui/capability-chips'
 import {
   ModelRegistry,
@@ -11,12 +12,14 @@ import {
   type ModelRegistryPatch,
 } from '@/components/ui/model-registry'
 import {
+  aiKeys,
   createModel,
   deleteModel,
   listModels,
   listProviders,
   listRemoteModels,
   updateModel,
+  type AiScope,
 } from '@/lib/api'
 import { useConfirm } from '@/lib/use-confirm'
 
@@ -35,11 +38,18 @@ const CAP_ICONS = {
   decision: ListChecks,
 } as const
 
-export function ModelsTab() {
+export function ModelsTab({ scope }: { scope: AiScope }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const providers = useQuery({ queryKey: ['providers'], queryFn: listProviders })
-  const models = useQuery({ queryKey: ['models'], queryFn: listModels })
+  const personal = scope === 'user'
+  const providers = useQuery({
+    queryKey: aiKeys.providers(scope),
+    queryFn: () => listProviders(scope),
+  })
+  const models = useQuery({
+    queryKey: aiKeys.models(scope),
+    queryFn: () => listModels(scope),
+  })
   const [expandedProviderId, setExpandedProviderId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirm, confirmElement] = useConfirm()
@@ -54,31 +64,38 @@ export function ModelsTab() {
 
   const providerId = expandedProviderId
   const remote = useQuery({
-    queryKey: ['remote-models', expandedProviderId],
-    queryFn: () => listRemoteModels(providerId!),
+    queryKey: aiKeys.remoteModels(scope, expandedProviderId ?? ''),
+    queryFn: () => listRemoteModels(providerId!, scope),
     enabled: providerId !== null,
     retry: false,
   })
 
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['models'] })
-    await queryClient.invalidateQueries({ queryKey: ['tasks'] })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.models(scope) })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.tasks(scope) })
+    await queryClient.invalidateQueries({ queryKey: aiKeys.taskDefaults(scope) })
   }
+
+  const normalizeCaps = (caps: string[]) =>
+    personal ? caps.filter((cap) => cap !== 'embeddings') : caps
 
   const handleAdd = async (pid: string, draft: ModelRegistryDraft) => {
     setError(null)
     try {
-      await createModel({
-        provider_id: pid,
-        external_id: draft.externalId,
-        label: draft.label ?? null,
-        caps: draft.caps,
-        enabled: true,
-        reasoning_effort: draft.reasoningEffort || null,
-        temperature: draft.temperature ?? null,
-        max_tokens: draft.maxTokens ?? null,
-        decision_transport: draft.decisionTransport ?? null,
-      })
+      await createModel(
+        {
+          provider_id: pid,
+          external_id: draft.externalId,
+          label: draft.label ?? null,
+          caps: normalizeCaps(draft.caps),
+          enabled: true,
+          reasoning_effort: draft.reasoningEffort || null,
+          temperature: draft.temperature ?? null,
+          max_tokens: draft.maxTokens ?? null,
+          decision_transport: draft.decisionTransport ?? null,
+        },
+        scope
+      )
       await refresh()
     } catch (err) {
       setError((err as Error).message)
@@ -92,14 +109,17 @@ export function ModelsTab() {
       for (let offset = 0; offset < drafts.length; offset += BATCH) {
         await Promise.all(
           drafts.slice(offset, offset + BATCH).map((draft) =>
-            createModel({
-              provider_id: pid,
-              external_id: draft.externalId,
-              caps: draft.caps,
-              enabled: true,
-              temperature: draft.temperature ?? null,
-              max_tokens: draft.maxTokens ?? null,
-            })
+            createModel(
+              {
+                provider_id: pid,
+                external_id: draft.externalId,
+                caps: normalizeCaps(draft.caps),
+                enabled: true,
+                temperature: draft.temperature ?? null,
+                max_tokens: draft.maxTokens ?? null,
+              },
+              scope
+            )
           )
         )
       }
@@ -112,18 +132,22 @@ export function ModelsTab() {
   const handleUpdate = async (model: ModelRegistryModel, patch: ModelRegistryPatch) => {
     setError(null)
     try {
-      await updateModel(model.id, {
-        ...(patch.label !== undefined ? { label: patch.label } : {}),
-        ...(patch.caps !== undefined ? { caps: patch.caps } : {}),
-        ...(patch.reasoningEffort !== undefined
-          ? { reasoning_effort: patch.reasoningEffort || null }
-          : {}),
-        ...(patch.temperature !== undefined ? { temperature: patch.temperature } : {}),
-        ...(patch.maxTokens !== undefined ? { max_tokens: patch.maxTokens } : {}),
-        ...(patch.decisionTransport !== undefined
-          ? { decision_transport: patch.decisionTransport || null }
-          : {}),
-      })
+      await updateModel(
+        model.id,
+        {
+          ...(patch.label !== undefined ? { label: patch.label } : {}),
+          ...(patch.caps !== undefined ? { caps: normalizeCaps(patch.caps) } : {}),
+          ...(patch.reasoningEffort !== undefined
+            ? { reasoning_effort: patch.reasoningEffort || null }
+            : {}),
+          ...(patch.temperature !== undefined ? { temperature: patch.temperature } : {}),
+          ...(patch.maxTokens !== undefined ? { max_tokens: patch.maxTokens } : {}),
+          ...(patch.decisionTransport !== undefined
+            ? { decision_transport: patch.decisionTransport || null }
+            : {}),
+        },
+        scope
+      )
       await refresh()
     } catch (err) {
       setError((err as Error).message)
@@ -143,14 +167,16 @@ export function ModelsTab() {
     }
     setError(null)
     try {
-      await deleteModel(model.id)
+      await deleteModel(model.id, scope)
       await refresh()
     } catch (err) {
       setError((err as Error).message)
     }
   }
 
-  const capDescriptors: CapabilityDescriptor[] = MODEL_CAPS.map((cap) => ({
+  const availableCaps = MODEL_CAPS.filter((cap) => !personal || cap !== 'embeddings')
+  const standaloneCaps = STANDALONE_CAPS.filter((cap) => !personal || cap !== 'embeddings')
+  const capDescriptors: CapabilityDescriptor[] = availableCaps.map((cap) => ({
     value: cap,
     label: t(`settings.caps.${cap}`),
     icon: CAP_ICONS[cap],
@@ -177,7 +203,32 @@ export function ModelsTab() {
 
   return (
     <div className="space-y-4">
-      <p className="text-muted-foreground text-sm">{t('settings.modelsHint')}</p>
+      <p className="text-muted-foreground text-sm">
+        {personal ? t('settings.personalModelsHint') : t('settings.instanceModelsHint')}
+      </p>
+      {providers.isLoading || models.isLoading ? (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t('settings.loadingModels')}
+        </p>
+      ) : null}
+      {providers.isError || models.isError ? (
+        <div
+          role="alert"
+          className="border-danger/40 bg-danger/10 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs"
+        >
+          <span className="text-danger">{t('settings.modelsLoadError')}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void providers.refetch()
+              void models.refetch()
+            }}
+          >
+            {t('settings.retry')}
+          </Button>
+        </div>
+      ) : null}
       <ModelRegistry
         providers={registryProviders}
         models={registryModels}
@@ -186,7 +237,7 @@ export function ModelsTab() {
         onExpandedProviderChange={setExpandedProviderId}
         remoteModels={remote.data?.map((remoteModel) => ({
           id: remoteModel.external_id,
-          caps: remoteModel.caps,
+          caps: remoteModel.caps.filter((cap) => !personal || cap !== 'embeddings'),
         }))}
         remoteState={
           remote.fetchStatus === 'fetching'
@@ -213,7 +264,7 @@ export function ModelsTab() {
         missingLabel={t('settings.missing')}
         capsLabel={t('settings.modelCaps')}
         capsHint={t('settings.modelCapsHint')}
-        standaloneCaps={[...STANDALONE_CAPS]}
+        standaloneCaps={[...standaloneCaps]}
         standaloneLabel={t('settings.modelCapsStandalone')}
         capImplications={{ vision: ['text'], tools: ['text'] }}
         defaultCaps={(provider) =>
@@ -226,7 +277,7 @@ export function ModelsTab() {
           text: t('settings.modelKindText'),
           stt: t('settings.modelKindStt'),
           tts: t('settings.modelKindTts'),
-          embeddings: t('settings.modelKindEmbeddings'),
+          ...(personal ? {} : { embeddings: t('settings.modelKindEmbeddings') }),
           decision: t('settings.modelKindDecision'),
         }}
         decisionTransport="systemone"

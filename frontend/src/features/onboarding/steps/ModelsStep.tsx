@@ -3,21 +3,24 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
-import { listModels, updateModel } from '@/lib/api'
+import { aiKeys, listModels, updateModel } from '@/lib/api'
 
 import { cn } from '@/lib/utils'
 
 export function ModelsStep() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const models = useQuery({ queryKey: ['models'], queryFn: listModels })
+  const models = useQuery({
+    queryKey: aiKeys.models('user'),
+    queryFn: () => listModels('user'),
+  })
   const [error, setError] = useState<string | null>(null)
 
   const toggle = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
-      updateModel(id, { enabled }),
+      updateModel(id, { enabled }, 'user'),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['models'] })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.models('user') })
       await queryClient.invalidateQueries({ queryKey: ['onboarding-state'] })
     },
     onError: (err: Error) => setError(err.message),

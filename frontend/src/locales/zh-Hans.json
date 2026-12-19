@@ -615,7 +615,9 @@
     "doneYes": "已设置",
     "doneNotYet": "尚未设置",
     "openCourse": "打开 {{course}}",
-    "goHome": "前往今日"
+    "goHome": "前往今日",
+    "systemAiAvailable": "此实例已配置实例 AI。您可以直接使用，也可以连接自己的提供商为您的账户覆盖——每一步都是可选的。",
+    "adminAiLink": "管理实例 AI 配置"
   },
   "assignToNode": {
     "folderCount_other": "{{count}} 个文件夹，其中的所有内容都会加入该节点",
@@ -1485,7 +1487,8 @@
       "personas": "人格",
       "diagnostics": "诊断",
       "storage": "存储",
-      "mcp-server": "已连接的客户端"
+      "mcp-server": "已连接的客户端",
+      "ai-admin": "实例 AI"
     },
     "nav": {
       "generalDesc": "语言、提醒和应用运行方式",
@@ -1495,7 +1498,8 @@
       "personas-adminDesc": "实例人格与默认设置",
       "dataDesc": "备份、导出和回收站",
       "usersDesc": "用户管理",
-      "developerDesc": "诊断和开发者工具"
+      "developerDesc": "诊断和开发者工具",
+      "ai-adminDesc": "实例级 AI 提供商、模型与默认值"
     },
     "title": "设置",
     "aiSectionsAria": "AI 分区",
@@ -1821,7 +1825,7 @@
     "addModelTitle": "向 {{provider}} 添加模型",
     "addModelHint": "展开提供商条目可查看实时模型目录，也可在草稿面板中修正推测的模型能力，或手动添加模型 ID。",
     "searchModels": "搜索模型……",
-    "loadingModels": "正在从提供商获取模型列表……",
+    "loadingModels": "正在加载模型…",
     "deleteModel": "删除模型",
     "confirmDeleteModel": "要移除此模型吗？已分配给该模型的任务将取消分配。",
     "readd": "重新添加",
@@ -2016,7 +2020,8 @@
       "assignModelsTitle": "分配模型",
       "assignModelsHint": "尚未设置默认模型。请至少选择一个聊天模型，也可以先添加模型，稍后再完成设置。",
       "openModels": "前往模型页面",
-      "advancedHandoff": "如需为某项任务单独指定模型，请前往该任务页面的“高级”部分。"
+      "advancedHandoff": "如需为某项任务单独指定模型，请前往该任务页面的“高级”部分。",
+      "personalModalHint": "选择一个提供商预设并粘贴 API 密钥。个人设置只会创建您自己的提供商；自定义和本地提供商属于实例 AI 配置。"
     },
     "account": {
       "title": "账户",
@@ -2981,7 +2986,30 @@
         "genericBody": "服务器返回了错误。请重试；如果持续失败，请提供请求 ID。"
       },
       "open": "打开已连接的客户端"
-    }
+    },
+    "aiAdminSectionsAria": "实例 AI 分区",
+    "aiPersonalScopeNote": "这些设置适用于您的账户及所有学习档案。未设置个人覆盖的任务将使用实例配置。",
+    "aiAdminScopeNote": "面向所有账户的实例级 AI 默认值。未设置个人覆盖的账户使用这些设置；共享嵌入始终在此管理。",
+    "openInstanceAi": "打开实例 AI 配置",
+    "openPersonalAi": "打开您的个人 AI 设置",
+    "personalProvidersHint": "为您的账户连接 AI 提供商——其模型与任务覆盖会应用于您的所有档案。",
+    "instanceProvidersHint": "连接实例级 AI 提供商——API 密钥保存在系统钥匙串中，绝不存入数据库。",
+    "noPersonalProviders": "还没有个人提供商——添加一个即可为您的账户覆盖实例 AI。",
+    "personalModelsHint": "您账户下各提供商的模型——展开提供商以浏览其实时目录。只列出您自己的模型；嵌入由实例统一管理。",
+    "instanceModelsHint": "实例级各提供商模型——展开提供商以浏览其实时目录。所有未设置个人覆盖的账户都会使用它们。",
+    "personalTasksHint": "按能力选择您的个人默认模型，或覆盖单个任务。空行会继承实例默认值；嵌入遵循实例配置。",
+    "personalEmbeddingsNote": "共享嵌入在实例 AI 配置中管理。",
+    "inheritedFromInstance": "继承自实例 AI 配置——使用 {{label}}",
+    "inheritedFromYourPersonal": "继承自您的个人设置——使用 {{label}}",
+    "personalDefaultUnassigned": "未分配——没有个人或实例默认值",
+    "personalTaskUnassigned": "未分配——没有个人或实例模型",
+    "instanceProviderName": "实例 AI",
+    "editPersonalProviderHint": "重命名此提供商、切换启用状态或替换其 API 密钥。端点由预设固定。",
+    "loadingProviders": "正在加载提供商…",
+    "providersLoadError": "无法加载提供商。",
+    "modelsLoadError": "无法加载模型。",
+    "loadingTasks": "正在加载任务分配…",
+    "tasksLoadError": "无法加载任务分配。"
   },
   "sources": {
     "materialCount_other": "{{count}} 个文件",
@@ -3954,7 +3982,11 @@
     "tasksHint": "您可以为本课程中的每项任务指定自定义模型。若未在此处为任务指定模型，则使用上方的课程默认模型；若课程也未设置，则沿用全局设置。",
     "courseDefaultsHint": "为每项能力设置课程级默认模型。本课程中未指定模型的任务都会使用该模型，优先级高于全局默认模型和全局任务级设置。",
     "modelAria": "{{task}} 的课程模型",
-    "fallbackAria": "{{task}} 的课程备用模型"
+    "fallbackAria": "{{task}} 的课程备用模型",
+    "inheritedPersonal": "继承自您的个人 AI 配置——使用 {{label}}",
+    "inheritedInstance": "继承自实例 AI 配置——使用 {{label}}",
+    "redactedModel": "所有者的个人模型（已隐藏）",
+    "redactedModelHint": "此课程使用所有者的个人模型；其名称对其他管理员隐藏。"
   },
   "blocks": {
     "unsupported": "不支持的内容块",

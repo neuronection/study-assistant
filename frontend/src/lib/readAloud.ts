@@ -153,11 +153,24 @@ export function useReadAloud(markdown: string): ReadAloudState {
   useEffect(() => {
     let cancelled = false
     void import('@/lib/api/settings').then(({ listTaskDefaults }) =>
-      listTaskDefaults()
+      listTaskDefaults('user')
         .then((defaults) => {
           if (!cancelled) {
             setProviderReady(
-              defaults.some((entry) => entry.requires === 'tts' && entry.model_id != null)
+              defaults.some((entry) => {
+                if (entry.requires !== 'tts') return false
+                const personal = entry as {
+                  effective_model_id?: string | null
+                  effective_model_label?: string | null
+                  inherited_model_label?: string | null
+                }
+                return (
+                  entry.model_id != null ||
+                  personal.effective_model_id != null ||
+                  personal.effective_model_label != null ||
+                  personal.inherited_model_label != null
+                )
+              })
             )
           }
         })

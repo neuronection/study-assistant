@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AudioLines,
-  Database,
   Eye,
   FileText,
   Volume2,
@@ -15,14 +14,19 @@ import {
   TaskAssignmentPicker,
   type TaskAssignmentSection,
 } from '@/components/ui/task-assignment-picker'
-import { assignTaskDefault, listModels, listProviders, listTaskDefaults } from '@/lib/api'
+import {
+  aiKeys,
+  assignTaskDefault,
+  listModels,
+  listProviders,
+  listTaskDefaults,
+} from '@/lib/api'
 
-const CAP_ORDER = ['text', 'vision', 'embeddings', 'stt', 'tts'] as const
+const CAP_ORDER = ['text', 'vision', 'stt', 'tts'] as const
 const DEFAULT_PREFIX = 'default:'
 const CAP_ICONS: Record<(typeof CAP_ORDER)[number], LucideIcon> = {
   text: FileText,
   vision: Eye,
-  embeddings: Database,
   stt: AudioLines,
   tts: Volume2,
 }
@@ -30,9 +34,18 @@ const CAP_ICONS: Record<(typeof CAP_ORDER)[number], LucideIcon> = {
 export function DefaultsStep() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const defaults = useQuery({ queryKey: ['task-defaults'], queryFn: listTaskDefaults })
-  const models = useQuery({ queryKey: ['models'], queryFn: listModels })
-  const providers = useQuery({ queryKey: ['providers'], queryFn: listProviders })
+  const defaults = useQuery({
+    queryKey: aiKeys.taskDefaults('user'),
+    queryFn: () => listTaskDefaults('user'),
+  })
+  const models = useQuery({
+    queryKey: aiKeys.models('user'),
+    queryFn: () => listModels('user'),
+  })
+  const providers = useQuery({
+    queryKey: aiKeys.providers('user'),
+    queryFn: () => listProviders('user'),
+  })
   const [error, setError] = useState<string | null>(null)
   const autoAssigned = useRef(new Set<string>())
 
@@ -76,10 +89,10 @@ export function DefaultsStep() {
       requires: string
       modelId: string | null
       fallbackModelId: string | null
-    }) => assignTaskDefault(requires, modelId, fallbackModelId),
+    }) => assignTaskDefault(requires, modelId, fallbackModelId, 'user'),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['task-defaults'] })
-      await queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.taskDefaults('user') })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.tasks('user') })
       await queryClient.invalidateQueries({ queryKey: ['onboarding-state'] })
     },
     onError: (err: Error) => setError(err.message),

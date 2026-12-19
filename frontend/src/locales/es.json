@@ -1514,7 +1514,11 @@
     "languageLabel": "Idioma del contenido",
     "languageInherit": "Usar el idioma de mi perfil ({{language}})",
     "languageAuto": "Automático (según el material)",
-    "languageHint": "Los cuestionarios, ejercicios, tarjetas de estudio, apuntes y resúmenes de este curso se generan en este idioma."
+    "languageHint": "Los cuestionarios, ejercicios, tarjetas de estudio, apuntes y resúmenes de este curso se generan en este idioma.",
+    "inheritedPersonal": "Heredado de tu configuración personal de IA — usando {{label}}",
+    "inheritedInstance": "Heredado de la configuración de IA de instancia — usando {{label}}",
+    "redactedModel": "Modelo personal del propietario (oculto)",
+    "redactedModelHint": "Este curso usa el modelo personal del propietario; su nombre está oculto para otros administradores."
   },
   "settings": {
     "title": "Configuración",
@@ -1540,7 +1544,8 @@
       "personas": "Personas",
       "diagnostics": "Diagnóstico",
       "storage": "Almacenamiento",
-      "mcp-server": "Clientes conectados"
+      "mcp-server": "Clientes conectados",
+      "ai-admin": "IA de instancia"
     },
     "nav": {
       "generalDesc": "Idioma, recordatorios y comportamiento de la aplicación",
@@ -1550,7 +1555,8 @@
       "personas-adminDesc": "Personas de la instancia y predeterminadas",
       "dataDesc": "Copia de seguridad, exportación y papelera",
       "usersDesc": "Gestión de usuarios",
-      "developerDesc": "Diagnóstico y herramientas para desarrolladores"
+      "developerDesc": "Diagnóstico y herramientas para desarrolladores",
+      "ai-adminDesc": "Proveedores, modelos y valores predeterminados de IA de toda la instancia"
     },
     "aiSectionsAria": "Secciones de IA",
     "toolsSectionsAria": "Secciones de herramientas",
@@ -1832,7 +1838,7 @@
     "addModelTitle": "Agregar un modelo a {{provider}}",
     "addModelHint": "Despliegue un proveedor para consultar su catálogo actualizado, corregir las capacidades estimadas en el panel de borrador o agregar manualmente un ID de modelo.",
     "searchModels": "Buscar modelos…",
-    "loadingModels": "Obteniendo la lista de modelos del proveedor…",
+    "loadingModels": "Cargando modelos…",
     "noModelMatches": "Ningún modelo coincide con la búsqueda. Escriba un ID completo para agregarlo manualmente.",
     "modelAdded": "Agregado",
     "addShort": "Agregar",
@@ -2059,7 +2065,8 @@
       "assignModelsTitle": "Asignar modelos",
       "assignModelsHint": "Aún no hay un modelo predeterminado. Elija al menos un modelo de chat o agregue modelos primero. Puede completar la configuración más tarde.",
       "openModels": "Ver modelos",
-      "advancedHandoff": "Los ajustes específicos por tarea están en Avanzado, en la página de la tarea."
+      "advancedHandoff": "Los ajustes específicos por tarea están en Avanzado, en la página de la tarea.",
+      "personalModalHint": "Elige un preset de proveedor y pega su clave API. La configuración personal solo crea tu propio proveedor; los proveedores personalizados y locales pertenecen a la configuración de IA de instancia."
     },
     "account": {
       "title": "Cuenta",
@@ -3047,7 +3054,30 @@
         "genericBody": "El servidor devolvió un error. Inténtalo de nuevo; si sigue fallando, comparte el ID de solicitud."
       },
       "open": "Abrir clientes conectados"
-    }
+    },
+    "aiAdminSectionsAria": "Secciones de IA de instancia",
+    "aiPersonalScopeNote": "Estos ajustes se aplican a tu cuenta en todos tus perfiles de estudio. Las tareas sin una anulación personal usan la configuración de la instancia.",
+    "aiAdminScopeNote": "Valores predeterminados de IA para toda la instancia y todas las cuentas. Las cuentas sin anulación personal usan estos ajustes; los embeddings compartidos siempre se gestionan aquí.",
+    "openInstanceAi": "Abrir configuración de IA de instancia",
+    "openPersonalAi": "Abrir ajustes personales de IA",
+    "personalProvidersHint": "Conecta proveedores de IA para tu cuenta: sus modelos y anulaciones de tareas se aplican en todos tus perfiles.",
+    "instanceProvidersHint": "Conecta proveedores de IA para toda la instancia: las claves API se guardan en el llavero del sistema, nunca en la base de datos.",
+    "noPersonalProviders": "Aún no hay proveedores personales: añade uno para anular la IA de la instancia en tu cuenta.",
+    "personalModelsHint": "Los modelos de tu cuenta por proveedor: despliega un proveedor para explorar su catálogo en vivo. Solo se muestran tus propios modelos; los embeddings los gestiona la instancia.",
+    "instanceModelsHint": "Modelos de toda la instancia por proveedor: despliega un proveedor para explorar su catálogo en vivo. Los usan todas las cuentas sin anulación personal.",
+    "personalTasksHint": "Elige tu modelo predeterminado personal por capacidad o anula una tarea. Las filas vacías heredan los valores predeterminados de la instancia; los embeddings siguen la configuración de la instancia.",
+    "personalEmbeddingsNote": "Los embeddings compartidos se gestionan en la configuración de IA de instancia.",
+    "inheritedFromInstance": "Heredado de la configuración de IA de instancia — usando {{label}}",
+    "inheritedFromYourPersonal": "Heredado de tus ajustes personales — usando {{label}}",
+    "personalDefaultUnassigned": "Sin asignar — no hay valor predeterminado personal ni de instancia",
+    "personalTaskUnassigned": "Sin asignar — no hay modelo personal ni de instancia",
+    "instanceProviderName": "IA de instancia",
+    "editPersonalProviderHint": "Cambia el nombre o el estado del proveedor, o reemplaza su clave API. El endpoint lo fija el preset.",
+    "loadingProviders": "Cargando proveedores…",
+    "providersLoadError": "No se pudieron cargar los proveedores.",
+    "modelsLoadError": "No se pudieron cargar los modelos.",
+    "loadingTasks": "Cargando asignaciones de tareas…",
+    "tasksLoadError": "No se pudieron cargar las asignaciones de tareas."
   },
   "widgets": {
     "numberlineHint": "Haga clic para marcar puntos",
@@ -3440,7 +3470,9 @@
     "openCourse": "Abrir {{course}}",
     "goHome": "Ir a Hoy",
     "enabledCount_many": "{{count}} modelos activados",
-    "uploadedCount_many": "{{count}} archivos añadidos:"
+    "uploadedCount_many": "{{count}} archivos añadidos:",
+    "systemAiAvailable": "La IA de instancia ya está configurada en esta instancia. Puedes usarla tal cual o conectar tu propio proveedor para anularla en tu cuenta: todos los pasos son opcionales.",
+    "adminAiLink": "Gestionar configuración de IA de instancia"
   },
   "profiles": {
     "select": "Perfil de estudio",

@@ -1,5 +1,6 @@
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
+  Bot,
   Database,
   Settings,
   ShieldCheck,
@@ -47,6 +48,7 @@ export const SETTINGS_TABS = [
   'general',
   'account',
   'ai',
+  'ai-admin',
   'tools',
   'personas-admin',
   'data',
@@ -106,6 +108,7 @@ const TAB_ICONS = {
   general: SlidersHorizontal,
   account: UserRound,
   ai: Sparkles,
+  'ai-admin': Bot,
   tools: Wrench,
   'personas-admin': ShieldCheck,
   data: Database,
@@ -117,6 +120,7 @@ const SECTIONS_PER_TAB: Record<Tab, readonly string[]> = {
   general: [],
   account: [],
   ai: AI_TAB_SECTIONS,
+  'ai-admin': AI_TAB_SECTIONS,
   tools: TOOLS_TAB_SECTIONS,
   'personas-admin': [],
   data: [],
@@ -136,16 +140,16 @@ export function SettingsPage() {
     persona?: string
   }
 
-  // Users (identity-auth §12) and AI configuration (plan 88a / ADR-0069
-  // amendment) are instance-admin surfaces: hidden — and unreachable via
-  // `?tab=users` / `?tab=ai` — for everyone else. The developer tab stays
-  // visible, but its storage section follows the same rule.
+  // Users, Instance personas and Instance AI configuration are admin
+  // surfaces: hidden — and unreachable via direct URLs such as
+  // `?tab=users` / `?tab=ai-admin` — for everyone else. The personal `ai`
+  // tab is available to every authenticated account.
   const isAdmin = getCurrentUser()?.is_admin ?? false
   const isDesktop = desktopBridge() !== undefined
   const allowedTabs: Tab[] = isAdmin
     ? [...SETTINGS_TABS]
     : SETTINGS_TABS.filter(
-        (key) => key !== 'users' && key !== 'ai' && key !== 'personas-admin',
+        (key) => key !== 'users' && key !== 'ai-admin' && key !== 'personas-admin',
       )
 
   const redirect = LEGACY_TAB_REDIRECTS[search.tab ?? '']
@@ -235,6 +239,11 @@ export function SettingsPage() {
     label: t(`settings.tabs.${key}`),
   }))
 
+  const sectionsAriaLabel =
+    activeTab === 'ai-admin'
+      ? t('settings.aiAdminSectionsAria')
+      : t(`settings.${activeTab}SectionsAria`)
+
   const personaParam = search.persona
   const personaView =
     personaParam === undefined
@@ -279,19 +288,64 @@ export function SettingsPage() {
           </p>
           {sections.length > 1 ? (
             <SegmentedTabs
-              ariaLabel={t(`settings.${activeTab}SectionsAria`)}
+              ariaLabel={sectionsAriaLabel}
               items={sectionTabs}
               value={activeSection}
               onValueChange={(next) => open(activeTab, next as Section)}
             />
           ) : null}
+          {activeTab === 'ai' ? (
+            <div
+              className="border-border bg-subtle space-y-1 rounded-md border px-3 py-2 text-xs"
+              data-testid="ai-personal-scope-note"
+            >
+              <p>{t('settings.aiPersonalScopeNote')}</p>
+              {isAdmin ? (
+                <Link
+                  to="/settings"
+                  search={{ tab: 'ai-admin' }}
+                  className="text-primary inline-block underline underline-offset-2"
+                >
+                  {t('settings.openInstanceAi')}
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
+          {activeTab === 'ai-admin' ? (
+            <div
+              className="border-border bg-subtle space-y-1 rounded-md border px-3 py-2 text-xs"
+              data-testid="ai-admin-scope-note"
+            >
+              <p>{t('settings.aiAdminScopeNote')}</p>
+              <Link
+                to="/settings"
+                search={{ tab: 'ai' }}
+                className="text-primary inline-block underline underline-offset-2"
+              >
+                {t('settings.openPersonalAi')}
+              </Link>
+            </div>
+          ) : null}
           {activeTab === 'general' ? <GeneralTab /> : null}
           {activeTab === 'account' ? <AccountCard /> : null}
           {activeTab === 'ai' && activeSection === 'providers' ? (
-            <ProvidersTab onNavigate={(section) => open('ai', section)} />
+            <ProvidersTab scope="user" onNavigate={(section) => open('ai', section)} />
           ) : null}
-          {activeTab === 'ai' && activeSection === 'models' ? <ModelsTab /> : null}
-          {activeTab === 'ai' && activeSection === 'tasks' ? <TasksTab /> : null}
+          {activeTab === 'ai' && activeSection === 'models' ? (
+            <ModelsTab scope="user" />
+          ) : null}
+          {activeTab === 'ai' && activeSection === 'tasks' ? (
+            <TasksTab scope="user" />
+          ) : null}
+          {activeTab === 'ai-admin' && activeSection === 'providers' ? (
+            <ProvidersTab scope="system" onNavigate={(section) => open('ai-admin', section)} />
+          ) : null}
+          {activeTab === 'ai-admin' && activeSection === 'models' ? (
+            <ModelsTab scope="system" />
+          ) : null}
+          {activeTab === 'ai-admin' && activeSection === 'tasks' ? (
+            <TasksTab scope="system" />
+          ) : null}
           {activeTab === 'tools' && activeSection === 'web-search' ? (
             <WebSearchSection />
           ) : null}

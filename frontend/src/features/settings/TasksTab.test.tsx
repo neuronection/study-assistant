@@ -17,15 +17,24 @@ vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
   return {
     ...actual,
-    listProviders: () => listProviders(),
-    listModels: () => listModels(),
-    listTasks: () => listTasks(),
-    listTaskDefaults: () => listTaskDefaults(),
-    listPresets: () => listPresets(),
+    listProviders: (...args: unknown[]) => listProviders(...args),
+    listModels: (...args: unknown[]) => listModels(...args),
+    listTasks: (...args: unknown[]) => listTasks(...args),
+    listTaskDefaults: (...args: unknown[]) => listTaskDefaults(...args),
+    listPresets: (...args: unknown[]) => listPresets(...args),
     getCosts: () => getCosts(),
-    assignTask: (task: string, modelId: string | null) => assignTask(task, modelId),
-    assignTaskDefault: (requires: string, modelId: string | null, fallback: number | null) =>
-      assignTaskDefault(requires, modelId, fallback),
+    assignTask: (
+      task: string,
+      modelId: string | null,
+      fallback: string | null,
+      scope: string
+    ) => assignTask(task, modelId, fallback, scope),
+    assignTaskDefault: (
+      requires: string,
+      modelId: string | null,
+      fallback: number | null,
+      scope: string
+    ) => assignTaskDefault(requires, modelId, fallback, scope),
   }
 })
 
@@ -123,11 +132,11 @@ function defaultsFixture(options: {
   return rows
 }
 
-function renderTab() {
+function renderTab(scope: 'system' | 'user' = 'system') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <TasksTab />
+      <TasksTab scope={scope} />
     </QueryClientProvider>
   )
 }
@@ -234,7 +243,12 @@ describe('TasksTab Decision defaults (plan 29 / ADR-0036, uniform section ruling
     fireEvent.click(await screen.findByRole('option', { name: /jev \(latest\)/i }))
 
     await waitFor(() =>
-      expect(assignTaskDefault).toHaveBeenCalledWith('decision:boolean-gate', '10', null)
+      expect(assignTaskDefault).toHaveBeenCalledWith(
+        'decision:boolean-gate',
+        '10',
+        null,
+        'system'
+      )
     )
     expect(assignTask).not.toHaveBeenCalled()
   })
@@ -247,7 +261,7 @@ describe('TasksTab Decision defaults (plan 29 / ADR-0036, uniform section ruling
     fireEvent.click(await screen.findByRole('option', { name: /jev \(latest\)/i }))
 
     await waitFor(() =>
-      expect(assignTaskDefault).toHaveBeenCalledWith('decision', '10', null)
+      expect(assignTaskDefault).toHaveBeenCalledWith('decision', '10', null, 'system')
     )
   })
 
@@ -269,7 +283,12 @@ describe('TasksTab Decision defaults (plan 29 / ADR-0036, uniform section ruling
     )
 
     await waitFor(() =>
-      expect(assignTaskDefault).toHaveBeenCalledWith('decision:boolean-gate', null, null)
+      expect(assignTaskDefault).toHaveBeenCalledWith(
+        'decision:boolean-gate',
+        null,
+        null,
+        'system'
+      )
     )
   })
 
@@ -320,7 +339,141 @@ describe('TasksTab Decision defaults (plan 29 / ADR-0036, uniform section ruling
     )
 
     await waitFor(() =>
-      expect(assignTaskDefault).toHaveBeenCalledWith('decision', '10', null)
+      expect(assignTaskDefault).toHaveBeenCalledWith('decision', '10', null, 'system')
     )
+  })
+})
+
+describe('TasksTab personal scope', () => {
+  test('omits embeddings with the instance explainer and shows inherited/unassigned states', async () => {
+    listProviders.mockResolvedValue([
+      { ...PROVIDERS[0], id: '2', name: 'My OpenAI', type: 'openai_compatible', scope: 'user' },
+    ])
+    listModels.mockImplementation((scope: string) =>
+      Promise.resolve(
+        scope === 'user'
+          ? [
+              {
+                id: '20',
+                provider_id: '2',
+                external_id: 'gpt-4o-mini',
+                label: 'GPT-4o mini',
+                caps: ['text'],
+                enabled: true,
+                missing: false,
+              },
+            ]
+          : [
+              ...MODELS,
+              {
+                id: '30',
+                provider_id: '1',
+                external_id: 'sys-text',
+                label: 'Instance text model',
+                caps: ['text'],
+                enabled: true,
+                missing: false,
+              },
+            ]
+      )
+    )
+    listTasks.mockResolvedValue([
+      {
+        task: 'embeddings',
+        description: 'Chunk embeddings',
+        requires: 'embeddings',
+        model_id: null,
+        fallback_model_id: null,
+        model_label: null,
+        fallback_model_label: null,
+        inherits_default: false,
+        default_model_label: null,
+        scope: 'user',
+        effective_model_label: 'Instance embeddings',
+      },
+      {
+        task: 'chat',
+        description: 'Course chat',
+        requires: 'text',
+        model_id: null,
+        fallback_model_id: null,
+        model_label: null,
+        fallback_model_label: null,
+        inherits_default: false,
+        default_model_label: null,
+        scope: 'user',
+        inherited_model_label: 'Instance text model',
+        effective_model_label: 'Instance text model',
+        resolved_source: 'system_task',
+      },
+      {
+        task: 'quizgen',
+        description: 'Quiz generation',
+        requires: 'text',
+        model_id: null,
+        fallback_model_id: null,
+        model_label: null,
+        fallback_model_label: null,
+        inherits_default: false,
+        default_model_label: null,
+        scope: 'user',
+        resolved_source: null,
+      },
+    ])
+    listTaskDefaults.mockResolvedValue([
+      {
+        requires: 'text',
+        model_id: null,
+        fallback_model_id: null,
+        model_label: null,
+        fallback_model_label: null,
+        scope: 'user',
+        has_override: false,
+        inherited_model_label: 'Instance text model',
+        effective_model_label: 'Instance text model',
+        resolved_source: 'system_default',
+      },
+      {
+        requires: 'vision',
+        model_id: null,
+        fallback_model_id: null,
+        model_label: null,
+        fallback_model_label: null,
+        scope: 'user',
+        has_override: false,
+        resolved_source: null,
+      },
+    ])
+    listPresets.mockResolvedValue({})
+    getCosts.mockResolvedValue({ month: '2026-10', total_micros: 0, per_task: [] })
+
+    renderTab('user')
+
+    expect(
+      await screen.findByText('Shared embeddings are managed in Instance AI Configuration.')
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Chunk embeddings')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('personal-default-inherited-text')).toHaveTextContent(
+      'Inherited from Instance AI Configuration — using Instance text model'
+    )
+    expect(screen.getByTestId('personal-default-unassigned-vision')).toHaveTextContent(
+      'Unassigned — no personal or instance default'
+    )
+    expect(listModels).toHaveBeenCalledWith('user')
+    expect(listModels).toHaveBeenCalledWith('system')
+    expect(getCosts).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('Advanced — per-task overrides'))
+    expect(
+      await screen.findAllByText(/Inherited from Instance AI Configuration — using Instance text model/)
+    ).not.toHaveLength(0)
+    expect(screen.getByTestId('personal-task-unassigned-quizgen')).toHaveTextContent(
+      'Unassigned — no personal or instance model'
+    )
+
+    const picker = screen.getAllByRole('combobox').find((el) => el.textContent?.includes('LLM'))
+    fireEvent.click(picker ?? screen.getAllByRole('combobox')[0])
+    expect(await screen.findByRole('option', { name: 'GPT-4o mini' })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: 'Instance text model' })).toBeInTheDocument()
   })
 })

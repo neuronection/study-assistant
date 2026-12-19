@@ -7,10 +7,13 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { SetupReview, type SetupReviewOptions } from '@/components/ui/setup-review'
 import {
+  aiKeys,
   listPresets,
   listTaskDefaults,
   setupErrorDetail,
   setupProviderPreset,
+  type AiScope,
+  type DefaultTaskView,
   type Provider,
   type ProviderSetupErrorDetail,
 } from '@/lib/api'
@@ -40,13 +43,36 @@ export function guessCaps(externalId: string): string[] {
   return caps
 }
 
-export function ReRunSetupDialog({ provider, onClose }: { provider: Provider; onClose: () => void }) {
+function defaultLabel(entry: DefaultTaskView | undefined): string | null {
+  if (!entry) return null
+  const personal = entry as {
+    effective_model_label?: string | null
+    inherited_model_label?: string | null
+  }
+  return entry.model_label ?? personal.effective_model_label ?? personal.inherited_model_label ?? null
+}
+
+export function ReRunSetupDialog({
+  provider,
+  scope,
+  onClose,
+}: {
+  provider: Provider
+  scope: AiScope
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   useCloseFloatings()
 
-  const presets = useQuery({ queryKey: ['presets'], queryFn: listPresets })
-  const defaults = useQuery({ queryKey: ['task-defaults'], queryFn: listTaskDefaults })
+  const presets = useQuery({
+    queryKey: aiKeys.presets(scope),
+    queryFn: () => listPresets(scope),
+  })
+  const defaults = useQuery({
+    queryKey: aiKeys.taskDefaults(scope),
+    queryFn: () => listTaskDefaults(scope),
+  })
   const presetKey = provider.preset_key ?? ''
   const preset = presets.data?.[presetKey] ?? null
 
@@ -72,7 +98,7 @@ export function ReRunSetupDialog({ provider, onClose }: { provider: Provider; on
   const decisionDeclared = (preset?.decision_models?.length ?? 0) > 0
   const bindDecision = decisionDeclared && options.bindDecision
   const nowLabel = (requires: string) => {
-    const label = defaultByCap.get(requires)?.model_label
+    const label = defaultLabel(defaultByCap.get(requires))
     return t('settings.setup.review.now', { model: label ?? t('settings.setup.review.unset') })
   }
 
@@ -119,24 +145,33 @@ export function ReRunSetupDialog({ provider, onClose }: { provider: Provider; on
 
   const buildPayload = () => ({
     api_key: null,
-    options: {
-      curated_ids: preset?.curated_models ? options.curatedIds : undefined,
-      bind_chat: options.bindChat,
-      bind_vision: options.bindVision,
-      bind_stt: options.bindStt,
-      bind_embeddings: true,
-      bind_decision: bindDecision,
-    },
+    options:
+      scope === 'system'
+        ? {
+            curated_ids: preset?.curated_models ? options.curatedIds : undefined,
+            bind_chat: options.bindChat,
+            bind_vision: options.bindVision,
+            bind_stt: options.bindStt,
+            bind_embeddings: true,
+            bind_decision: bindDecision,
+          }
+        : {
+            curated_ids: preset?.curated_models ? options.curatedIds : undefined,
+            bind_chat: options.bindChat,
+            bind_vision: options.bindVision,
+            bind_stt: options.bindStt,
+            bind_decision: bindDecision,
+          },
   })
 
   const apply = useMutation({
     mutationFn: (payload: ReturnType<typeof buildPayload>) =>
-      setupProviderPreset(presetKey, payload),
+      setupProviderPreset(presetKey, payload, scope),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['providers'] })
-      await queryClient.invalidateQueries({ queryKey: ['models'] })
-      await queryClient.invalidateQueries({ queryKey: ['tasks'] })
-      await queryClient.invalidateQueries({ queryKey: ['task-defaults'] })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.providers(scope) })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.models(scope) })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.tasks(scope) })
+      await queryClient.invalidateQueries({ queryKey: aiKeys.taskDefaults(scope) })
       onClose()
     },
     onError: (err: { detail?: unknown; message?: string }) => {

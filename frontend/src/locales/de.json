@@ -1445,7 +1445,11 @@
     "languageLabel": "Sprache der Inhalte",
     "languageInherit": "Aus meinem Profil übernehmen ({{language}})",
     "languageAuto": "Automatisch (wie das Lernmaterial)",
-    "languageHint": "Diese Sprache gilt für Quizze, Übungen, Lernkarten, Notizen und Zusammenfassungen in diesem Kurs."
+    "languageHint": "Diese Sprache gilt für Quizze, Übungen, Lernkarten, Notizen und Zusammenfassungen in diesem Kurs.",
+    "inheritedPersonal": "Von deiner persönlichen KI-Konfiguration geerbt — verwendet {{label}}",
+    "inheritedInstance": "Von der Instanz-KI-Konfiguration geerbt — verwendet {{label}}",
+    "redactedModel": "Persönliches Modell des Besitzers (verborgen)",
+    "redactedModelHint": "Dieser Kurs nutzt das persönliche Modell des Besitzers; sein Name ist für andere Administratoren verborgen."
   },
   "settings": {
     "title": "Einstellungen",
@@ -1471,7 +1475,8 @@
       "personas": "Personas",
       "diagnostics": "Diagnose",
       "storage": "Speicher",
-      "mcp-server": "Verbundene Clients"
+      "mcp-server": "Verbundene Clients",
+      "ai-admin": "Instanz-KI"
     },
     "nav": {
       "generalDesc": "Sprache, Erinnerungen & App-Verhalten",
@@ -1481,7 +1486,8 @@
       "personas-adminDesc": "Instanz-Personas & Standards",
       "dataDesc": "Backup, Export & Papierkorb",
       "usersDesc": "Benutzerverwaltung",
-      "developerDesc": "Diagnose & Entwicklerwerkzeuge"
+      "developerDesc": "Diagnose & Entwicklerwerkzeuge",
+      "ai-adminDesc": "Instanzweite KI-Anbieter, Modelle & Standardwerte"
     },
     "aiSectionsAria": "KI-Bereiche",
     "toolsSectionsAria": "Tools-Bereiche",
@@ -1711,7 +1717,7 @@
     "addModelTitle": "Modell zu {{provider}} hinzufügen",
     "addModelHint": "Klappe einen Anbieter auf, um seinen Live-Katalog zu durchsuchen, korrigiere die vermuteten Fähigkeiten im Entwurfsbereich oder füge eine Modell-ID manuell hinzu.",
     "searchModels": "Modelle suchen…",
-    "loadingModels": "Modellliste wird vom Anbieter abgerufen…",
+    "loadingModels": "Modelle werden geladen…",
     "noModelMatches": "Kein Modell passt zu deiner Suche — gib eine vollständige ID ein, um es manuell hinzuzufügen.",
     "modelAdded": "Hinzugefügt",
     "addShort": "Hinzufügen",
@@ -1990,7 +1996,8 @@
       "assignModelsTitle": "Modelle zuweisen",
       "assignModelsHint": "Es ist noch kein Standardmodell festgelegt. Wählen Sie mindestens ein Chat-Modell oder fügen Sie zuerst Modelle hinzu — Sie können dies später abschließen.",
       "openModels": "Modelle öffnen",
-      "advancedHandoff": "Überschreibungen pro Aufgabe finden Sie unter „Erweitert“ auf der Aufgabenseite."
+      "advancedHandoff": "Überschreibungen pro Aufgabe finden Sie unter „Erweitert“ auf der Aufgabenseite.",
+      "personalModalHint": "Wähle ein Anbieter-Preset und füge den API-Schlüssel ein. Die persönliche Einrichtung erstellt nur deinen eigenen Anbieter; benutzerdefinierte und lokale Anbieter gehören in die Instanz-KI-Konfiguration."
     },
     "account": {
       "title": "Account",
@@ -2974,7 +2981,30 @@
         "genericBody": "Der Server hat einen Fehler zurückgegeben. Versuche es erneut; wenn es weiter fehlschlägt, teile die Anfrage-ID."
       },
       "open": "Verbundene Clients öffnen"
-    }
+    },
+    "aiAdminSectionsAria": "Instanz-KI-Bereiche",
+    "aiPersonalScopeNote": "Diese Einstellungen gelten für dein Konto in allen Lernprofilen. Aufgaben ohne persönliche Überschreibung verwenden die Instanzkonfiguration.",
+    "aiAdminScopeNote": "Instanzweite KI-Standardwerte für alle Konten. Konten ohne persönliche Überschreibung verwenden diese Einstellungen; gemeinsame Embeddings werden immer hier verwaltet.",
+    "openInstanceAi": "Instanz-KI-Konfiguration öffnen",
+    "openPersonalAi": "Persönliche KI-Einstellungen öffnen",
+    "personalProvidersHint": "Verbinde KI-Anbieter für dein Konto — ihre Modelle und Aufgaben-Überschreibungen gelten in all deinen Profilen.",
+    "instanceProvidersHint": "Verbinde instanzweite KI-Anbieter — API-Schlüssel liegen im Systemschlüsselbund, nie in der Datenbank.",
+    "noPersonalProviders": "Noch keine persönlichen Anbieter — füge einen hinzu, um die Instanz-KI für dein Konto zu überschreiben.",
+    "personalModelsHint": "Die Modelle deines Kontos pro Anbieter — klappe einen Anbieter auf, um den Live-Katalog zu durchsuchen. Nur deine eigenen Modelle werden angezeigt; Embeddings verwaltet die Instanz.",
+    "instanceModelsHint": "Instanzweite Modelle pro Anbieter — klappe einen Anbieter auf, um den Live-Katalog zu durchsuchen. Sie gelten für jedes Konto ohne persönliche Überschreibung.",
+    "personalTasksHint": "Wähle dein persönliches Standardmodell pro Fähigkeit oder überschreibe eine einzelne Aufgabe. Leere Zeilen erben die Instanz-Standardwerte; Embeddings folgen der Instanzkonfiguration.",
+    "personalEmbeddingsNote": "Gemeinsame Embeddings werden in der Instanz-KI-Konfiguration verwaltet.",
+    "inheritedFromInstance": "Von der Instanz-KI-Konfiguration geerbt — verwendet {{label}}",
+    "inheritedFromYourPersonal": "Von deinen persönlichen Einstellungen geerbt — verwendet {{label}}",
+    "personalDefaultUnassigned": "Nicht zugewiesen — kein persönlicher oder Instanz-Standardwert",
+    "personalTaskUnassigned": "Nicht zugewiesen — kein persönliches oder Instanz-Modell",
+    "instanceProviderName": "Instanz-KI",
+    "editPersonalProviderHint": "Benenne diesen Anbieter um, schalte ihn um oder ersetze seinen API-Schlüssel. Der Endpunkt ist durch das Preset festgelegt.",
+    "loadingProviders": "Anbieter werden geladen…",
+    "providersLoadError": "Anbieter konnten nicht geladen werden.",
+    "modelsLoadError": "Modelle konnten nicht geladen werden.",
+    "loadingTasks": "Aufgabenzuweisungen werden geladen…",
+    "tasksLoadError": "Aufgabenzuweisungen konnten nicht geladen werden."
   },
   "genesis": {
     "title": "Kurs erstellen",
@@ -3397,7 +3427,9 @@
     "doneYes": "eingerichtet",
     "doneNotYet": "noch nicht",
     "openCourse": "{{course}} öffnen",
-    "goHome": "Zur heutigen Übersicht"
+    "goHome": "Zur heutigen Übersicht",
+    "systemAiAvailable": "Instanz-KI ist auf dieser Instanz bereits konfiguriert. Du kannst sie unverändert nutzen oder einen eigenen Anbieter verbinden, um sie für dein Konto zu überschreiben — jeder Schritt ist optional.",
+    "adminAiLink": "Instanz-KI-Konfiguration verwalten"
   },
   "profiles": {
     "select": "Studienprofil",

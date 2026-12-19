@@ -17,7 +17,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...actual,
     listPresets: () => listPresets(),
     listTaskDefaults: () => listTaskDefaults(),
-    setupProviderPreset: (presetKey: string, body: unknown) => setupMutation(presetKey, body),
+    setupProviderPreset: (presetKey: string, body: unknown, scope: string) =>
+      setupMutation(presetKey, body, scope),
   }
 })
 
@@ -92,6 +93,7 @@ const PROVIDER: Provider = {
   masked_key: '••••xv4s',
   status: null,
   created_at: '',
+  scope: 'system',
 }
 
 const TASK_DEFAULTS = [
@@ -102,11 +104,11 @@ const TASK_DEFAULTS = [
   { requires: 'decision', model_id: null, fallback_model_id: null, model_label: null, fallback_model_label: null },
 ]
 
-function renderDialog(provider: Provider = PROVIDER) {
+function renderDialog(provider: Provider = PROVIDER, scope: 'system' | 'user' = 'system') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <ReRunSetupDialog provider={provider} onClose={() => {}} />
+      <ReRunSetupDialog provider={provider} scope={scope} onClose={() => {}} />
     </QueryClientProvider>,
   )
 }
@@ -156,7 +158,7 @@ describe('ReRunSetupDialog', () => {
           bind_embeddings: true,
           bind_decision: false,
         },
-      })
+      }, 'system')
     )
   })
 
@@ -193,7 +195,7 @@ describe('ReRunSetupDialog', () => {
           bind_embeddings: true,
           bind_decision: true,
         },
-      })
+      }, 'system')
     )
   })
 
@@ -233,5 +235,37 @@ describe('ReRunSetupDialog', () => {
     expect(
       screen.getByText('This looks like a openrouter key pasted into the wrong field.')
     ).toBeInTheDocument()
+  })
+})
+
+describe('ReRunSetupDialog personal scope', () => {
+  test('pins scope to user and omits bind_embeddings from re-run payload', async () => {
+    setupMutation.mockResolvedValue({ ok: true })
+    const personal: Provider = { ...PROVIDER, scope: 'user' }
+    renderDialog(personal, 'user')
+    await screen.findByText(/uses the stored key for/i)
+    await screen.findByRole('button', { pressed: true, name: /gemini-3\.8-flash/i })
+    fireEvent.click(screen.getByRole('button', { name: /^apply$/i }))
+
+    await waitFor(() =>
+      expect(setupMutation).toHaveBeenCalledWith(
+        'gemini',
+        {
+          api_key: null,
+          options: {
+            curated_ids: ['gemini-3.8-flash'],
+            bind_chat: true,
+            bind_vision: true,
+            bind_stt: true,
+            bind_decision: false,
+          },
+        },
+        'user'
+      )
+    )
+    const body = setupMutation.mock.calls[0][1] as {
+      options: Record<string, unknown>
+    }
+    expect(body.options).not.toHaveProperty('bind_embeddings')
   })
 })

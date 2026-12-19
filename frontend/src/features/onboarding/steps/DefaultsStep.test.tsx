@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { DefaultsStep } from './DefaultsStep'
@@ -13,11 +13,15 @@ vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
   return {
     ...actual,
-    assignTaskDefault: (requires: string, modelId: string | null, fallback: string | null) =>
-      assignTaskDefault(requires, modelId, fallback),
-    listModels: () => listModels(),
-    listProviders: () => listProviders(),
-    listTaskDefaults: () => listTaskDefaults(),
+    assignTaskDefault: (
+      requires: string,
+      modelId: string | null,
+      fallback: string | null,
+      scope: string
+    ) => assignTaskDefault(requires, modelId, fallback, scope),
+    listModels: (...args: unknown[]) => listModels(...args),
+    listProviders: (...args: unknown[]) => listProviders(...args),
+    listTaskDefaults: (...args: unknown[]) => listTaskDefaults(...args),
   }
 })
 
@@ -84,15 +88,24 @@ describe('DefaultsStep', () => {
     assignTaskDefault.mockResolvedValue({})
   })
 
-  test('auto-assigns every capability with an enabled model', async () => {
+  test('auto-assigns every personal capability with an enabled model, omitting embeddings', async () => {
     renderStep()
 
-    await waitFor(() => expect(assignTaskDefault).toHaveBeenCalledTimes(5))
-    expect(assignTaskDefault).toHaveBeenCalledWith('text', '11', null)
-    expect(assignTaskDefault).toHaveBeenCalledWith('vision', '11', null)
-    expect(assignTaskDefault).toHaveBeenCalledWith('embeddings', '12', null)
-    expect(assignTaskDefault).toHaveBeenCalledWith('stt', '13', null)
-    expect(assignTaskDefault).toHaveBeenCalledWith('tts', '14', null)
+    await waitFor(() => expect(assignTaskDefault).toHaveBeenCalledTimes(4))
+    expect(assignTaskDefault).toHaveBeenCalledWith('text', '11', null, 'user')
+    expect(assignTaskDefault).toHaveBeenCalledWith('vision', '11', null, 'user')
+    expect(assignTaskDefault).toHaveBeenCalledWith('stt', '13', null, 'user')
+    expect(assignTaskDefault).toHaveBeenCalledWith('tts', '14', null, 'user')
+    expect(assignTaskDefault).not.toHaveBeenCalledWith(
+      'embeddings',
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
+    )
+    expect(listModels).toHaveBeenCalledWith('user')
+    expect(listProviders).toHaveBeenCalledWith('user')
+    expect(listTaskDefaults).toHaveBeenCalledWith('user')
+    expect(screen.queryByText('Embeddings')).not.toBeInTheDocument()
   })
 
   test('does not overwrite an existing default', async () => {
@@ -101,7 +114,12 @@ describe('DefaultsStep', () => {
     ])
     renderStep()
 
-    await waitFor(() => expect(assignTaskDefault).toHaveBeenCalledTimes(4))
-    expect(assignTaskDefault).not.toHaveBeenCalledWith('text', '11', null)
+    await waitFor(() => expect(assignTaskDefault).toHaveBeenCalledTimes(3))
+    expect(assignTaskDefault).not.toHaveBeenCalledWith(
+      'text',
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
+    )
   })
 })

@@ -175,7 +175,11 @@ function routeErrors(route: AdminRoute): string[] {
       if (route.ui_route && config.ui_routes?.user !== route.ui_route) {
         errors.push(`${routeKey(route)}: user route is not declared for ${route.resource}`)
       }
-      if (route.permission !== roleFlag.read) {
+      // Owner-implicit personal surfaces (e.g. /me/ai/*) use the
+      // authenticated principal, while user rows that go through a shared
+      // resource keep the declared role_flag read permission.
+      const userPermissions = new Set(['authenticated', roleFlag.read])
+      if (!userPermissions.has(route.permission)) {
         errors.push(
           `${routeKey(route)}: permission ${route.permission} is not the study user read permission ${roleFlag.read ?? 'authenticated'}`,
         )
@@ -274,7 +278,12 @@ describe('study admin surface (plan 88c)', () => {
     const users = manifest.routes.find(
       (route) => route.resource === 'app.users' && route.ui_route,
     )
-    const ai = manifest.routes.find((route) => route.resource === 'ai.tasks' && route.ui_route)
+    const aiAdmin = manifest.routes.find(
+      (route) => route.resource === 'ai.tasks' && route.ui_route === '/settings?tab=ai-admin',
+    )
+    const aiPersonal = manifest.routes.find(
+      (route) => route.resource === 'ai.tasks' && route.ui_route === '/settings?tab=ai',
+    )
     const personasAdmin = manifest.routes.find(
       (route) =>
         route.resource === 'tools.personas' &&
@@ -285,7 +294,18 @@ describe('study admin surface (plan 88c)', () => {
         route.resource === 'tools.personas' && route.ui_route === '/settings?tab=tools',
     )
     expect(users?.ui_route).toBe('/settings?tab=users')
-    expect(ai?.ui_route).toBe('/settings?tab=ai')
+    expect(aiAdmin).toMatchObject({
+      ui_route: '/settings?tab=ai-admin',
+      scope: 'system',
+      permission: 'is_admin',
+      source: 'nav_admin',
+    })
+    expect(aiPersonal).toMatchObject({
+      ui_route: '/settings?tab=ai',
+      scope: 'user',
+      permission: 'authenticated',
+      source: 'nav_user',
+    })
     expect(personasAdmin?.ui_route).toBe('/settings?tab=personas-admin')
     expect(personasPersonal?.ui_route).toBe('/settings?tab=tools')
     // A bare /settings would lose the tab and silently widen the surface.
@@ -355,7 +375,7 @@ describe('study admin surface (plan 88c)', () => {
     const hasReview = (route: AdminRoute) => Boolean(route.manual_review)
     const groups: Array<[string, (route: AdminRoute) => boolean, number]> = [
       ['app.users', (route) => route.resource === 'app.users', 4],
-      ['ai.tasks', (route) => route.resource === 'ai.tasks', 3],
+      ['ai.tasks', (route) => route.resource === 'ai.tasks', 14],
       ['app.storage', (route) => route.resource === 'app.storage', 1],
       ['tools.personas', (route) => route.resource === 'tools.personas', 50],
       ['backup', (route) => hasReview(route) && route.path?.startsWith('/api/v1/backup/') === true, 7],
@@ -419,7 +439,7 @@ describe('study admin surface (plan 88c)', () => {
     for (const [label, matches, expected] of groups) {
       expect(manifest.routes.filter(matches), `${label} admin routes`).toHaveLength(expected)
     }
-    expect(manifest.routes).toHaveLength(177)
+    expect(manifest.routes).toHaveLength(194)
   })
 
   test('the Users auth-mode control is declared as reviewed debt, not dropped', () => {
@@ -432,14 +452,17 @@ describe('study admin surface (plan 88c)', () => {
     expect(authMode?.manual_review?.reason).toContain('auth-mode')
   })
 
-  test('settings nav ships Users and AI as admin tabs and hides both for non-admins', () => {
-    expect([...SETTINGS_TABS]).toEqual(expect.arrayContaining(['users', 'ai', 'personas-admin']))
+  test('settings nav ships personal ai and admin Users/Instance AI/personas tabs, hiding admin tabs from non-admins', () => {
+    expect([...SETTINGS_TABS]).toEqual(
+      expect.arrayContaining(['users', 'ai', 'ai-admin', 'personas-admin']),
+    )
     const sourceText = readFileSync(join(__dirname, 'SettingsPage.tsx'), 'utf8')
     expect(sourceText).toContain(
-      "key !== 'users' && key !== 'ai' && key !== 'personas-admin'",
+      "key !== 'users' && key !== 'ai-admin' && key !== 'personas-admin'",
     )
     expect(sourceText).toContain("activeTab === 'users'")
     expect(sourceText).toContain("activeTab === 'ai'")
+    expect(sourceText).toContain("activeTab === 'ai-admin'")
     expect(sourceText).toContain("activeTab === 'personas-admin'")
     expect(sourceText).toContain('getCurrentUser()?.is_admin')
   })

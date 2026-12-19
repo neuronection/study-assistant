@@ -4,16 +4,28 @@ import type { ProviderSetupErrorDetail } from './hand-types'
 
 type Schemas = components['schemas']
 
+export type AiScope = Schemas['ProviderOut']['scope'] & ('user' | 'system')
+
 export type LocalEngineHit = components['schemas']['LocalEngineHitOut']
 
 export type Provider = Schemas['ProviderOut']
 export type ProviderPreset = Schemas['PresetOut']
 export type ProviderSetupOptions = Schemas['SetupOptionsIn']
+export type PersonalSetupOptions = Omit<
+  Schemas['PersonalSetupOptionsIn'],
+  'bind_embeddings'
+>
+export type ProviderUpdateInput = Schemas['ProviderUpdate']
+export type PersonalProviderUpdateInput = Schemas['PersonalProviderUpdate']
 export type ProviderSetupResult = Schemas['SetupOut']
 export type AiModel = Schemas['ModelOut']
 export type RemoteModelInfo = Schemas['RemoteModelOut']
 export type TaskInfo = Schemas['TaskOut']
+export type PersonalTaskInfo = Schemas['PersonalTaskOut']
+export type TaskView = Schemas['TaskOut'] | Schemas['PersonalTaskOut']
 export type DefaultTaskInfo = Schemas['DefaultTaskOut']
+export type PersonalDefaultTaskInfo = Schemas['PersonalDefaultTaskOut']
+export type DefaultTaskView = Schemas['DefaultTaskOut'] | Schemas['PersonalDefaultTaskOut']
 export type BackupSettingsInfo = Schemas['BackupSettingsInfoOut']
 export type BackupEntryInfo = Schemas['BackupEntryOut']
 export type BackupRecoveryInfo = Schemas['BackupRecoveryInfoOut']
@@ -21,13 +33,30 @@ export type BackupStatus = Schemas['BackupStatusOut']
 export type SkillInfo = Schemas['SkillOut']
 export type SkillVersionInfo = Schemas['VersionOut']
 
-export async function listProviders(): Promise<Provider[]> {
-  const response = await apiFetch('/api/v1/ai/providers')
+export function aiBasePath(scope: AiScope): string {
+  return scope === 'user' ? '/api/v1/me/ai' : '/api/v1/ai'
+}
+
+export const aiKeys = {
+  providers: (scope: AiScope) => ['providers', scope] as const,
+  presets: (scope: AiScope) => ['presets', scope] as const,
+  models: (scope: AiScope) => ['models', scope] as const,
+  tasks: (scope: AiScope) => ['tasks', scope] as const,
+  taskDefaults: (scope: AiScope) => ['task-defaults', scope] as const,
+  remoteModels: (scope: AiScope, providerId: string) =>
+    ['remote-models', scope, providerId] as const,
+  costs: () => ['costs'] as const,
+}
+
+export async function listProviders(scope: AiScope = 'system'): Promise<Provider[]> {
+  const response = await apiFetch(`${aiBasePath(scope)}/providers`)
   return json<Provider[]>(response)
 }
 
-export async function listPresets(): Promise<Record<string, ProviderPreset>> {
-  const response = await apiFetch('/api/v1/ai/providers/presets')
+export async function listPresets(
+  scope: AiScope = 'system'
+): Promise<Record<string, ProviderPreset>> {
+  const response = await apiFetch(`${aiBasePath(scope)}/providers/presets`)
   return json<Record<string, ProviderPreset>>(response)
 }
 
@@ -35,9 +64,14 @@ export type { ProviderSetupErrorDetail } from './hand-types'
 
 export async function setupProviderPreset(
   presetKey: string,
-  body: { api_key?: string | null; name?: string | null; options?: ProviderSetupOptions | null }
+  body: {
+    api_key?: string | null
+    name?: string | null
+    options?: ProviderSetupOptions | PersonalSetupOptions | null
+  },
+  scope: AiScope = 'system'
 ): Promise<ProviderSetupResult> {
-  const response = await apiFetch(`/api/v1/ai/providers/${presetKey}/setup`, {
+  const response = await apiFetch(`${aiBasePath(scope)}/providers/${presetKey}/setup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -47,9 +81,10 @@ export async function setupProviderPreset(
 
 export async function setProviderDefault(
   providerId: string,
-  body: { model_name: string; task?: string }
+  body: { model_name: string; task?: string },
+  scope: AiScope = 'system'
 ): Promise<void> {
-  const response = await apiFetch(`/api/v1/ai/providers/${providerId}/set-default`, {
+  const response = await apiFetch(`${aiBasePath(scope)}/providers/${providerId}/set-default`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -98,23 +133,22 @@ export async function createProvider(body: {
   return json<Provider>(response)
 }
 
-export async function testProvider(id: string): Promise<Provider> {
-  const response = await apiFetch(`/api/v1/ai/providers/${id}/test`, { method: 'POST' })
+export async function testProvider(
+  id: string,
+  scope: AiScope = 'system'
+): Promise<Provider> {
+  const response = await apiFetch(`${aiBasePath(scope)}/providers/${id}/test`, {
+    method: 'POST',
+  })
   return json<Provider>(response)
 }
 
 export async function updateProvider(
   id: string,
-  body: {
-    name?: string
-    base_url?: string | null
-    enabled?: boolean
-    api_key?: string | null
-    is_local?: boolean | null
-    country?: string | null
-  }
+  body: ProviderUpdateInput | PersonalProviderUpdateInput,
+  scope: AiScope = 'system'
 ): Promise<Provider> {
-  const response = await apiFetch(`/api/v1/ai/providers/${id}`, {
+  const response = await apiFetch(`${aiBasePath(scope)}/providers/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -122,40 +156,58 @@ export async function updateProvider(
   return json<Provider>(response)
 }
 
-export async function deleteProvider(id: string): Promise<void> {
-  const response = await apiFetch(`/api/v1/ai/providers/${id}`, { method: 'DELETE' })
+export async function deleteProvider(
+  id: string,
+  scope: AiScope = 'system'
+): Promise<void> {
+  const response = await apiFetch(`${aiBasePath(scope)}/providers/${id}`, {
+    method: 'DELETE',
+  })
   if (!response.ok && response.status !== 204) {
     throw await apiErrorFromResponse(response)
   }
 }
 
-export async function listModels(): Promise<AiModel[]> {
-  const response = await apiFetch('/api/v1/ai/models')
+export async function listModels(scope: AiScope = 'system'): Promise<AiModel[]> {
+  const response = await apiFetch(`${aiBasePath(scope)}/models`)
   return json<AiModel[]>(response)
 }
 
-export async function discoverModels(providerId: string): Promise<AiModel[]> {
-  const response = await apiFetch(`/api/v1/ai/providers/${providerId}/models`, { method: 'POST' })
+export async function discoverModels(
+  providerId: string,
+  scope: AiScope = 'system'
+): Promise<AiModel[]> {
+  const response = await apiFetch(`${aiBasePath(scope)}/providers/${providerId}/models`, {
+    method: 'POST',
+  })
   return json<AiModel[]>(response)
 }
 
-export async function listRemoteModels(providerId: string): Promise<RemoteModelInfo[]> {
-  const response = await apiFetch(`/api/v1/ai/providers/${providerId}/remote-models`)
+export async function listRemoteModels(
+  providerId: string,
+  scope: AiScope = 'system'
+): Promise<RemoteModelInfo[]> {
+  const response = await apiFetch(
+    `${aiBasePath(scope)}/providers/${providerId}/remote-models`
+  )
   return json<RemoteModelInfo[]>(response)
 }
 
-export async function createModel(body: {
-  provider_id: string
-  external_id: string
-  label?: string | null
-  caps?: string[] | null
-  enabled?: boolean
-  reasoning_effort?: string | null
-  temperature?: number | null
-  max_tokens?: number | null
-  decision_transport?: string | null
-}): Promise<AiModel> {
-  const response = await apiFetch('/api/v1/ai/models', {
+export async function createModel(
+  body: {
+    provider_id: string
+    external_id: string
+    label?: string | null
+    caps?: string[] | null
+    enabled?: boolean
+    reasoning_effort?: string | null
+    temperature?: number | null
+    max_tokens?: number | null
+    decision_transport?: string | null
+  },
+  scope: AiScope = 'system'
+): Promise<AiModel> {
+  const response = await apiFetch(`${aiBasePath(scope)}/models`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -173,9 +225,10 @@ export async function updateModel(
     temperature?: number | null
     max_tokens?: number | null
     decision_transport?: string | null
-  }
+  },
+  scope: AiScope = 'system'
 ): Promise<AiModel> {
-  const response = await apiFetch(`/api/v1/ai/models/${id}`, {
+  const response = await apiFetch(`${aiBasePath(scope)}/models/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -183,47 +236,54 @@ export async function updateModel(
   return json<AiModel>(response)
 }
 
-export async function deleteModel(id: string): Promise<void> {
-  const response = await apiFetch(`/api/v1/ai/models/${id}`, { method: 'DELETE' })
+export async function deleteModel(
+  id: string,
+  scope: AiScope = 'system'
+): Promise<void> {
+  const response = await apiFetch(`${aiBasePath(scope)}/models/${id}`, { method: 'DELETE' })
   if (!response.ok && response.status !== 204) {
     throw await apiErrorFromResponse(response)
   }
 }
 
-export async function listTasks(): Promise<TaskInfo[]> {
-  const response = await apiFetch('/api/v1/ai/tasks')
-  return json<TaskInfo[]>(response)
+export async function listTasks(scope: AiScope = 'system'): Promise<TaskView[]> {
+  const response = await apiFetch(`${aiBasePath(scope)}/tasks`)
+  return json<TaskView[]>(response)
 }
 
 export async function assignTask(
   task: string,
   modelId: string | null,
-  fallbackModelId: string | null = null
-): Promise<TaskInfo> {
-  const response = await apiFetch(`/api/v1/ai/tasks/${task}`, {
+  fallbackModelId: string | null = null,
+  scope: AiScope = 'system'
+): Promise<TaskView> {
+  const response = await apiFetch(`${aiBasePath(scope)}/tasks/${task}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model_id: modelId, fallback_model_id: fallbackModelId }),
   })
-  return json<TaskInfo>(response)
+  return json<TaskView>(response)
 }
 
-export async function listTaskDefaults(): Promise<DefaultTaskInfo[]> {
-  const response = await apiFetch('/api/v1/ai/tasks/defaults')
-  return json<DefaultTaskInfo[]>(response)
+export async function listTaskDefaults(
+  scope: AiScope = 'system'
+): Promise<DefaultTaskView[]> {
+  const response = await apiFetch(`${aiBasePath(scope)}/tasks/defaults`)
+  return json<DefaultTaskView[]>(response)
 }
 
 export async function assignTaskDefault(
   requires: string,
   modelId: string | null,
-  fallbackModelId: string | null = null
-): Promise<DefaultTaskInfo> {
-  const response = await apiFetch(`/api/v1/ai/tasks/defaults/${requires}`, {
+  fallbackModelId: string | null = null,
+  scope: AiScope = 'system'
+): Promise<DefaultTaskView> {
+  const response = await apiFetch(`${aiBasePath(scope)}/tasks/defaults/${requires}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model_id: modelId, fallback_model_id: fallbackModelId }),
   })
-  return json<DefaultTaskInfo>(response)
+  return json<DefaultTaskView>(response)
 }
 
 export function backupExportUrl(): string {

@@ -1602,7 +1602,9 @@
     "doneModels": "Modèles activés",
     "doneDefaults": "Modèles par défaut",
     "enabledCount_many": "{{count}} modèles activés",
-    "uploadedCount_many": "{{count}} fichiers ajoutés :"
+    "uploadedCount_many": "{{count}} fichiers ajoutés :",
+    "systemAiAvailable": "L'IA d'instance est déjà configurée sur cette instance. Vous pouvez l'utiliser telle quelle ou connecter votre propre fournisseur pour la remplacer sur votre compte — chaque étape est facultative.",
+    "adminAiLink": "Gérer la configuration IA d'instance"
   },
   "settings": {
     "addAll_one": "Ajouter {{count}} modèle",
@@ -1636,7 +1638,8 @@
       "personas": "Personas",
       "diagnostics": "Diagnostics",
       "storage": "Stockage",
-      "mcp-server": "Clients connectés"
+      "mcp-server": "Clients connectés",
+      "ai-admin": "IA d'instance"
     },
     "nav": {
       "generalDesc": "Langue, rappels et comportement de l’application",
@@ -1646,7 +1649,8 @@
       "personas-adminDesc": "Personas de l'instance et défauts",
       "dataDesc": "Sauvegarde, exportation et corbeille",
       "usersDesc": "Gestion des utilisateurs",
-      "developerDesc": "Diagnostics et outils de développement"
+      "developerDesc": "Diagnostics et outils de développement",
+      "ai-adminDesc": "Fournisseurs, modèles et valeurs par défaut d'IA pour toute l'instance"
     },
     "aiSectionsAria": "Sections IA",
     "toolsSectionsAria": "Sections des outils",
@@ -1928,7 +1932,7 @@
     "addModelTitle": "Ajouter un modèle à {{provider}}",
     "addModelHint": "Développez un fournisseur pour parcourir son catalogue en direct, corrigez les capacités estimées dans le panneau de brouillon ou ajoutez manuellement un identifiant de modèle.",
     "searchModels": "Rechercher des modèles…",
-    "loadingModels": "Récupération de la liste des modèles auprès du fournisseur…",
+    "loadingModels": "Chargement des modèles…",
     "noModelMatches": "Aucun modèle ne correspond à votre recherche — saisissez un identifiant complet pour l’ajouter manuellement.",
     "modelAdded": "Ajouté",
     "addShort": "Ajouter",
@@ -2151,7 +2155,8 @@
       "assignModelsTitle": "Attribuer des modèles",
       "assignModelsHint": "Aucun modèle par défaut n’est encore défini. Choisissez au moins un modèle de chat, ou ajoutez d’abord des modèles. Vous pourrez terminer plus tard.",
       "openModels": "Ouvrir les modèles",
-      "advancedHandoff": "Les paramètres propres à chaque tâche se trouvent dans la section Avancé de sa page."
+      "advancedHandoff": "Les paramètres propres à chaque tâche se trouvent dans la section Avancé de sa page.",
+      "personalModalHint": "Choisissez un preset de fournisseur et collez sa clé API. La configuration personnelle ne crée que votre propre fournisseur ; les fournisseurs personnalisés et locaux relèvent de la configuration IA d'instance."
     },
     "interfaceCourseCardMeta": "Dernière visite sur les fiches de cours",
     "remindersUnsupported": "Cet environnement ne prend pas en charge les notifications du navigateur.",
@@ -3135,7 +3140,30 @@
         "genericBody": "Le serveur a renvoyé une erreur. Réessayez ; si l’échec persiste, partagez l’ID de requête."
       },
       "open": "Ouvrir les clients connectés"
-    }
+    },
+    "aiAdminSectionsAria": "Sections IA d'instance",
+    "aiPersonalScopeNote": "Ces paramètres s'appliquent à votre compte pour tous vos profils d'étude. Les tâches sans remplacement personnel utilisent la configuration de l'instance.",
+    "aiAdminScopeNote": "Valeurs par défaut d'IA pour toute l'instance, pour chaque compte. Les comptes sans remplacement personnel utilisent ces paramètres ; les embeddings partagés sont toujours gérés ici.",
+    "openInstanceAi": "Ouvrir la configuration IA d'instance",
+    "openPersonalAi": "Ouvrir vos paramètres IA personnels",
+    "personalProvidersHint": "Connectez des fournisseurs d'IA pour votre compte — leurs modèles et remplacements de tâches s'appliquent à tous vos profils.",
+    "instanceProvidersHint": "Connectez des fournisseurs d'IA pour toute l'instance — les clés API sont stockées dans le trousseau système, jamais dans la base de données.",
+    "noPersonalProviders": "Aucun fournisseur personnel pour l'instant — ajoutez-en un pour remplacer l'IA d'instance pour votre compte.",
+    "personalModelsHint": "Les modèles de votre compte par fournisseur — dépliez un fournisseur pour parcourir son catalogue en direct. Seuls vos propres modèles sont listés ; les embeddings sont gérés par l'instance.",
+    "instanceModelsHint": "Modèles de toute l'instance par fournisseur — dépliez un fournisseur pour parcourir son catalogue en direct. Ils servent à tous les comptes sans remplacement personnel.",
+    "personalTasksHint": "Choisissez votre modèle par défaut personnel par capacité, ou remplacez une tâche. Les lignes vides héritent des valeurs par défaut de l'instance ; les embeddings suivent la configuration de l'instance.",
+    "personalEmbeddingsNote": "Les embeddings partagés sont gérés dans la configuration IA d'instance.",
+    "inheritedFromInstance": "Hérité de la configuration IA d'instance — utilise {{label}}",
+    "inheritedFromYourPersonal": "Hérité de vos paramètres personnels — utilise {{label}}",
+    "personalDefaultUnassigned": "Non attribué — aucune valeur par défaut personnelle ou d'instance",
+    "personalTaskUnassigned": "Non attribué — aucun modèle personnel ou d'instance",
+    "instanceProviderName": "IA d'instance",
+    "editPersonalProviderHint": "Renommez ce fournisseur, activez-le/désactivez-le ou remplacez sa clé API. Le point de terminaison est fixé par le preset.",
+    "loadingProviders": "Chargement des fournisseurs…",
+    "providersLoadError": "Impossible de charger les fournisseurs.",
+    "modelsLoadError": "Impossible de charger les modèles.",
+    "loadingTasks": "Chargement des affectations de tâches…",
+    "tasksLoadError": "Impossible de charger les affectations de tâches."
   },
   "sources": {
     "materialCount_one": "{{count}} fichier",
@@ -4144,7 +4172,11 @@
     "tasksHint": "Choisissez un modèle personnalisé pour chaque tâche dans ce cours. Sans modèle spécifique, une tâche utilise les modèles par défaut du cours ci-dessus, puis les paramètres généraux.",
     "courseDefaultsHint": "Définissez un modèle par défaut pour chaque fonctionnalité du cours. Les tâches sans modèle spécifique utiliseront ce modèle, qui prime sur le modèle général et les modèles attribués à chaque tâche.",
     "modelAria": "Modèle du cours pour {{task}}",
-    "fallbackAria": "Modèle de secours du cours pour {{task}}"
+    "fallbackAria": "Modèle de secours du cours pour {{task}}",
+    "inheritedPersonal": "Hérité de votre configuration IA personnelle — utilise {{label}}",
+    "inheritedInstance": "Hérité de la configuration IA d'instance — utilise {{label}}",
+    "redactedModel": "Modèle personnel du propriétaire (masqué)",
+    "redactedModelHint": "Ce cours utilise le modèle personnel du propriétaire ; son nom est masqué aux autres administrateurs."
   },
   "blocks": {
     "unsupported": "Bloc non pris en charge",

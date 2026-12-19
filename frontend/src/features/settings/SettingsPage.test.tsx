@@ -10,8 +10,12 @@ import {
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { axe } from 'vitest-axe'
+import * as matchers from 'vitest-axe/matchers'
 
 import { SettingsPage } from './SettingsPage'
+
+expect.extend(matchers)
 
 
 const desktopEnv = vi.hoisted(() => ({ desktop: false }))
@@ -75,11 +79,11 @@ vi.mock('@/lib/api', async (importOriginal) => {
     listMcpClients: () => listMcpClients(),
     getMcpServerDescriptor: () => getMcpServerDescriptor(),
     listMcpClientAudit: (...args: unknown[]) => listMcpClientAudit(...args),
-    listProviders: () => listProviders(),
-    listPresets: () => listPresets(),
-    listModels: () => listModels(),
-    listTasks: () => listTasks(),
-    listTaskDefaults: () => listTaskDefaults(),
+    listProviders: (...args: unknown[]) => listProviders(...args),
+    listPresets: (...args: unknown[]) => listPresets(...args),
+    listModels: (...args: unknown[]) => listModels(...args),
+    listTasks: (...args: unknown[]) => listTasks(...args),
+    listTaskDefaults: (...args: unknown[]) => listTaskDefaults(...args),
     createProvider: (...args: unknown[]) => createProvider(...(args as [object])),
     setupProviderPreset: (...args: unknown[]) =>
       setupProviderPreset(...(args as [string, object])),
@@ -130,8 +134,10 @@ async function renderSettings(initial = '/settings') {
   return result
 }
 
-async function openAiSection(label: string) {
-  fireEvent.click(screen.getByRole('button', { name: /^AI/ }))
+async function openAiSection(label: string, scope: 'user' | 'system' = 'user') {
+  fireEvent.click(
+    screen.getByRole('button', { name: scope === 'system' ? /^Instance AI/ : /^AI/ })
+  )
   fireEvent.click(await screen.findByRole('tab', { name: label }))
 }
 
@@ -140,15 +146,20 @@ const PROVIDER = {
   name: 'Google Gemini',
   type: 'google',
   base_url: 'https://generativelanguage.googleapis.com',
+  preset_key: 'gemini',
   enabled: true,
+  is_local: false,
+  country: null,
   masked_key: '••••1234',
   status: { last_tested_at: '2026-08-18T00:00:00Z', ok: true, error: null, model_count: 43 },
   created_at: '2026-08-18T00:00:00Z',
+  scope: 'user',
 }
 
 describe('SettingsPage', () => {
   beforeEach(() => {
     desktopEnv.desktop = false
+    listPresets.mockResolvedValue({})
     getCurrentUser.mockReturnValue({
       id: 'u-admin',
       email: 'ada@example.com',
@@ -221,7 +232,9 @@ describe('SettingsPage', () => {
     expect(await screen.findByText('Google Gemini')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Actions for Google Gemini' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Test' }))
-    await waitFor(() => expect(testProvider).toHaveBeenCalledWith('1'))
+    await waitFor(() => expect(testProvider).toHaveBeenCalledWith('1', 'user'))
+    expect(listProviders).toHaveBeenCalledWith('user')
+    expect(listModels).toHaveBeenCalledWith('user')
     expect(await screen.findByText('Connected')).toBeInTheDocument()
   })
 
@@ -246,7 +259,7 @@ describe('SettingsPage', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/delete this provider/i)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete provider' }))
-    await waitFor(() => expect(deleteProvider).toHaveBeenCalledWith('1'))
+    await waitFor(() => expect(deleteProvider).toHaveBeenCalledWith('1', 'user'))
   })
 
   test('models tab lists selected (enabled) models with a catalog trigger', async () => {
@@ -307,7 +320,7 @@ describe('SettingsPage', () => {
     ).toHaveTextContent(/select a model/i)
   })
 
-  test('tasks tab nudges on unassigned embeddings and concepts', async () => {
+  test('tasks tab nudges on unassigned embeddings and concepts in instance AI', async () => {
     listProviders.mockResolvedValue([PROVIDER])
     listTaskDefaults.mockResolvedValue([])
     listTasks.mockResolvedValue([
@@ -336,7 +349,7 @@ describe('SettingsPage', () => {
     ])
     listModels.mockResolvedValue([])
     await await renderSettings()
-    await openAiSection('Tasks')
+    await openAiSection('Tasks', 'system')
     expect(
       await screen.findByText(/semantic search is off/i),
     ).toBeInTheDocument()
@@ -381,7 +394,7 @@ describe('SettingsPage', () => {
       },
     ])
     await await renderSettings()
-    await openAiSection('Tasks')
+    await openAiSection('Tasks', 'system')
     expect(await screen.findByText(/default models/i)).toBeInTheDocument()
     expect(screen.getByText(/one default per capability/i)).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'LLM' })).toBeInTheDocument()
@@ -424,7 +437,7 @@ describe('SettingsPage', () => {
     fireEvent.click(trigger)
     const option = await screen.findByRole('option', { name: 'gemini-2.5-flash' })
     fireEvent.click(option)
-    await waitFor(() => expect(assignTask).toHaveBeenCalledWith('quizgen', '11'))
+    await waitFor(() => expect(assignTask).toHaveBeenCalledWith('quizgen', '11', null, 'user'))
   })
 
   test('tasks tab sets a default model per capability', async () => {
@@ -453,17 +466,31 @@ describe('SettingsPage', () => {
     fireEvent.click(textPrimary)
     const option = await screen.findByRole('option', { name: 'gemini-2.5-flash' })
     fireEvent.click(option)
-    await waitFor(() => expect(assignTaskDefault).toHaveBeenCalledWith('text', '11', null))
+    await waitFor(() => expect(assignTaskDefault).toHaveBeenCalledWith('text', '11', null, 'user'))
   })
 
-  test('add provider opens the setup modal with the preset grid', async () => {
+  test('personal add provider opens the preset-only setup modal', async () => {
     listProviders.mockResolvedValue([])
     listPresets.mockResolvedValue(PRESETS)
     await renderSettings('/settings?tab=ai&section=providers')
     fireEvent.click(await screen.findByRole('button', { name: /add provider/i }))
     expect(await screen.findByText('Google Gemini')).toBeInTheDocument()
     expect(screen.getByText('OpenAI')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Custom' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Ollama (local)')).not.toBeInTheDocument()
+    expect(screen.queryByText('Local engines')).not.toBeInTheDocument()
+    expect(listPresets).toHaveBeenCalledWith('user')
+  })
+
+  test('instance add provider keeps the custom and local setup options', async () => {
+    listProviders.mockResolvedValue([])
+    listPresets.mockResolvedValue(PRESETS)
+    await renderSettings('/settings?tab=ai-admin&section=providers')
+    fireEvent.click(await screen.findByRole('button', { name: /add provider/i }))
+    expect(await screen.findByText('Google Gemini')).toBeInTheDocument()
     expect(screen.getByText(/custom/i)).toBeInTheDocument()
+    expect(screen.getByText('Ollama (local)')).toBeInTheDocument()
+    expect(listPresets).toHaveBeenCalledWith('system')
   })
 
   test('add provider: preset tile leads to the guided form with set-up-automatically', async () => {
@@ -489,26 +516,29 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /set up automatically/i }))
     // connect registers only — binds stay off, the review step decides
     await waitFor(() =>
-      expect(setupProviderPreset).toHaveBeenCalledWith('openai', {
-        api_key: 'sk-test',
-        name: null,
-        options: {
-          bind_chat: false,
-          bind_vision: false,
-          bind_stt: false,
-          bind_embeddings: false,
-          bind_decision: false,
+      expect(setupProviderPreset).toHaveBeenCalledWith(
+        'openai',
+        {
+          api_key: 'sk-test',
+          name: null,
+          options: {
+            bind_chat: false,
+            bind_vision: false,
+            bind_stt: false,
+            bind_decision: false,
+          },
         },
-      })
+        'user'
+      )
     )
     expect(await screen.findByText('Default assignments')).toBeInTheDocument()
   })
 
-  test('add provider: custom tile keeps a typed name and requires a base URL', async () => {
+  test('add provider: custom tile keeps a typed name and requires a base URL in instance AI', async () => {
     listProviders.mockResolvedValue([])
     listPresets.mockResolvedValue(PRESETS)
-    createProvider.mockResolvedValue({ ...PROVIDER, name: 'LM Studio' })
-    await renderSettings('/settings?tab=ai&section=providers')
+    createProvider.mockResolvedValue({ ...PROVIDER, name: 'LM Studio', scope: 'system' })
+    await renderSettings('/settings?tab=ai-admin&section=providers')
     fireEvent.click(await screen.findByRole('button', { name: /add provider/i }))
     fireEvent.click(await screen.findByText(/custom/i))
 
@@ -687,13 +717,51 @@ describe('SettingsPage', () => {
     await waitFor(() =>
       expect(updateProvider).toHaveBeenCalledWith(
         '1',
-        expect.not.objectContaining({ api_key: expect.anything() })
+        expect.not.objectContaining({ api_key: expect.anything() }),
+        'user'
       )
     )
     await waitFor(() =>
       expect(updateProvider).toHaveBeenCalledWith(
         '1',
-        expect.objectContaining({ name: 'Gemini main', enabled: true })
+        expect.objectContaining({ name: 'Gemini main', enabled: true }),
+        'user'
+      )
+    )
+    expect(updateProvider).toHaveBeenCalledWith(
+      '1',
+      expect.not.objectContaining({ base_url: expect.anything() }),
+      'user'
+    )
+    expect(screen.queryByLabelText(/base url/i)).not.toBeInTheDocument()
+  })
+
+  test('instance provider edit keeps base URL, hosting and country controls', async () => {
+    updateProvider.mockClear()
+    listProviders.mockResolvedValue([
+      { ...PROVIDER, scope: 'system', type: 'openai_compatible' },
+    ])
+    updateProvider.mockResolvedValue({ ...PROVIDER, scope: 'system' })
+    await renderSettings('/settings?tab=ai-admin&section=providers')
+    const user = userEvent.setup()
+    await user.click(
+      await screen.findByRole('button', { name: 'Actions for Google Gemini' }),
+    )
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+    expect(await screen.findByLabelText(/base url/i)).toBeInTheDocument()
+    expect(screen.getByText('Hosting')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/name/i), {
+      target: { value: 'Instance Gemini' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() =>
+      expect(updateProvider).toHaveBeenCalledWith(
+        '1',
+        expect.objectContaining({
+          name: 'Instance Gemini',
+          base_url: 'https://generativelanguage.googleapis.com',
+        }),
+        'system'
       )
     )
   })
@@ -753,7 +821,8 @@ describe('SettingsPage', () => {
           enabled: true,
           temperature: null,
           max_tokens: null,
-        })
+        }),
+        'user'
       )
     )
   })
@@ -799,6 +868,7 @@ describe('SettingsPage', () => {
           caps: ['decision'],
           decision_transport: 'systemone',
         }),
+        'user'
       ),
     )
   })
@@ -844,7 +914,8 @@ describe('SettingsPage', () => {
           external_id: 'gpt-9-turbo',
           caps: ['text', 'vision'],
           enabled: true,
-        })
+        }),
+        'user'
       )
     )
   })
@@ -867,11 +938,11 @@ describe('SettingsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /delete model gemini-2\.5-flash/i }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete model' }))
-    await waitFor(() => expect(deleteModel).toHaveBeenCalledWith('11'))
+    await waitFor(() => expect(deleteModel).toHaveBeenCalledWith('11', 'user'))
   })
 
   test('models tab bulk-adds pending entries from the modal footer', async () => {
-    listProviders.mockResolvedValue([PROVIDER])
+    listProviders.mockResolvedValue([{ ...PROVIDER, scope: 'system' }])
     listModels.mockResolvedValue([])
     listRemoteModels.mockResolvedValue([
       { external_id: 'gemini-2.5-flash', caps: ['text', 'vision'] },
@@ -881,7 +952,7 @@ describe('SettingsPage', () => {
     createModel.mockResolvedValue({ id: '1' })
     createModel.mockClear()
     await await renderSettings()
-    await openAiSection('Models')
+    await openAiSection('Models', 'system')
     fireEvent.click(await screen.findByRole('button', { name: 'Add model' }))
     const dialog = await screen.findByRole('dialog')
     // step 1 — pick the LLM kind so the add-all footer action appears
@@ -893,11 +964,27 @@ describe('SettingsPage', () => {
 
     await waitFor(() => expect(createModel).toHaveBeenCalledTimes(3))
     expect(createModel).toHaveBeenCalledWith(
-      expect.objectContaining({ external_id: 'gemini-2.5-flash', enabled: true })
+      expect.objectContaining({ external_id: 'gemini-2.5-flash', enabled: true }),
+      'system'
     )
     expect(createModel).toHaveBeenCalledWith(
-      expect.objectContaining({ external_id: 'text-embedding-004', caps: ['embeddings'] })
+      expect.objectContaining({ external_id: 'text-embedding-004', caps: ['embeddings'] }),
+      'system'
     )
+  })
+
+  test('personal models omit the embeddings kind and never send it', async () => {
+    listProviders.mockResolvedValue([PROVIDER])
+    listModels.mockResolvedValue([])
+    listRemoteModels.mockResolvedValue([])
+    createModel.mockResolvedValue({ id: '30' })
+    await await renderSettings()
+    await openAiSection('Models')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add model' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByRole('button', { name: /Embeddings/i })).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: /^LLM/ }))
+    expect(within(dialog).queryByRole('button', { name: 'Embeddings' })).not.toBeInTheDocument()
   })
 
   test('models tab edits label and caps in the draft panel', async () => {
@@ -933,13 +1020,17 @@ describe('SettingsPage', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: /^save$/i }))
     await waitFor(() =>
-      expect(updateModel).toHaveBeenCalledWith('11', {
-        label: 'Flash',
-        caps: ['text', 'tools'],
-        reasoning_effort: null,
-        temperature: null,
-        max_tokens: null,
-      })
+      expect(updateModel).toHaveBeenCalledWith(
+        '11',
+        {
+          label: 'Flash',
+          caps: ['text', 'tools'],
+          reasoning_effort: null,
+          temperature: null,
+          max_tokens: null,
+        },
+        'user'
+      )
     )
   })
 
@@ -967,7 +1058,7 @@ describe('SettingsPage', () => {
     expect(await screen.findByText('ada@example.com')).toBeInTheDocument()
   })
 
-  test('ai tab is hidden and unreachable for non-admins (plan 88a)', async () => {
+  test('personal ai tab is available to non-admins', async () => {
     getCurrentUser.mockReturnValue({
       id: 'u-plain',
       email: 'grace@example.com',
@@ -975,11 +1066,57 @@ describe('SettingsPage', () => {
       is_admin: false,
       is_active: true,
     })
+    listProviders.mockClear()
+    listProviders.mockResolvedValue([PROVIDER])
+    listModels.mockResolvedValue([])
     await renderSettings('/settings?tab=ai&section=providers')
-    expect(screen.queryByRole('button', { name: /^AI/ })).not.toBeInTheDocument()
-    // deep-linking `?tab=ai` falls back to the general tab
+    expect(screen.getByRole('button', { name: /^AI/ })).toBeInTheDocument()
+    expect(await screen.findByText('Google Gemini')).toBeInTheDocument()
+    expect(screen.getByTestId('ai-personal-scope-note')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Instance AI/ })).not.toBeInTheDocument()
+    expect(listProviders).toHaveBeenCalledWith('user')
+  })
+
+  test('instance ai-admin tab is hidden and blocked for non-admins, including direct URLs', async () => {
+    getCurrentUser.mockReturnValue({
+      id: 'u-plain',
+      email: 'grace@example.com',
+      full_name: '',
+      is_admin: false,
+      is_active: true,
+    })
+    listProviders.mockClear()
+    await renderSettings('/settings?tab=ai-admin&section=providers')
+    expect(screen.queryByRole('button', { name: /^Instance AI/ })).not.toBeInTheDocument()
+    // deep-linking `?tab=ai-admin` falls back to the general tab and never mounts the admin surface
     expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
+    expect(screen.queryByTestId('ai-admin-scope-note')).not.toBeInTheDocument()
     expect(screen.queryByText('Google Gemini')).not.toBeInTheDocument()
+    expect(listProviders).not.toHaveBeenCalledWith('system')
+  })
+
+  test('admins see personal vs instance scope notes and distinct cross-links', async () => {
+    listProviders.mockClear()
+    listProviders.mockResolvedValue([PROVIDER])
+    listModels.mockResolvedValue([])
+    const personal = await renderSettings('/settings?tab=ai&section=providers')
+    expect(await screen.findByTestId('ai-personal-scope-note')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open Instance AI configuration' })).toHaveAttribute(
+      'href',
+      '/settings?tab=ai-admin'
+    )
+    expect(listProviders).toHaveBeenCalledWith('user')
+    personal.unmount()
+
+    listProviders.mockClear()
+    await renderSettings('/settings?tab=ai-admin&section=providers')
+    expect(await screen.findByTestId('ai-admin-scope-note')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open your personal AI settings' })).toHaveAttribute(
+      'href',
+      '/settings?tab=ai'
+    )
+    expect(await screen.findByText('Google Gemini')).toBeInTheDocument()
+    expect(listProviders).toHaveBeenCalledWith('system')
   })
 
   test('users tab is hidden and unreachable for non-admins', async () => {
@@ -994,6 +1131,43 @@ describe('SettingsPage', () => {
     expect(screen.queryAllByText('User management')).toHaveLength(0)
     // deep-linking `?tab=users` falls back to the general tab
     expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
+  })
+
+  test('personal providers surfaces a load error with recovery', async () => {
+    getCurrentUser.mockReturnValue({
+      id: 'u-plain',
+      email: 'grace@example.com',
+      full_name: '',
+      is_admin: false,
+      is_active: true,
+    })
+    listProviders.mockClear()
+    listProviders.mockRejectedValueOnce(new Error('network down'))
+    listModels.mockResolvedValue([])
+    await renderSettings('/settings?tab=ai&section=providers')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Could not load providers.')
+    listProviders.mockResolvedValueOnce([])
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(listProviders).toHaveBeenCalledTimes(2))
+  })
+
+  test('personal AI settings tab has no axe violations', async () => {
+    getCurrentUser.mockReturnValue({
+      id: 'u-plain',
+      email: 'grace@example.com',
+      full_name: '',
+      is_admin: false,
+      is_active: true,
+    })
+    listProviders.mockResolvedValue([])
+    listModels.mockResolvedValue([])
+    listTasks.mockResolvedValue([])
+    listTaskDefaults.mockResolvedValue([])
+    const { container } = await renderSettings('/settings?tab=ai&section=providers')
+    const results = await axe(container)
+    const assertion = expect(results) as unknown as { toHaveNoViolations: () => void }
+    assertion.toHaveNoViolations()
   })
 
   test('Connected clients lives under tools and renders one section without the connectors config', async () => {
