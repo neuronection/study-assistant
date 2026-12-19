@@ -36,6 +36,7 @@ audit_events.details :: keep-open bounded non-secret admin display metadata (rol
 step_up_proofs.methods :: keep-open proof method labels (password; never secret material)
 capture_staging.meta :: keep-open capture metadata (client/page_count/note; CaptureMeta)
 study_evidence.locator :: keep-open typed evidence locator payload (EvidenceLocator)
+study_proposals.payload :: keep-open validated proposal content document (StudyProposalPayload; never tokens/credentials)
 source_units.line_starts :: keep-open sorted 0-based UTF-8 byte line-start offsets (SourceLineStarts; bounded line index)
 source_units.enrichment :: keep-open nullable bounded Python symbol outline (SourceUnitEnrichment)
 document_anchors.payload :: keep-open typed anchor payload (AnchorPayload; kind decides required keys)

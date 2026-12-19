@@ -11,6 +11,40 @@ remains the CI-enforced release log.
 **Current phase: public beta** (v0.18.0-rc.4; prepared and tagged locally — published
 stable remains v0.13.0 until the push/CI gate).
 
+**Study MCP proposals with native HITL approval (plan 243 H1A, backend, 2026-12-19):**
+`study_propose_note`, `study_propose_card` and `study_get_proposal` are the only
+new MCP tools; they require the `study.propose` binding scope (H1A pair/exchange
+accepts `study.read` + `study.propose` and still rejects `study.stage`; read-only
+bindings get `forbidden_scope` for propose/get and propose-only bindings cannot
+call read tools). `study_proposals` + `study_proposal_evidence` (migration
+`0053_study_proposals`) persist 7-day pending note/card proposals owned by a
+profile and binding, with closed kind/status/created-via/result/stale vocabularies,
+1–10 owned evidence references with retention snapshots, `(binding_id,
+client_operation_id)` idempotency (same canonical bytes replays, changed bytes
+`operation_conflict`; same operation id on another binding is allowed), and a
+link-table registry entry so orphan-evidence sweeps protect referenced rows.
+Native session-only `/api/v1/proposals` routes (list with filters/cursor/limit,
+detail, approve, reject; explicit session route rule; machine bearer 403,
+anonymous 401, CSRF enforced, hidden 404 for foreign proposals/profiles,
+structured no-store errors) show safe previews, course/node titles, evidence
+links, client origin/status/lifecycle and `/proposals?proposal=<id>`. Approval
+atomically creates the native note or card through the existing create semantics
+and evidence links, never creates `FsrsState`, returns the existing result on
+repeated approval, and marks the proposal stale (409 `proposal_stale`) when
+evidence was deleted or retention changed, the target node/course is invalid, or
+an exact normalized duplicate card exists (`duplicate_card`, no duplicate write);
+reject is idempotent, binding revoke/epoch bump/restore expire pending proposals
+and block approval, and `/notifications` includes pending client proposals. MCP
+results keep the plain-dict H0 shape (`{proposal_id, kind, status, expires_at,
+approval_path}` / `{proposal_id, kind, status, expires_at, result_kind?,
+result_id?}` / `{error: code}`), audit rows store only ids/enums/lengths/digests
+(no title/body/token/content), no approve/write/stage/inference/budget tool or
+remote MCP/OAuth mount exists, and all flags remain unchanged/default-off.
+Tests: `test_study_proposals.py`, `test_proposals_api.py`,
+`test_mcp_proposals.py`, `test_study_proposals_migration.py` and the
+PostgreSQL-gated twin; route extraction, schema inventory, OpenAPI and generated
+frontend types are regenerated.
+
 **Next rounds (planned 2026-10-21; plans live in the family plan index):**
 81 schema baseline & hardening — COMPLETE 2026-10-21 · 82 no-legacy code &
 typed contracts — COMPLETE 2026-10-21 · 83 ledger & docs truth — COMPLETE

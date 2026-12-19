@@ -63,6 +63,8 @@ from ...domain.models import (
     NoteEvidence,
     OperationLedger,
     StudyEvidence,
+    StudyProposal,
+    StudyProposalEvidence,
     utcnow,
 )
 
@@ -225,6 +227,7 @@ EVIDENCE_LINK_TABLES: tuple[EvidenceLinkTable, ...] = (
     EvidenceLinkTable(model=ChatMessageEvidence, owner_column="message_id"),
     EvidenceLinkTable(model=NoteEvidence, owner_column="note_id"),
     EvidenceLinkTable(model=CardEvidence, owner_column="card_id"),
+    EvidenceLinkTable(model=StudyProposalEvidence, owner_column="proposal_id"),
 )
 EVIDENCE_ORPHAN_SWEEP_BATCH_SIZE = 500
 _TRASH_EVIDENCE_SCAN_LIMIT = 10_000
@@ -1979,6 +1982,40 @@ def link_card_evidence(
         )
     if evidences:
         session.flush()
+
+
+def _verify_proposal_owner(session: Session, *, profile_id: str, proposal_id: str) -> StudyProposal:
+    proposal = session.get(StudyProposal, proposal_id)
+    if proposal is None or proposal.profile_id != profile_id:
+        raise EvidenceNotFound("proposal not found")
+    return proposal
+
+
+def link_proposal_evidence(
+    session: Session,
+    *,
+    profile_id: str,
+    proposal_id: str,
+    evidence_ids: list[str],
+) -> list[StudyProposalEvidence]:
+    """Append proposal evidence links with retention snapshots (owner-scoped)."""
+    evidences = load_owned_evidence(session, profile_id=profile_id, evidence_ids=evidence_ids)
+    _verify_proposal_owner(session, profile_id=profile_id, proposal_id=proposal_id)
+    links: list[StudyProposalEvidence] = []
+    for ordinal, evidence in enumerate(evidences):
+        link = StudyProposalEvidence(
+            profile_id=profile_id,
+            proposal_id=proposal_id,
+            evidence_id=evidence.id,
+            ordinal=ordinal,
+            handle=f"e{ordinal}",
+            retention=evidence.retention,
+        )
+        session.add(link)
+        links.append(link)
+    if links:
+        session.flush()
+    return links
 
 
 def _neutralize_marker_sequences(value: str) -> str:

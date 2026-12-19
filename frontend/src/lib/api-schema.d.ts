@@ -6372,6 +6372,74 @@ export interface paths {
         patch: operations["patch_profile_api_v1_profiles__profile_id__patch"];
         trace?: never;
     };
+    "/api/v1/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Proposals */
+        get: operations["list_proposals_api_v1_proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Proposal */
+        get: operations["get_proposal_api_v1_proposals__proposal_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{proposal_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Proposal */
+        post: operations["approve_proposal_api_v1_proposals__proposal_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{proposal_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Proposal */
+        post: operations["reject_proposal_api_v1_proposals__proposal_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers": {
         parameters: {
             query?: never;
@@ -10245,6 +10313,11 @@ export interface components {
             /** Text */
             text?: string | null;
         };
+        /**
+         * EvidenceCreatedVia
+         * @enum {string}
+         */
+        EvidenceCreatedVia: "study_ui" | "desktop" | "external_harness";
         /** EvidenceIdInput */
         EvidenceIdInput: {
             /** Evidence Id */
@@ -11750,6 +11823,12 @@ export interface components {
             /** T3 Perimeter Disclosure */
             t3_perimeter_disclosure: string;
         };
+        /**
+         * McpClientKind
+         * @description Closed client kinds for a local Study MCP binding.
+         * @enum {string}
+         */
+        McpClientKind: "harness" | "desktop" | "cli" | "other";
         /** McpDescriptorOut */
         McpDescriptorOut: {
             /** Command */
@@ -12777,6 +12856,11 @@ export interface components {
             /** Has Provider */
             has_provider: boolean;
         };
+        /**
+         * OperationResultKind
+         * @enum {string}
+         */
+        OperationResultKind: "evidence" | "note" | "card" | "chat_message";
         /** OutlineChapterOut */
         OutlineChapterOut: {
             /** Sections */
@@ -16629,6 +16713,114 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** StudyProposalEvidenceLinkOut */
+        StudyProposalEvidenceLinkOut: {
+            evidence: components["schemas"]["EvidenceOut"];
+            /** Evidence Id */
+            evidence_id: string;
+            /** Handle */
+            handle: string;
+            /** Ordinal */
+            ordinal: number;
+        };
+        /**
+         * StudyProposalKind
+         * @description Closed external-harness proposal kinds (plan 243 H1A).
+         * @enum {string}
+         */
+        StudyProposalKind: "note" | "card";
+        /** StudyProposalListOut */
+        StudyProposalListOut: {
+            /** Items */
+            items: components["schemas"]["StudyProposalOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** StudyProposalOut */
+        StudyProposalOut: {
+            /** Approval Path */
+            approval_path: string;
+            /** Binding Id */
+            binding_id?: string | null;
+            /** Client Id */
+            client_id: string;
+            client_kind: components["schemas"]["McpClientKind"];
+            /** Course Id */
+            course_id: string;
+            /** Course Title */
+            course_title?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_via: components["schemas"]["EvidenceCreatedVia"];
+            /** Decided At */
+            decided_at?: string | null;
+            /** Evidence Links */
+            evidence_links: components["schemas"]["StudyProposalEvidenceLinkOut"][];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            kind: components["schemas"]["StudyProposalKind"];
+            /** Node Id */
+            node_id?: string | null;
+            /** Node Title */
+            node_title?: string | null;
+            preview: components["schemas"]["StudyProposalPreviewOut"];
+            /** Result Id */
+            result_id?: string | null;
+            result_kind?: components["schemas"]["OperationResultKind"] | null;
+            stale_reason?: components["schemas"]["StudyProposalStaleReason"] | null;
+            status: components["schemas"]["StudyProposalStatus"];
+        };
+        /** StudyProposalPreviewOut */
+        StudyProposalPreviewOut: {
+            /** Back Md */
+            back_md?: string | null;
+            /**
+             * Back Truncated
+             * @default false
+             */
+            back_truncated: boolean;
+            /** Body Md */
+            body_md?: string | null;
+            /**
+             * Body Truncated
+             * @default false
+             */
+            body_truncated: boolean;
+            /** Card Kind */
+            card_kind?: string | null;
+            /** Front Md */
+            front_md?: string | null;
+            /**
+             * Front Truncated
+             * @default false
+             */
+            front_truncated: boolean;
+            kind: components["schemas"]["StudyProposalKind"];
+            /** Tags */
+            tags?: string[];
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * StudyProposalStaleReason
+         * @description Closed reasons a proposal left ``pending`` without approval.
+         * @enum {string}
+         */
+        StudyProposalStaleReason: "ttl_expired" | "binding_revoked" | "binding_expired" | "binding_epoch_changed" | "evidence_missing" | "evidence_retention_changed" | "target_invalid" | "duplicate_card";
+        /**
+         * StudyProposalStatus
+         * @description Closed proposal lifecycle statuses.
+         * @enum {string}
+         */
+        StudyProposalStatus: "pending" | "approved" | "rejected" | "expired" | "stale";
         /** StudySessionBeatIn */
         StudySessionBeatIn: {
             /**
@@ -31585,6 +31777,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_proposals_api_v1_proposals_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                kind?: string | null;
+                course_id?: string | null;
+                node_id?: string | null;
+                limit?: string | null;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyProposalListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_proposal_api_v1_proposals__proposal_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_proposal_api_v1_proposals__proposal_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_proposal_api_v1_proposals__proposal_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyProposalOut"];
                 };
             };
             /** @description Validation Error */

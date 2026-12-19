@@ -149,6 +149,9 @@ def test_mcp_server_lists_courses_and_scoped_resources(seeded: dict[str, Any]) -
                 "get_course_plan",
                 "get_course_due",
                 "get_node_context",
+                "study_propose_note",
+                "study_propose_card",
+                "study_get_proposal",
             }
 
             courses = _structured(await session.call_tool("list_courses", {}))["courses"]

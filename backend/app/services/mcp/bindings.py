@@ -34,6 +34,8 @@ from ...core.vocab import (
     McpClientKind,
     McpRevocationKind,
     McpScope,
+    StudyProposalStaleReason,
+    StudyProposalStatus,
 )
 from ...domain.models import (
     AuthSession,
@@ -47,6 +49,7 @@ from ...domain.models import (
     McpReplay,
     McpRevocation,
     Profile,
+    StudyProposal,
     User,
 )
 from ...domain.payloads import McpAuditDetails
@@ -64,7 +67,8 @@ MIN_PAIRING_TTL_SECONDS = 30
 BINDING_TTL_DAYS = 30
 MAX_ALLOWLIST_ITEMS = 100
 MAX_SCOPES = 3
-H0_ENABLED_SCOPES = frozenset({McpScope.READ.value})
+ENABLED_SCOPES = frozenset({McpScope.READ.value, McpScope.PROPOSE.value})
+H0_ENABLED_SCOPES = ENABLED_SCOPES
 CLOSED_SCOPES = frozenset(member.value for member in McpScope)
 _AUDIT_TOOLS = frozenset(STUDY_TOOL_ALLOWLIST) | frozenset(
     {
@@ -125,6 +129,11 @@ class McpForbidden(McpError):
 class McpNotFound(McpError):
     code = "not_found"
     status = 404
+
+
+class McpConflict(McpError):
+    code = "operation_conflict"
+    status = 409
 
 
 @dataclass(frozen=True)
@@ -239,6 +248,34 @@ def _record_revocation(
     )
 
 
+def _expire_pending_proposals(
+    session: Session,
+    *,
+    reason: StudyProposalStaleReason,
+    now: datetime,
+    binding_id: str | None = None,
+    epoch: int | None = None,
+) -> None:
+    statement = update(StudyProposal).where(
+        StudyProposal.status == StudyProposalStatus.PENDING.value
+    )
+    if binding_id is not None:
+        statement = statement.where(StudyProposal.binding_id == binding_id)
+    if epoch is not None:
+        binding_ids = list(session.scalars(select(McpBinding.id).where(McpBinding.epoch == epoch)))
+        if not binding_ids:
+            return
+        statement = statement.where(StudyProposal.binding_id.in_(binding_ids))
+    session.execute(
+        statement.values(
+            status=StudyProposalStatus.EXPIRED.value,
+            stale_reason=reason.value,
+            decided_at=now,
+            updated_at=now,
+        )
+    )
+
+
 def _revoke_all_artifacts(
     session: Session, *, prior_epoch: int, new_epoch: int, reason: str, now: datetime
 ) -> None:
@@ -252,6 +289,11 @@ def _revoke_all_artifacts(
     session.execute(delete(McpPairingCode))
     session.execute(delete(McpReceipt))
     session.execute(delete(McpPayload))
+    _expire_pending_proposals(
+        session,
+        reason=StudyProposalStaleReason.BINDING_EPOCH_CHANGED,
+        now=now,
+    )
     # A restore/epoch bump also ends every restored auth session/refresh
     # family: revoke live families and bump token versions so old session
     # access/refresh tokens cannot be replayed after the swap.
@@ -318,6 +360,7 @@ def ensure_epoch_ready(
                         McpReplay,
                         McpReceipt,
                         McpPayload,
+                        StudyProposal,
                     )
                 )
                 existing_epochs = [
@@ -426,8 +469,8 @@ def _validate_scope_list(scopes: list[str]) -> list[str]:
     for scope in scopes:
         if scope not in CLOSED_SCOPES:
             raise McpInvalidRequest("unknown scope")
-        if scope not in H0_ENABLED_SCOPES:
-            raise McpInvalidRequest("scope is gated in H0")
+        if scope not in ENABLED_SCOPES:
+            raise McpInvalidRequest("scope is not enabled")
         if scope in cleaned:
             raise McpInvalidRequest("duplicate scope")
         cleaned.append(scope)
@@ -501,6 +544,7 @@ def redact_tool_args(tool: str, args: dict[str, Any]) -> McpAuditDetails:
     for key, digest_key in (
         ("node_id", "node_id_sha256"),
         ("course_id", "course_id_sha256"),
+        ("proposal_id", "proposal_id_sha256"),
     ):
         if key in args:
             safe, digest = _safe_ref_or_digest(args.get(key))
@@ -518,8 +562,38 @@ def redact_tool_args(tool: str, args: dict[str, Any]) -> McpAuditDetails:
     if isinstance(query, str):
         details["query_length"] = len(query)
         details["query_sha256"] = sha256_hex(query)
+    if tool in {"study_propose_note", "study_propose_card"}:
+        details["proposal_kind"] = "note" if tool.endswith("_note") else "card"
+    operation_id = args.get("client_operation_id")
+    if isinstance(operation_id, str):
+        details["client_operation_id_sha256"] = sha256_hex(operation_id)
+    if "evidence_ids" in args and isinstance(args.get("evidence_ids"), list):
+        evidence_ids = args.get("evidence_ids") or []
+        details["evidence_count"] = len(evidence_ids)
+        safe_ids = [
+            item[:64] for item in evidence_ids[:MAX_ALLOWLIST_ITEMS] if isinstance(item, str)
+        ]
+        details["evidence_ids_sha256"] = sha256_hex(
+            json.dumps(safe_ids, ensure_ascii=False, separators=(",", ":"))
+        )
+    for field, length_key, digest_key in (
+        ("title", "title_length", "title_sha256"),
+        ("body_md", "body_length", "body_sha256"),
+        ("front_md", "front_length", "front_sha256"),
+        ("back_md", "back_length", "back_sha256"),
+    ):
+        value = args.get(field)
+        if isinstance(value, str):
+            details[length_key] = len(value)  # type: ignore[literal-required]
+            details[digest_key] = sha256_hex(value)  # type: ignore[literal-required]
+    tags = args.get("tags")
+    if isinstance(tags, list):
+        safe_tags = [tag[:60] for tag in tags[:MAX_ALLOWLIST_ITEMS] if isinstance(tag, str)]
+        details["tags_count"] = len(tags)
+        details["tags_sha256"] = sha256_hex(
+            json.dumps(safe_tags, ensure_ascii=False, separators=(",", ":"))
+        )
     # No other argument can enter the audit row (never raw content/args).
-    del tool
     return details
 
 
@@ -805,7 +879,7 @@ def verify_binding_token(
     session: Session,
     token: str,
     *,
-    required_scope: str = McpScope.READ.value,
+    required_scope: str | None = McpScope.READ.value,
     touch: bool = False,
     now: datetime | None = None,
 ) -> ResolvedBinding:
@@ -836,23 +910,26 @@ def verify_binding_token(
         raise McpAuthError("binding revoked")
     if is_revoked(session, McpRevocationKind.TOKEN.value, token_hash):
         raise McpAuthError("binding token revoked")
-    if required_scope not in (binding.scopes or []):
-        raise McpForbidden("forbidden_scope")
-    grant = session.scalars(
-        select(McpGrant)
-        .where(
-            McpGrant.binding_id == binding.id,
-            McpGrant.scope == required_scope,
-        )
-        .limit(1)
-    ).first()
-    if grant is None or grant.revoked_at is not None:
-        raise McpForbidden("forbidden_scope")
-    if grant.profile_id != binding.profile_id:
-        raise McpForbidden("forbidden_profile", code="forbidden_profile")
-    if grant.expires_at is not None and _as_utc(grant.expires_at) <= current:
-        raise McpForbidden("forbidden_scope")
-    courses, nodes = _resolve_allowlists(binding, grant)
+    courses: tuple[str, ...] | None = None
+    nodes: tuple[str, ...] | None = None
+    if required_scope is not None:
+        if required_scope not in (binding.scopes or []):
+            raise McpForbidden("forbidden_scope")
+        grant = session.scalars(
+            select(McpGrant)
+            .where(
+                McpGrant.binding_id == binding.id,
+                McpGrant.scope == required_scope,
+            )
+            .limit(1)
+        ).first()
+        if grant is None or grant.revoked_at is not None:
+            raise McpForbidden("forbidden_scope")
+        if grant.profile_id != binding.profile_id:
+            raise McpForbidden("forbidden_profile", code="forbidden_profile")
+        if grant.expires_at is not None and _as_utc(grant.expires_at) <= current:
+            raise McpForbidden("forbidden_scope")
+        courses, nodes = _resolve_allowlists(binding, grant)
     if touch:
         binding.last_used_at = current
         session.flush()
@@ -1019,6 +1096,12 @@ def revoke_binding(
         .where(McpGrant.binding_id == binding.id, McpGrant.revoked_at.is_(None))
         .values(revoked_at=current)
     )
+    _expire_pending_proposals(
+        session,
+        reason=StudyProposalStaleReason.BINDING_REVOKED,
+        now=current,
+        binding_id=binding.id,
+    )
     if not is_revoked(session, McpRevocationKind.BINDING.value, binding.id):
         _record_revocation(
             session,
@@ -1141,13 +1224,20 @@ def is_revoked(session: Session, kind: str, identifier: str) -> bool:
 def revoke_epoch(
     session: Session, epoch: int, *, reason: str = "revoked", now: datetime | None = None
 ) -> None:
+    current = _now(now)
     _record_revocation(
         session,
         McpRevocationKind.EPOCH,
         str(epoch),
         epoch=epoch,
         reason=reason,
-        now=_now(now),
+        now=current,
+    )
+    _expire_pending_proposals(
+        session,
+        reason=StudyProposalStaleReason.BINDING_EPOCH_CHANGED,
+        now=current,
+        epoch=epoch,
     )
     session.flush()
 
@@ -1204,7 +1294,7 @@ def make_machine_verifier(
             return None
         try:
             with session_factory() as session:
-                binding = verify_binding_token(session, token, required_scope=McpScope.READ.value)
+                binding = verify_binding_token(session, token, required_scope=None)
                 return {
                     "binding_id": binding.binding_id,
                     "user_id": binding.user_id,

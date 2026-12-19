@@ -3211,6 +3211,34 @@
       "source": "router"
     },
     {
+      "method": "GET",
+      "name": "list_proposals_api_v1_proposals_get",
+      "path": "/api/v1/proposals",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "get_proposal_api_v1_proposals__proposal_id__get",
+      "path": "/api/v1/proposals/{proposal_id}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "approve_proposal_api_v1_proposals__proposal_id__approve_post",
+      "path": "/api/v1/proposals/{proposal_id}/approve",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "reject_proposal_api_v1_proposals__proposal_id__reject_post",
+      "path": "/api/v1/proposals/{proposal_id}/reject",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
       "common_resource": "ai.providers",
       "deprecated": true,
       "deprecation_id": "route-study-providers",

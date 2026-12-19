@@ -37,6 +37,7 @@ from ...domain.models import (
 )
 from ..knowledge.tree import TreeService
 from ..platform.metrics import exam_status
+from ..study import proposals as proposal_service
 from ..study.exercise_kinds import CARD_KINDS
 from .bindings import (
     McpError,
@@ -743,10 +744,15 @@ def execute_tool(
         spec = TOOL_SPEC_BY_NAME[tool_name]
         if spec.scope not in binding.scopes:
             raise ResourceError("forbidden_scope")
-        cleaned = _validated_args(tool_name, args)
         binding = recheck_binding_for_use(session, binding, required_scope=spec.scope, now=current)
-        fn = _CALLABLES[tool_name]
-        result = fn(session, profile_id=binding.profile_id, binding=binding, **cleaned)
+        if spec.scope == McpScope.PROPOSE.value:
+            result = proposal_service.execute_mcp_tool(
+                session, binding, tool_name, args, now=current
+            )
+        else:
+            cleaned = _validated_args(tool_name, args)
+            fn = _CALLABLES[tool_name]
+            result = fn(session, profile_id=binding.profile_id, binding=binding, **cleaned)
     except ResourceError as error:
         record_audit(
             session,
@@ -816,10 +822,12 @@ def execute_bound_tool(
     """Verify the binding token, execute one allowlisted tool, audit + commit."""
     with session_factory() as session:
         try:
+            spec = TOOL_SPEC_BY_NAME.get(tool_name)
+            required_scope = spec.scope if spec is not None else None
             binding = verify_binding_token(
                 session,
                 token,
-                required_scope=McpScope.READ.value,
+                required_scope=required_scope,
                 touch=True,
             )
         except McpError as error:

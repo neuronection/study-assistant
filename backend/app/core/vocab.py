@@ -863,3 +863,33 @@ class McpRevocationKind(StrVocab):
     RECEIPT = "receipt"
     PAYLOAD = "payload"
     REPLAY = "replay"
+
+
+class StudyProposalKind(StrVocab):
+    """Closed external-harness proposal kinds (plan 243 H1A)."""
+
+    NOTE = "note"
+    CARD = "card"
+
+
+class StudyProposalStatus(StrVocab):
+    """Closed proposal lifecycle statuses."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    STALE = "stale"
+
+
+class StudyProposalStaleReason(StrVocab):
+    """Closed reasons a proposal left ``pending`` without approval."""
+
+    TTL_EXPIRED = "ttl_expired"
+    BINDING_REVOKED = "binding_revoked"
+    BINDING_EXPIRED = "binding_expired"
+    BINDING_EPOCH_CHANGED = "binding_epoch_changed"
+    EVIDENCE_MISSING = "evidence_missing"
+    EVIDENCE_RETENTION_CHANGED = "evidence_retention_changed"
+    TARGET_INVALID = "target_invalid"
+    DUPLICATE_CARD = "duplicate_card"

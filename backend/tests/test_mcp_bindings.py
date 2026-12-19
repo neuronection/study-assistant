@@ -105,8 +105,8 @@ def test_pair_issues_single_use_hashed_code_and_exchange_returns_hashed_token(
     assert replayed.status_code in {401, 403}
 
 
-def test_pair_bounds_and_h0_scope_gating(client: TestClient) -> None:
-    for scopes in (["study.stage"], ["study.propose"], ["study.read", "study.stage"]):
+def test_pair_bounds_and_h1_scope_gating(client: TestClient) -> None:
+    for scopes in (["study.stage"], ["study.read", "study.stage"]):
         response = client.post(
             "/api/v1/me/mcp-clients/pair",
             json={
@@ -116,6 +116,14 @@ def test_pair_bounds_and_h0_scope_gating(client: TestClient) -> None:
             },
         )
         assert response.status_code in {400, 422}, response.text
+    paired = _pair(client, client_id="propose-harness", scopes=["study.propose"])
+    assert paired["scopes"] == ["study.propose"]
+    paired_both = _pair(
+        client,
+        client_id="read-propose-harness",
+        scopes=["study.read", "study.propose"],
+    )
+    assert paired_both["scopes"] == ["study.read", "study.propose"]
     unknown = client.post(
         "/api/v1/me/mcp-clients/pair",
         json={"client_id": "h1", "client_kind": "harness", "scopes": ["*"]},
@@ -269,9 +277,17 @@ def test_descriptor_exact_session_alias_deprecated_and_no_remote(
     assert descriptor["local_only"] is True
     tool_names = {tool["name"] for tool in descriptor["tools"]}
     assert "list_courses" in tool_names
+    assert "study_propose_note" in tool_names
+    assert "study_propose_card" in tool_names
+    assert "study_get_proposal" in tool_names
     assert "study_stage_selection" not in tool_names
-    assert "study_propose_note" not in tool_names
-    assert all(tool["read_only"] for tool in descriptor["tools"])
+    assert "approve_proposal" not in tool_names
+    by_name = {tool["name"]: tool for tool in descriptor["tools"]}
+    assert by_name["study_propose_note"]["read_only"] is False
+    assert by_name["study_propose_card"]["read_only"] is False
+    assert by_name["study_get_proposal"]["read_only"] is True
+    assert by_name["study_get_proposal"]["scope"] == "study.propose"
+    assert all(tool["read_only"] for tool in descriptor["tools"] if tool["scope"] == "study.read")
 
     anonymous = AnonymousTestClient(app)
     assert anonymous.get("/api/v1/mcp-server/descriptor").status_code == 401

@@ -585,6 +585,15 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
 
 ## Migration notes
 
+- **0053_study_proposals (plan 243 H1A):** adds `study_proposals` and
+  `study_proposal_evidence` for external-harness note/card proposals with closed
+  kind/status/created-via/result/stale vocabularies, binding-scoped
+  `(binding_id, client_operation_id)` idempotency, request/evidence digests,
+  7-day expiry, result/stale/decision lifecycle fields, retention-snapshotted
+  evidence links with composite profile-scoped FKs and the evidence link-table
+  registry entry. Downgrade drops the link table then proposals; SQLite and
+  PostgreSQL-gated round-trips are covered in `test_study_proposals_migration.py`
+  and `test_migrations_postgres.py`.
 - **0052_mcp_bindings (plan 258 T3.1):** adds product-owned `mcp_bindings`,
   `mcp_grants`, `mcp_pairing_codes`, `mcp_epochs`, `mcp_replay`,
   `mcp_revocations`, `mcp_receipts`, `mcp_payloads` and `mcp_audit` with
