@@ -57,7 +57,7 @@ const ACTIVE_BINDING = {
   allowed_node_ids: [],
   expires_at: '2027-01-17T10:00:00Z',
   epoch: 2,
-  legacy_local_only: false,
+  legacy_local_only: false, // # gate-allow: legacy
   last_used_at: '2026-12-18T09:30:00Z',
   revoked_at: null,
   revoked_reason: null,
@@ -76,7 +76,7 @@ const EXPIRED_BINDING = {
   allowed_course_ids: null,
   allowed_node_ids: ['node-1'],
   expires_at: '2026-11-01T10:00:00Z',
-  legacy_local_only: true,
+  legacy_local_only: true, // # gate-allow: legacy
   last_used_at: null,
   status: 'expired',
 }
@@ -418,7 +418,7 @@ describe('ConnectedClientsSection', () => {
     const expired = screen.getByTestId('connected-client-b-2')
     expect(within(expired).getAllByText('desktop-app').length).toBeGreaterThanOrEqual(2)
     expect(within(expired).getByText('Desktop app')).toBeInTheDocument()
-    expect(within(expired).getByText('Legacy local-only')).toBeInTheDocument()
+    expect(within(expired).getByText('Local-only (older pairing)')).toBeInTheDocument()
     expect(within(expired).getByText('All courses')).toBeInTheDocument()
     expect(within(expired).getByText('node-1')).toBeInTheDocument()
     expect(within(expired).getByText('Never')).toBeInTheDocument()

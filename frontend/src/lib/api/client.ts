@@ -213,22 +213,9 @@ function needsProfileGate(url: string): boolean {
   return !PROFILE_EXEMPT_PREFIXES.some((prefix) => url.startsWith(prefix))
 }
 
-let shellToken: string | null = null
-try {
-  const fromUrl = new URLSearchParams(window.location.search).get('shell')
-  if (fromUrl) sessionStorage.setItem('nx_shell', fromUrl)
-  shellToken = fromUrl ?? sessionStorage.getItem('nx_shell')
-} catch {
-  shellToken = null
-}
-
 /** Fired when a request cannot be authenticated even after a refresh
  * attempt — the AuthGate listens and drops back to the login screen. */
 export const UNAUTHENTICATED_EVENT = 'nx:unauthenticated'
-
-export function hasShellToken(): boolean {
-  return shellToken !== null
-}
 
 function cookieValue(name: string): string | null {
   const prefix = `${name}=`
@@ -254,9 +241,6 @@ function requestHeaders(init?: HeadersInit): Headers {
   const headers = new Headers(init)
   if (activeProfileId !== null) {
     headers.set('X-Profile-Id', activeProfileId)
-  }
-  if (shellToken !== null && !headers.has('X-Shell-Token')) {
-    headers.set('X-Shell-Token', shellToken)
   }
   const csrf = cookieValue('sa_csrf')
   if (csrf !== null && !headers.has('X-CSRF-Token')) {

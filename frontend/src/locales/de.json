@@ -2881,7 +2881,7 @@
       "statusRevoked": "Widerrufen",
       "statusStale": "Veraltet",
       "statusUnknown": "Unbekannt ({{status}})",
-      "legacyBadge": "Nur lokal (Altbestand)",
+      "localOnlyBadge": "Nur lokal (Altbestand)",
       "expiredHint": "Die Bindung dieses Clients ist abgelaufen. Drehe sein Token, um ein neues auszustellen, oder kopple ihn erneut.",
       "revokedHint": "Widerrufen: {{reason}}. Kopple den Client für ein neues Token erneut.",
       "revokedDefaultReason": "widerrufen",

@@ -3040,7 +3040,7 @@
       "statusRevoked": "Révoqué",
       "statusStale": "Obsolète",
       "statusUnknown": "Inconnu ({{status}})",
-      "legacyBadge": "Local uniquement (ancien)",
+      "localOnlyBadge": "Local uniquement (ancien)",
       "expiredHint": "L’association de ce client a expiré. Faites tourner son jeton pour en émettre un nouveau, ou associez-le de nouveau.",
       "revokedHint": "Révoqué : {{reason}}. Associez de nouveau le client pour obtenir un nouveau jeton.",
       "revokedDefaultReason": "révoqué",

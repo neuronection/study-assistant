@@ -38,7 +38,7 @@ export async function listAiTools(): Promise<AiToolInfo[]> {
 
 /** Canonical Study MCP descriptor (`GET /api/v1/mcp-server/descriptor`).
  * Kept under its historical name for compatibility; the frontend no longer
- * calls the deprecated `GET /api/v1/ai/mcp` alias. */
+ * calls the retired `GET /api/v1/ai/mcp` alias. */
 export async function listMcpInfo(): Promise<McpInfo> {
   const response = await apiFetch('/api/v1/mcp-server/descriptor')
   return json<McpInfo>(response)

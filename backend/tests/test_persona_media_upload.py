@@ -614,7 +614,7 @@ def test_media_get_skips_profile_header_but_writes_stay_profile_bound(
     assert foreign.json()["detail"] == "profile not allowed"
 
 
-def test_desktop_shell_token_still_required_for_upload_but_not_media_get(
+def test_desktop_shell_cookie_still_required_for_upload_but_not_media_get(
     desktop_client: TestClient,
 ) -> None:
     _enable(desktop_client)

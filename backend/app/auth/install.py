@@ -100,11 +100,11 @@ def install_identity(
         product="SA",
     )
 
-    # §11 gate arms only when a shell actually attaches: shell.py sets
-    # SA_SHELL=1 before create_app. Shell-less desktop dev (run-dev.sh:
-    # uvicorn + vite, ADR-0023) has no shell to hold the secret or carry
-    # it as `?shell=` — arming the gate there would 403 every auth
-    # request from the dev SPA ("invalid shell token").
+    # §11/§4.6 cookie shell gate arms only when a shell actually attaches:
+    # shell.py sets SA_SHELL=1 before create_app. Shell-less desktop dev
+    # (run-dev.sh: uvicorn + vite, ADR-0023) has no shell to arm the
+    # boot-bound shell/marker cookies — arming the gate there would 403
+    # every request from the dev SPA ("invalid shell session").
     shell_attached = (
         settings.identity_mode is IdentityMode.DESKTOP and os.environ.get("SA_SHELL") == "1"
     )
@@ -114,7 +114,7 @@ def install_identity(
         # bind here exposes an owner-level API to the network.
         logger.warning(
             "desktop identity WITHOUT an attached shell (SA_SHELL unset) — "
-            "the X-Shell-Token gate is DISARMED (§11 / ADR-0023); bind the "
+            "the cookie shell gate is DISARMED (§11 / ADR-0023); bind the "
             "server to loopback only"
         )
         if effective_auth_mode != "open":
@@ -211,13 +211,13 @@ def install_identity(
         step_up_mode="mechanism",
         step_up_store=StudyStepUpStore(session_factory),
         shell_secret=shell_secret,
-        # Navigation-served content (PDF iframes, <img>) cannot carry
-        # X-Shell-Token — the blobs route skips the shell gate but stays
-        # session-authenticated + owner-scoped (ADR-0024). Persona media GET
-        # subresources are exempt only under the trailing slash, so the
-        # upload POST stays behind the shell token. Health is a public liveness
-        # probe (Docker HEALTHCHECK, release smoke): it exposes only
-        # status/version, never owner data.
+        # Navigation-served content (PDF iframes, <img>) is not driven by
+        # the cookie shell gate — the blobs route skips the shell gate but
+        # stays session-authenticated + owner-scoped (ADR-0024). Persona
+        # media GET subresources are exempt only under the trailing slash,
+        # so the upload POST stays behind the shell cookie. Health is a
+        # public liveness probe (Docker HEALTHCHECK, release smoke): it
+        # exposes only status/version, never owner data.
         shell_exempt_prefixes=(
             "/api/v1/blobs",
             "/api/v1/personas/media/",

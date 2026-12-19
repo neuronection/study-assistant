@@ -70,7 +70,7 @@ describe('connected clients API wrapper', () => {
     expect(callOf(fetchMock).url).toBe('/api/v1/mcp-server/descriptor')
   })
 
-  test('legacy listMcpInfo helper reads the canonical descriptor route', async () => {
+  test('historical listMcpInfo helper reads the canonical descriptor route', async () => {
     const descriptor = {
       name: 'study-assistant',
       version: '0.18.0',

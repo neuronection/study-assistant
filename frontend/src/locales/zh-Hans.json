@@ -2886,7 +2886,7 @@
       "statusRevoked": "已撤销",
       "statusStale": "已失效",
       "statusUnknown": "未知（{{status}}）",
-      "legacyBadge": "仅限本地（旧版）",
+      "localOnlyBadge": "仅限本地（旧版）",
       "expiredHint": "此客户端的绑定已过期。轮换其令牌以签发新令牌，或重新配对客户端。",
       "revokedHint": "已撤销：{{reason}}。重新配对客户端以获取新令牌。",
       "revokedDefaultReason": "已撤销",

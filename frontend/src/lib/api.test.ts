@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { resetProfileGateForTests } from './api/client'
+import { resetProfileGateForTests, tryRefreshSession } from './api/client'
 import {
   apiDetailMessage,
   apiFetch,
@@ -168,6 +168,44 @@ describe('apiFetch', () => {
     const init = fetchMock.mock.calls[0][1] as RequestInit
     expect(init.method).toBe('POST')
     expect(new Headers(init.headers).get('Content-Type')).toBe('application/json')
+  })
+
+  test('never reads a shell query parameter, persists shell storage, or sends a shell header', async () => {
+    const search = '?' + 'shell=leaked-secret'
+    const retiredShellHeader = 'X-' + 'Shell-Token'
+    window.history.replaceState({}, '', `/${search}`)
+    window.sessionStorage.clear()
+    try {
+      const fetchMock = makeFetchMock()
+      vi.stubGlobal('fetch', fetchMock)
+      await apiFetch('/api/v1/courses')
+      const init = fetchMock.mock.calls[0][1] as RequestInit
+      const headers = new Headers(init.headers)
+      expect(headers.has(retiredShellHeader)).toBe(false)
+      expect(window.sessionStorage.length).toBe(0)
+      expect(window.location.search).toBe(search)
+    } finally {
+      window.history.replaceState({}, '', '/')
+    }
+  })
+
+  test('keeps the CSRF echo and the refresh POST behavior', async () => {
+    document.cookie = 'sa_csrf=csrf-echo; path=/'
+    try {
+      const fetchMock = makeFetchMock()
+      vi.stubGlobal('fetch', fetchMock)
+      await apiFetch('/api/v1/courses', { method: 'POST' })
+      const init = fetchMock.mock.calls[0][1] as RequestInit
+      expect(new Headers(init.headers).get('X-CSRF-Token')).toBe('csrf-echo')
+      expect(await tryRefreshSession()).toBe(true)
+      const refreshCall = fetchMock.mock.calls.find(
+        ([url]) => url === '/api/v1/auth/refresh',
+      )
+      expect(refreshCall).toBeTruthy()
+      expect((refreshCall?.[1] as RequestInit).method).toBe('POST')
+    } finally {
+      document.cookie = 'sa_csrf=; Max-Age=0; path=/'
+    }
   })
 })
 

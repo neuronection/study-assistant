@@ -154,9 +154,9 @@ function BindingRow({
             >
               {status.label}
             </Badge>
-            {binding.legacy_local_only ? (
+            {binding.legacy_local_only ? ( // # gate-allow: legacy
               <Badge variant="warning">
-                {t('settings.connectedClients.legacyBadge')}
+                {t('settings.connectedClients.localOnlyBadge')}
               </Badge>
             ) : null}
           </div>

@@ -141,8 +141,10 @@ auth-kit mounted at `/api/v1/auth/*`, `/api/v1/me/*`,
 `/api/v1/admin/*`; the threat model (identity-auth §20) lives in
 [`SECURITY.md`](../../SECURITY.md) (see also [security.md](security.md)).
 
-- **Dual-mode exposure:** desktop binds `127.0.0.1` on a random port and every
-  request carries the per-boot `X-Shell-Token` shell secret; web runs
+- **Dual-mode exposure:** desktop binds `127.0.0.1` on a random port and opens a
+  bare loopback URL with boot-bound HttpOnly SameSite=Strict shell and
+  desktop-CSP-marker cookies armed from a one-time pywebview js_api code
+  exchanged same-origin in a JSON body (or loopback login/refresh); web runs
   `SA_HOST=0.0.0.0` behind nginx (the shipped `nginx.conf` is HTTP-only for
   loopback/VPN/dev; `nginx-TLS.conf` + HSTS with `SA_PUBLIC_URL=https://…`
   deriving cookie `Secure` for internet-facing). `/api/v1/desktop/*` mounts only in desktop mode.

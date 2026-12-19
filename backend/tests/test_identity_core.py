@@ -118,14 +118,15 @@ def test_shell_less_desktop_dev_does_not_gate(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Desktop identity WITHOUT an attached shell (`run-dev.sh`: uvicorn +
-    vite — no SA_SHELL=1, no `?shell=` carrier) must not arm the §11 gate,
-    or the dev SPA could never authenticate — and must say so loudly."""
+    vite — no SA_SHELL=1, no shell/marker bootstrap) must not arm the §11
+    cookie gate, or the dev SPA could never authenticate — and must say so
+    loudly."""
     monkeypatch.delenv("SA_SHELL", raising=False)
     with caplog.at_level("WARNING"):
         app = create_app(_settings(tmp_path, identity_mode="desktop"))
     assert app.state.auth.config.require_shell_secret is False
     assert any(
-        "X-Shell-Token gate is DISARMED" in record.getMessage() for record in caplog.records
+        "cookie shell gate is DISARMED" in record.getMessage() for record in caplog.records
     ), "a disarmed gate warns loudly (S11)"
     with TestClient(app) as unauthenticated:
         assert unauthenticated.get("/api/v1/health").status_code == 200
@@ -152,9 +153,7 @@ def test_env_require_shell_secret_never_arms_the_gate(
 def test_server_entrypoint_never_routes_dim(tmp_path: Path) -> None:
     app = create_app(_settings(tmp_path))
     with TestClient(app) as server:
-        exchanged = server.post(
-            "/api/v1/auth/desktop/exchange", headers={"X-Shell-Token": "anything"}
-        )
+        exchanged = server.post("/api/v1/auth/desktop/exchange", json={"code": "anything"})
     assert exchanged.status_code == 404, "the server entrypoint never routes DIM (§4.3)"
 
 

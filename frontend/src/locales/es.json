@@ -2954,7 +2954,7 @@
       "statusRevoked": "Revocado",
       "statusStale": "Obsoleto",
       "statusUnknown": "Desconocido ({{status}})",
-      "legacyBadge": "Solo local (heredado)",
+      "localOnlyBadge": "Solo local (heredado)",
       "expiredHint": "La vinculación de este cliente caducó. Rota su token para emitir uno nuevo o empareja el cliente de nuevo.",
       "revokedHint": "Revocado: {{reason}}. Empareja el cliente de nuevo para obtener un token nuevo.",
       "revokedDefaultReason": "revocado",

@@ -2919,7 +2919,7 @@
       "statusRevoked": "Ανακλήθηκε",
       "statusStale": "Παρωχημένο",
       "statusUnknown": "Άγνωστο ({{status}})",
-      "legacyBadge": "Μόνο τοπικό (παλαιό)",
+      "localOnlyBadge": "Μόνο τοπικό (παλαιό)",
       "expiredHint": "Η δέσμευση αυτού του πελάτη έληξε. Περιστρέψε το token του για νέο ή σύζευξέ τον ξανά.",
       "revokedHint": "Ανακλήθηκε: {{reason}}. Σύζευξε ξανά τον πελάτη για νέο token.",
       "revokedDefaultReason": "ανακλήθηκε",

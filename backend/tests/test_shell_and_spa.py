@@ -43,6 +43,36 @@ def test_pick_folder_registers_file_root(tmp_path: Path) -> None:
     assert access.root_for(tmp_path.resolve()) == tmp_path.resolve()
 
 
+def test_desktop_bridge_issues_fresh_one_time_shell_codes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nx_auth.instance import IdentityMode
+
+    monkeypatch.setenv("SA_SHELL", "1")
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        config_dir=tmp_path / "config",
+        spa_dist=tmp_path / "no-spa",
+        log_level="WARNING",
+        app_env="test",
+        identity_mode=IdentityMode.DESKTOP,
+        shell_secret="test-shell-secret",
+    )
+    app = create_app(settings)
+    access = DesktopFileAccess()
+    bridge = DesktopBridge(access, code_issuer=app.state.auth.issue_shell_code)
+    first = bridge.issue_shell_code()
+    second = bridge.issue_shell_code()
+    assert first and second
+    assert first != second
+    assert len(first) >= 32 and len(second) >= 32
+    store = app.state.auth.shell_bootstrap
+    assert store.consume_code(first) is True
+    assert store.consume_code(first) is False
+    assert store.consume_code(second) is True
+    assert DesktopBridge(access).issue_shell_code() is None
+
+
 def test_find_free_port() -> None:
     port = find_free_port()
     assert 0 < port < 65536

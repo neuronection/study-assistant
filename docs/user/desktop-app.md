@@ -21,6 +21,11 @@ from `127.0.0.1`. Nothing is exposed to the network.
 
 ## What the desktop shell adds
 
+- **No session secret in the address bar.** The window opens a plain local
+  address and the shell bridge hands the app a short-lived, single-use code
+  that is exchanged over a same-origin request for HttpOnly cookies. Nothing
+  is put in the URL, browser history, storage or logs. The system-browser
+  fallback uses the normal sign-in flow instead.
 - **A native window** that remembers its size, position and maximized state
   between launches (stored in the data directory).
 - **Native file and folder picking.** WebKitGTK cannot pick directories through

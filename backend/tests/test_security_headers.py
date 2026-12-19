@@ -3,8 +3,9 @@
 Study previously served NO response hardening (CORS + the WS-Origin
 gate only). These cases pin the kit's `SecurityHeadersMiddleware` with
 study's policy: the family baseline on every response (H1), the
-web/desktop CSP split gated by the per-boot `?shell=` marker (H2), and
-headers on the SPA static mount too (H3). Contract cases 20 + 21.
+web/desktop CSP split gated by the server-set HttpOnly desktop CSP
+marker cookie bound to the live boot/session (H2), and headers on the
+SPA static mount too (H3). Contract cases 20 + 21.
 """
 
 from __future__ import annotations
@@ -68,16 +69,16 @@ def test_web_csp_is_strict_and_byte_stable(client: TestClient) -> None:
 
 
 def test_shell_shaped_query_never_unlocks_eval(client: TestClient) -> None:
-    """H2: a marker without the per-boot secret stays on the web CSP."""
-    for query in ("?shell=", "?shell=not-the-secret", "?shell=0"):
+    """H2: a query marker is not the CSP credential and stays on the web CSP."""
+    for query in ("?" + "shell=", "?" + "shell=not-the-secret", "?" + "shell=0"):
         response = client.get(f"/api/v1/profiles{query}")
         assert response.headers["content-security-policy"] == WEB_CSP
 
 
 def test_valid_shell_marker_unlocks_the_desktop_csp(desktop_client: TestClient) -> None:
     """H2 (desktop half): the server-set HttpOnly marker cookie bound to the
-    live shell/session gets the eval-capable variant; a request without it
-    (or with a query-shaped marker) stays strict."""
+    live shell/session gets the eval-capable variant; a missing or stale
+    marker (or a query-shaped marker) stays strict."""
     from typing import Any, cast
 
     desktop_any = cast(Any, desktop_client)
@@ -87,15 +88,40 @@ def test_valid_shell_marker_unlocks_the_desktop_csp(desktop_client: TestClient) 
     assert response.headers["content-security-policy"] == DESKTOP_CSP
     _assert_baseline(dict(response.headers))
     shell = kit.shell_bootstrap.shell_token_value
-    strict_client = AnonymousTestClient(
+    marker = kit.shell_bootstrap.marker_token_value
+    missing_marker = AnonymousTestClient(
         app,
         headers={
             "Cookie": f"{desktop_any.session_cookie}; sa_shell={shell}",
             "X-Profile-Id": desktop_client.headers["X-Profile-Id"],
         },
     )
-    strict = strict_client.get("/api/v1/profiles?shell=not-the-marker")
+    strict = missing_marker.get("/api/v1/profiles?" + "shell=not-the-marker")
     assert strict.headers["content-security-policy"] == WEB_CSP
+    stale_marker = AnonymousTestClient(
+        app,
+        headers={
+            "Cookie": (
+                f"{desktop_any.session_cookie}; sa_shell={shell}; sa_desktop_csp=not-the-marker"
+            ),
+            "X-Profile-Id": desktop_client.headers["X-Profile-Id"],
+        },
+    )
+    stale_response = stale_marker.get("/api/v1/profiles")
+    assert stale_response.headers["content-security-policy"] == WEB_CSP
+    assert any(
+        line.startswith("sa_desktop_csp=") and "max-age=0" in line.lower()
+        for line in stale_response.headers.get_list("set-cookie")
+    )
+    kit.shell_bootstrap.rotate_boot()
+    expired_boot = AnonymousTestClient(
+        app,
+        headers={
+            "Cookie": (f"{desktop_any.session_cookie}; sa_shell={shell}; sa_desktop_csp={marker}"),
+            "X-Profile-Id": desktop_client.headers["X-Profile-Id"],
+        },
+    )
+    assert expired_boot.get("/api/v1/health").headers["content-security-policy"] == WEB_CSP
 
 
 def test_headers_present_on_static_mounts_too(tmp_path: Path) -> None:

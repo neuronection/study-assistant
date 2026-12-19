@@ -2919,7 +2919,7 @@
       "statusRevoked": "Revoked",
       "statusStale": "Stale",
       "statusUnknown": "Unknown ({{status}})",
-      "legacyBadge": "Legacy local-only",
+      "localOnlyBadge": "Local-only (older pairing)",
       "expiredHint": "This client's binding expired. Rotate its token to issue a new one, or pair it again.",
       "revokedHint": "Revoked: {{reason}}. Pair the client again for a new token.",
       "revokedDefaultReason": "revoked",

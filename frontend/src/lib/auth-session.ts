@@ -1,5 +1,6 @@
 import type { PublicUser } from './api/admin'
 import { UNAUTHENTICATED_EVENT, apiFetch, tryRefreshSession } from './api/client'
+import { requestShellExchangeCode } from './desktop-bridge'
 import { clearPreScopeFirstEventKeys } from './activation-events'
 import { purgeLastSessionScope } from './audio-offline'
 
@@ -28,12 +29,33 @@ async function loadUser(): Promise<boolean> {
   return true
 }
 
+/** Ask the pywebview bridge for a fresh one-time code and exchange it in a
+ * same-origin JSON request body. No bridge (system browser / dev server) or
+ * a refused open-desktop exchange falls back to the normal login gate. */
+async function exchangeDesktopBoot(): Promise<boolean> {
+  const code = await requestShellExchangeCode()
+  if (code === null) {
+    return false
+  }
+  try {
+    const response = await apiFetch('/api/v1/auth/desktop/exchange', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
 /** Establish a session before the app renders (identity-auth §4/§11).
 
 1. live session → done (the `PublicUser` incl. `is_admin` is stored);
 2. expired access + valid refresh cookie → rotate, re-check;
-3. desktop entrypoint (`?shell=`) → one-time exchange (zero setup —
-   implicit owner on `open` instances; 404 on `authenticated` ones);
+3. pywebview desktop shell → one-time bridge js_api code exchanged same-origin
+   at `/api/v1/auth/desktop/exchange` (zero setup — implicit owner on `open`
+   instances; 404 on authenticated/server ones);
 4. otherwise anonymous → the login gate.
 */
 export async function bootSession(): Promise<boolean> {
@@ -41,14 +63,11 @@ export async function bootSession(): Promise<boolean> {
   if (await tryRefreshSession()) {
     if (await loadUser()) return true
   }
-  // Desktop DIM boot exchange: the shipped shell (?shell=) or the
-  // shell-less dev server (gate disarmed, ADR-0023) mints the implicit
-  // owner. The route is unmounted on server deployments (404) and 404s
-  // on authenticated desktop instances — both fall to the login gate.
-  const exchange = await apiFetch('/api/v1/auth/desktop/exchange', {
-    method: 'POST',
-  })
-  if (exchange.ok) return loadUser()
+  // Desktop DIM boot exchange (open desktop only): the one-time code comes
+  // from the shell's process-memory bridge js_api (never URL/storage/log).
+  // Server/web and authenticated desktop answer 404, and open desktop with
+  // a valid session/refresh cookie answers 403 — all fall to the login gate.
+  if (await exchangeDesktopBoot()) return loadUser()
   currentUser = null
   return false
 }
