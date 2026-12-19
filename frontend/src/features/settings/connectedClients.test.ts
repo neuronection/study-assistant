@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { ApiError } from '@/lib/api'
+import { ApiError, MCP_ENABLED_SCOPES } from '@/lib/api'
 import {
   ADMIN_DISABLED_CODES,
   bindingLabel,
@@ -172,6 +172,11 @@ describe('binding helpers', () => {
       'settings.connectedClients.scopePropose',
     )
     expect(scopeLabel('study.write', t)).toBe('study.write')
+  })
+
+  test('enabled pairing scopes include read and propose but never stage', () => {
+    expect([...MCP_ENABLED_SCOPES]).toEqual(['study.read', 'study.propose'])
+    expect(MCP_ENABLED_SCOPES).not.toContain('study.stage')
   })
 })
 

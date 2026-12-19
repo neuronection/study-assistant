@@ -360,7 +360,7 @@ function AuditTable({
 /** Settings → Tools → Connected clients (plan 258 T3.3s / tools.mcp-server).
  * User-scoped local pairing/bindings surface over `/api/v1/me/mcp-clients*`;
  * there is no separate config page and the browser never calls the loopback
- * `exchange` route. Remote MCP stays disabled in H0. */
+ * `exchange` route. Remote MCP stays disabled. */
 export function ConnectedClientsSection() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()

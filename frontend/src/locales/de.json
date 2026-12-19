@@ -2853,7 +2853,7 @@
       "modeTabsLabel": "Verbindungsmodus",
       "loading": "Verbundene Clients werden geladen…",
       "emptyTitle": "Keine verbundenen Clients",
-      "emptyBody": "Kopple einen lokalen Harness oder Desktop-Client, damit er über den MCP-Server deine Lerndaten lesen kann.",
+      "emptyBody": "Kopple einen lokalen Harness oder Desktop-Client, damit er über den MCP-Server Lerndaten lesen oder Notizen und Karten zur Freigabe vorschlagen kann.",
       "connect": "Client verbinden",
       "refreshAria": "Verbundene Clients aktualisieren",
       "refresh": "Aktualisieren",
@@ -2864,8 +2864,8 @@
       "clientKindCli": "CLI",
       "clientKindOther": "Sonstiges",
       "scopeRead": "Lerndaten lesen",
-      "scopeStage": "Lernplan einteilen (H1)",
-      "scopePropose": "Notizen und Karten vorschlagen (H1)",
+      "scopeStage": "Lernplan einteilen (nicht verfügbar)",
+      "scopePropose": "Notizen und Karten zur Freigabe vorschlagen",
       "profile": "Profil",
       "allowedCourses": "Kurse",
       "allowedNodes": "Knoten",
@@ -2906,8 +2906,8 @@
       "pairLabelPlaceholder": "z. B. Claude Code auf Laptop",
       "pairKind": "Client-Art",
       "pairScopes": "Bereiche",
-      "pairScopesHint": "H0 erlaubt nur Lesezugriff. Bereiche für Einteilen und Vorschlagen bleiben bis H1 aus.",
-      "pairReadRequired": "in H0 enthalten",
+      "pairScopesHint": "Wähle mindestens einen Bereich. Lesen erlaubt dem Client, Lerndaten zu lesen. Vorschlagen erlaubt ihm, Notiz- und Kartenvorschläge zur Freigabe hierher zu senden; nichts wird geschrieben, bevor du zustimmst. Das Einteilen von Lernplänen ist noch nicht verfügbar.",
+      "pairScopesRequired": "Wähle mindestens einen Bereich.",
       "pairAllowedCourses": "Kursbeschränkungen (optional)",
       "pairAllowedCoursesPlaceholder": "Kurs-IDs durch Kommas getrennt",
       "pairAllowedNodes": "Knotenbeschränkungen (optional)",
@@ -4592,8 +4592,8 @@
     "daysLeft": "· {{days}} T.",
     "moreOverdue": "+{{count}} weitere überfällig",
     "pendingProposals": "Warten auf dich",
-    "pendingProposalsCount_one": "{{count}} Tutor-Vorschlag zur Überprüfung",
-    "pendingProposalsCount_other": "{{count}} Tutor-Vorschläge zur Überprüfung",
+    "pendingProposalsCount_one": "{{count}} Vorschlag zur Überprüfung",
+    "pendingProposalsCount_other": "{{count}} Vorschläge zur Überprüfung",
     "stagedImports": "Bereitliegende Importe",
     "stagedImportReady": "{{count}} Fragen",
     "stagedImportInvalid": "Prüfung nötig",
@@ -4613,7 +4613,9 @@
     "viewAll": "Alle Benachrichtigungen anzeigen",
     "loading": "Benachrichtigungen werden geladen…",
     "loadError": "Benachrichtigungen konnten nicht geladen werden.",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "pendingTutorAction": "Tutor-Vorschläge",
+    "pendingClientAction": "Client-Vorschläge"
   },
   "nudges": {
     "title": "{{count}} Karten fällig",
@@ -5085,6 +5087,157 @@
       "notebook_timeout": "Das Lesen dieses Notebooks hat zu lange gedauert.",
       "projection_failed": "Diese Quelle konnte nicht projiziert werden.",
       "generic": "Diese Quelle kann nicht angezeigt werden."
+    }
+  },
+  "proposals": {
+    "title": "Client-Vorschläge",
+    "subtitle": "Prüfe Notizen und Karten, die verbundene Clients vorgeschlagen haben. Nichts wird erstellt, bevor du zustimmst.",
+    "listLabel": "Vorschläge",
+    "filterLabel": "Anzeigen",
+    "filterPending": "Ausstehend",
+    "filterAll": "Alle Status",
+    "loading": "Vorschläge werden geladen…",
+    "loadingDetail": "Vorschlag wird geladen…",
+    "retry": "Erneut versuchen",
+    "emptyPendingTitle": "Keine ausstehenden Vorschläge",
+    "emptyPendingBody": "Wenn ein verbundener Client eine Notiz oder Karte vorschlägt, erscheint sie hier zur Freigabe.",
+    "emptyAllTitle": "Noch keine Vorschläge",
+    "emptyAllBody": "Vorschläge verbundener Clients erscheinen hier.",
+    "selectPrompt": "Wähle einen Vorschlag aus, um Inhalt, Belege und Herkunft anzusehen.",
+    "closeDetail": "Vorschlag schließen",
+    "backToList": "Zurück zu den Vorschlägen",
+    "detailLabel": "Vorschau des Vorschlags",
+    "preview": "Vorschau",
+    "noteTitle": "Titel",
+    "tags": "Tags",
+    "front": "Vorderseite",
+    "back": "Rückseite",
+    "cardKind": "Kartenart",
+    "emptyPreview": "Kein Vorschautext.",
+    "previewTruncated": "Vorschau gekürzt — stimme zu, um den vollständigen Inhalt zu erstellen.",
+    "evidenceTitle": "Belege",
+    "evidenceLabel": "Quellbelege des Vorschlags",
+    "evidenceEmpty": "Keine Belegverweise.",
+    "code": "Code",
+    "kind": {
+      "note": "Notiz",
+      "card": "Karte"
+    },
+    "status": {
+      "pending": "Ausstehend",
+      "approved": "Genehmigt",
+      "rejected": "Abgelehnt",
+      "expired": "Abgelaufen",
+      "stale": "Veraltet"
+    },
+    "origin": {
+      "client": "Client",
+      "clientKind": "Client-Art",
+      "createdVia": "Erstellt über",
+      "course": "Kurs",
+      "node": "Thema",
+      "created": "Erstellt",
+      "expires": "Läuft ab",
+      "decided": "Entschieden"
+    },
+    "courseLevel": "Kursebene",
+    "reasonLabel": "Grund",
+    "hints": {
+      "pending": "Wartet auf deine Freigabe. Läuft am {{expires}} ab.",
+      "approved": "Genehmigt — der Vorschlag wurde in Study erstellt.",
+      "rejected": "Abgelehnt — nichts wurde erstellt.",
+      "expired": "Dieser Vorschlag ist vor der Freigabe abgelaufen. Nichts wurde erstellt.",
+      "stale": "Dieser Vorschlag kann nicht mehr genehmigt werden. Nichts wurde erstellt."
+    },
+    "staleReason": {
+      "ttl_expired": "Das 7-tägige Freigabefenster ist abgelaufen.",
+      "binding_revoked": "Die Bindung des verbundenen Clients wurde widerrufen.",
+      "binding_expired": "Die Bindung des verbundenen Clients ist abgelaufen.",
+      "binding_epoch_changed": "Die Server-Epoche hat sich nach einer Wiederherstellung geändert, daher ist der Vorschlag abgelaufen.",
+      "evidence_missing": "Verknüpfte Belege sind nicht mehr verfügbar.",
+      "evidence_retention_changed": "Die Aufbewahrung verknüpfter Belege hat sich geändert, daher können sie nicht mehr verknüpft werden.",
+      "target_invalid": "Der Zielkurs oder das Thema ist nicht mehr verfügbar.",
+      "duplicate_card": "In diesem Thema existiert bereits eine identische Karte."
+    },
+    "createdVia": {
+      "study_ui": "Study-UI",
+      "desktop": "Desktop-App",
+      "external_harness": "Externer Harness"
+    },
+    "result": {
+      "openNote": "Notiz öffnen",
+      "openReview": "Wiederholung öffnen"
+    },
+    "notices": {
+      "approvedNote": "Notiz erstellt.",
+      "approvedCard": "Karte erstellt.",
+      "rejected": "Vorschlag abgelehnt. Nichts wurde erstellt."
+    },
+    "confirm": {
+      "approveTitle": "Diesen Vorschlag genehmigen?",
+      "rejectTitle": "Diesen Vorschlag ablehnen?",
+      "approveNoteBody": "Durch die Genehmigung wird die Notiz „{{title}}“ in {{course}} erstellt und die angezeigten Belege werden verknüpft. Kein KI-Modell wird ausgeführt und bis zur Genehmigung wird nichts erstellt.",
+      "approveCardBody": "Durch die Genehmigung wird eine Karte in {{course}} erstellt und die angezeigten Belege werden verknüpft. Kein KI-Modell wird ausgeführt und dein Wiederholungsplan wird nicht geändert.",
+      "rejectBody": "Dieser Vorschlag wird abgelehnt und nichts wird erstellt.",
+      "approving": "Wird genehmigt…",
+      "rejecting": "Wird abgelehnt…"
+    },
+    "approve": "Genehmigen",
+    "reject": "Ablehnen",
+    "errors": {
+      "requestId": "Anfrage-ID",
+      "offline": {
+        "title": "Du bist offline",
+        "body": "Stelle die Verbindung wieder her, um Vorschläge zu laden, und versuche es erneut."
+      },
+      "network": {
+        "title": "Server nicht erreichbar",
+        "body": "Prüfe deine Verbindung und versuche es erneut."
+      },
+      "sessionExpired": {
+        "title": "Deine Sitzung ist abgelaufen",
+        "body": "Melde dich erneut an, um Vorschläge zu prüfen."
+      },
+      "wrongProfile": {
+        "title": "Dieses Profil ist nicht verfügbar",
+        "body": "Wechsle zu einem Profil dieses Kontos und versuche es erneut."
+      },
+      "forbidden": {
+        "title": "Nicht erlaubt",
+        "body": "Du hast keine Berechtigung zum Prüfen von Vorschlägen."
+      },
+      "notFound": {
+        "title": "Vorschlag nicht gefunden",
+        "body": "Dieser Vorschlag ist in diesem Profil nicht verfügbar. Er gehört möglicherweise zu einem anderen Profil oder Konto."
+      },
+      "stale": {
+        "title": "Dieser Vorschlag ist veraltet",
+        "body": "Er kann nicht mehr genehmigt werden. Der aktuelle Stand wird unten angezeigt."
+      },
+      "expired": {
+        "title": "Dieser Vorschlag ist abgelaufen",
+        "body": "Nichts wurde erstellt. Der aktuelle Stand wird unten angezeigt."
+      },
+      "rejected": {
+        "title": "Dieser Vorschlag wurde abgelehnt",
+        "body": "Nichts wurde erstellt."
+      },
+      "conflict": {
+        "title": "Dieser Vorschlag hat sich geändert",
+        "body": "Der Vorschlag hat sich auf dem Server geändert. Der aktuelle Stand wird unten angezeigt."
+      },
+      "storeUnavailable": {
+        "title": "Vorschlagsspeicher nicht verfügbar",
+        "body": "Der Vorschlagsspeicher ist noch nicht bereit. Versuche es gleich noch einmal."
+      },
+      "validation": {
+        "title": "Anfrage prüfen",
+        "body": "Die Anfrage wurde nicht akzeptiert. Versuche es erneut."
+      },
+      "generic": {
+        "title": "Etwas ist schiefgelaufen",
+        "body": "Der Server hat einen Fehler zurückgegeben. Versuche es erneut; wenn es weiter fehlschlägt, teile die Anfrage-ID."
+      }
     }
   }
 }

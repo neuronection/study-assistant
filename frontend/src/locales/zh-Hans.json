@@ -517,7 +517,7 @@
     "ocrPending": "正在转录……"
   },
   "notifications": {
-    "pendingProposalsCount_other": "有 {{count}} 条导师建议待审核",
+    "pendingProposalsCount_other": "有 {{count}} 条提案待审核",
     "kinds": {
       "retrieval_coverage_low": "检索覆盖率低于门槛",
       "retrieval_reindex_failed": "检索索引重建失败",
@@ -547,7 +547,9 @@
     "viewAll": "查看全部通知",
     "loading": "正在加载通知……",
     "loadError": "无法加载通知。",
-    "retry": "重试"
+    "retry": "重试",
+    "pendingTutorAction": "导师建议",
+    "pendingClientAction": "客户端提案"
   },
   "onboarding": {
     "enabledCount_other": "已启用 {{count}} 个模型",
@@ -2858,7 +2860,7 @@
       "modeTabsLabel": "连接方式",
       "loading": "正在加载已连接的客户端…",
       "emptyTitle": "没有已连接的客户端",
-      "emptyBody": "配对本地 harness 或桌面客户端，使其可以通过 MCP 服务器读取您的学习数据。",
+      "emptyBody": "配对一个本地 harness 或桌面客户端，使其可以通过 MCP 服务器读取您的学习数据，或提交笔记和卡片提案供您批准。",
       "connect": "连接客户端",
       "refreshAria": "刷新已连接的客户端",
       "refresh": "刷新",
@@ -2869,8 +2871,8 @@
       "clientKindCli": "CLI",
       "clientKindOther": "其他",
       "scopeRead": "读取学习数据",
-      "scopeStage": "安排学习计划（H1）",
-      "scopePropose": "提议笔记和卡片（H1）",
+      "scopeStage": "安排学习计划（不可用）",
+      "scopePropose": "提议笔记和卡片以供批准",
       "profile": "配置",
       "allowedCourses": "课程",
       "allowedNodes": "节点",
@@ -2911,8 +2913,8 @@
       "pairLabelPlaceholder": "例如笔记本电脑上的 Claude Code",
       "pairKind": "客户端类型",
       "pairScopes": "权限范围",
-      "pairScopesHint": "H0 仅启用只读访问。安排和提议范围在 H1 前保持关闭。",
-      "pairReadRequired": "H0 已包含",
+      "pairScopesHint": "至少选择一个权限范围。读取允许客户端读取学习数据；提议允许客户端发送笔记和卡片提案，由您在此批准；批准前不会写入任何内容。安排学习计划暂不可用。",
+      "pairScopesRequired": "请至少选择一个权限范围。",
       "pairAllowedCourses": "课程限制（可选）",
       "pairAllowedCoursesPlaceholder": "以逗号分隔的课程 ID",
       "pairAllowedNodes": "节点限制（可选）",
@@ -4990,6 +4992,157 @@
       "notebook_timeout": "读取此笔记本超时。",
       "projection_failed": "无法投影此源码。",
       "generic": "无法显示此源码。"
+    }
+  },
+  "proposals": {
+    "title": "客户端提案",
+    "subtitle": "审核已连接客户端提交的笔记和卡片提案。批准前不会创建任何内容。",
+    "listLabel": "提案",
+    "filterLabel": "显示",
+    "filterPending": "待处理",
+    "filterAll": "所有状态",
+    "loading": "正在加载提案……",
+    "loadingDetail": "正在加载提案……",
+    "retry": "重试",
+    "emptyPendingTitle": "没有待处理的提案",
+    "emptyPendingBody": "当已连接的客户端提交笔记或卡片提案时，会显示在这里供您批准。",
+    "emptyAllTitle": "暂无提案",
+    "emptyAllBody": "已连接客户端的提案会显示在这里。",
+    "selectPrompt": "选择一个提案以查看其内容、证据和来源。",
+    "closeDetail": "关闭提案",
+    "backToList": "返回提案列表",
+    "detailLabel": "提案预览",
+    "preview": "预览",
+    "noteTitle": "标题",
+    "tags": "标签",
+    "front": "正面",
+    "back": "背面",
+    "cardKind": "卡片类型",
+    "emptyPreview": "没有预览文本。",
+    "previewTruncated": "预览已被截断——批准后可创建完整内容。",
+    "evidenceTitle": "证据",
+    "evidenceLabel": "提案来源证据",
+    "evidenceEmpty": "没有证据引用。",
+    "code": "代码",
+    "kind": {
+      "note": "笔记",
+      "card": "卡片"
+    },
+    "status": {
+      "pending": "待处理",
+      "approved": "已批准",
+      "rejected": "已拒绝",
+      "expired": "已过期",
+      "stale": "已失效"
+    },
+    "origin": {
+      "client": "客户端",
+      "clientKind": "客户端类型",
+      "createdVia": "创建方式",
+      "course": "课程",
+      "node": "主题",
+      "created": "创建时间",
+      "expires": "过期时间",
+      "decided": "处理时间"
+    },
+    "courseLevel": "课程级别",
+    "reasonLabel": "原因",
+    "hints": {
+      "pending": "等待您的批准。将于 {{expires}} 过期。",
+      "approved": "已批准——提案已在 Study 中创建。",
+      "rejected": "已拒绝——没有创建任何内容。",
+      "expired": "此提案在批准前已过期。没有创建任何内容。",
+      "stale": "此提案已无法批准。没有创建任何内容。"
+    },
+    "staleReason": {
+      "ttl_expired": "7 天批准期限已过。",
+      "binding_revoked": "已连接客户端的绑定已被撤销。",
+      "binding_expired": "已连接客户端的绑定已过期。",
+      "binding_epoch_changed": "服务器在恢复后更改了纪元，因此提案已过期。",
+      "evidence_missing": "关联的证据已不可用。",
+      "evidence_retention_changed": "关联证据的保留策略已更改，因此无法继续关联。",
+      "target_invalid": "目标课程或主题已不可用。",
+      "duplicate_card": "此主题中已存在相同的卡片。"
+    },
+    "createdVia": {
+      "study_ui": "Study 界面",
+      "desktop": "桌面应用",
+      "external_harness": "外部 harness"
+    },
+    "result": {
+      "openNote": "打开笔记",
+      "openReview": "打开复习"
+    },
+    "notices": {
+      "approvedNote": "已创建笔记。",
+      "approvedCard": "已创建卡片。",
+      "rejected": "提案已拒绝。没有创建任何内容。"
+    },
+    "confirm": {
+      "approveTitle": "批准此提案？",
+      "rejectTitle": "拒绝此提案？",
+      "approveNoteBody": "批准后将在 {{course}} 创建笔记“{{title}}”并关联所示证据。不会运行 AI 模型，批准前不会创建任何内容。",
+      "approveCardBody": "批准后将在 {{course}} 创建一张卡片并关联所示证据。不会运行 AI 模型，复习计划也不会改变。",
+      "rejectBody": "此提案将被拒绝，不会创建任何内容。",
+      "approving": "正在批准……",
+      "rejecting": "正在拒绝……"
+    },
+    "approve": "批准",
+    "reject": "拒绝",
+    "errors": {
+      "requestId": "请求 ID",
+      "offline": {
+        "title": "您已离线",
+        "body": "重新联网以加载提案，然后重试。"
+      },
+      "network": {
+        "title": "无法连接服务器",
+        "body": "请检查网络连接并重试。"
+      },
+      "sessionExpired": {
+        "title": "您的会话已过期",
+        "body": "请重新登录以审核提案。"
+      },
+      "wrongProfile": {
+        "title": "此配置不可用",
+        "body": "切换到属于此账户的配置，然后重试。"
+      },
+      "forbidden": {
+        "title": "不允许",
+        "body": "您没有审核提案的权限。"
+      },
+      "notFound": {
+        "title": "未找到提案",
+        "body": "此配置中不存在该提案。它可能属于其他配置或账户。"
+      },
+      "stale": {
+        "title": "此提案已失效",
+        "body": "无法再批准。下方显示最新状态。"
+      },
+      "expired": {
+        "title": "此提案已过期",
+        "body": "没有创建任何内容。下方显示最新状态。"
+      },
+      "rejected": {
+        "title": "此提案已被拒绝",
+        "body": "没有创建任何内容。"
+      },
+      "conflict": {
+        "title": "此提案已更改",
+        "body": "服务器上的提案已更改。下方显示最新状态。"
+      },
+      "storeUnavailable": {
+        "title": "提案存储不可用",
+        "body": "提案存储尚未就绪，请稍后重试。"
+      },
+      "validation": {
+        "title": "检查请求",
+        "body": "请求未被接受，请重试。"
+      },
+      "generic": {
+        "title": "出错了",
+        "body": "服务器返回错误。请重试；如果持续失败，请提供请求 ID。"
+      }
     }
   }
 }

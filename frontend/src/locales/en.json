@@ -2891,7 +2891,7 @@
       "modeTabsLabel": "Connection mode",
       "loading": "Loading connected clients…",
       "emptyTitle": "No connected clients",
-      "emptyBody": "Pair a local harness or desktop client so it can read your study data through the MCP server.",
+      "emptyBody": "Pair a local harness or desktop client so it can read your study data or propose notes and cards for your approval through the MCP server.",
       "connect": "Connect client",
       "refreshAria": "Refresh connected clients",
       "refresh": "Refresh",
@@ -2902,8 +2902,8 @@
       "clientKindCli": "CLI",
       "clientKindOther": "Other",
       "scopeRead": "Read study data",
-      "scopeStage": "Stage study plan (H1)",
-      "scopePropose": "Propose notes and cards (H1)",
+      "scopeStage": "Stage study plan (not available)",
+      "scopePropose": "Propose notes and cards for approval",
       "profile": "Profile",
       "allowedCourses": "Courses",
       "allowedNodes": "Nodes",
@@ -2944,8 +2944,8 @@
       "pairLabelPlaceholder": "e.g. Claude Code on laptop",
       "pairKind": "Client kind",
       "pairScopes": "Scopes",
-      "pairScopesHint": "H0 enables read-only access. Stage and propose scopes stay off until H1.",
-      "pairReadRequired": "included in H0",
+      "pairScopesHint": "Choose at least one scope. Read lets the client read study data. Propose lets it send note and card proposals for you to approve here; nothing is written until you approve. Staging study plans is not available yet.",
+      "pairScopesRequired": "Select at least one scope.",
       "pairAllowedCourses": "Course limits (optional)",
       "pairAllowedCoursesPlaceholder": "Comma-separated course IDs",
       "pairAllowedNodes": "Node limits (optional)",
@@ -4604,8 +4604,8 @@
     "daysLeft": "· {{days}}d",
     "moreOverdue": "+{{count}} more overdue",
     "pendingProposals": "Waiting for you",
-    "pendingProposalsCount_one": "{{count}} tutor suggestion to review",
-    "pendingProposalsCount_other": "{{count}} tutor suggestions to review",
+    "pendingProposalsCount_one": "{{count}} proposal to review",
+    "pendingProposalsCount_other": "{{count}} proposals to review",
     "stagedImports": "Staged imports",
     "stagedImportReady": "{{count}} questions",
     "stagedImportInvalid": "Needs fixes",
@@ -4613,7 +4613,9 @@
     "viewAll": "View all notifications",
     "loading": "Loading notifications…",
     "loadError": "Could not load notifications.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "pendingTutorAction": "Tutor suggestions",
+    "pendingClientAction": "Client proposals"
   },
   "nudges": {
     "title": "{{count}} cards due",
@@ -5085,6 +5087,157 @@
       "notebook_timeout": "Reading this notebook timed out.",
       "projection_failed": "This source could not be projected.",
       "generic": "This source cannot be shown."
+    }
+  },
+  "proposals": {
+    "title": "Client proposals",
+    "subtitle": "Review notes and cards proposed by connected clients. Nothing is created until you approve.",
+    "listLabel": "Proposals",
+    "filterLabel": "Show",
+    "filterPending": "Pending",
+    "filterAll": "All statuses",
+    "loading": "Loading proposals…",
+    "loadingDetail": "Loading proposal…",
+    "retry": "Retry",
+    "emptyPendingTitle": "No proposals waiting",
+    "emptyPendingBody": "When a connected client proposes a note or card, it appears here for your approval.",
+    "emptyAllTitle": "No proposals yet",
+    "emptyAllBody": "Proposals from connected clients will appear here.",
+    "selectPrompt": "Select a proposal to preview its content, evidence and origin.",
+    "closeDetail": "Close proposal",
+    "backToList": "Back to proposals",
+    "detailLabel": "Proposal preview",
+    "preview": "Preview",
+    "noteTitle": "Title",
+    "tags": "Tags",
+    "front": "Front",
+    "back": "Back",
+    "cardKind": "Card kind",
+    "emptyPreview": "No preview text.",
+    "previewTruncated": "Preview truncated — approve to create the full content.",
+    "evidenceTitle": "Evidence",
+    "evidenceLabel": "Proposal source evidence",
+    "evidenceEmpty": "No evidence references.",
+    "code": "Code",
+    "kind": {
+      "note": "Note",
+      "card": "Card"
+    },
+    "status": {
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "expired": "Expired",
+      "stale": "Out of date"
+    },
+    "origin": {
+      "client": "Client",
+      "clientKind": "Client kind",
+      "createdVia": "Created via",
+      "course": "Course",
+      "node": "Topic",
+      "created": "Created",
+      "expires": "Expires",
+      "decided": "Decided"
+    },
+    "courseLevel": "Course level",
+    "reasonLabel": "Reason",
+    "hints": {
+      "pending": "Waiting for your approval. Expires {{expires}}.",
+      "approved": "Approved — the proposal was created in Study.",
+      "rejected": "Rejected — nothing was created.",
+      "expired": "This proposal expired before it was approved. Nothing was created.",
+      "stale": "This proposal can no longer be approved. Nothing was created."
+    },
+    "staleReason": {
+      "ttl_expired": "The 7-day approval window elapsed.",
+      "binding_revoked": "The connected client binding was revoked.",
+      "binding_expired": "The connected client binding expired.",
+      "binding_epoch_changed": "The server epoch changed after a restore, so the proposal expired.",
+      "evidence_missing": "Linked evidence is no longer available.",
+      "evidence_retention_changed": "Linked evidence retention changed, so it can no longer be linked.",
+      "target_invalid": "The target course or topic is no longer available.",
+      "duplicate_card": "An identical card already exists in this topic."
+    },
+    "createdVia": {
+      "study_ui": "Study UI",
+      "desktop": "Desktop app",
+      "external_harness": "External harness"
+    },
+    "result": {
+      "openNote": "Open the note",
+      "openReview": "Open review"
+    },
+    "notices": {
+      "approvedNote": "Note created.",
+      "approvedCard": "Card created.",
+      "rejected": "Proposal rejected. Nothing was created."
+    },
+    "confirm": {
+      "approveTitle": "Approve this proposal?",
+      "rejectTitle": "Reject this proposal?",
+      "approveNoteBody": "Approving creates the note “{{title}}” in {{course}} and links the evidence shown. No AI model runs, and nothing is created until you approve.",
+      "approveCardBody": "Approving creates a card in {{course}} and links the evidence shown. No AI model runs, and your review schedule is not changed.",
+      "rejectBody": "This proposal will be rejected and nothing will be created.",
+      "approving": "Approving…",
+      "rejecting": "Rejecting…"
+    },
+    "approve": "Approve",
+    "reject": "Reject",
+    "errors": {
+      "requestId": "Request ID",
+      "offline": {
+        "title": "You're offline",
+        "body": "Reconnect to load proposals, then try again."
+      },
+      "network": {
+        "title": "Could not reach the server",
+        "body": "Check your connection and try again."
+      },
+      "sessionExpired": {
+        "title": "Your session has expired",
+        "body": "Sign in again to review proposals."
+      },
+      "wrongProfile": {
+        "title": "This profile isn't available",
+        "body": "Switch to a profile that belongs to this account, then try again."
+      },
+      "forbidden": {
+        "title": "Not allowed",
+        "body": "You don't have permission to review proposals."
+      },
+      "notFound": {
+        "title": "Proposal not found",
+        "body": "This proposal isn't available on this profile. It may belong to another profile or account."
+      },
+      "stale": {
+        "title": "This proposal is out of date",
+        "body": "It can no longer be approved. The latest state is shown below."
+      },
+      "expired": {
+        "title": "This proposal has expired",
+        "body": "Nothing was created. The latest state is shown below."
+      },
+      "rejected": {
+        "title": "This proposal was rejected",
+        "body": "Nothing was created."
+      },
+      "conflict": {
+        "title": "This proposal changed",
+        "body": "The proposal changed on the server. The latest state is shown below."
+      },
+      "storeUnavailable": {
+        "title": "Proposal store is unavailable",
+        "body": "The proposal store isn't ready yet. Try again in a moment."
+      },
+      "validation": {
+        "title": "Check the request",
+        "body": "The request wasn't accepted. Try again."
+      },
+      "generic": {
+        "title": "Something went wrong",
+        "body": "The server returned an error. Try again; if it keeps failing, share the request ID."
+      }
     }
   }
 }

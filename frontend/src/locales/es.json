@@ -2926,7 +2926,7 @@
       "modeTabsLabel": "Modo de conexión",
       "loading": "Cargando clientes conectados…",
       "emptyTitle": "No hay clientes conectados",
-      "emptyBody": "Empareja un harness o cliente de escritorio local para que pueda leer tus datos de estudio a través del servidor MCP.",
+      "emptyBody": "Empareja un harness o cliente de escritorio local para que pueda leer tus datos de estudio o proponer notas y tarjetas para tu aprobación mediante el servidor MCP.",
       "connect": "Conectar cliente",
       "refreshAria": "Actualizar clientes conectados",
       "refresh": "Actualizar",
@@ -2937,8 +2937,8 @@
       "clientKindCli": "CLI",
       "clientKindOther": "Otro",
       "scopeRead": "Leer datos de estudio",
-      "scopeStage": "Programar el plan de estudio (H1)",
-      "scopePropose": "Proponer notas y tarjetas (H1)",
+      "scopeStage": "Programar el plan de estudio (no disponible)",
+      "scopePropose": "Proponer notas y tarjetas para aprobación",
       "profile": "Perfil",
       "allowedCourses": "Cursos",
       "allowedNodes": "Nodos",
@@ -2979,8 +2979,8 @@
       "pairLabelPlaceholder": "p. ej. Claude Code en el portátil",
       "pairKind": "Tipo de cliente",
       "pairScopes": "Ámbitos",
-      "pairScopesHint": "H0 solo permite acceso de lectura. Los ámbitos de programación y propuesta siguen desactivados hasta H1.",
-      "pairReadRequired": "incluido en H0",
+      "pairScopesHint": "Elige al menos un ámbito. Leer permite al cliente leer datos de estudio. Proponer le permite enviar propuestas de notas y tarjetas aquí para que las apruebes; no se escribe nada hasta que apruebes. Programar planes de estudio aún no está disponible.",
+      "pairScopesRequired": "Selecciona al menos un ámbito.",
       "pairAllowedCourses": "Límites de cursos (opcional)",
       "pairAllowedCoursesPlaceholder": "IDs de curso separados por comas",
       "pairAllowedNodes": "Límites de nodos (opcional)",
@@ -4686,8 +4686,8 @@
     "daysLeft": "· {{days}} días",
     "moreOverdue": "+{{count}} más con retraso",
     "pendingProposals": "Esperan su revisión",
-    "pendingProposalsCount_one": "{{count}} sugerencia del tutor por revisar",
-    "pendingProposalsCount_other": "{{count}} sugerencias del tutor por revisar",
+    "pendingProposalsCount_one": "{{count}} propuesta por revisar",
+    "pendingProposalsCount_other": "{{count}} propuestas por revisar",
     "stagedImports": "Importaciones preparadas",
     "stagedImportReady": "{{count}} preguntas",
     "stagedImportInvalid": "Requiere correcciones",
@@ -4703,12 +4703,14 @@
       "retrieval_budget_exhausted": "Presupuesto de tokens para embeddings agotado",
       "retrieval_space_drop_pending": "Espacio de recuperación retirado pendiente de eliminación"
     },
-    "pendingProposalsCount_many": "{{count}} sugerencias del tutor pendientes de revisión",
+    "pendingProposalsCount_many": "{{count}} propuestas por revisar",
     "pageHint": "Una vista calculada de tu estado de estudio, no un feed persistente.",
     "viewAll": "Ver todas las notificaciones",
     "loading": "Cargando notificaciones…",
     "loadError": "No se pudieron cargar las notificaciones.",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "pendingTutorAction": "Sugerencias del tutor",
+    "pendingClientAction": "Propuestas de clientes"
   },
   "nudges": {
     "title": "{{count}} tarjetas por repasar",
@@ -5180,6 +5182,157 @@
       "notebook_timeout": "Se agotó el tiempo al leer este notebook.",
       "projection_failed": "No se pudo proyectar esta fuente.",
       "generic": "No se puede mostrar esta fuente."
+    }
+  },
+  "proposals": {
+    "title": "Propuestas de clientes",
+    "subtitle": "Revisa notas y tarjetas propuestas por clientes conectados. No se crea nada hasta que apruebes.",
+    "listLabel": "Propuestas",
+    "filterLabel": "Mostrar",
+    "filterPending": "Pendientes",
+    "filterAll": "Todos los estados",
+    "loading": "Cargando propuestas…",
+    "loadingDetail": "Cargando propuesta…",
+    "retry": "Reintentar",
+    "emptyPendingTitle": "No hay propuestas pendientes",
+    "emptyPendingBody": "Cuando un cliente conectado proponga una nota o tarjeta, aparecerá aquí para tu aprobación.",
+    "emptyAllTitle": "Aún no hay propuestas",
+    "emptyAllBody": "Las propuestas de clientes conectados aparecerán aquí.",
+    "selectPrompt": "Selecciona una propuesta para ver su contenido, evidencia y origen.",
+    "closeDetail": "Cerrar propuesta",
+    "backToList": "Volver a las propuestas",
+    "detailLabel": "Vista previa de la propuesta",
+    "preview": "Vista previa",
+    "noteTitle": "Título",
+    "tags": "Etiquetas",
+    "front": "Anverso",
+    "back": "Reverso",
+    "cardKind": "Tipo de tarjeta",
+    "emptyPreview": "No hay texto de vista previa.",
+    "previewTruncated": "Vista previa truncada — aprueba para crear el contenido completo.",
+    "evidenceTitle": "Evidencia",
+    "evidenceLabel": "Evidencia de origen de la propuesta",
+    "evidenceEmpty": "Sin referencias de evidencia.",
+    "code": "Código",
+    "kind": {
+      "note": "Nota",
+      "card": "Tarjeta"
+    },
+    "status": {
+      "pending": "Pendiente",
+      "approved": "Aprobada",
+      "rejected": "Rechazada",
+      "expired": "Caducada",
+      "stale": "Obsoleta"
+    },
+    "origin": {
+      "client": "Cliente",
+      "clientKind": "Tipo de cliente",
+      "createdVia": "Creada mediante",
+      "course": "Curso",
+      "node": "Tema",
+      "created": "Creada",
+      "expires": "Caduca",
+      "decided": "Decidida"
+    },
+    "courseLevel": "Nivel del curso",
+    "reasonLabel": "Motivo",
+    "hints": {
+      "pending": "Esperando tu aprobación. Caduca el {{expires}}.",
+      "approved": "Aprobada — la propuesta se creó en Study.",
+      "rejected": "Rechazada — no se creó nada.",
+      "expired": "Esta propuesta caducó antes de aprobarse. No se creó nada.",
+      "stale": "Esta propuesta ya no se puede aprobar. No se creó nada."
+    },
+    "staleReason": {
+      "ttl_expired": "Transcurrió el plazo de aprobación de 7 días.",
+      "binding_revoked": "Se revocó la vinculación del cliente conectado.",
+      "binding_expired": "Caducó la vinculación del cliente conectado.",
+      "binding_epoch_changed": "La época del servidor cambió tras una restauración, por lo que la propuesta caducó.",
+      "evidence_missing": "La evidencia vinculada ya no está disponible.",
+      "evidence_retention_changed": "Cambió la retención de la evidencia vinculada, por lo que ya no se puede vincular.",
+      "target_invalid": "El curso o tema de destino ya no está disponible.",
+      "duplicate_card": "Ya existe una tarjeta idéntica en este tema."
+    },
+    "createdVia": {
+      "study_ui": "IU de Study",
+      "desktop": "Aplicación de escritorio",
+      "external_harness": "Harness externo"
+    },
+    "result": {
+      "openNote": "Abrir la nota",
+      "openReview": "Abrir repaso"
+    },
+    "notices": {
+      "approvedNote": "Nota creada.",
+      "approvedCard": "Tarjeta creada.",
+      "rejected": "Propuesta rechazada. No se creó nada."
+    },
+    "confirm": {
+      "approveTitle": "¿Aprobar esta propuesta?",
+      "rejectTitle": "¿Rechazar esta propuesta?",
+      "approveNoteBody": "Al aprobar se crea la nota «{{title}}» en {{course}} y se vincula la evidencia mostrada. No se ejecuta ningún modelo de IA y no se crea nada hasta que apruebes.",
+      "approveCardBody": "Al aprobar se crea una tarjeta en {{course}} y se vincula la evidencia mostrada. No se ejecuta ningún modelo de IA y tu programa de repaso no cambia.",
+      "rejectBody": "Esta propuesta se rechazará y no se creará nada.",
+      "approving": "Aprobando…",
+      "rejecting": "Rechazando…"
+    },
+    "approve": "Aprobar",
+    "reject": "Rechazar",
+    "errors": {
+      "requestId": "ID de solicitud",
+      "offline": {
+        "title": "Estás sin conexión",
+        "body": "Vuelve a conectarte para cargar las propuestas y reinténtalo."
+      },
+      "network": {
+        "title": "No se pudo contactar con el servidor",
+        "body": "Comprueba tu conexión e inténtalo de nuevo."
+      },
+      "sessionExpired": {
+        "title": "Tu sesión ha caducado",
+        "body": "Inicia sesión de nuevo para revisar propuestas."
+      },
+      "wrongProfile": {
+        "title": "Este perfil no está disponible",
+        "body": "Cambia a un perfil de esta cuenta e inténtalo de nuevo."
+      },
+      "forbidden": {
+        "title": "No permitido",
+        "body": "No tienes permiso para revisar propuestas."
+      },
+      "notFound": {
+        "title": "Propuesta no encontrada",
+        "body": "Esta propuesta no está disponible en este perfil. Puede pertenecer a otro perfil o cuenta."
+      },
+      "stale": {
+        "title": "Esta propuesta está obsoleta",
+        "body": "Ya no se puede aprobar. A continuación se muestra el estado más reciente."
+      },
+      "expired": {
+        "title": "Esta propuesta ha caducado",
+        "body": "No se creó nada. A continuación se muestra el estado más reciente."
+      },
+      "rejected": {
+        "title": "Esta propuesta fue rechazada",
+        "body": "No se creó nada."
+      },
+      "conflict": {
+        "title": "Esta propuesta cambió",
+        "body": "La propuesta cambió en el servidor. A continuación se muestra el estado más reciente."
+      },
+      "storeUnavailable": {
+        "title": "El almacén de propuestas no está disponible",
+        "body": "El almacén de propuestas aún no está listo. Inténtalo de nuevo en un momento."
+      },
+      "validation": {
+        "title": "Revisa la solicitud",
+        "body": "La solicitud no se aceptó. Inténtalo de nuevo."
+      },
+      "generic": {
+        "title": "Algo salió mal",
+        "body": "El servidor devolvió un error. Inténtalo de nuevo; si sigue fallando, comparte el ID de solicitud."
+      }
     }
   }
 }
