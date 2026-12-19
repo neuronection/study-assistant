@@ -21,6 +21,16 @@ from `127.0.0.1`. Nothing is exposed to the network.
 
 ## What the desktop shell adds
 
+- **No session secret in the address bar.** The window opens a plain local
+  address and the shell bridge hands the app a short-lived, single-use code
+  that is exchanged over a same-origin request for HttpOnly cookies. Nothing
+  is put in the URL, browser history, storage or logs. After a restart with a
+  still-valid session the shell re-arms with a fresh bridge code instead of
+  showing a password-less sign-in screen. Browser/dev modes (`pnpm webapp`,
+  `pnpm dev`) have no bridge: fresh profiles boot in authenticated
+  login/register mode, while an existing open desktop profile is refused with
+  instructions (open the desktop app to enable login, or reset to a fresh
+  loginable profile).
 - **A native window** that remembers its size, position and maximized state
   between launches (stored in the data directory).
 - **Native file and folder picking.** WebKitGTK cannot pick directories through
@@ -46,8 +56,11 @@ pnpm webapp     # serve the built app and open your default browser
 pnpm dev        # hot-reload dev servers
 ```
 
-Both serve the same backend and data directory, so you can switch between the
-desktop window and the browser freely. If the desktop window shows a blank
+Both serve the same backend and data directory. A fresh browser profile boots
+in authenticated login/register mode, and login-enabled profiles can switch
+between the desktop window and the browser; an existing open desktop profile is
+refused by browser mode with instructions (open the desktop app to enable login,
+or reset to a fresh loginable profile). If the desktop window shows a blank
 screen, use `pnpm webapp` and see [Troubleshooting](troubleshooting.md); the
 [known-issues section of STATUS.md](../STATUS.md) records the current state.
 

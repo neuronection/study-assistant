@@ -8,13 +8,14 @@ from typing import Any
 
 import anyio
 import pytest
+from conftest import mint_binding_token
 from fastapi.testclient import TestClient
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from sqlalchemy import select
 
 from app.core.config import Settings
-from app.domain.models import Note
+from app.domain.models import McpAudit, Note
 from app.main import create_app
 from app.storage.db import make_engine, make_session_factory
 
@@ -92,6 +93,8 @@ def seeded(tmp_path: Path) -> dict[str, Any]:
         graph = client.get(f"/api/v1/courses/{course_id}/concepts").json()
         concept_id = str(graph["concepts"][0]["id"])
         client.post(f"/api/v1/nodes/{chapter}/concepts", json={"concept_id": concept_id})
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        token, binding_id = mint_binding_token(app, profile_id=profile_id)
     return {
         "tmp": tmp_path,
         "course_id": course_id,
@@ -99,12 +102,18 @@ def seeded(tmp_path: Path) -> dict[str, Any]:
         "chapter": chapter,
         "material_id": material_id,
         "concept_id": concept_id,
+        "token": token,
+        "binding_id": binding_id,
     }
 
 
-def _server_params(tmp: Path) -> StdioServerParameters:
+def _server_params(tmp: Path, token: str | None = None) -> StdioServerParameters:
     env = dict(os.environ)
     env["SA_DATA_DIR"] = str(tmp)
+    if token is not None:
+        env["SA_MCP_BINDING_TOKEN"] = token
+    else:
+        env.pop("SA_MCP_BINDING_TOKEN", None)
     return StdioServerParameters(
         command=sys.executable,
         args=["-m", "studyassistant", "mcp"],
@@ -121,7 +130,7 @@ def _structured(result: Any) -> Any:
 def test_mcp_server_lists_courses_and_scoped_resources(seeded: dict[str, Any]) -> None:
     async def scenario() -> None:
         async with (
-            stdio_client(_server_params(seeded["tmp"])) as (read, write),
+            stdio_client(_server_params(seeded["tmp"], seeded["token"])) as (read, write),
             ClientSession(read, write) as session,
         ):
             await session.initialize()
@@ -222,7 +231,7 @@ def test_mcp_server_lists_courses_and_scoped_resources(seeded: dict[str, Any]) -
 def test_mcp_server_read_only_by_construction(seeded: dict[str, Any]) -> None:
     async def scenario() -> None:
         async with (
-            stdio_client(_server_params(seeded["tmp"])) as (read, write),
+            stdio_client(_server_params(seeded["tmp"], seeded["token"])) as (read, write),
             ClientSession(read, write) as session,
         ):
             await session.initialize()
@@ -232,10 +241,13 @@ def test_mcp_server_read_only_by_construction(seeded: dict[str, Any]) -> None:
                 assert not tool.name.startswith("create")
                 assert not tool.name.startswith("delete")
                 assert not tool.name.startswith("update")
+                assert "profile_id" not in (tool.input_schema.get("properties") or {})
 
     anyio.run(scenario)
     engine = make_engine(seeded["tmp"] / "study.sqlite3")
     factory = make_session_factory(engine)
     with factory() as session:
         assert len(list(session.scalars(select(Note)))) == 1
+        audits = list(session.scalars(select(McpAudit)))
+        assert all(seeded["token"] not in str(row.details) for row in audits)
     engine.dispose()

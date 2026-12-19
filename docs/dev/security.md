@@ -299,10 +299,12 @@ a configuration rollback.
   `SA_TRUSTED_PROXY_COUNT` hops of `X-Forwarded-For`. Responses carry the
   family baseline (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`,
   CSP with `frame-ancestors 'none'`) from `nx_auth.headers` — web CSP
-  strict, the desktop shell document (valid per-boot `?shell=` token)
-  gets the `'unsafe-eval'` variant for the pywebview bridge. Pinned by
-  `tests/test_rate_limit.py` + `tests/test_security_headers.py`
-  (§18.19–22).
+  strict; the desktop shell document gets the `'unsafe-eval'` variant for
+  the pywebview bridge only when the server-set HttpOnly desktop-CSP
+  marker cookie is valid and bound to the live boot/session (query markers
+  are never read; missing or stale markers keep the strict web CSP).
+  Pinned by `tests/test_rate_limit.py` +
+  `tests/test_security_headers.py` (§18.19–22).
 - **Production boot guards.** `nx_auth.boot.validate_boot_config` runs at
   app construction and aborts production boots (`SA_APP_ENV=production`,
   the fail-safe default) on partial/weak key pins, non-Fernet
@@ -339,15 +341,37 @@ a configuration rollback.
 
 ## Network exposure & access control
 
-- Desktop binds `127.0.0.1` on a random port and every request carries the
-  per-boot `X-Shell-Token`; the Docker stack runs `SA_HOST=0.0.0.0` behind
-  nginx and terminates there. The shipped `nginx.conf` is HTTP-only
+- Desktop binds `127.0.0.1` on a random port and opens a bare loopback URL
+  (no URL secret); the shell gate uses boot-bound HttpOnly SameSite=Strict
+  shell and desktop-CSP-marker cookies armed by a one-time process-memory
+  code from the pywebview js_api bridge exchanged same-origin in a JSON
+  body, or armed/refreshed on loopback login/register/demo/refresh
+  responses (authenticated re-arm uses `/shell/exchange` with session +
+  CSRF; after a restart with a still-valid access cookie the SPA re-arms
+  via `/shell/exchange` and re-verifies `/auth/me`). Browser/dev modes
+  (`pnpm webapp`, `pnpm dev`, `studyassistant web`) have no bridge: fresh
+  profiles initialize authenticated desktop login/register, and an
+  existing open desktop profile is refused with a clear read-only preflight
+  error before migrations, startup seeds, boot-integrity writes or any file/DB
+  mutation (use the desktop app to enable login or reset a loginable profile). The Docker
+  stack runs `SA_HOST=0.0.0.0` behind nginx and
+  terminates there. The shipped `nginx.conf` is HTTP-only
   (loopback/VPN/dev); internet-facing deployments use `nginx-TLS.conf`
   (certbot ACME + HSTS) and declare `SA_PUBLIC_URL=https://…` — cookie
   `Secure` derives from the public scheme (never a static true).
-- **Every `/api/` route requires a session** (family `SessionAuthMiddleware`,
-  deny-by-default 401) except the explicitly exempt auth/health/docs/shell
-  prefixes; `/ws` requires the `Origin` gate and a valid access cookie.
+- **Every `/api/` route is classified** by the closed route-class table
+  (`session`/`management`/`machine`/`public`/`bootstrap`); session and
+  management routes require a cookie session (deny-by-default 401) except
+  the explicit public/bootstrap declarations (exact `/api/v1/instance/config`,
+  `/api/docs`, `/api/v1/shell/rendered`, auth login/register/demo/mfa/setup,
+  exact `/api/v1/auth/refresh`, exact exchange routes); navigation-served
+  owner-scoped `/api/v1/blobs` and `/api/v1/personas/media/` GETs stay
+  session-authenticated and shell-exempt (the shell-safe-method guard
+  enforces segment/GET-HEAD-only shell exemption; raw prefix lists are not
+  duplicated); `/ws` requires the `Origin` gate and a valid access cookie.
+  The general limiter and baseline security headers wrap auth-kit's
+  route-class/shell-gate/CSRF/session refusals, so 4xx refusals carry the
+  hardened header set and are rate-accounted; RequestId stays outermost.
   Auth, sessions, and admin user management come from the family auth-kit
   (`/api/v1/auth/*`, `/api/v1/me/*`, `/api/v1/admin/*`) — cookie sessions +
   double-submit CSRF, lockout and rate limits. See

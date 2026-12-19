@@ -1,22 +1,24 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { ConnectorsSection } from './ConnectorsSection'
 
-const listMcpInfo = vi.fn()
 const listCalendarProviders = vi.fn()
 const listCalendarLinks = vi.fn()
 const listCourses = vi.fn()
+const listMcpServers = vi.fn()
+const getMcpCharter = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
   return {
     ...actual,
-    listMcpInfo: () => listMcpInfo(),
     listCalendarProviders: () => listCalendarProviders(),
     listCalendarLinks: () => listCalendarLinks(),
     listCourses: () => listCourses(),
+    listMcpServers: () => listMcpServers(),
+    getMcpCharter: () => getMcpCharter(),
   }
 })
 
@@ -34,39 +36,28 @@ describe('ConnectorsSection', () => {
     listCalendarProviders.mockResolvedValue({ providers: [] })
     listCalendarLinks.mockResolvedValue([])
     listCourses.mockResolvedValue([])
+    listMcpServers.mockResolvedValue([])
+    getMcpCharter.mockResolvedValue({
+      capabilities: ['secrets'],
+      t3_perimeter_disclosure: 'External process.',
+    })
   })
 
   test('renders the cloud calendars card', async () => {
-    listMcpInfo.mockResolvedValue({ command: '', instructions: '', tools: [] })
     renderTab()
     expect(await screen.findByRole('heading', { name: 'Cloud calendars' })).toBeInTheDocument()
   })
 
-  test('renders the launch command and the read-only tool list', async () => {
-    listMcpInfo.mockResolvedValue({
-      command: 'python -m studyassistant mcp',
-      instructions: 'Read-only access.',
-      tools: [
-        { name: 'list_courses', description: 'List the learner’s courses.', arguments: [] },
-      ],
-    })
+  test('points to Connected clients instead of rendering a second MCP server card', async () => {
     renderTab()
-    expect(await screen.findByText('python -m studyassistant mcp')).toBeInTheDocument()
-    expect(screen.getByText('list_courses')).toBeInTheDocument()
-    expect(screen.getByText('List the learner’s courses.')).toBeInTheDocument()
-  })
-
-  test('copies the command to the clipboard', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
-    listMcpInfo.mockResolvedValue({
-      command: 'python -m studyassistant mcp',
-      instructions: 'Read-only access.',
-      tools: [],
-    })
-    renderTab()
-    await screen.findByText('python -m studyassistant mcp')
-    fireEvent.click(screen.getByRole('button', { name: 'Copy command' }))
-    expect(writeText).toHaveBeenCalledWith('python -m studyassistant mcp')
+    const pointer = await screen.findByTestId('mcp-connected-clients-pointer')
+    expect(pointer).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Connected clients' })).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Open Connected clients' })
+    expect(link).toHaveAttribute('href', '/settings?tab=tools&section=mcp-server')
+    expect(link.className).toContain('min-h-11')
+    expect(screen.queryByText('python -m studyassistant mcp')).not.toBeInTheDocument()
+    expect(screen.queryByText(/read-only by design/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copy command' })).not.toBeInTheDocument()
   })
 })

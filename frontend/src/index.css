@@ -92,6 +92,16 @@
   justify-content: flex-start;
 }
 
+/* 44px hit area for the shared modal close control in the connected-client
+ * dialogs (plan 258 T3.3s accessibility follow-up; WCAG 2.5.5). */
+.connected-clients-dialog > button[aria-label] {
+  display: inline-flex;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+}
+
 .markmap-foreign,
 .markmap-foreign * {
   cursor: pointer;

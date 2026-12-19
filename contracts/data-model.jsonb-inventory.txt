@@ -91,6 +91,15 @@ material_suggestions.meta :: keep-open discovery metadata
 materials.citation_authors :: keep-open ordered author list (AuthorList)
 materials.provenance :: keep-open provenance document
 materials.tags :: keep-open tag list
+mcp_audit.details :: keep-open redacted MCP audit details (ids/refs/enums/counts/digests only; never raw args/content/secrets)
+mcp_bindings.scopes :: keep-open closed Study MCP scope list (study.read|study.stage|study.propose)
+mcp_bindings.allowed_course_ids :: keep-open nullable course allowlist bounds (id list)
+mcp_bindings.allowed_node_ids :: keep-open nullable node allowlist bounds (id list)
+mcp_grants.allowed_course_ids :: keep-open nullable course allowlist bounds (id list)
+mcp_grants.allowed_node_ids :: keep-open nullable node allowlist bounds (id list)
+mcp_pairing_codes.scopes :: keep-open closed Study MCP scope list for the pending pairing code
+mcp_pairing_codes.allowed_course_ids :: keep-open nullable course allowlist bounds (id list)
+mcp_pairing_codes.allowed_node_ids :: keep-open nullable node allowlist bounds (id list)
 mistakes.concept_ids :: keep-open concept id list
 mistakes.error_tags :: keep-open tag list
 models.caps :: keep-open capability list

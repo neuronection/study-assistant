@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from ..ai.gateway import BudgetExceeded, ProviderError, TaskUnassigned
-from ..ai.mcp_resources import MCP_INSTRUCTIONS, RESOURCE_TOOLS, create_resource_server
+from ..ai.mcp_resources import RESOURCE_TOOLS
 from ..ai.speech import MAX_TTS_CHARS
 from ..ai.tools import CHAT_CAPABILITY_CATALOG, CHAT_TOOL_CATALOG
 from ..core.vocab import ToolEntryKind
@@ -26,7 +26,9 @@ from ..services.platform.editor_ai import (
     EditorTransformService,
 )
 from ..services.platform.skills import SkillService
+from .deprecations import deprecation_headers
 from .deps import get_session
+from .mcp_server import McpDescriptorOut, build_descriptor
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 tools_router = APIRouter(tags=["ai"])
@@ -349,31 +351,14 @@ async def list_tools(request: Request) -> dict[str, Any]:
     }
 
 
-class McpToolOut(BaseModel):
-    name: str
-    description: str | None
-    arguments: list[ToolArgumentOut]
-
-
-class McpInfoOut(BaseModel):
-    command: str
-    instructions: str
-    tools: list[McpToolOut]
-
-
-@router.get("/mcp", response_model=McpInfoOut)
-async def mcp_info(request: Request) -> dict[str, Any]:
-    server = create_resource_server(request.app.state.session_factory)
-    mcp_tools = await server.list_tools()
-    return {
-        "command": "python -m studyassistant mcp",
-        "instructions": MCP_INSTRUCTIONS,
-        "tools": [
-            {
-                "name": tool.name,
-                "description": tool.description,
-                "arguments": _schema_arguments(tool.input_schema or {}),
-            }
-            for tool in mcp_tools
-        ],
-    }
+@router.get(
+    "/mcp",
+    response_model=McpDescriptorOut,
+    deprecated=True,  # gate-allow: deprecated
+    dependencies=[Depends(deprecation_headers)],
+)
+def mcp_info(request: Request, response: Response) -> dict[str, Any]:
+    """Deprecated descriptor alias pointing at /api/v1/mcp-server/descriptor."""
+    response.headers["Link"] = '</api/v1/mcp-server/descriptor>; rel="successor-version"'
+    response.headers["Cache-Control"] = "no-store"
+    return build_descriptor(request).model_dump()

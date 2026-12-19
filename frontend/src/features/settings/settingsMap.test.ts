@@ -70,7 +70,35 @@ describe('settings-map contract', () => {
   })
 
   test("the declared tools tab sections match the app's tools sections", () => {
-    expect(declaredSections('tools')).toEqual([...TOOLS_TAB_SECTIONS])
+    const declaredTools = declaredSections('tools')
+    // tools.mcp-server is declared pending in the vendored map with home
+    // section `mcp-server`; the product tools section list is synced in the
+    // T3.5 contract train. The app hosts that pending section at its declared
+    // canonical home meanwhile, and all aligned contract sections keep their
+    // exact order.
+    const pendingHomes = map.domains
+      .filter(
+        (domain) =>
+          domain.home?.tab === 'tools' &&
+          domain.adopters?.['study-assistant']?.startsWith('pending'),
+      )
+      .map((domain) => domain.home?.section)
+      .filter(
+        (section): section is string =>
+          typeof section === 'string' && !declaredTools.includes(section),
+      )
+    expect(TOOLS_TAB_SECTIONS.filter((id) => !pendingHomes.includes(id))).toEqual(
+      declaredTools,
+    )
+    expect(TOOLS_TAB_SECTIONS).toEqual(expect.arrayContaining(pendingHomes))
+  })
+
+  test('tools.mcp-server is pending with its canonical tools → mcp-server home', () => {
+    const domain = map.domains.find((entry) => entry.id === 'tools.mcp-server')
+    expect(domain).toBeDefined()
+    expect(domain!.home).toEqual({ tab: 'tools', section: 'mcp-server' })
+    expect(domain!.adopters?.['study-assistant']?.startsWith('pending')).toBe(true)
+    expect(TOOLS_TAB_SECTIONS).toContain('mcp-server')
   })
 
   test("the declared developer tab sections match the app's developer sections", () => {

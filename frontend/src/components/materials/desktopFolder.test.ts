@@ -312,6 +312,6 @@ describe('pickFolder', () => {
     const handler = pickFolder(controller(), { current: input as unknown as HTMLInputElement })
     handler()
     expect(input.click).not.toHaveBeenCalled()
-    await vi.waitFor(() => expect(window.pywebview?.api.pick_folder).toHaveBeenCalled())
+    await vi.waitFor(() => expect(window.pywebview?.api?.pick_folder).toHaveBeenCalled())
   })
 })

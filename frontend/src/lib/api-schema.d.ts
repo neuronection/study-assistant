@@ -901,7 +901,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Mcp Info */
+        /**
+         * Mcp Info
+         * @deprecated
+         * @description Deprecated descriptor alias pointing at /api/v1/mcp-server/descriptor.
+         */
         get: operations["mcp_info_api_v1_ai_mcp_get"];
         put?: never;
         post?: never;
@@ -4891,6 +4895,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp-server/descriptor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Descriptor */
+        get: operations["get_descriptor_api_v1_mcp_server_descriptor_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp/charter": {
         parameters: {
             query?: never;
@@ -4994,6 +5015,108 @@ export interface paths {
         post?: never;
         /** Delete Me */
         delete: operations["delete_me_api_v1_me_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Bindings */
+        get: operations["get_bindings_api_v1_me_mcp_clients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audit */
+        get: operations["get_audit_api_v1_me_mcp_clients_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchange Pairing Code */
+        post: operations["exchange_pairing_code_api_v1_me_mcp_clients_exchange_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pair Client */
+        post: operations["pair_client_api_v1_me_mcp_clients_pair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/{binding_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke */
+        post: operations["revoke_api_v1_me_mcp_clients__binding_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/{binding_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate */
+        post: operations["rotate_api_v1_me_mcp_clients__binding_id__rotate_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7035,6 +7158,30 @@ export interface paths {
          * @deprecated
          */
         post: operations["test_search_provider_api_v1_search_providers__provider_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shell/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shell Exchange
+         * @description Exact shell re-arm / pre-login arm: sets only shell + marker cookies.
+         *
+         *     Never mints, changes or clears a session.  Open desktop accepts the
+         *     one-time code proof without a session; any request presenting a session
+         *     cookie must also prove a valid session plus the CSRF echo.
+         */
+        post: operations["shell_exchange_api_v1_shell_exchange_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11528,6 +11675,74 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** McpAuditOut */
+        McpAuditOut: {
+            /** Binding Id */
+            binding_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created Via */
+            created_via: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            } | null;
+            /** Id */
+            id: string;
+            /** Outcome */
+            outcome: string;
+            /** Tool */
+            tool: string;
+        };
+        /** McpBindingOut */
+        McpBindingOut: {
+            /** Allowed Course Ids */
+            allowed_course_ids: string[] | null;
+            /** Allowed Node Ids */
+            allowed_node_ids: string[] | null;
+            /** Client Id */
+            client_id: string;
+            /** Client Kind */
+            client_kind: string;
+            /** Client Label */
+            client_label: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Epoch */
+            epoch: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Legacy Local Only */
+            legacy_local_only: boolean;
+            /** Profile Id */
+            profile_id: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Revoked Reason */
+            revoked_reason: string | null;
+            /** Scopes */
+            scopes: string[];
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** McpCharterOut */
         McpCharterOut: {
             /** Capabilities */
@@ -11535,14 +11750,101 @@ export interface components {
             /** T3 Perimeter Disclosure */
             t3_perimeter_disclosure: string;
         };
-        /** McpInfoOut */
-        McpInfoOut: {
+        /** McpDescriptorOut */
+        McpDescriptorOut: {
             /** Command */
             command: string;
+            /**
+             * Descriptor Path
+             * @default /api/v1/mcp-server/descriptor
+             */
+            descriptor_path: string;
+            /**
+             * Exchange Path
+             * @default /api/v1/me/mcp-clients/exchange
+             */
+            exchange_path: string;
             /** Instructions */
             instructions: string;
+            /**
+             * Local Only
+             * @default true
+             */
+            local_only: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Pairing Path
+             * @default /api/v1/me/mcp-clients/pair
+             */
+            pairing_path: string;
+            /**
+             * Remote Enabled
+             * @default false
+             */
+            remote_enabled: boolean;
             /** Tools */
-            tools: components["schemas"]["McpToolOut"][];
+            tools: components["schemas"]["McpServerToolOut"][];
+            /**
+             * Transport
+             * @default stdio
+             */
+            transport: string;
+            /** Version */
+            version: string;
+        };
+        /** McpExchangeIn */
+        McpExchangeIn: {
+            /** Client Id */
+            client_id: string;
+            /** Client Key Thumbprint */
+            client_key_thumbprint?: string | null;
+            /**
+             * Client Kind
+             * @enum {string}
+             */
+            client_kind: "harness" | "desktop" | "cli" | "other";
+            /** Code */
+            code: string;
+        };
+        /** McpPairIn */
+        McpPairIn: {
+            /** Allowed Course Ids */
+            allowed_course_ids?: string[] | null;
+            /** Allowed Node Ids */
+            allowed_node_ids?: string[] | null;
+            /** Client Id */
+            client_id: string;
+            /**
+             * Client Kind
+             * @enum {string}
+             */
+            client_kind: "harness" | "desktop" | "cli" | "other";
+            /** Client Label */
+            client_label?: string | null;
+            /** Scopes */
+            scopes: ("study.read" | "study.stage" | "study.propose")[];
+            /**
+             * Ttl Seconds
+             * @default 300
+             */
+            ttl_seconds: number;
+        };
+        /** McpPairOut */
+        McpPairOut: {
+            /** Client Id */
+            client_id: string;
+            /** Client Kind */
+            client_kind: string;
+            /** Code */
+            code: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Scopes */
+            scopes: string[];
         };
         /** McpServerIn */
         McpServerIn: {
@@ -11648,14 +11950,54 @@ export interface components {
             /** Url */
             url?: string | null;
         };
-        /** McpToolOut */
-        McpToolOut: {
+        /** McpServerToolOut */
+        McpServerToolOut: {
             /** Arguments */
-            arguments: components["schemas"]["ToolArgumentOut"][];
+            arguments: components["schemas"]["McpToolArgumentOut"][];
             /** Description */
-            description: string | null;
+            description: string;
             /** Name */
             name: string;
+            /**
+             * Read Only
+             * @default true
+             */
+            read_only: boolean;
+            /** Scope */
+            scope: string;
+        };
+        /** McpTokenOut */
+        McpTokenOut: {
+            /** Binding Id */
+            binding_id: string;
+            /** Client Id */
+            client_id: string;
+            /** Client Kind */
+            client_kind: string;
+            /** Epoch */
+            epoch: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Profile Id */
+            profile_id: string;
+            /** Scopes */
+            scopes: string[];
+            /** Token */
+            token: string;
+        };
+        /** McpToolArgumentOut */
+        McpToolArgumentOut: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Required */
+            required: boolean;
+            /** Type */
+            type: string;
         };
         /** McpToolPatch */
         McpToolPatch: {
@@ -19430,7 +19772,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["McpInfoOut"];
+                    "application/json": components["schemas"]["McpDescriptorOut"];
                 };
             };
         };
@@ -27895,6 +28237,26 @@ export interface operations {
             };
         };
     };
+    get_descriptor_api_v1_mcp_server_descriptor_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpDescriptorOut"];
+                };
+            };
+        };
+    };
     get_mcp_charter_api_v1_mcp_charter_get: {
         parameters: {
             query?: never;
@@ -28082,6 +28444,188 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_bindings_api_v1_me_mcp_clients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpBindingOut"][];
+                };
+            };
+        };
+    };
+    get_audit_api_v1_me_mcp_clients_audit_get: {
+        parameters: {
+            query?: {
+                binding_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpAuditOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exchange_pairing_code_api_v1_me_mcp_clients_exchange_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpExchangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pair_client_api_v1_me_mcp_clients_pair_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-profile-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpPairIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpPairOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_api_v1_me_mcp_clients__binding_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpBindingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_api_v1_me_mcp_clients__binding_id__rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTokenOut"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -32595,6 +33139,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shell_exchange_api_v1_shell_exchange_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

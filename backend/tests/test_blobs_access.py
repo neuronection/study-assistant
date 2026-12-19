@@ -105,9 +105,9 @@ def test_invalid_sha_is_422_and_anonymous_is_401(client: TestClient) -> None:
 
 
 def test_desktop_shell_gate_exempts_navigations(desktop_client: TestClient) -> None:
-    """Shell-attached desktop: the navigation carries cookies but no
-    X-Shell-Token — the route serves it (ADR-0024) while non-exempt
-    routes stay behind the shell gate."""
+    """Shell-attached desktop: the navigation carries the session cookie
+    but no shell cookie — the route serves it (ADR-0024) while non-exempt
+    routes stay behind the shell cookie gate."""
     client = cast(Any, desktop_client)
     app = client.app
     sha = _upload_material(client, "Desktop nav blob")
@@ -118,9 +118,26 @@ def test_desktop_shell_gate_exempts_navigations(desktop_client: TestClient) -> N
     assert nav.get("/api/v1/chat/sessions").status_code == 403
 
 
-def test_health_is_reachable_without_the_shell_token(desktop_client: TestClient) -> None:
-    """Public liveness probes (Docker HEALTHCHECK, release smoke) cannot
-    carry X-Shell-Token; health exposes no owner data."""
+def test_shell_exempt_routes_are_safe_method_and_segment_scoped(
+    desktop_client: TestClient,
+) -> None:
+    client = cast(Any, desktop_client)
+    app = client.app
+    session_only = AnonymousTestClient(app, headers={"Cookie": client.session_cookie})
+    assert session_only.get("/api/v1/blobs-extra").status_code == 403
+    refused_post = session_only.post(
+        "/api/v1/personas/media/x",
+        headers={
+            "X-Profile-Id": client.headers["X-Profile-Id"],
+            "X-CSRF-Token": client.headers["X-CSRF-Token"],
+        },
+    )
+    assert refused_post.status_code == 403
+
+
+def test_health_is_reachable_without_the_shell_cookie(desktop_client: TestClient) -> None:
+    """Public liveness probes (Docker HEALTHCHECK, release smoke) do not
+    need the shell cookie; health exposes no owner data."""
     app = cast(Any, desktop_client).app
     response = AnonymousTestClient(app).get("/api/v1/health")
     assert response.status_code == 200, response.text

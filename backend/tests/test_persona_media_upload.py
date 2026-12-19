@@ -6,7 +6,7 @@ import base64
 import io
 import zipfile
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -489,6 +489,12 @@ def test_asset_backup_restore_and_profile_erasure(
         files={"file": ("backup.zip", exported.content, "application/zip")},
     )
     assert restored.status_code == 200, restored.text
+    application = cast(Any, client.app)
+    cookie, csrf, profile = mint_session(application, "session@study.local")
+    client.headers["Cookie"] = cookie
+    client.headers["X-CSRF-Token"] = csrf
+    client.headers["X-Profile-Id"] = profile
+    cast(Any, client).session_cookie = cookie
     assert client.get(uploaded["url"]).status_code == 200
 
     app = client.app
@@ -608,7 +614,7 @@ def test_media_get_skips_profile_header_but_writes_stay_profile_bound(
     assert foreign.json()["detail"] == "profile not allowed"
 
 
-def test_desktop_shell_token_still_required_for_upload_but_not_media_get(
+def test_desktop_shell_cookie_still_required_for_upload_but_not_media_get(
     desktop_client: TestClient,
 ) -> None:
     _enable(desktop_client)
@@ -616,19 +622,25 @@ def test_desktop_shell_token_still_required_for_upload_but_not_media_get(
     assert isinstance(app, FastAPI)
     uploaded = _upload(desktop_client, _image("png", color=(61, 94, 127))).json()
 
-    cookie = desktop_client.headers["Cookie"]
+    desktop_any = cast(Any, desktop_client)
+    session_cookie = desktop_any.session_cookie
     profile = desktop_client.headers["X-Profile-Id"]
     csrf = desktop_client.headers["X-CSRF-Token"]
-    nav = AnonymousTestClient(app, headers={"Cookie": cookie})
+    nav = AnonymousTestClient(app, headers={"Cookie": session_cookie})
     assert nav.get(uploaded["url"]).status_code == 200
     assert nav.get(uploaded["thumb_url"]).status_code == 200
 
     no_shell = AnonymousTestClient(
-        app, headers={"Cookie": cookie, "X-Profile-Id": profile, "X-CSRF-Token": csrf}
+        app,
+        headers={
+            "Cookie": session_cookie,
+            "X-Profile-Id": profile,
+            "X-CSRF-Token": csrf,
+        },
     )
     blocked = _upload(no_shell, _image("png", color=(71, 104, 137)))
     assert blocked.status_code == 403, blocked.text
-    assert blocked.json()["detail"] == "invalid shell token"
+    assert blocked.json()["detail"] == "invalid shell session"
 
 
 def test_second_admin_reads_and_saves_draft_only_asset(client: TestClient) -> None:

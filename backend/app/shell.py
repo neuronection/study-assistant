@@ -17,6 +17,11 @@ from fastapi import FastAPI
 
 from .api.desktop import DesktopFileAccess
 from .core.config import get_settings
+from .local import (
+    BrowserEntrypointError,
+    configure_browser_entrypoint,
+    preflight_browser_entrypoint,
+)
 from .main import create_app
 
 logger = structlog.get_logger(__name__)
@@ -215,21 +220,23 @@ def save_window_state(data_dir: Path, state: WindowState) -> None:
 
 
 def run_browser() -> None:
-    settings = get_settings()
-    # Attach the shell gate (identity-auth §11) before the app is built —
-    # create_app arms the X-Shell-Token gate only for shell-attached
-    # processes; shell-less desktop dev (run-dev.sh) stays ungated. (The
-    # desktop identity itself is declared by app/local.py's bootstrap.)
-    os.environ["SA_SHELL"] = "1"
-    app = create_app(settings)
-    # Per-boot shell secret (identity-auth §11): the SPA URL carries it as
-    # `?shell=` (also marks the desktop CSP variant) and echoes it as
-    # `X-Shell-Token` on every API request — same as the webview flow
-    # (run()) and career's run_browser.
-    shell_secret = getattr(getattr(app.state, "auth", None), "shell_secret", None)
+    # Browser mode has no pywebview bridge: fresh profiles boot in
+    # authenticated desktop mode (first-user registration/login), and an
+    # existing open desktop profile is refused clearly instead of showing
+    # a dead login gate. Existing profile mode is init-only.
+    configure_browser_entrypoint()
+    try:
+        preflight_browser_entrypoint()
+        settings = get_settings()
+        # Attach the cookie shell gate (plan 258 §4.6) before the app is
+        # built — create_app arms it only for shell-attached processes;
+        # shell-less desktop dev (run-dev.sh) stays ungated. (The desktop
+        # identity itself is declared by app/local.py's bootstrap.)
+        os.environ["SA_SHELL"] = "1"
+        app = create_app(settings)
+    except BrowserEntrypointError as error:
+        raise SystemExit(f"\n{error}\n") from None
     url = f"http://{settings.host}:{settings.port}"
-    if shell_secret:
-        url = f"{url}?shell={shell_secret}"
     threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     uvicorn.run(app, host=settings.host, port=settings.port, log_level=settings.log_level.lower())
 
@@ -340,12 +347,30 @@ def _watch_renderer(
 
 
 class DesktopBridge:
-    def __init__(self, access: DesktopFileAccess) -> None:
+    def __init__(
+        self,
+        access: DesktopFileAccess,
+        *,
+        code_issuer: Callable[[], str] | None = None,
+    ) -> None:
         self._access = access
+        self._code_issuer = code_issuer
         self._window: webview.Window | None = None
 
     def _bind(self, window: webview.Window) -> None:
         self._window = window
+
+    def issue_shell_code(self) -> str | None:
+        """Mint a fresh one-time shell bootstrap code from process memory.
+
+        Exposed to the SPA through pywebview's js_api only; the code is
+        single-use, short-lived and boot-bound (auth-kit
+        `ShellBootstrapStore`) and never travels in a URL, storage or log.
+        """
+        issuer = self._code_issuer
+        if issuer is None:
+            return None
+        return issuer()
 
     def pick_folder(self) -> str | None:
         window = self._window
@@ -372,7 +397,7 @@ class DesktopBridge:
 
 def run() -> None:
     sanitize_environment()
-    # Attach the shell gate (identity-auth §11) before create_app — see
+    # Attach the cookie shell gate (plan 258 §4.6) before create_app — see
     # run_browser(). (The desktop identity itself is declared by
     # app/local.py's bootstrap.)
     os.environ["SA_SHELL"] = "1"
@@ -381,7 +406,13 @@ def run() -> None:
     app = create_app(settings)
     desktop_files = DesktopFileAccess()
     app.state.desktop_files = desktop_files
-    bridge = DesktopBridge(desktop_files)
+    auth = getattr(app.state, "auth", None)
+    code_issuer = (
+        auth.issue_shell_code
+        if auth is not None and getattr(auth, "shell_attached", False)
+        else None
+    )
+    bridge = DesktopBridge(desktop_files, code_issuer=code_issuer)
     port = find_free_port()
     server = uvicorn.Server(
         uvicorn.Config(app, host=settings.host, port=port, log_level=settings.log_level.lower())
@@ -411,10 +442,9 @@ def run() -> None:
             daemon=True,
         ).start()
     state = load_window_state(settings.data_dir, webview.screens)
-    shell_secret = getattr(getattr(app.state, "auth", None), "shell_secret", None)
+    # No shell secret in the URL: the SPA asks the bridge js_api for a fresh
+    # one-time code and exchanges it same-origin in a JSON POST body.
     spa_url = f"http://{settings.host}:{port}"
-    if shell_secret:
-        spa_url = f"{spa_url}?shell={shell_secret}"
     created = webview.create_window(
         settings.app_name,
         spa_url,

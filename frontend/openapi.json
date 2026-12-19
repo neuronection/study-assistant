@@ -10216,6 +10216,214 @@
         "title": "MaterializeOut",
         "type": "object"
       },
+      "McpAuditOut": {
+        "properties": {
+          "binding_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binding Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_via": {
+            "title": "Created Via",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "binding_id",
+          "created_via",
+          "tool",
+          "outcome",
+          "details",
+          "created_at"
+        ],
+        "title": "McpAuditOut",
+        "type": "object"
+      },
+      "McpBindingOut": {
+        "properties": {
+          "allowed_course_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Course Ids"
+          },
+          "allowed_node_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Node Ids"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_kind": {
+            "title": "Client Kind",
+            "type": "string"
+          },
+          "client_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Label"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "legacy_local_only": {
+            "title": "Legacy Local Only",
+            "type": "boolean"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked Reason"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "client_id",
+          "client_kind",
+          "client_label",
+          "profile_id",
+          "scopes",
+          "allowed_course_ids",
+          "allowed_node_ids",
+          "expires_at",
+          "epoch",
+          "legacy_local_only",
+          "last_used_at",
+          "revoked_at",
+          "revoked_reason",
+          "created_at",
+          "updated_at",
+          "status"
+        ],
+        "title": "McpBindingOut",
+        "type": "object"
+      },
       "McpCharterOut": {
         "properties": {
           "capabilities": {
@@ -10237,30 +10445,245 @@
         "title": "McpCharterOut",
         "type": "object"
       },
-      "McpInfoOut": {
+      "McpDescriptorOut": {
         "properties": {
           "command": {
             "title": "Command",
+            "type": "string"
+          },
+          "descriptor_path": {
+            "default": "/api/v1/mcp-server/descriptor",
+            "title": "Descriptor Path",
+            "type": "string"
+          },
+          "exchange_path": {
+            "default": "/api/v1/me/mcp-clients/exchange",
+            "title": "Exchange Path",
             "type": "string"
           },
           "instructions": {
             "title": "Instructions",
             "type": "string"
           },
+          "local_only": {
+            "default": true,
+            "title": "Local Only",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pairing_path": {
+            "default": "/api/v1/me/mcp-clients/pair",
+            "title": "Pairing Path",
+            "type": "string"
+          },
+          "remote_enabled": {
+            "default": false,
+            "title": "Remote Enabled",
+            "type": "boolean"
+          },
           "tools": {
             "items": {
-              "$ref": "#/components/schemas/McpToolOut"
+              "$ref": "#/components/schemas/McpServerToolOut"
             },
             "title": "Tools",
             "type": "array"
+          },
+          "transport": {
+            "default": "stdio",
+            "title": "Transport",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
+          "name",
+          "version",
           "command",
           "instructions",
           "tools"
         ],
-        "title": "McpInfoOut",
+        "title": "McpDescriptorOut",
+        "type": "object"
+      },
+      "McpExchangeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_key_thumbprint": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Key Thumbprint"
+          },
+          "client_kind": {
+            "enum": [
+              "harness",
+              "desktop",
+              "cli",
+              "other"
+            ],
+            "title": "Client Kind",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "client_id",
+          "client_kind"
+        ],
+        "title": "McpExchangeIn",
+        "type": "object"
+      },
+      "McpPairIn": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_course_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Course Ids"
+          },
+          "allowed_node_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Node Ids"
+          },
+          "client_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_kind": {
+            "enum": [
+              "harness",
+              "desktop",
+              "cli",
+              "other"
+            ],
+            "title": "Client Kind",
+            "type": "string"
+          },
+          "client_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Label"
+          },
+          "scopes": {
+            "items": {
+              "enum": [
+                "study.read",
+                "study.stage",
+                "study.propose"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Scopes",
+            "type": "array"
+          },
+          "ttl_seconds": {
+            "default": 300,
+            "maximum": 300.0,
+            "minimum": 30.0,
+            "title": "Ttl Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client_id",
+          "client_kind",
+          "scopes"
+        ],
+        "title": "McpPairIn",
+        "type": "object"
+      },
+      "McpPairOut": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_kind": {
+            "title": "Client Kind",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "client_id",
+          "client_kind",
+          "scopes",
+          "expires_at"
+        ],
+        "title": "McpPairOut",
         "type": "object"
       },
       "McpServerIn": {
@@ -10591,15 +11014,96 @@
         "title": "McpServerPatch",
         "type": "object"
       },
-      "McpToolOut": {
+      "McpServerToolOut": {
         "properties": {
           "arguments": {
             "items": {
-              "$ref": "#/components/schemas/ToolArgumentOut"
+              "$ref": "#/components/schemas/McpToolArgumentOut"
             },
             "title": "Arguments",
             "type": "array"
           },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "read_only": {
+            "default": true,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "scope",
+          "arguments"
+        ],
+        "title": "McpServerToolOut",
+        "type": "object"
+      },
+      "McpTokenOut": {
+        "properties": {
+          "binding_id": {
+            "title": "Binding Id",
+            "type": "string"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_kind": {
+            "title": "Client Kind",
+            "type": "string"
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "integer"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "profile_id": {
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "binding_id",
+          "token",
+          "client_id",
+          "client_kind",
+          "profile_id",
+          "scopes",
+          "expires_at",
+          "epoch"
+        ],
+        "title": "McpTokenOut",
+        "type": "object"
+      },
+      "McpToolArgumentOut": {
+        "properties": {
           "description": {
             "anyOf": [
               {
@@ -10614,14 +11118,22 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
           }
         },
         "required": [
           "name",
-          "description",
-          "arguments"
+          "type",
+          "required"
         ],
-        "title": "McpToolOut",
+        "title": "McpToolArgumentOut",
         "type": "object"
       },
       "McpToolPatch": {
@@ -31402,13 +31914,15 @@
     },
     "/api/v1/ai/mcp": {
       "get": {
+        "deprecated": true,
+        "description": "Deprecated descriptor alias pointing at /api/v1/mcp-server/descriptor.",
         "operationId": "mcp_info_api_v1_ai_mcp_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/McpInfoOut"
+                  "$ref": "#/components/schemas/McpDescriptorOut"
                 }
               }
             },
@@ -43595,6 +44109,27 @@
         ]
       }
     },
+    "/api/v1/mcp-server/descriptor": {
+      "get": {
+        "operationId": "get_descriptor_api_v1_mcp_server_descriptor_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpDescriptorOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Descriptor",
+        "tags": [
+          "mcp-server"
+        ]
+      }
+    },
     "/api/v1/mcp/charter": {
       "get": {
         "deprecated": true,
@@ -43845,6 +44380,281 @@
         "summary": "Delete Me",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients": {
+      "get": {
+        "operationId": "get_bindings_api_v1_me_mcp_clients_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpBindingOut"
+                  },
+                  "title": "Response Get Bindings Api V1 Me Mcp Clients Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Bindings",
+        "tags": [
+          "mcp-clients"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients/audit": {
+      "get": {
+        "operationId": "get_audit_api_v1_me_mcp_clients_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "binding_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Binding Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpAuditOut"
+                  },
+                  "title": "Response Get Audit Api V1 Me Mcp Clients Audit Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Audit",
+        "tags": [
+          "mcp-clients"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients/exchange": {
+      "post": {
+        "operationId": "exchange_pairing_code_api_v1_me_mcp_clients_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpExchangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpTokenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Exchange Pairing Code",
+        "tags": [
+          "mcp-clients"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients/pair": {
+      "post": {
+        "operationId": "pair_client_api_v1_me_mcp_clients_pair_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-profile-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Profile-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpPairIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpPairOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pair Client",
+        "tags": [
+          "mcp-clients"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients/{binding_id}/revoke": {
+      "post": {
+        "operationId": "revoke_api_v1_me_mcp_clients__binding_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "title": "Binding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpBindingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke",
+        "tags": [
+          "mcp-clients"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients/{binding_id}/rotate": {
+      "post": {
+        "operationId": "rotate_api_v1_me_mcp_clients__binding_id__rotate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "title": "Binding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpTokenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rotate",
+        "tags": [
+          "mcp-clients"
         ]
       }
     },
@@ -50410,6 +51220,26 @@
         "tags": [
           "ai",
           "ai"
+        ]
+      }
+    },
+    "/api/v1/shell/exchange": {
+      "post": {
+        "description": "Exact shell re-arm / pre-login arm: sets only shell + marker cookies.\n\nNever mints, changes or clears a session.  Open desktop accepts the\none-time code proof without a session; any request presenting a session\ncookie must also prove a valid session plus the CSRF echo.",
+        "operationId": "shell_exchange_api_v1_shell_exchange_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Shell Exchange",
+        "tags": [
+          "shell"
         ]
       }
     },

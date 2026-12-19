@@ -147,7 +147,7 @@ def test_inbox_import_commits_and_rejects(tmp_path: Path) -> None:
         traversal = client.post(
             "/api/v1/quiz/inbox/..%2Fapp.db/import", params={"course_id": course_id}
         )
-        assert traversal.status_code in (404, 405, 422)
+        assert traversal.status_code in (400, 404, 405, 422)
 
 
 def test_inbox_qpkg_staged_and_imported(tmp_path: Path) -> None:

@@ -10,7 +10,6 @@ index.html fallback. Rate limiting and security headers are the kit's
 from __future__ import annotations
 
 import contextlib
-import hmac
 import json
 import re
 from collections.abc import Callable
@@ -18,9 +17,12 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from nx_auth.cookies import clear_shell_cookies, cookie_names, parse_cookies
 from nx_auth.headers import HeaderPolicy, SecurityHeadersMiddleware, desktop_csp, web_csp
 from nx_auth.ratelimit import InMemoryCounter, RateLimitPolicy, client_ip, mount_rate_limit
+from nx_auth.route_classes import RouteClassError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .core.config import Settings
@@ -47,7 +49,14 @@ from .services.platform.registration import (
 # Login-shaped endpoints ride the AUTH bucket (career's rule, family law
 # since plan 21); AI surfaces (the gateway-backed /ai + /chat routes)
 # ride AI; every other /api/ path rides DEFAULT.
-_AUTH_BUCKET_SUFFIXES = ("/auth/login", "/auth/register", "/admin/instance", "/me/password")
+_AUTH_BUCKET_SUFFIXES = (
+    "/auth/login",
+    "/auth/register",
+    "/admin/instance",
+    "/me/password",
+    "/me/mcp-clients/pair",
+    "/me/mcp-clients/exchange",
+)
 _AI_BUCKET_PREFIXES = (
     "/api/v1/ai",
     "/api/v1/chat",
@@ -73,6 +82,9 @@ def api_bucket_for(scope: dict[str, Any]) -> str | None:
         return "AI"
     if path.endswith(_AUTH_BUCKET_SUFFIXES):
         return "AUTH"
+    if path == "/api/v1/ai/mcp":
+        # Canonical descriptor alias fingerprint equality: non-AI descriptor.
+        return "DEFAULT"
     if path.startswith(_AI_BUCKET_PREFIXES):
         return "AI"
     return "DEFAULT"
@@ -97,14 +109,16 @@ def client_identity(scope: dict[str, Any]) -> str:
 
 
 def _shell_marker(app: FastAPI) -> Callable[[str | None], bool]:
-    """The per-boot `?shell=` secret marks the desktop shell document
-    (identity-auth §11 — the same secret the X-Shell-Token gate checks)."""
+    """Desktop CSP marker predicate (auth-kit boot/session-bound cookie)."""
 
     def marker(value: str | None) -> bool:
-        secret = getattr(getattr(app.state, "auth", None), "shell_secret", None)
-        if not secret or not value:
+        kit = getattr(app.state, "auth", None)
+        if kit is None or not getattr(kit, "shell_attached", False):
             return False
-        return hmac.compare_digest(str(value), str(secret))
+        try:
+            return bool(kit.desktop_csp_marker_valid(value))
+        except Exception:
+            return False
 
     return marker
 
@@ -135,7 +149,11 @@ def mount_rate_limiting(app: FastAPI, settings: Settings) -> None:
     mount_rate_limit(app, policy=policy, bucket_for=api_bucket_for)
     app.add_middleware(
         SecurityHeadersMiddleware,
-        policy=HeaderPolicy(web_csp=_study_web_csp(), desktop_csp=desktop_csp()),
+        policy=HeaderPolicy(
+            web_csp=_study_web_csp(),
+            desktop_csp=desktop_csp(),
+            marker_cookie="sa_desktop_csp",
+        ),
         desktop_marker=_shell_marker(app),
     )
 
@@ -301,6 +319,57 @@ def _request_user_id(scope: Any) -> str | None:
         return str(user_id) if user_id is not None else None
     except Exception:
         return None
+
+
+class ShellSafeMethodGuardMiddleware:
+    """Keep shell-exempt route-class declarations GET/HEAD-only.
+
+    Auth-kit's shell gate consumes the route-class `shell_exempt` marker
+    without a method check. Study's navigation-served exemptions are
+    safe-method only (blob documents, persona media GETs), so this outer
+    guard requires a valid shell cookie for any non-safe request that
+    classifies as shell-exempt. Segment matching stays with the route
+    classifier (no duplicate raw prefix list).
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        method = str(scope.get("method") or "GET").upper()
+        if method in {"GET", "HEAD"}:
+            await self.app(scope, receive, send)
+            return
+        app_state = getattr(scope.get("app"), "state", None)
+        kit = getattr(app_state, "auth", None)
+        classifier = getattr(app_state, "route_classifier", None)
+        if kit is None or classifier is None or not getattr(kit, "shell_attached", False):
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path") or "")
+        try:
+            classification = classifier.classify(method, path)
+        except RouteClassError:
+            await self.app(scope, receive, send)
+            return
+        if not getattr(classification, "shell_exempt", False):
+            await self.app(scope, receive, send)
+            return
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        cookies = parse_cookies(headers.get("cookie"))
+        names = cookie_names(kit.config)
+        if kit.shell_bootstrap.validate_shell_cookie(cookies.get(names.shell)):
+            await self.app(scope, receive, send)
+            return
+        response = JSONResponse(status_code=403, content={"detail": "invalid shell session"})
+        clear_shell_cookies(response, kit.config)
+        await response(scope, receive, send)
 
 
 class RequestIdMiddleware:

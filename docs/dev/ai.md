@@ -1075,20 +1075,36 @@ as providers named `mcp.<server>.<tool>` in the Discover dialog and behind
 `Settings → Integrations` hosts the **MCP connectors** card (add/refresh/
 delete, per-tool enable + contract + URL pattern).
 
-## MCP resource server (`python -m studyassistant mcp`)
+## MCP resource server (`python -m studyassistant mcp`, plan 258 T3.1)
 
-Read-only **stdio** server (10E closed) exposing eight node-scoped tools
-over the same services as the REST API: `list_courses`,
-`get_node_overview/materials/concepts/exercises/quizzes/notes` (cheap
-structured listings) and **`get_node_context`** — the deep one:
+Binding-bound, read-only **stdio** adapter (`app/ai/mcp_resources.py` over
+`app/services/mcp/{bindings,service,tool_registry}.py`) exposing an explicit
+allowlist/registry of twelve read resources: `list_courses`,
+`get_node_overview/materials/concepts/exercises/quizzes/notes/flashcards`,
+`get_course_mistakes/plan/due` and **`get_node_context`** — the deep one:
 `get_node_context(node_id, scope='subtree', query?, max_chunks=12)` runs the
-same `ContextResolver` the in-app AI uses (FTS-only — no embeddings dependency;
-`query` triggers hybrid retrieval, capped at 500 chars) and returns the exact
-budgeted manifest `POST /ai/context/preview` renders (materials with index-card
-summaries, notes, concepts, ancestor hints, numbered excerpts), so external
-agents see the same inspectable context as the app. Errors are surfaced as
-resource errors (unknown node/scope, bad query length); no write tools exist by
-construction.
+same `ContextResolver` as the in-app AI (FTS-only — no embeddings dependency;
+`query` triggers hybrid retrieval, capped at 500 chars) and returns the
+budgeted manifest `POST /ai/context/preview` renders. There are no write,
+stage, propose, approve, inference or budget tools. No tool accepts a
+profile/user/tenant argument: the subject, profile, scopes (`study.read` in H0)
+and optional course/node allowlists come only from a verified local binding
+token (`SA_MCP_BINDING_TOKEN`), checked on every call, with redacted audit rows
+and epoch/restore fail-closed checks. Local pairing is
+`POST /api/v1/me/mcp-clients/pair` (session management) plus exact loopback
+`POST /api/v1/me/mcp-clients/exchange` (`bootstrap` `exchange`); bindings
+rotate/revoke/audit under `/api/v1/me/mcp-clients`. `GET
+/api/v1/mcp-server/descriptor` is the exact session descriptor;
+`GET /api/v1/ai/mcp` is its deprecated alias (headers + alias telemetry).
+Node-limited bindings reject `scope='course'`, restrict materials, chunks,
+notes, concepts, hints, related nodes and breadcrumb to the allowed subtree,
+hide other courses from the listing, and require an explicit course allowlist
+for course-scoped aggregate tools (`get_course_mistakes/plan/due`);
+`SA_MCP_REMOTE_ENABLED=true` fails boot and no hosted OAuth/remote MCP routes
+are mounted (H0 remote default-off). Backup restore invalidates restored auth
+sessions/refresh families (revoked families + token-version bump), clears
+bindings/grants/replay/pairing/receipt/payload artifacts and fails closed if
+recovery raises after the DB swap.
 
 ## Setup workflow and advanced overrides
 

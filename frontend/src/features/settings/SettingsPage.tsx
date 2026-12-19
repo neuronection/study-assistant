@@ -20,6 +20,7 @@ import { desktopBridge } from '@/lib/desktop-bridge'
 import { splitHref } from './settingsLinks'
 import { useSettingsReturn } from './settingsReturn'
 import { AccountCard } from './AccountCard'
+import { ConnectedClientsSection } from './ConnectedClientsSection'
 import { ConnectorsSection } from './ConnectorsSection'
 import { DataTab } from './DataTab'
 import { DeveloperTab } from './DeveloperTab'
@@ -62,6 +63,7 @@ export const TOOLS_TAB_SECTIONS = [
   'discovery',
   'web-sources',
   'connectors',
+  'mcp-server',
   'indexing',
   'language',
   'skills',
@@ -297,6 +299,9 @@ export function SettingsPage() {
           {activeTab === 'tools' && activeSection === 'web-sources' ? <WebSourcesCard /> : null}
           {activeTab === 'tools' && activeSection === 'connectors' ? (
             <ConnectorsSection />
+          ) : null}
+          {activeTab === 'tools' && activeSection === 'mcp-server' ? (
+            <ConnectedClientsSection />
           ) : null}
           {activeTab === 'tools' && activeSection === 'indexing' ? <IndexingSection /> : null}
           {activeTab === 'tools' && activeSection === 'language' ? <LanguageSection /> : null}

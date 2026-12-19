@@ -3,6 +3,7 @@ from typing import Any
 
 import keyring
 import pytest
+from conftest import mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from keyring.backend import KeyringBackend
@@ -610,6 +611,12 @@ def test_task_defaults_survive_restore(tmp_path: Path, fake_keyring: FakeKeyring
             files={"file": ("backup.zip", package, "application/zip")},
         )
         assert restored.status_code == 200, restored.text
+        app = client.app
+        assert isinstance(app, FastAPI)
+        cookie, csrf, profile = mint_session(app, "session@study.local")
+        client.headers["Cookie"] = cookie
+        client.headers["X-CSRF-Token"] = csrf
+        client.headers["X-Profile-Id"] = profile
 
         defaults = client.get("/api/v1/tasks/defaults").json()
         text_default = next(entry for entry in defaults if entry["requires"] == "text")

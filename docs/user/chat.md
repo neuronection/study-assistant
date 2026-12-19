@@ -132,10 +132,15 @@ its arguments (name, type, required), what it returns, and an example. Two group
   before asserting math.
 - **Reading tools** — READ fetches an offered item's full content on demand
   (up to 3 per turn, char-budgeted).
-- **MCP resource tools** — the seven read-only tools external AI agents can call
-  through `python -m studyassistant mcp` (course listing, node overview,
-  materials, concepts, exercises, quizzes, notes). The chat itself doesn't call
-  these; they're listed so you can see what an connected agent could read.
+- **MCP resource tools** — the twelve read-only tools external AI agents can
+  call through `python -m studyassistant mcp` after you pair a client in
+  Settings → Connected clients and configure `SA_MCP_BINDING_TOKEN` (course
+  listing, node overview, materials, concepts, exercises, quizzes, notes,
+  flashcards, course mistakes, study plan, due cards, node context). Access is
+  bound to the paired client's profile and optional course/node allowlists; no
+  tool accepts a profile argument. The chat itself doesn't call these; they're
+  listed so you can see what a connected agent could read. Remote MCP/OAuth is
+  off by default (`SA_MCP_REMOTE_ENABLED=false`).
 
 ## Streaming
 

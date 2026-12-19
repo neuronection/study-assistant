@@ -1,5 +1,6 @@
 import type { PublicUser } from './api/admin'
 import { UNAUTHENTICATED_EVENT, apiFetch, tryRefreshSession } from './api/client'
+import { requestShellExchangeCode } from './desktop-bridge'
 import { clearPreScopeFirstEventKeys } from './activation-events'
 import { purgeLastSessionScope } from './audio-offline'
 
@@ -28,12 +29,56 @@ async function loadUser(): Promise<boolean> {
   return true
 }
 
+/** Ask the pywebview bridge for a fresh one-time code and exchange it in a
+ * same-origin JSON request body. On open-desktop restart with a still-valid
+ * access cookie the exchange answers 403 (already authenticated before
+ * consuming the code), so a fresh code is sent to `/api/v1/shell/exchange`
+ * (with the client's CSRF echo/cookies) to re-arm the shell without minting
+ * a session; `loadUser()` then verifies the existing session. Missing
+ * bridges, wrong/expired codes and refused re-arms fall back to login. */
+async function exchangeDesktopBoot(): Promise<boolean> {
+  const code = await requestShellExchangeCode()
+  if (code === null) {
+    return false
+  }
+  try {
+    const response = await apiFetch('/api/v1/auth/desktop/exchange', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    })
+    if (response.ok) {
+      return true
+    }
+    if (response.status !== 403) {
+      return false
+    }
+    const rearmCode = await requestShellExchangeCode()
+    if (rearmCode === null) {
+      return false
+    }
+    const rearm = await apiFetch('/api/v1/shell/exchange', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: rearmCode }),
+    })
+    return rearm.ok
+  } catch {
+    return false
+  }
+}
+
 /** Establish a session before the app renders (identity-auth §4/§11).
 
 1. live session → done (the `PublicUser` incl. `is_admin` is stored);
 2. expired access + valid refresh cookie → rotate, re-check;
-3. desktop entrypoint (`?shell=`) → one-time exchange (zero setup —
-   implicit owner on `open` instances; 404 on `authenticated` ones);
+3. pywebview desktop shell → one-time bridge js_api code exchanged same-origin
+   at `/api/v1/auth/desktop/exchange` (zero setup — implicit owner on `open`
+   instances; 404 on authenticated/server ones); when an existing open-desktop
+   access cookie already authenticates, a fresh code re-arms the shell via
+   `/api/v1/shell/exchange` and the session is re-verified with `/auth/me`;
 4. otherwise anonymous → the login gate.
 */
 export async function bootSession(): Promise<boolean> {
@@ -41,14 +86,7 @@ export async function bootSession(): Promise<boolean> {
   if (await tryRefreshSession()) {
     if (await loadUser()) return true
   }
-  // Desktop DIM boot exchange: the shipped shell (?shell=) or the
-  // shell-less dev server (gate disarmed, ADR-0023) mints the implicit
-  // owner. The route is unmounted on server deployments (404) and 404s
-  // on authenticated desktop instances — both fall to the login gate.
-  const exchange = await apiFetch('/api/v1/auth/desktop/exchange', {
-    method: 'POST',
-  })
-  if (exchange.ok) return loadUser()
+  if (await exchangeDesktopBoot()) return loadUser()
   currentUser = null
   return false
 }

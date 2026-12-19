@@ -67,7 +67,11 @@ be retried. See [Task activity and retries](activity.md).
 This is a WebKitGTK rendering issue on some drivers. Try, in order:
 
 1. Run `pnpm webapp` — the browser mode is the recommended fallback and uses the
-   same data.
+   same data. Fresh profiles boot in login/register mode; if this profile was
+   initialized as an open desktop profile, webapp refuses with a clear message
+   instead of a dead sign-in screen: open the desktop app to enable login
+   (**Settings → Users → Require login**), or reset to a fresh loginable profile
+   (`pnpm webapp --reset`, `--all` to remove backups too).
 2. Open **Settings → Developer** and run the rendering check; the shell
    normally falls back to software rendering automatically on Linux.
 3. See [Desktop app](desktop-app.md) and the STATUS known-issues list.

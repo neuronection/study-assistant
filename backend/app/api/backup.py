@@ -237,6 +237,15 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
     approvals = getattr(request.app.state, "evidence_approvals", None)
     if approvals is not None:
         approvals.clear()
+    # Fail closed for MCP serving for the whole swap/recovery window; only a
+    # completed recovery re-enables machine verification/pairing/exchange.
+    # Durably invalidate the on-disk restore marker before touching the DB so
+    # a failed recovery (or crash/restart before recovery) forces the next
+    # ensure_epoch_ready() to bump/revoke even if the restored row matches.
+    from ..services.mcp.bindings import invalidate_restore_marker
+
+    request.app.state.mcp_store_ready = False
+    invalidate_restore_marker(settings.data_dir)
     request.app.state.engine.dispose()
     if target_pg is not None:
         # server mode: the dump goes through `pg_restore --clean --if-exists`
@@ -285,6 +294,32 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         seed_default_task_assignments(db)
         db.commit()
         count = db.execute(text("SELECT COUNT(*) FROM materials")).one()
+    # Plan 258 T3.1: a restore forces an MCP epoch bump/revocation (and auth
+    # session/refresh invalidation) before serving continues — old bindings,
+    # replay/pairing/receipt/payload artifacts and auth refresh/session
+    # families are rejected.
+    from ..services.mcp.bindings import invalidate_restore_marker, recover_after_restore
+
+    try:
+        recover_after_restore(
+            request.app.state.session_factory,
+            data_dir=settings.data_dir,
+        )
+    except Exception as error:
+        # Recovery failure after the DB swap must stay fail-closed: MCP
+        # verifier/pairing/exchange remain disabled until a successful boot,
+        # and the missing marker forces the next boot to bump/revoke.
+        request.app.state.mcp_store_ready = False
+        invalidate_restore_marker(settings.data_dir)
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "mcp_restore_unavailable",
+                "message": "restore recovery failed; restart required",
+            },
+            headers={"Cache-Control": "no-store"},
+        ) from error
+    request.app.state.mcp_store_ready = True
     if approvals is not None:
         approvals.clear()
     return {"status": "restored", "materials": int(count[0]), "blobs": len(blobs)}
