@@ -9,6 +9,7 @@ import { storageKeys } from '@/lib/constants'
 import { NotificationsPage } from './NotificationsPage'
 
 const getNotifications = vi.fn()
+const navigateSpy = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -23,7 +24,7 @@ vi.mock('@/lib/ws-client', () => ({
 }))
 
 vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigateSpy,
   Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a>,
 }))
 
@@ -80,6 +81,7 @@ function renderBellAndPage() {
 describe('NotificationsPage', () => {
   beforeEach(() => {
     getNotifications.mockReset()
+    navigateSpy.mockReset()
     getNotifications.mockResolvedValue(AGGREGATE)
     window.localStorage.clear()
   })
@@ -133,5 +135,19 @@ describe('NotificationsPage', () => {
     await waitFor(() => {
       expect(window.localStorage.getItem(storageKeys.notificationsSeen)).toBe('4')
     })
+  })
+
+  test('shows pending proposal count and links to both chat and client proposals', async () => {
+    getNotifications.mockResolvedValue({ ...AGGREGATE, pending_proposals: 2 })
+    renderPage()
+    expect(await screen.findByText('2 proposals to review')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tutor suggestions' })).toBeInTheDocument()
+    const button = screen.getByTestId('notifications-client-proposals-link')
+    expect(button).toHaveTextContent('Client proposals')
+    expect(button.className).toContain('min-h-11')
+    fireEvent.click(button)
+    expect(navigateSpy).toHaveBeenCalledWith({ to: '/proposals' })
+    fireEvent.click(screen.getByRole('button', { name: 'Tutor suggestions' }))
+    expect(navigateSpy).toHaveBeenCalledWith({ to: '/chat' })
   })
 })

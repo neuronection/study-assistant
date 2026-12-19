@@ -4,6 +4,7 @@ import {
   AlarmClock,
   AlertTriangle,
   CalendarClock,
+  FileText,
   Inbox,
   Layers,
   MessagesSquare,
@@ -171,16 +172,32 @@ export function NotificationsPage() {
               <h2 className="text-muted-foreground flex items-center gap-1.5 text-[11px] font-semibold">
                 <MessagesSquare className="size-3" aria-hidden /> {t('notifications.pendingProposals')}
               </h2>
-              <button
-                type="button"
-                onClick={() => void navigate({ to: '/chat' })}
-                className="border-border bg-surface hover:bg-subtle flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm"
-              >
-                <MessagesSquare className="text-primary size-4" aria-hidden />
-                <span className="flex-1 font-medium">
-                  {t('notifications.pendingProposalsCount', { count: data.pending_proposals })}
-                </span>
-              </button>
+              <p className="px-3 text-sm font-medium">
+                {t('notifications.pendingProposalsCount', { count: data.pending_proposals })}
+              </p>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => void navigate({ to: '/chat' })}
+                  className="border-border bg-surface hover:bg-subtle flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm"
+                >
+                  <MessagesSquare className="text-primary size-4" aria-hidden />
+                  <span className="flex-1 font-medium">
+                    {t('notifications.pendingTutorAction')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="notifications-client-proposals-link"
+                  onClick={() => void navigate({ to: '/proposals' })}
+                  className="border-border bg-surface hover:bg-subtle flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm"
+                >
+                  <FileText className="text-primary size-4" aria-hidden />
+                  <span className="flex-1 font-medium">
+                    {t('notifications.pendingClientAction')}
+                  </span>
+                </button>
+              </div>
             </section>
           ) : null}
 

@@ -369,6 +369,12 @@ from .study import (
 from .study import (
     StudySession as StudySession,
 )
+from .study_proposal import (
+    StudyProposal as StudyProposal,
+)
+from .study_proposal import (
+    StudyProposalEvidence as StudyProposalEvidence,
+)
 from .user_profile import (
     UserProfile as UserProfile,
 )

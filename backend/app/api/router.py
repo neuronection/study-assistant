@@ -41,6 +41,7 @@ from . import (
     personas_admin,
     plan,
     profiles,
+    proposals,
     quiz,
     retrieval,
     review,
@@ -110,6 +111,7 @@ api_router.include_router(analytics.router)
 api_router.include_router(study.router)
 api_router.include_router(study_sessions.router)
 api_router.include_router(notifications.router)
+api_router.include_router(proposals.router)
 api_router.include_router(backup.router)
 api_router.include_router(capture.router)
 api_router.include_router(calendar.router)

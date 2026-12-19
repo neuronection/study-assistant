@@ -69,4 +69,10 @@ describe('spike route removal (plan 82 D)', () => {
     expect(routes['/spike']).toBeUndefined()
     expect(routes['/settings']).toBeDefined()
   })
+
+  test('/proposals route is registered for deep links', async () => {
+    const { router } = await import('./router')
+    const routes = router.routesById as Record<string, unknown>
+    expect(routes['/proposals']).toBeDefined()
+  })
 })

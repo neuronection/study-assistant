@@ -7,6 +7,7 @@ import type { Notifications } from '@/lib/api'
 import { storageKeys } from '@/lib/constants'
 
 const getNotifications = vi.fn()
+const navigateSpy = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -21,7 +22,7 @@ vi.mock('@/lib/ws-client', () => ({
 }))
 
 vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigateSpy,
   Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a>,
 }))
 
@@ -174,7 +175,8 @@ describe('NotificationBell staged imports (plan 87 D)', () => {
 })
 
 describe('NotificationBell pending proposals (plan 78-E)', () => {
-  test('lists pending tutor suggestions and links to chat', async () => {
+  test('lists pending proposals and links to chat and client proposals', async () => {
+    navigateSpy.mockReset()
     getNotifications.mockResolvedValue({
       ...AGGREGATE,
       pending_proposals: 2,
@@ -182,8 +184,20 @@ describe('NotificationBell pending proposals (plan 78-E)', () => {
     const { view } = renderBell()
     const trigger = await screen.findByRole('button', { name: /notifications/i })
     fireEvent.click(trigger)
-    expect(await screen.findByText(/2 tutor suggestions to review/)).toBeInTheDocument()
+    expect(await screen.findByText(/2 proposals to review/)).toBeInTheDocument()
     expect(view.getByText(/waiting for you/i)).toBeInTheDocument()
+    expect(view.getByRole('button', { name: 'Tutor suggestions' })).toHaveTextContent(
+      'Tutor suggestions',
+    )
+    const proposalsButton = view.getByTestId(
+      'notification-bell-client-proposals-link',
+    )
+    expect(proposalsButton).toHaveTextContent('Client proposals')
+    expect(proposalsButton.className).toContain('min-h-11')
+    fireEvent.click(proposalsButton)
+    expect(navigateSpy).toHaveBeenCalledWith({ to: '/proposals' })
+    fireEvent.click(view.getByRole('button', { name: 'Tutor suggestions' }))
+    expect(navigateSpy).toHaveBeenCalledWith({ to: '/chat' })
   })
 })
 

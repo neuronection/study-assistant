@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Bell,
   CalendarClock,
+  FileText,
   Inbox,
   Layers,
   MessagesSquare,
@@ -116,6 +117,7 @@ export function NotificationBell() {
 
   const openReview = () => void navigate({ to: '/review' })
   const openChat = () => void navigate({ to: '/chat' })
+  const openProposals = () => void navigate({ to: '/proposals' })
   const openPlanner = (courseId: string) =>
     void navigate({
       to: '/courses/$courseId',
@@ -284,9 +286,14 @@ export function NotificationBell() {
                 icon={MessagesSquare}
                 label={t('notifications.pendingProposals')}
               />
+              <p className="text-foreground px-2 text-xs font-medium">
+                {t('notifications.pendingProposalsCount', {
+                  count: data.pending_proposals,
+                })}
+              </p>
               <button
                 type="button"
-                className="hover:bg-subtle flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors"
+                className="hover:bg-subtle flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors"
                 onClick={openChat}
               >
                 <MessagesSquare
@@ -294,9 +301,21 @@ export function NotificationBell() {
                   aria-hidden
                 />
                 <span className="text-foreground flex-1 font-medium">
-                  {t('notifications.pendingProposalsCount', {
-                    count: data.pending_proposals,
-                  })}
+                  {t('notifications.pendingTutorAction')}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="notification-bell-client-proposals-link"
+                className="hover:bg-subtle flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors"
+                onClick={openProposals}
+              >
+                <FileText
+                  className="text-primary size-3.5 shrink-0"
+                  aria-hidden
+                />
+                <span className="text-foreground flex-1 font-medium">
+                  {t('notifications.pendingClientAction')}
                 </span>
               </button>
             </motion.section>

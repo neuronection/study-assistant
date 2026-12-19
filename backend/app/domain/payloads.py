@@ -366,6 +366,19 @@ class ChatTrace(TypedDict, total=False):
     persona: ChatTracePersona
 
 
+class StudyProposalPayload(TypedDict, total=False):
+    """Validated external-harness proposal content (plan 243 H1A)."""
+
+    course_id: str
+    node_id: str | None
+    title: str
+    body_md: str
+    tags: list[str]
+    card_kind: str
+    front_md: str
+    back_md: str
+
+
 class ProposalPayload(TypedDict, total=False):
     title: str
     body_md: str
@@ -986,6 +999,22 @@ class McpAuditDetails(TypedDict, total=False):
     max_chunks: int
     query_length: int
     query_sha256: str
+    proposal_id: str
+    proposal_id_sha256: str
+    proposal_kind: str
+    evidence_count: int
+    evidence_ids_sha256: str
+    client_operation_id_sha256: str
+    title_length: int
+    title_sha256: str
+    body_length: int
+    body_sha256: str
+    front_length: int
+    front_sha256: str
+    back_length: int
+    back_sha256: str
+    tags_count: int
+    tags_sha256: str
     client_id_sha256: str
     reason: str
     count: int
@@ -1010,6 +1039,7 @@ PAYLOAD_TYPE_NAMES: dict[str, str] = {
     "mcp_pairing_codes.scopes": "StringList",
     "mcp_pairing_codes.allowed_course_ids": "StringList",
     "mcp_pairing_codes.allowed_node_ids": "StringList",
+    "study_proposals.payload": "StudyProposalPayload",
     "mcp_audit.details": "McpAuditDetails",
     "notifications.source_ref": "NotificationSourceRef",
     "activities.generated_from": "ActivityGeneratedFrom",
@@ -1154,6 +1184,7 @@ PAYLOAD_TYPES: dict[str, object] = {
     "ProfilePreferences": ProfilePreferences,
     "ProposalPayload": ProposalPayload,
     "ProposalResult": ProposalResult,
+    "StudyProposalPayload": StudyProposalPayload,
     "ProviderStatus": ProviderStatus,
     "QuestionAnswer": QuestionAnswer,
     "QuestionProvenance": QuestionProvenance,

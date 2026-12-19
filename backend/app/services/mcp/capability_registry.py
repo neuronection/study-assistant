@@ -128,6 +128,17 @@ GET_NODE_CONTEXT_DESC = (
     "and numbered source excerpts (hybrid retrieval when query is given). Use "
     "get_node_overview for a cheap summary first."
 )
+PROPOSE_NOTE_DESC = (
+    "Create a pending Class-B note proposal with evidence references; never "
+    "writes the note until the learner approves it in Study."
+)
+PROPOSE_CARD_DESC = (
+    "Create a pending Class-B flashcard proposal with evidence references; never "
+    "writes the card until the learner approves it in Study."
+)
+GET_PROPOSAL_DESC = (
+    "Read the status and approved result reference of a proposal created by this client binding."
+)
 
 
 def _object_schema(
@@ -172,6 +183,48 @@ def _node_schema(
 
 
 _COURSE_SCHEMA = _object_schema({"course_id": {"type": "string", "maxLength": 64}}, ["course_id"])
+
+_EVIDENCE_IDS_SCHEMA: Mapping[str, Any] = {
+    "type": "array",
+    "items": {"type": "string", "maxLength": 64},
+    "minItems": 1,
+    "maxItems": 10,
+}
+_PROPOSE_NOTE_SCHEMA = _object_schema(
+    {
+        "course_id": {"type": "string", "maxLength": 64},
+        "node_id": {"type": "string", "maxLength": 64},
+        "title": {"type": "string", "minLength": 1, "maxLength": 300},
+        "body_md": {"type": "string", "maxLength": 20000, "default": ""},
+        "tags": {
+            "type": "array",
+            "items": {"type": "string", "maxLength": 60},
+            "maxItems": 20,
+        },
+        "evidence_ids": _EVIDENCE_IDS_SCHEMA,
+        "client_operation_id": {"type": "string", "minLength": 1, "maxLength": 120},
+    },
+    ["course_id", "title", "evidence_ids", "client_operation_id"],
+)
+_PROPOSE_CARD_SCHEMA = _object_schema(
+    {
+        "course_id": {"type": "string", "maxLength": 64},
+        "node_id": {"type": "string", "maxLength": 64},
+        "kind": {
+            "type": "string",
+            "enum": ["card_basic", "card_cloze", "card_reverse"],
+        },
+        "front_md": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "back_md": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "evidence_ids": _EVIDENCE_IDS_SCHEMA,
+        "client_operation_id": {"type": "string", "minLength": 1, "maxLength": 120},
+    },
+    ["course_id", "kind", "front_md", "back_md", "evidence_ids", "client_operation_id"],
+)
+_GET_PROPOSAL_SCHEMA = _object_schema(
+    {"proposal_id": {"type": "string", "maxLength": 64}},
+    ["proposal_id"],
+)
 
 
 def _read_capability(
@@ -313,6 +366,45 @@ STUDY_PUBLISHED_CAPABILITIES: tuple[CapabilityDefinition, ...] = (
         argument_kind="node",
         call_name="get_node_context",
     ),
+    CapabilityDefinition(
+        id="study.propose_note",
+        kind=CapabilityKind.TOOL,
+        title="study_propose_note",
+        description=PROPOSE_NOTE_DESC,
+        input_schema=_PROPOSE_NOTE_SCHEMA,
+        audiences=PUBLISHED_AUDIENCES,
+        risk_class=CapabilityRiskClass.PROPOSE,
+        required_scope=McpScope.PROPOSE.value,
+        approval=CapabilityApproval.HITL_CARD,
+        exposed_name="study_propose_note",
+        call_name="propose_note",
+    ),
+    CapabilityDefinition(
+        id="study.propose_card",
+        kind=CapabilityKind.TOOL,
+        title="study_propose_card",
+        description=PROPOSE_CARD_DESC,
+        input_schema=_PROPOSE_CARD_SCHEMA,
+        audiences=PUBLISHED_AUDIENCES,
+        risk_class=CapabilityRiskClass.PROPOSE,
+        required_scope=McpScope.PROPOSE.value,
+        approval=CapabilityApproval.HITL_CARD,
+        exposed_name="study_propose_card",
+        call_name="propose_card",
+    ),
+    CapabilityDefinition(
+        id="study.get_proposal",
+        kind=CapabilityKind.TOOL,
+        title="study_get_proposal",
+        description=GET_PROPOSAL_DESC,
+        input_schema=_GET_PROPOSAL_SCHEMA,
+        audiences=PUBLISHED_AUDIENCES,
+        risk_class=CapabilityRiskClass.READ,
+        required_scope=McpScope.PROPOSE.value,
+        approval=CapabilityApproval.NONE,
+        exposed_name="study_get_proposal",
+        call_name="get_proposal",
+    ),
 )
 
 
@@ -417,7 +509,10 @@ __all__ = [
     "GET_NODE_NOTES_DESC",
     "GET_NODE_OVERVIEW_DESC",
     "GET_NODE_QUIZZES_DESC",
+    "GET_PROPOSAL_DESC",
     "LIST_COURSES_DESC",
+    "PROPOSE_CARD_DESC",
+    "PROPOSE_NOTE_DESC",
     "PUBLISHED_AUDIENCES",
     "STUDY_CAPABILITY_REGISTRY",
     "STUDY_INTERNAL_CAPABILITIES",

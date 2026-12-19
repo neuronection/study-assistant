@@ -412,6 +412,38 @@ def test_backup_restore_recovery_failure_fails_closed(
         token, binding_id = mint_binding_token(app, profile_id=profile_id)
         old_cookie = client.headers["Cookie"]
         old_epoch = app.state.mcp_epoch.epoch
+        from app.domain.models import Exercise, Note, StudyProposal
+        from app.services.mcp import service as mcp_service
+
+        course_id = str(
+            client.post("/api/v1/courses", json={"title": "Restore proposal gate"}).json()["id"]
+        )
+        evidence_id = str(
+            client.post(
+                "/api/v1/evidence",
+                json={"text": "Restore gate evidence", "label": "Restore"},
+            ).json()["id"]
+        )
+        propose_token, _propose_binding_id = mint_binding_token(
+            app,
+            profile_id=profile_id,
+            scopes=["study.propose"],
+            client_id="restore-proposal",
+        )
+        proposed = mcp_service.execute_bound_tool(
+            app.state.session_factory,
+            propose_token,
+            "study_propose_note",
+            {
+                "course_id": course_id,
+                "title": "Restore gated note",
+                "body_md": "Must not be approved while store is not ready.",
+                "evidence_ids": [evidence_id],
+                "client_operation_id": "op-restore-gated",
+            },
+        )
+        assert "error" not in proposed, proposed
+        proposal_id = str(proposed["proposal_id"])
         package = build_backup(app.state.settings.db_path, app.state.blobs)
 
         def _fail_recovery(*args: Any, **kwargs: Any) -> Any:
@@ -443,6 +475,16 @@ def test_backup_restore_recovery_failure_fails_closed(
         )
         assert client.post(f"/api/v1/me/mcp-clients/{binding_id}/rotate").status_code == 503
         assert client.post(f"/api/v1/me/mcp-clients/{binding_id}/revoke").status_code == 503
+        assert client.get("/api/v1/proposals").status_code == 503
+        assert client.get(f"/api/v1/proposals/{proposal_id}").status_code == 503
+        assert client.post(f"/api/v1/proposals/{proposal_id}/approve").status_code == 503
+        assert client.post(f"/api/v1/proposals/{proposal_id}/reject").status_code == 503
+        with app.state.session_factory() as session:
+            proposal = session.get(StudyProposal, proposal_id)
+            assert proposal is not None
+            assert proposal.status == "pending" and proposal.result_id is None
+            assert list(session.scalars(select(Note))) == []
+            assert list(session.scalars(select(Exercise))) == []
         loopback = AnonymousTestClient(
             app,
             base_url="http://127.0.0.1:8200",
@@ -475,6 +517,11 @@ def test_backup_restore_recovery_failure_fails_closed(
     with restarted.state.session_factory() as session:
         binding = session.get(McpBinding, binding_id)
         assert binding is not None and binding.revoked_at is not None
+        proposal = session.get(StudyProposal, proposal_id)
+        assert proposal is not None
+        assert proposal.status == "expired"
+        assert proposal.stale_reason == "binding_epoch_changed"
+        assert proposal.result_id is None
         try:
             binding_service.verify_binding_token(session, token)
             raise AssertionError("old token must stay rejected after failed-restore restart")

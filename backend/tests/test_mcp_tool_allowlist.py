@@ -31,12 +31,21 @@ EXPECTED_ALLOWLIST = {
     "get_course_plan",
     "get_course_due",
     "get_node_context",
+    "study_propose_note",
+    "study_propose_card",
+    "study_get_proposal",
+}
+
+READ_ALLOWLIST = EXPECTED_ALLOWLIST - {
+    "study_propose_note",
+    "study_propose_card",
+    "study_get_proposal",
 }
 
 EXCLUDED_NAMES = {
     "study_stage_selection",
-    "study_propose_note",
-    "study_propose_card",
+    "study_propose_exercise",
+    "study_propose_quiz",
     "write_note",
     "create_note",
     "update_note",
@@ -50,17 +59,25 @@ EXCLUDED_NAMES = {
 def test_registry_equals_closed_read_only_allowlist() -> None:
     assert frozenset(EXPECTED_ALLOWLIST) == tool_registry.STUDY_TOOL_ALLOWLIST
     assert {spec.name for spec in tool_registry.STUDY_TOOL_SPECS} == EXPECTED_ALLOWLIST
-    assert {tool["name"] for tool in RESOURCE_TOOLS} == EXPECTED_ALLOWLIST - {"get_node_context"}
+    assert {spec.name for spec in tool_registry.STUDY_READ_TOOL_SPECS} == READ_ALLOWLIST
+    assert {tool["name"] for tool in RESOURCE_TOOLS} == READ_ALLOWLIST - {"get_node_context"}
     for spec in tool_registry.STUDY_TOOL_SPECS:
-        assert spec.scope == "study.read"
+        if spec.name in READ_ALLOWLIST:
+            assert spec.scope == "study.read"
+            assert spec.read_only is True
+        else:
+            assert spec.scope == "study.propose"
+            assert spec.read_only is (spec.name == "study_get_proposal")
         lowered = spec.name.lower()
-        for forbidden in ("stage", "propose", "approve", "write", "infer", "budget", "delete"):
+        for forbidden in ("stage", "approve", "write", "infer", "budget", "delete"):
             assert forbidden not in lowered
         for token in ("profile_id", "user_id", "tenant_id"):
             assert token not in tool_registry.tool_parameters(spec).get("properties", {})
-    descriptors = tool_registry.tool_descriptors()
-    assert {entry["name"] for entry in descriptors} == EXPECTED_ALLOWLIST
-    assert all(entry["read_only"] is True for entry in descriptors)
+    descriptors = {entry["name"]: entry for entry in tool_registry.tool_descriptors()}
+    assert set(descriptors) == EXPECTED_ALLOWLIST
+    assert descriptors["study_propose_note"]["read_only"] is False
+    assert descriptors["study_propose_card"]["read_only"] is False
+    assert descriptors["study_get_proposal"]["read_only"] is True
     assert EXCLUDED_NAMES.isdisjoint(tool_registry.STUDY_TOOL_ALLOWLIST)
 
 

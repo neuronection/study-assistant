@@ -1498,8 +1498,8 @@
     "vaultNoteCount_many": "{{count}} notes"
   },
   "notifications": {
-    "pendingProposalsCount_one": "{{count}} suggestion du tuteur à examiner",
-    "pendingProposalsCount_other": "{{count}} suggestions du tuteur à examiner",
+    "pendingProposalsCount_one": "{{count}} proposition à examiner",
+    "pendingProposalsCount_other": "{{count}} propositions à examiner",
     "kinds": {
       "retrieval_coverage_low": "Couverture de la recherche sous le seuil",
       "retrieval_reindex_failed": "Échec de la réindexation de la recherche",
@@ -1525,12 +1525,14 @@
     "stagedImports": "Imports en attente",
     "stagedImportReady": "{{count}} questions",
     "stagedImportInvalid": "À corriger",
-    "pendingProposalsCount_many": "{{count}} suggestions du tuteur à examiner",
+    "pendingProposalsCount_many": "{{count}} propositions à examiner",
     "pageHint": "Une vue calculée de votre état d’étude — pas un flux persistant.",
     "viewAll": "Voir toutes les notifications",
     "loading": "Chargement des notifications…",
     "loadError": "Impossible de charger les notifications.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "pendingTutorAction": "Suggestions du tuteur",
+    "pendingClientAction": "Propositions de clients"
   },
   "onboarding": {
     "enabledCount_one": "{{count}} modèle activé",
@@ -3012,7 +3014,7 @@
       "modeTabsLabel": "Mode de connexion",
       "loading": "Chargement des clients connectés…",
       "emptyTitle": "Aucun client connecté",
-      "emptyBody": "Associez un harness ou un client de bureau local pour qu’il puisse lire vos données d’étude via le serveur MCP.",
+      "emptyBody": "Associez un harness ou un client de bureau local pour qu’il puisse lire vos données d’étude ou proposer des notes et fiches à votre approbation via le serveur MCP.",
       "connect": "Connecter un client",
       "refreshAria": "Actualiser les clients connectés",
       "refresh": "Actualiser",
@@ -3023,8 +3025,8 @@
       "clientKindCli": "CLI",
       "clientKindOther": "Autre",
       "scopeRead": "Lire les données d’étude",
-      "scopeStage": "Programmer le plan d’étude (H1)",
-      "scopePropose": "Proposer des notes et fiches (H1)",
+      "scopeStage": "Programmer le plan d’étude (indisponible)",
+      "scopePropose": "Proposer des notes et fiches à approuver",
       "profile": "Profil",
       "allowedCourses": "Cours",
       "allowedNodes": "Nœuds",
@@ -3065,8 +3067,8 @@
       "pairLabelPlaceholder": "p. ex. Claude Code sur l’ordinateur portable",
       "pairKind": "Type de client",
       "pairScopes": "Portées",
-      "pairScopesHint": "H0 n’autorise que la lecture. Les portées de programmation et de proposition restent désactivées jusqu’à H1.",
-      "pairReadRequired": "inclus dans H0",
+      "pairScopesHint": "Choisissez au moins une portée. Lire permet au client de lire les données d’étude. Proposer lui permet d’envoyer ici des propositions de notes et de fiches à approuver ; rien n’est écrit avant votre approbation. La programmation des plans d’étude n’est pas encore disponible.",
+      "pairScopesRequired": "Sélectionnez au moins une portée.",
       "pairAllowedCourses": "Limites de cours (facultatif)",
       "pairAllowedCoursesPlaceholder": "ID de cours séparés par des virgules",
       "pairAllowedNodes": "Limites de nœuds (facultatif)",
@@ -5180,6 +5182,159 @@
       "notebook_timeout": "La lecture de ce notebook a expiré.",
       "projection_failed": "Cette source n’a pas pu être projetée.",
       "generic": "Cette source ne peut pas être affichée."
+    }
+  },
+  "proposals": {
+    "title": "Propositions de clients",
+    "subtitle": "Examinez les notes et fiches proposées par les clients connectés. Rien n’est créé tant que vous n’approuvez pas.",
+    "listLabel": "Propositions",
+    "filterLabel": "Afficher",
+    "filterPending": "En attente",
+    "filterAll": "Tous les statuts",
+    "loading": "Chargement des propositions…",
+    "loadingDetail": "Chargement de la proposition…",
+    "loadMore": "Charger plus",
+    "loadingMore": "Chargement…",
+    "retry": "Réessayer",
+    "emptyPendingTitle": "Aucune proposition en attente",
+    "emptyPendingBody": "Lorsqu’un client connecté propose une note ou une fiche, elle apparaît ici pour votre approbation.",
+    "emptyAllTitle": "Aucune proposition pour l’instant",
+    "emptyAllBody": "Les propositions des clients connectés apparaîtront ici.",
+    "selectPrompt": "Sélectionnez une proposition pour afficher son contenu, ses preuves et son origine.",
+    "closeDetail": "Fermer la proposition",
+    "backToList": "Retour aux propositions",
+    "detailLabel": "Aperçu de la proposition",
+    "preview": "Aperçu",
+    "noteTitle": "Titre",
+    "tags": "Étiquettes",
+    "front": "Recto",
+    "back": "Verso",
+    "cardKind": "Type de fiche",
+    "emptyPreview": "Aucun texte d’aperçu.",
+    "previewTruncated": "Aperçu tronqué — approuvez pour créer le contenu complet.",
+    "evidenceTitle": "Preuves",
+    "evidenceLabel": "Preuves sources de la proposition",
+    "evidenceEmpty": "Aucune référence de preuve.",
+    "code": "Code",
+    "kind": {
+      "note": "Note",
+      "card": "Fiche"
+    },
+    "status": {
+      "pending": "En attente",
+      "approved": "Approuvée",
+      "rejected": "Rejetée",
+      "expired": "Expirée",
+      "stale": "Obsolète"
+    },
+    "origin": {
+      "client": "Client",
+      "clientKind": "Type de client",
+      "createdVia": "Créée via",
+      "course": "Cours",
+      "node": "Sujet",
+      "created": "Créée",
+      "expires": "Expire",
+      "decided": "Décidée"
+    },
+    "courseLevel": "Niveau du cours",
+    "reasonLabel": "Motif",
+    "hints": {
+      "pending": "En attente de votre approbation. Expire le {{expires}}.",
+      "approved": "Approuvée — la proposition a été créée dans Study.",
+      "rejected": "Rejetée — rien n’a été créé.",
+      "expired": "Cette proposition a expiré avant d’être approuvée. Rien n’a été créé.",
+      "stale": "Cette proposition ne peut plus être approuvée. Rien n’a été créé."
+    },
+    "staleReason": {
+      "ttl_expired": "Le délai d’approbation de 7 jours est écoulé.",
+      "binding_revoked": "L’association du client connecté a été révoquée.",
+      "binding_expired": "L’association du client connecté a expiré.",
+      "binding_epoch_changed": "L’époque du serveur a changé après une restauration, la proposition a donc expiré.",
+      "evidence_missing": "Les preuves liées ne sont plus disponibles.",
+      "evidence_retention_changed": "La rétention des preuves liées a changé, elles ne peuvent donc plus être liées.",
+      "target_invalid": "Le cours ou le sujet cible n’est plus disponible.",
+      "duplicate_card": "Une fiche identique existe déjà dans ce sujet."
+    },
+    "createdVia": {
+      "study_ui": "Interface Study",
+      "desktop": "Application de bureau",
+      "external_harness": "Harness externe"
+    },
+    "result": {
+      "openNote": "Ouvrir la note",
+      "openReview": "Ouvrir la révision"
+    },
+    "notices": {
+      "approvedNote": "Note créée.",
+      "approvedCard": "Fiche créée.",
+      "rejected": "Proposition rejetée. Rien n’a été créé."
+    },
+    "confirm": {
+      "approveTitle": "Approuver cette proposition ?",
+      "rejectTitle": "Rejeter cette proposition ?",
+      "approveNoteBody": "L’approbation crée la note « {{title}} » dans {{course}} et lie les preuves affichées. Aucun modèle d’IA n’est exécuté et rien n’est créé tant que vous n’approuvez pas.",
+      "approveCardBody": "L’approbation crée une fiche dans {{course}} et lie les preuves affichées. Aucun modèle d’IA n’est exécuté et votre programme de révision n’est pas modifié.",
+      "rejectBody": "Cette proposition sera rejetée et rien ne sera créé.",
+      "approving": "Approbation…",
+      "rejecting": "Rejet…"
+    },
+    "approve": "Approuver",
+    "reject": "Rejeter",
+    "errors": {
+      "requestId": "ID de requête",
+      "offline": {
+        "title": "Vous êtes hors ligne",
+        "body": "Reconnectez-vous pour charger les propositions, puis réessayez."
+      },
+      "network": {
+        "title": "Serveur injoignable",
+        "body": "Vérifiez votre connexion et réessayez."
+      },
+      "sessionExpired": {
+        "title": "Votre session a expiré",
+        "body": "Reconnectez-vous pour examiner les propositions."
+      },
+      "wrongProfile": {
+        "title": "Ce profil n’est pas disponible",
+        "body": "Passez à un profil de ce compte, puis réessayez."
+      },
+      "forbidden": {
+        "title": "Non autorisé",
+        "body": "Vous n’avez pas la permission d’examiner les propositions."
+      },
+      "notFound": {
+        "title": "Proposition introuvable",
+        "body": "Cette proposition n’est pas disponible sur ce profil. Elle appartient peut-être à un autre profil ou compte."
+      },
+      "stale": {
+        "title": "Cette proposition est obsolète",
+        "body": "Elle ne peut plus être approuvée. L’état le plus récent est affiché ci-dessous."
+      },
+      "expired": {
+        "title": "Cette proposition a expiré",
+        "body": "Rien n’a été créé. L’état le plus récent est affiché ci-dessous."
+      },
+      "rejected": {
+        "title": "Cette proposition a été rejetée",
+        "body": "Rien n’a été créé."
+      },
+      "conflict": {
+        "title": "Cette proposition a changé",
+        "body": "La proposition a changé sur le serveur. L’état le plus récent est affiché ci-dessous."
+      },
+      "storeUnavailable": {
+        "title": "Le stockage des propositions n’est pas disponible",
+        "body": "Le stockage des propositions n’est pas encore prêt. Réessayez dans un instant."
+      },
+      "validation": {
+        "title": "Vérifiez la demande",
+        "body": "La demande n’a pas été acceptée. Réessayez."
+      },
+      "generic": {
+        "title": "Une erreur s’est produite",
+        "body": "Le serveur a renvoyé une erreur. Réessayez ; si cela persiste, partagez l’ID de requête."
+      }
     }
   }
 }

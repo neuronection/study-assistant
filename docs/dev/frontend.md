@@ -60,6 +60,7 @@ an `AppShell` root. The main areas:
 | `/review` | Cross-course review queue |
 | `/study/session` | The guided Study-now flow |
 | `/chat` | Tutor chat (sessions and proposals) |
+| `/proposals` | Native review of client-proposed notes/cards (pending/all filters, `next_cursor` **Load more**, `?proposal=<id>` deep link, full-content scroll review, evidence-cache scrubbing) |
 | `/courses`, `/courses/$courseId` | Courses grid and course workspace |
 | `/courses/$courseId/n/$nodeId` | Node workspace (Materials/Notes/Practice tabs) |
 | `/library`, `/library/$materialId` | Library navigator and material detail |

@@ -81,8 +81,8 @@ def test_projection_hides_internal_only_and_shares_desktop_harness_catalog() -> 
         "run_skill",
         "ask_internal_assistant",
         "study_stage_selection",
-        "study_propose_note",
-        "study_propose_card",
+        "study_propose_exercise",
+        "study_propose_quiz",
         "approve_proposal",
         "write_note",
         "create_note",
@@ -110,9 +110,20 @@ def test_published_capabilities_match_mcp_and_chat_projections() -> None:
                 CapabilityAudience.HARNESS,
             }
         )
-        assert entry.risk_class == CapabilityRiskClass.READ
-        assert entry.required_scope == McpScope.READ.value
-        assert entry.approval.value == "none"
+        is_proposal = entry.exposed_name in {"study_propose_note", "study_propose_card"}
+        is_get_proposal = entry.exposed_name == "study_get_proposal"
+        if is_proposal:
+            assert entry.risk_class == CapabilityRiskClass.PROPOSE
+            assert entry.required_scope == McpScope.PROPOSE.value
+            assert entry.approval.value == "hitl_card"
+        elif is_get_proposal:
+            assert entry.risk_class == CapabilityRiskClass.READ
+            assert entry.required_scope == McpScope.PROPOSE.value
+            assert entry.approval.value == "none"
+        else:
+            assert entry.risk_class == CapabilityRiskClass.READ
+            assert entry.required_scope == McpScope.READ.value
+            assert entry.approval.value == "none"
         assert entry.version == 1
         assert entry.audit is True
         assert entry.exposed_name is not None
@@ -130,7 +141,7 @@ def test_published_capabilities_match_mcp_and_chat_projections() -> None:
         descriptor = descriptors[entry.exposed_name]
         assert descriptor["description"] == entry.description
         assert descriptor["scope"] == entry.required_scope
-        assert descriptor["read_only"] is True
+        assert descriptor["read_only"] is (entry.risk_class == CapabilityRiskClass.READ)
         assert descriptor["input_schema"] == _plain(entry.input_schema)
 
     for entry in published:
@@ -141,9 +152,9 @@ def test_published_capabilities_match_mcp_and_chat_projections() -> None:
         assert tool["name"] == entry.exposed_name
         assert tool["description"] == entry.description
         assert tool["call"] is not None
-    assert {tool["name"] for tool in RESOURCE_TOOLS} == set(tool_registry.STUDY_TOOL_ALLOWLIST) - {
-        "get_node_context"
-    }
+    assert {tool["name"] for tool in RESOURCE_TOOLS} == {
+        entry.exposed_name for entry in published if entry.required_scope == McpScope.READ.value
+    } - {"get_node_context"}
 
 
 @pytest.mark.parametrize(

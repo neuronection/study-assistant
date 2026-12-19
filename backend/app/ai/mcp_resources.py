@@ -16,7 +16,6 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from sqlalchemy.orm import Session, sessionmaker
 
-from ..core.vocab import McpScope
 from ..services.mcp.bindings import (
     McpError,
     ensure_epoch_ready,
@@ -50,9 +49,13 @@ from ..services.mcp.tool_registry import (
     GET_NODE_NOTES_DESC,
     GET_NODE_OVERVIEW_DESC,
     GET_NODE_QUIZZES_DESC,
+    GET_PROPOSAL_DESC,
     LIST_COURSES_DESC,
     MCP_INSTRUCTIONS,
     MCP_SERVER_NAME,
+    PROPOSE_CARD_DESC,
+    PROPOSE_NOTE_DESC,
+    STUDY_READ_TOOL_SPECS,
     STUDY_TOOL_SPECS,
     TOOL_SPEC_BY_KEYWORD,
     tool_parameters,
@@ -101,6 +104,9 @@ DESCRIPTION_BY_NAME = {
     "get_course_plan": GET_COURSE_PLAN_DESC,
     "get_course_due": GET_COURSE_DUE_DESC,
     "get_node_context": GET_NODE_CONTEXT_DESC,
+    "study_propose_note": PROPOSE_NOTE_DESC,
+    "study_propose_card": PROPOSE_CARD_DESC,
+    "study_get_proposal": GET_PROPOSAL_DESC,
 }
 
 
@@ -121,13 +127,17 @@ def _resource_tool_entry(spec: Any) -> dict[str, Any]:
 # MCP-only get_node_context remains in the MCP allowlist but not the chat
 # tool catalog (chat reaches the same resolver through its own paths).
 CHAT_RESOURCE_TOOL_NAMES = frozenset(
-    spec.name for spec in STUDY_TOOL_SPECS if spec.name != "get_node_context"
+    spec.name for spec in STUDY_READ_TOOL_SPECS if spec.name != "get_node_context"
 )
 RESOURCE_TOOLS: list[dict[str, Any]] = [
-    _resource_tool_entry(spec) for spec in STUDY_TOOL_SPECS if spec.name in CHAT_RESOURCE_TOOL_NAMES
+    _resource_tool_entry(spec)
+    for spec in STUDY_READ_TOOL_SPECS
+    if spec.name in CHAT_RESOURCE_TOOL_NAMES
 ]
 
-RESOURCE_TOOL_BY_KEYWORD = {tool["keyword"]: tool for tool in RESOURCE_TOOLS}
+RESOURCE_TOOL_BY_KEYWORD = {
+    tool["keyword"]: tool for tool in RESOURCE_TOOLS if tool["keyword"] is not None
+}
 
 
 def _visible_resource_tools(
@@ -288,6 +298,55 @@ def create_resource_server(
             },
         )
 
+    @server.tool(name="study_propose_note", description=PROPOSE_NOTE_DESC)
+    def study_propose_note_tool(
+        course_id: str,
+        title: str,
+        evidence_ids: list[str],
+        client_operation_id: str,
+        body_md: str = "",
+        node_id: str | None = None,
+        tags: list[str] | None = None,
+    ) -> Any:
+        args: dict[str, Any] = {
+            "course_id": course_id,
+            "title": title,
+            "body_md": body_md,
+            "evidence_ids": evidence_ids,
+            "client_operation_id": client_operation_id,
+        }
+        if node_id is not None:
+            args["node_id"] = node_id
+        if tags is not None:
+            args["tags"] = tags
+        return run("study_propose_note", args)
+
+    @server.tool(name="study_propose_card", description=PROPOSE_CARD_DESC)
+    def study_propose_card_tool(
+        course_id: str,
+        kind: str,
+        front_md: str,
+        back_md: str,
+        evidence_ids: list[str],
+        client_operation_id: str,
+        node_id: str | None = None,
+    ) -> Any:
+        args: dict[str, Any] = {
+            "course_id": course_id,
+            "kind": kind,
+            "front_md": front_md,
+            "back_md": back_md,
+            "evidence_ids": evidence_ids,
+            "client_operation_id": client_operation_id,
+        }
+        if node_id is not None:
+            args["node_id"] = node_id
+        return run("study_propose_card", args)
+
+    @server.tool(name="study_get_proposal", description=GET_PROPOSAL_DESC)
+    def study_get_proposal_tool(proposal_id: str) -> Any:
+        return run("study_get_proposal", {"proposal_id": proposal_id})
+
     # Bind the live tools/list JSON schema to the product capability registry
     # so MCP clients, the descriptor and the registry cannot drift.
     registered = server._tool_manager._tools
@@ -323,7 +382,7 @@ def run_mcp_stdio() -> None:
             raise SystemExit("mcp binding token required (SA_MCP_BINDING_TOKEN)")
         try:
             with session_factory() as session:
-                verify_binding_token(session, token, required_scope=McpScope.READ.value)
+                verify_binding_token(session, token, required_scope=None)
         except McpError as error:
             raise SystemExit(f"mcp binding rejected: {error.code}") from error
         server = create_resource_server(session_factory, token)

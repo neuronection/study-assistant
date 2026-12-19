@@ -94,7 +94,7 @@ def build_descriptor(request: Request) -> McpDescriptorOut:
                 name=spec.name,
                 description=spec.description,
                 scope=spec.scope,
-                read_only=True,
+                read_only=spec.read_only,
                 arguments=_argument_list(spec.name),
             )
             for spec in (TOOL_SPEC_BY_NAME[name] for name in MCP_TOOL_DESCRIPTOR_ORDER)

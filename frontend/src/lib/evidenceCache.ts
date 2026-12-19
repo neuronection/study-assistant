@@ -1,6 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
 
-import type { EvidenceLinkOut, EvidenceOut } from './api'
+import type {
+  EvidenceLinkOut,
+  EvidenceOut,
+  StudyProposal,
+} from './api'
 
 const RETENTION_RANK: Record<string, number> = {
   excerpt: 0,
@@ -320,6 +324,92 @@ export function replaceEvidenceInChatMessages<T>(
   return data
 }
 
+/** Apply the per-QueryClient fail-closed overrides to proposal caches
+ * (list pages, detail records and refetch results) without touching proposal
+ * fields outside `evidence_links`. */
+export function sanitizeFailClosedProposals<T>(
+  queryClient: QueryClient,
+  data: T,
+): T {
+  const overrides = failClosedOverridesByClient.get(queryClient)
+  if (overrides === undefined || overrides.size === 0) {
+    return data
+  }
+  return mapProposalData(data, (proposal) => {
+    const nextLinks = applyFailClosedOverridesToLinks(
+      proposal.evidence_links,
+      overrides,
+    )
+    if (nextLinks === proposal.evidence_links) {
+      return proposal
+    }
+    return { ...proposal, evidence_links: nextLinks }
+  })
+}
+
+function mapProposalData<T>(
+  data: T,
+  mapProposal: (proposal: StudyProposal) => StudyProposal,
+): T {
+  if (Array.isArray(data)) {
+    let changed = false
+    const next = data.map((entry) => {
+      const mapped = mapProposalData(entry, mapProposal)
+      if (mapped !== entry) {
+        changed = true
+      }
+      return mapped
+    })
+    return (changed ? next : data) as T
+  }
+  if (data === null || typeof data !== 'object') {
+    return data
+  }
+  const record = data as Record<string, unknown>
+  if (Array.isArray(record.evidence_links) && typeof record.id === 'string') {
+    return mapProposal(record as unknown as StudyProposal) as T
+  }
+  if (Array.isArray(record.items)) {
+    const items = mapProposalData(record.items, mapProposal)
+    return (items === record.items ? data : { ...record, items }) as T
+  }
+  if (Array.isArray(record.pages)) {
+    const pages = mapProposalData(record.pages, mapProposal)
+    return (pages === record.pages ? data : { ...record, pages }) as T
+  }
+  return data
+}
+
+/** Replace downgraded evidence rows in cached proposal list/detail data while
+ * preserving non-evidence proposal fields and unrelated evidence links. */
+export function replaceEvidenceInProposals<T>(
+  data: T,
+  updated: EvidenceOut,
+): T {
+  return mapProposalData(data, (proposal) => {
+    const nextLinks = replaceEvidenceInLinks(proposal.evidence_links, updated)
+    if (nextLinks === proposal.evidence_links) {
+      return proposal
+    }
+    return { ...proposal, evidence_links: nextLinks }
+  })
+}
+
+/** Remove matching evidence links from cached proposal list/detail data while
+ * preserving non-evidence proposal fields and unrelated evidence links. */
+export function purgeEvidenceFromProposals<T>(
+  data: T,
+  evidenceId: string,
+): T {
+  return mapProposalData(data, (proposal) => {
+    const nextLinks = purgeEvidenceFromLinks(proposal.evidence_links, evidenceId)
+    if (nextLinks === proposal.evidence_links) {
+      return proposal
+    }
+    return { ...proposal, evidence_links: nextLinks }
+  })
+}
+
 function purgeEvidenceFromLinks<T>(value: T, evidenceId: string): T {
   if (!Array.isArray(value)) {
     return value
@@ -442,6 +532,8 @@ export async function failClosedEvidenceCaches(
     queryClient.cancelQueries({ queryKey: ['note-evidence'] }),
     queryClient.cancelQueries({ queryKey: ['card-evidence'] }),
     queryClient.cancelQueries({ queryKey: ['chat-messages'] }),
+    queryClient.cancelQueries({ queryKey: ['study-proposals'] }),
+    queryClient.cancelQueries({ queryKey: ['study-proposal'] }),
   ]).catch(() => undefined)
 
   queryClient.removeQueries({ queryKey: ['evidence', evidenceId] })
@@ -453,6 +545,12 @@ export async function failClosedEvidenceCaches(
   )
   queryClient.setQueriesData({ queryKey: ['chat-messages'] }, (data: unknown) =>
     purgeEvidenceFromChatMessages(data, evidenceId),
+  )
+  queryClient.setQueriesData({ queryKey: ['study-proposals'] }, (data: unknown) =>
+    purgeEvidenceFromProposals(data, evidenceId),
+  )
+  queryClient.setQueriesData({ queryKey: ['study-proposal'] }, (data: unknown) =>
+    purgeEvidenceFromProposals(data, evidenceId),
   )
 }
 
@@ -472,6 +570,8 @@ export async function syncEvidenceRetentionCaches(
     queryClient.cancelQueries({ queryKey: ['note-evidence'] }),
     queryClient.cancelQueries({ queryKey: ['card-evidence'] }),
     queryClient.cancelQueries({ queryKey: ['chat-messages'] }),
+    queryClient.cancelQueries({ queryKey: ['study-proposals'] }),
+    queryClient.cancelQueries({ queryKey: ['study-proposal'] }),
   ]).catch(() => undefined)
 
   failClosedOverridesByClient.get(queryClient)?.delete(updated.id)
@@ -485,10 +585,18 @@ export async function syncEvidenceRetentionCaches(
   queryClient.setQueriesData({ queryKey: ['chat-messages'] }, (data: unknown) =>
     replaceEvidenceInChatMessages(data, updated),
   )
+  queryClient.setQueriesData({ queryKey: ['study-proposals'] }, (data: unknown) =>
+    replaceEvidenceInProposals(data, updated),
+  )
+  queryClient.setQueriesData({ queryKey: ['study-proposal'] }, (data: unknown) =>
+    replaceEvidenceInProposals(data, updated),
+  )
 
   void Promise.all([
     queryClient.invalidateQueries({ queryKey: ['note-evidence'] }),
     queryClient.invalidateQueries({ queryKey: ['card-evidence'] }),
     queryClient.invalidateQueries({ queryKey: ['chat-messages'] }),
+    queryClient.invalidateQueries({ queryKey: ['study-proposals'] }),
+    queryClient.invalidateQueries({ queryKey: ['study-proposal'] }),
   ]).catch(() => undefined)
 }

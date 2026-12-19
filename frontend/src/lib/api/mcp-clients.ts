@@ -12,8 +12,9 @@ export type McpServerDescriptor = Schemas['McpDescriptorOut']
 export type McpClientKind = Schemas['McpPairIn']['client_kind']
 export type McpScope = Schemas['McpPairIn']['scopes'][number]
 
-/** Closed Study client-kind and scope vocabularies (plan 258 / T3.1).
- * H0 exposes `study.read` only; stage/propose stay gated server-side. */
+/** Closed Study client-kind and scope vocabularies (plan 243 H1A).
+ * Pairing enables read and propose; stage remains closed-but-unsupported
+ * until H1B and is never offered in the UI. */
 export const MCP_CLIENT_KINDS = [
   'harness',
   'desktop',
@@ -27,7 +28,10 @@ export const MCP_SCOPE_VALUES = [
   'study.propose',
 ] as const satisfies readonly McpScope[]
 
-export const MCP_H0_SCOPES = ['study.read'] as const satisfies readonly McpScope[]
+export const MCP_ENABLED_SCOPES = [
+  'study.read',
+  'study.propose',
+] as const satisfies readonly McpScope[]
 
 /** Browser-session management surface (`/api/v1/me/mcp-clients*`, except
  * the exact loopback bootstrap `exchange` route). The browser never calls
@@ -39,8 +43,7 @@ export async function listMcpClients(): Promise<McpBinding[]> {
 }
 
 /** Canonical Study MCP descriptor (`GET /api/v1/mcp-server/descriptor`,
- * exact session route). Reports the local-only command and `remote_enabled`
- * (false in H0). */
+ * exact session route). Reports the local-only command and `remote_enabled`. */
 export async function getMcpServerDescriptor(): Promise<McpServerDescriptor> {
   const response = await apiFetch('/api/v1/mcp-server/descriptor')
   return json<McpServerDescriptor>(response)

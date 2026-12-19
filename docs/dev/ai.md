@@ -1075,21 +1075,30 @@ as providers named `mcp.<server>.<tool>` in the Discover dialog and behind
 `Settings → Integrations` hosts the **MCP connectors** card (add/refresh/
 delete, per-tool enable + contract + URL pattern).
 
-## MCP resource server (`python -m studyassistant mcp`, plan 258 T3.1)
+## MCP resource server (`python -m studyassistant mcp`, plan 258 T3.1; plan 243 H1A proposals)
 
-Binding-bound, read-only **stdio** adapter (`app/ai/mcp_resources.py` over
+Binding-bound **stdio** adapter (`app/ai/mcp_resources.py` over
 `app/services/mcp/{bindings,service,tool_registry}.py`) exposing an explicit
-allowlist/registry of twelve read resources: `list_courses`,
+allowlist/registry of fifteen tools: twelve read resources (`list_courses`,
 `get_node_overview/materials/concepts/exercises/quizzes/notes/flashcards`,
 `get_course_mistakes/plan/due` and **`get_node_context`** — the deep one:
 `get_node_context(node_id, scope='subtree', query?, max_chunks=12)` runs the
 same `ContextResolver` as the in-app AI (FTS-only — no embeddings dependency;
 `query` triggers hybrid retrieval, capped at 500 chars) and returns the
-budgeted manifest `POST /ai/context/preview` renders. There are no write,
-stage, propose, approve, inference or budget tools. No tool accepts a
-profile/user/tenant argument: the subject, profile, scopes (`study.read` in H0)
-and optional course/node allowlists come only from a verified local binding
-token (`SA_MCP_BINDING_TOKEN`), checked on every call, with redacted audit rows
+budgeted manifest `POST /ai/context/preview` renders) plus the three Class-B
+proposal tools `study_propose_note`, `study_propose_card` and
+`study_get_proposal`. Read tools require `study.read`; proposal/get tools
+require `study.propose`; local pairing/exchange accepts `study.read` and
+`study.propose` (including propose-only bindings) and still rejects
+`study.stage`. `study_propose_note`/`study_propose_card` create pending
+note/card proposals with 1–10 owned evidence references, a 7-day TTL and
+`(binding_id, client_operation_id)` idempotency; `study_get_proposal` reports
+status and result references. There are no raw write, stage, approve,
+inference or budget tools and no MCP approve tool; `study_stage_selection` is
+deferred to H1B. No tool accepts a profile/user/tenant argument: the subject,
+profile, scopes and optional course/node allowlists come only from a verified
+local binding token (`SA_MCP_BINDING_TOKEN`), checked on every call, with
+redacted audit rows (ids/enums/lengths/digests only, never proposal content)
 and epoch/restore fail-closed checks. Local pairing is
 `POST /api/v1/me/mcp-clients/pair` (session management) plus exact loopback
 `POST /api/v1/me/mcp-clients/exchange` (`bootstrap` `exchange`); bindings
@@ -1101,10 +1110,45 @@ notes, concepts, hints, related nodes and breadcrumb to the allowed subtree,
 hide other courses from the listing, and require an explicit course allowlist
 for course-scoped aggregate tools (`get_course_mistakes/plan/due`);
 `SA_MCP_REMOTE_ENABLED=true` fails boot and no hosted OAuth/remote MCP routes
-are mounted (H0 remote default-off). Backup restore invalidates restored auth
+are mounted (remote default-off). Backup restore invalidates restored auth
 sessions/refresh families (revoked families + token-version bump), clears
 bindings/grants/replay/pairing/receipt/payload artifacts and fails closed if
 recovery raises after the DB swap.
+
+External proposal output is untrusted input: approval is native and
+session-only under `/api/v1/proposals` (list with filters/cursor/limit, detail,
+approve, reject; machine bearer 403, anonymous 401, CSRF, hidden foreign 404,
+no-store, `503` while MCP restore recovery is not ready). List previews are
+bounded (4,000 chars with truncation flags) while detail/decision responses
+carry the complete note body or card front/back. Approval atomically claims the
+proposal and serializes duplicate-card checks per profile/course before
+creating the native note or card with the existing evidence links, never
+creates `FsrsState`, is idempotent on repeat, and marks stale (`409
+proposal_stale`) on missing/retention-changed evidence, invalid target,
+rejected/revoked propose grant or an exact normalized duplicate card in the
+same profile/course/node/kind; reject is idempotent and binding
+revoke/expiry/epoch bump/restore expire pending proposals. Terminal proposal
+payloads are never purged on decision: they remain until the proposal/profile/
+course is deleted or a backup replaces the store, while linked evidence rows
+cascade with evidence deletion (no terminal purge/redaction; accepted
+residual). Proposal note tags are rejected (not truncated) over 60 chars or
+containing control/bidi/surrogate characters; note proposals reject internal
+embedded `sa-drawing://`/`sa-image://` references at parsing, and drawing blocks
+are validated before creating notes (tampered drawings mark the proposal stale).
+The `/proposals` UI page shows pending/all filters, cursor-paginated lists
+(`limit=50`, `next_cursor` **Load more** with busy/error-retry and preserved
+filter/deep link), `?proposal=<id>` deep links, safe inert previews, evidence
+chips/inspector, complete note/card detail in bounded scroll containers before
+approval, confirmation dialogs and result links; proposal list/detail evidence
+caches are fail-closed and rewritten/purged on retention downgrade so offline or
+remounted views cannot serve cleared quotes/locators. `/notifications` lazily
+expires proposals before counting pending client proposals. The stdio adapter keeps the
+plain-dict H0 proposal result/error shape (`{proposal_id, kind, status,
+expires_at, approval_path}` / `{proposal_id, kind, status, expires_at,
+result_kind?, result_id?}` / `{error: code}`); alignment with the closed family
+MCP result/error envelope remains a pending contract item. No remote
+MCP/OAuth/DPoP/Cloudflare/Desktop support is added and flags stay
+unchanged/default-off.
 
 ## Setup workflow and advanced overrides
 

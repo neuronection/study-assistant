@@ -1,15 +1,23 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, test } from 'vitest'
 
-import type { ChatMessage, EvidenceLinkOut, EvidenceOut } from './api'
+import type {
+  ChatMessage,
+  EvidenceLinkOut,
+  EvidenceOut,
+  StudyProposal,
+} from './api'
 import {
   failClosedEvidence,
   failClosedEvidenceCaches,
+  purgeEvidenceFromProposals,
+  replaceEvidenceInProposals,
   resolveEvidenceVersion,
   retentionRank,
   sanitizeFailClosedChatMessages,
   sanitizeFailClosedEvidence,
   sanitizeFailClosedEvidenceLinks,
+  sanitizeFailClosedProposals,
   syncEvidenceRetentionCaches,
 } from './evidenceCache'
 
@@ -55,6 +63,53 @@ function messageWithEvidence(links: EvidenceLinkOut[]): ChatMessage {
     variant_count: 1,
     evidence: links,
     warnings: [],
+  }
+}
+
+function proposalWithEvidence(
+  evidenceLink: EvidenceLinkOut,
+  overrides: Partial<StudyProposal> = {},
+): StudyProposal {
+  return {
+    id: 'proposal-1',
+    kind: 'note',
+    status: 'pending',
+    created_via: 'external_harness',
+    client_id: 'claude-code',
+    client_kind: 'harness',
+    binding_id: 'binding-1',
+    course_id: 'course-1',
+    course_title: 'Calculus',
+    node_id: null,
+    node_title: null,
+    preview: {
+      kind: 'note',
+      title: 'Keep proposal title',
+      body_md: 'Keep proposal body',
+      body_truncated: false,
+      tags: ['keep-tag'],
+      card_kind: null,
+      front_md: null,
+      back_md: null,
+      front_truncated: false,
+      back_truncated: false,
+    },
+    evidence_links: [
+      {
+        handle: evidenceLink.handle,
+        ordinal: evidenceLink.ordinal,
+        evidence_id: evidenceLink.evidence.id,
+        evidence: evidenceLink.evidence,
+      },
+    ],
+    approval_path: '/proposals?proposal=proposal-1',
+    result_kind: null,
+    result_id: null,
+    stale_reason: null,
+    created_at: '2026-12-19T10:00:00Z',
+    expires_at: '2026-12-26T10:00:00Z',
+    decided_at: null,
+    ...overrides,
   }
 }
 
@@ -376,5 +431,148 @@ describe('evidenceCache', () => {
       'HIGHER_RANK_QUOTE',
     )
     expect(JSON.stringify(higherRankResolved)).not.toContain('chunk-higher')
+  })
+
+  test('failClosedEvidenceCaches purges proposal list/detail evidence and sanitizes stale proposal refetches', async () => {
+    const client = new QueryClient()
+    const otherClient = new QueryClient()
+    const previous = evidence({
+      id: 'ev-proposal',
+      quote: 'PROPOSAL_OLD_QUOTE',
+      quote_bytes: 19,
+      locator: { coordinate_space: 'chunk', chunk_id: 'proposal-old-chunk' },
+    })
+    const proposal = proposalWithEvidence(link(previous))
+    const staleList = { items: [proposal], next_cursor: null }
+
+    client.setQueryData(['study-proposals', 'profile-1', 'pending'], {
+      pages: [staleList],
+      pageParams: [undefined],
+    })
+    client.setQueryData(['study-proposal', 'profile-1', proposal.id], proposal)
+
+    await failClosedEvidenceCaches(client, 'ev-proposal', previous)
+
+    const list = client.getQueryData<{
+      pages: { items: StudyProposal[]; next_cursor: null }[]
+    }>(['study-proposals', 'profile-1', 'pending'])
+    expect(list?.pages[0]?.items[0]?.evidence_links).toEqual([])
+    expect(list?.pages[0]?.items[0]?.preview.title).toBe('Keep proposal title')
+    expect(list?.pages[0]?.items[0]?.preview.body_md).toBe('Keep proposal body')
+    expect(list?.pages[0]?.items[0]?.stale_reason).toBeNull()
+    const detail = client.getQueryData<StudyProposal>([
+      'study-proposal',
+      'profile-1',
+      proposal.id,
+    ])
+    expect(detail?.evidence_links).toEqual([])
+    expect(detail?.preview.title).toBe('Keep proposal title')
+    expect(JSON.stringify(detail)).not.toContain('PROPOSAL_OLD_QUOTE')
+    expect(JSON.stringify(detail)).not.toContain('proposal-old-chunk')
+
+    const sanitizedList = sanitizeFailClosedProposals(client, staleList)
+    expect(sanitizedList.items[0]?.evidence_links[0]?.evidence).toMatchObject({
+      id: 'ev-proposal',
+      retention: 'excerpt',
+      quote: null,
+      quote_truncated: false,
+      quote_bytes: 0,
+      locator: null,
+      verification_state: null,
+    })
+    expect(sanitizedList.items[0]?.preview.title).toBe('Keep proposal title')
+    expect(JSON.stringify(sanitizedList)).not.toContain('PROPOSAL_OLD_QUOTE')
+    expect(JSON.stringify(sanitizedList)).not.toContain('proposal-old-chunk')
+
+    const sanitizedDetail = sanitizeFailClosedProposals(client, proposal)
+    expect(sanitizedDetail.evidence_links[0]?.evidence.quote).toBeNull()
+    expect(sanitizedDetail.evidence_links[0]?.evidence.locator).toBeNull()
+    expect(sanitizeFailClosedProposals(otherClient, staleList)).toBe(staleList)
+  })
+
+  test('syncEvidenceRetentionCaches scrubs proposal list/detail while preserving unrelated evidence and fields', async () => {
+    const client = new QueryClient()
+    const targetEvidence = evidence({
+      id: 'ev-proposal-sync',
+      quote: 'PROPOSAL_SYNC_OLD_QUOTE',
+      quote_bytes: 24,
+      locator: { coordinate_space: 'chunk', chunk_id: 'proposal-sync-old' },
+    })
+    const otherEvidence = evidence({
+      id: 'ev-unrelated',
+      safe_label: 'Other source',
+      quote: 'UNRELATED_QUOTE',
+      quote_bytes: 15,
+    })
+    const proposal = proposalWithEvidence(link(targetEvidence))
+    proposal.evidence_links.push({
+      handle: 'e1',
+      ordinal: 1,
+      evidence_id: otherEvidence.id,
+      evidence: otherEvidence,
+    })
+    const updated = evidence({
+      id: 'ev-proposal-sync',
+      retention: 'redacted',
+      quote: null,
+      quote_truncated: false,
+      quote_bytes: 0,
+      locator: null,
+      verification_state: null,
+    })
+    client.setQueryData(['study-proposals', 'profile-1', 'pending'], {
+      pages: [{ items: [proposal], next_cursor: null }],
+      pageParams: [undefined],
+    })
+    client.setQueryData(['study-proposal', 'profile-1', proposal.id], proposal)
+
+    await syncEvidenceRetentionCaches(client, updated)
+
+    const detail = client.getQueryData<StudyProposal>([
+      'study-proposal',
+      'profile-1',
+      proposal.id,
+    ])
+    expect(detail?.preview.title).toBe('Keep proposal title')
+    expect(detail?.evidence_links.map((entry) => entry.evidence.id)).toEqual([
+      'ev-proposal-sync',
+      'ev-unrelated',
+    ])
+    expect(detail?.evidence_links[0]?.evidence).toMatchObject({
+      retention: 'redacted',
+      quote: null,
+      locator: null,
+      verification_state: null,
+    })
+    expect(detail?.evidence_links[1]?.evidence.quote).toBe('UNRELATED_QUOTE')
+    expect(JSON.stringify(detail)).not.toContain('PROPOSAL_SYNC_OLD_QUOTE')
+    expect(JSON.stringify(detail)).not.toContain('proposal-sync-old')
+
+    const list = client.getQueryData<{
+      pages: { items: StudyProposal[]; next_cursor: null }[]
+    }>(['study-proposals', 'profile-1', 'pending'])
+    expect(list?.pages[0]?.items[0]?.evidence_links[0]?.evidence).toMatchObject({
+      retention: 'redacted',
+      quote: null,
+      locator: null,
+    })
+    expect(list?.pages[0]?.items[0]?.preview.body_md).toBe('Keep proposal body')
+    expect(JSON.stringify(list)).not.toContain('PROPOSAL_SYNC_OLD_QUOTE')
+
+    const withoutTarget = purgeEvidenceFromProposals(
+      { items: [proposal], next_cursor: null },
+      'ev-proposal-sync',
+    )
+    expect(withoutTarget.items[0]?.evidence_links.map((entry) => entry.evidence.id)).toEqual([
+      'ev-unrelated',
+    ])
+    expect(withoutTarget.items[0]?.preview.body_md).toBe('Keep proposal body')
+
+    const replaced = replaceEvidenceInProposals(
+      { items: [proposal], next_cursor: null },
+      updated,
+    )
+    expect(replaced.items[0]?.evidence_links[0]?.evidence.retention).toBe('redacted')
+    expect(replaced.items[0]?.evidence_links[1]?.evidence.id).toBe('ev-unrelated')
   })
 })

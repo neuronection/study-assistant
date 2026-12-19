@@ -129,6 +129,8 @@ skills :: record
 step_attempts :: record
 study_evidence :: record
 study_goals :: record
+study_proposal_evidence :: record
+study_proposals :: record
 solve_entries :: record
 source_revisions :: record
 source_units :: operational

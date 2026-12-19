@@ -245,6 +245,9 @@ def test_ai_tools_catalog(client: TestClient) -> None:
         "get_course_plan",
         "get_course_due",
         "get_node_context",
+        "study_propose_note",
+        "study_propose_card",
+        "study_get_proposal",
     ]
     materials = mcp_body["tools"][2]
     by_name = {argument["name"]: argument for argument in materials["arguments"]}
@@ -259,6 +262,41 @@ def test_ai_tools_catalog(client: TestClient) -> None:
     assert context_args["node_id"]["required"] is True
     assert context_args["scope"]["required"] is False
     assert context_args["max_chunks"]["type"] == "integer"
+
+    propose_note = mcp_body["tools"][12]
+    assert propose_note["scope"] == "study.propose"
+    assert propose_note["read_only"] is False
+    propose_note_args = {argument["name"]: argument for argument in propose_note["arguments"]}
+    assert propose_note_args["course_id"]["required"] is True
+    assert propose_note_args["title"]["required"] is True
+    assert propose_note_args["body_md"]["required"] is False
+    assert propose_note_args["tags"]["type"] == "array"
+    assert propose_note_args["tags"]["required"] is False
+    assert propose_note_args["evidence_ids"]["type"] == "array"
+    assert propose_note_args["evidence_ids"]["required"] is True
+    assert propose_note_args["client_operation_id"]["required"] is True
+    assert "profile_id" not in propose_note_args
+    assert "user_id" not in propose_note_args
+
+    propose_card = mcp_body["tools"][13]
+    assert propose_card["scope"] == "study.propose"
+    assert propose_card["read_only"] is False
+    propose_card_args = {argument["name"]: argument for argument in propose_card["arguments"]}
+    assert propose_card_args["kind"]["type"] == ("enum(card_basic|card_cloze|card_reverse)")
+    assert propose_card_args["kind"]["required"] is True
+    assert propose_card_args["front_md"]["required"] is True
+    assert propose_card_args["back_md"]["required"] is True
+    assert propose_card_args["evidence_ids"]["required"] is True
+    assert propose_card_args["client_operation_id"]["required"] is True
+
+    get_proposal = mcp_body["tools"][14]
+    assert get_proposal["scope"] == "study.propose"
+    assert get_proposal["read_only"] is True
+    get_proposal_args = {argument["name"]: argument for argument in get_proposal["arguments"]}
+    assert get_proposal_args["proposal_id"]["required"] is True
+    assert get_proposal_args["proposal_id"]["type"] == "string"
+    assert "profile_id" not in get_proposal_args
+    assert "user_id" not in get_proposal_args
 
 
 def test_preview_scope_node_vs_subtree(client: TestClient) -> None:

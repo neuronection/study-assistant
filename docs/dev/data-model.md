@@ -585,11 +585,28 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
 
 ## Migration notes
 
+- **0053_study_proposals (plan 243 H1A):** adds `study_proposals` and
+  `study_proposal_evidence` for external-harness note/card proposals with closed
+  kind/status/created-via/result/stale vocabularies, binding-scoped
+  `(binding_id, client_operation_id)` idempotency, request/evidence digests,
+  7-day expiry, note/card kinds, `pending`/`approved`/`rejected`/`expired`/
+  `stale` statuses, result/stale/decision lifecycle fields, retention-snapshotted
+  evidence links with composite profile-scoped FKs and the evidence link-table
+  registry entry (approval creates the native note/card plus existing evidence
+  links and never creates `FsrsState`). Duplicate-card suppression is scoped to
+  the same profile/course/node/kind. Terminal proposal payloads are not purged
+  on decision: they remain until the proposal/profile/course is deleted or a
+  backup replaces the store, while linked evidence rows cascade with evidence
+  deletion (no terminal purge/redaction; accepted residual). Downgrade drops the link
+  table then proposals; SQLite and PostgreSQL-gated round-trips are covered in
+  `test_study_proposals_migration.py` and `test_migrations_postgres.py`.
 - **0052_mcp_bindings (plan 258 T3.1):** adds product-owned `mcp_bindings`,
   `mcp_grants`, `mcp_pairing_codes`, `mcp_epochs`, `mcp_replay`,
   `mcp_revocations`, `mcp_receipts`, `mcp_payloads` and `mcp_audit` with
-  closed CHECKs for scopes (`study.read|study.stage|study.propose`, H0 exposes
-  read only), client kinds, audit via/outcome and revocation kinds; hashed
+  closed CHECKs for scopes (`study.read|study.stage|study.propose`; H0 exposed
+  read only, H1A exposes read + propose with native approval while
+  `study.stage` remains closed-but-unsupported/deferred H1B), client kinds,
+  audit via/outcome and revocation kinds; hashed
   pairing/binding tokens at rest, server-derived user/profile scope, optional
   course/node allowlist JSON lists, expiry/epoch/revocation columns, unique
   `(binding_id, jti)` replay and redacted audit details. `mcp_replay`,

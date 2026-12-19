@@ -34,6 +34,7 @@ background work.
 | Courses | `courses` | Courses, tree nodes, tree operations |
 | Chat | `chat` | Sessions, turns, proposals, tools |
 | Study | `quiz`, `review`, `exercises`, `notes`, `flashcards`, `study`, `study_sessions` | Quizzes, review, exercises, notes, cards, Study-now, sessions |
+| Client proposals | `proposals` | Native session-only client-proposal list/detail/approve/reject (`/proposals`) |
 | Analytics | `analytics`, `notifications` | Scores, metrics, notification aggregate |
 | Data | `backup`, `trash`, `profiles` | Backups, trash/restore, profiles |
 | Planner | `plan` | Plan items and the upcoming view |
@@ -95,6 +96,47 @@ backup-destination verbs. Scan responses carry provider-specific integer
 stats (`new`, `updated`, `missing`, plus Anki's `merged`/`recomputed`/
 `unmatched`); provider failures are typed `ExtensionError`s projected to
 422 (configuration) or 502 (remote/network), never a 500.
+
+## Client proposal review
+
+`/api/v1/proposals` is session-only (plan 243 H1A): `GET` lists pending or
+decided external-harness note/card proposals for the bound profile with optional
+`status`/`kind`/`course_id`/`node_id`, `limit` (1–100, default 50) and opaque
+`cursor` (response `next_cursor` drives the next page; the `/proposals` UI
+**Load more** keeps the active filter and `?proposal=` deep link);
+`GET /{proposal_id}` returns one proposal; `POST /{proposal_id}/approve` and
+`POST /{proposal_id}/reject` decide it. Responses
+carry safe previews (truncated at 4,000 chars), course/node titles, evidence
+links, client origin/lifecycle and `/proposals?proposal=<id>`, and success and
+error responses are `Cache-Control: no-store` with the structured
+`{code,message,request_id}` envelope. List items carry a bounded 4,000-char
+preview with `body_truncated`/`front_truncated`/`back_truncated` flags; detail
+and decision responses return the complete stored body/front/back with those
+flags false. Machine bearer tokens are refused (`403`), anonymous requests get
+`401`, unsafe methods require the session CSRF token, foreign
+profiles/proposals resolve as hidden 404s, and invalid filters/limits return
+422; routes fail closed `503` while an MCP restore recovery is not ready.
+Approval atomically claims the proposal and serializes duplicate-card checks
+per profile/course before creating the native note or card plus existing
+evidence links (never `FsrsState`), is idempotent on repeat, and marks the
+proposal stale (`409 proposal_stale`) on missing/retention-changed evidence,
+invalid target, rejected/revoked propose grant or an exact normalized duplicate
+card in the same profile/course/node/kind (`duplicate_card`); reject is
+idempotent/conflict-checked. Proposal note tags are rejected (not truncated)
+over 60 chars or containing control/bidi/surrogate characters; notes containing
+internal `sa-drawing://`/`sa-image://` embedded image references are rejected at
+parsing, and drawing blocks are validated before creating notes (tampered
+content marks the proposal stale). Pending proposals expire after 7 days or on
+binding/grant revoke, expiry, epoch bump/restore, and `GET /notifications`
+lazily expires them before counting pending client proposals alongside chat
+proposals. Terminal proposal payloads are not purged on decision: they remain
+until the proposal/profile/course is deleted or a backup replaces the store,
+while linked evidence rows cascade with evidence deletion (no terminal
+purge/redaction; accepted residual). The `/proposals` UI pages via `next_cursor`
+(**Load more**), renders the complete detail/front/back in bounded scroll
+previews before approval, and scrubs proposal list/detail evidence caches
+fail-closed on retention downgrade or unconfirmed truth. Proposal tools remain
+plain-dict in MCP pending family-contract envelope alignment; see [ai.md](ai.md).
 
 ## Profile scoping
 

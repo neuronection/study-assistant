@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "study",
-  "updated": "2026-12-18",
+  "updated": "2026-12-19",
   "capabilities": [
     {
       "id": "material-to-practice",
@@ -295,7 +295,7 @@
         "One validated manifest envelope gates what a bundled connector may do",
         "External code runs in its own process (MCP/T3), never in-app",
         "Instances (servers, provider rows, sources) are per-profile configuration",
-        "A built-in read-only MCP server exposes courses to external AI agents"
+        "A built-in local MCP server exposes course reading and approve-gated note/card proposals (no direct writes)"
       ],
       "links": [
         {

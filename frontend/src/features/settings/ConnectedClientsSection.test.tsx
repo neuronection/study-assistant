@@ -798,20 +798,114 @@ describe('ConnectedClientsSection', () => {
     expect(within(dialog).getByText(/may receive the study content/)).toBeInTheDocument()
     const readBox = within(dialog).getByRole('checkbox', { name: /Read study data/ })
     expect(readBox).toBeChecked()
-    expect(readBox).toBeDisabled()
+    expect(readBox).toBeEnabled()
     const stageBox = within(dialog).getByRole('checkbox', { name: /Stage study plan/ })
     expect(stageBox).toBeDisabled()
     expect(stageBox.closest('label')?.className).toContain('min-h-11')
     const proposeBox = within(dialog).getByRole('checkbox', {
       name: /Propose notes and cards/,
     })
-    expect(proposeBox).toBeDisabled()
+    expect(proposeBox).toBeEnabled()
+    expect(proposeBox).not.toBeChecked()
+    expect(proposeBox.closest('label')?.className).toContain('min-h-11')
     expect(
-      within(dialog).getByText(/Stage and propose scopes stay off until H1/),
+      within(dialog).getByText(/Choose at least one scope/),
     ).toBeInTheDocument()
 
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  test('pairs propose with read, allows propose-only and requires at least one scope', async () => {
+    const user = setupUser()
+    listMcpClients.mockResolvedValue([])
+    pairMcpClient.mockImplementation(async (body: { client_id: string; client_kind: string; scopes: string[] }) => ({
+      code: `CODE-${body.scopes.join('-')}`,
+      client_id: body.client_id,
+      client_kind: body.client_kind,
+      scopes: body.scopes,
+      expires_at: '2026-12-19T10:05:00Z',
+    }))
+    renderSection()
+
+    await user.click(
+      (await screen.findAllByRole('button', { name: 'Connect client' }))[0],
+    )
+    let dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Client ID'), 'claude-code')
+    await user.click(
+      within(dialog).getByRole('checkbox', {
+        name: /Propose notes and cards/,
+      }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Create pairing code' }))
+    await waitFor(() =>
+      expect(pairMcpClient).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          client_id: 'claude-code',
+          scopes: ['study.read', 'study.propose'],
+        }),
+      ),
+    )
+    await screen.findByTestId('connected-client-secret-value')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+
+    await user.click(
+      (await screen.findAllByRole('button', { name: 'Connect client' }))[0],
+    )
+    dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Client ID'), 'propose-only')
+    const readBox = within(dialog).getByRole('checkbox', { name: /Read study data/ })
+    const proposeBox = within(dialog).getByRole('checkbox', {
+      name: /Propose notes and cards/,
+    })
+    await user.click(readBox)
+    await user.click(proposeBox)
+    await user.click(within(dialog).getByRole('button', { name: 'Create pairing code' }))
+    await waitFor(() =>
+      expect(pairMcpClient).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          client_id: 'propose-only',
+          scopes: ['study.propose'],
+        }),
+      ),
+    )
+    const lastPayload = pairMcpClient.mock.calls.at(-1)?.[0] as {
+      scopes: string[]
+    }
+    expect(lastPayload.scopes).not.toContain('study.stage')
+    await screen.findByTestId('connected-client-secret-value')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+
+    await user.click(
+      (await screen.findAllByRole('button', { name: 'Connect client' }))[0],
+    )
+    dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Client ID'), 'no-scopes')
+    await user.click(within(dialog).getByRole('checkbox', { name: /Read study data/ }))
+    const callsBefore = pairMcpClient.mock.calls.length
+    await user.click(within(dialog).getByRole('button', { name: 'Create pairing code' }))
+    expect(within(dialog).getByText('Select at least one scope.')).toBeInTheDocument()
+    expect(pairMcpClient).toHaveBeenCalledTimes(callsBefore)
+  })
+
+  test('renders propose scope summaries on bindings without offering stage', async () => {
+    listMcpClients.mockResolvedValue([
+      {
+        ...ACTIVE_BINDING,
+        id: 'b-propose',
+        client_id: 'propose-harness',
+        client_label: 'Propose Harness',
+        scopes: ['study.read', 'study.propose'],
+      },
+    ])
+    renderSection()
+    const row = await screen.findByTestId('connected-client-b-propose')
+    expect(within(row).getByText('Read study data')).toBeInTheDocument()
+    expect(
+      within(row).getByText('Propose notes and cards for approval'),
+    ).toBeInTheDocument()
+    expect(within(row).queryByText(/Stage study plan/)).not.toBeInTheDocument()
   })
 
   test('rotates behind confirmation, shows the new token once and clears it on dismissal', async () => {

@@ -2636,3 +2636,157 @@ def test_mcp_bindings_migration_postgres_round_trip() -> None:
         for table in tables:
             assert _relation_exists(engine, table), table
         assert _scalar(engine, "SELECT count(*) FROM mcp_bindings") == 0
+
+
+def test_study_proposals_migration_postgres_round_trip() -> None:
+    """0053 proposal/evidence-link tables, CHECKs, indexes, FKs and round-trip."""
+    from app.domain.models import McpBinding, StudyProposal, StudyProposalEvidence
+
+    tables = ("study_proposals", "study_proposal_evidence")
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "0052_mcp_bindings")
+        user_id, profile_id = _seed_profile_pg(engine, prefix="pg-0053")
+        assert all(not _relation_exists(engine, table) for table in tables)
+
+        command.upgrade(alembic_cfg, "head")
+        for table in tables:
+            assert _relation_exists(engine, table), table
+        proposal_columns = _columns(engine, "study_proposals")
+        assert proposal_columns["id"]["data_type"] == "uuid"
+        assert proposal_columns["payload"]["data_type"] == "jsonb"
+        assert proposal_columns["node_id"]["is_nullable"] == "YES"
+        assert proposal_columns["binding_id"]["is_nullable"] == "YES"
+        link_columns = _columns(engine, "study_proposal_evidence")
+        assert link_columns["proposal_id"]["data_type"] == "uuid"
+        assert link_columns["evidence_id"]["data_type"] == "uuid"
+        assert link_columns["retention"]["is_nullable"] == "NO"
+        for constraint, expected in (
+            ("ck_study_proposals_kind_allowed", "note"),
+            ("ck_study_proposals_status_allowed", "pending"),
+            ("ck_study_proposals_status_allowed", "stale"),
+            ("ck_study_proposals_created_via_allowed", "external_harness"),
+            ("ck_study_proposals_client_kind_allowed", "harness"),
+            ("ck_study_proposals_stale_reason_allowed", "duplicate_card"),
+            ("ck_study_proposal_evidence_retention_allowed", "reference_only"),
+        ):
+            body = _scalar(
+                engine,
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name",
+                {"name": constraint},
+            )
+            assert expected in str(body), (constraint, body)
+        for index in (
+            "uq_study_proposals_binding_operation",
+            "uq_study_proposal_evidence_proposal_ordinal",
+            "uq_study_proposal_evidence_proposal_evidence",
+            "uq_study_proposal_evidence_proposal_handle",
+        ):
+            assert (
+                _scalar(
+                    engine,
+                    "SELECT count(*) FROM pg_indexes WHERE indexname = :name",
+                    {"name": index},
+                )
+                == 1
+            ), index
+        for constraint, expected in (
+            ("fk_study_proposals_profile_id", "ON DELETE CASCADE"),
+            ("fk_study_proposals_binding_id", "ON DELETE SET NULL"),
+            ("fk_study_proposals_course_id", "ON DELETE CASCADE"),
+            (
+                "fk_study_proposal_evidence_evidence_profile",
+                "study_evidence(id, profile_id)",
+            ),
+        ):
+            body = _scalar(
+                engine,
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name",
+                {"name": constraint},
+            )
+            assert expected in str(body), (constraint, body)
+
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        now = datetime.now(UTC)
+        with factory() as session:
+            binding = McpBinding(
+                user_id=user_id,
+                profile_id=profile_id,
+                client_id="pg-harness",
+                client_kind="harness",
+                token_hash="9" * 64,
+                scopes=["study.propose"],
+                expires_at=now + timedelta(days=1),
+                epoch=1,
+                legacy_local_only=False,
+            )
+            session.add(binding)
+            session.flush()
+            course_id = uuid.uuid4()
+            session.execute(
+                text(
+                    "INSERT INTO courses "
+                    "(id, profile_id, title, origin, hidden, created_at, updated_at) "
+                    "VALUES (:id, :profile_id, :title, 'manual', false, now(), now())"
+                ),
+                {"id": course_id, "profile_id": profile_id, "title": "PG proposal course"},
+            )
+            evidence = _seed_evidence_pg(session, profile_id=profile_id, label="pg proposal")
+            proposal = StudyProposal(
+                profile_id=profile_id,
+                binding_id=binding.id,
+                client_id="pg-harness",
+                client_kind="harness",
+                created_via="external_harness",
+                kind="note",
+                status="pending",
+                client_operation_id="pg-op-1",
+                request_digest="a" * 64,
+                payload={
+                    "course_id": str(course_id),
+                    "node_id": None,
+                    "title": "PG note",
+                    "body_md": "PG body",
+                    "tags": [],
+                },
+                course_id=course_id,
+                node_id=None,
+                evidence_count=1,
+                evidence_digest="b" * 64,
+                expires_at=now + timedelta(days=7),
+            )
+            session.add(proposal)
+            session.flush()
+            session.add(
+                StudyProposalEvidence(
+                    profile_id=profile_id,
+                    proposal_id=proposal.id,
+                    evidence_id=evidence.id,
+                    ordinal=0,
+                    handle="e0",
+                    retention="excerpt",
+                )
+            )
+            session.commit()
+            assert _scalar(engine, "SELECT count(*) FROM study_proposals") == 1
+            assert _scalar(engine, "SELECT count(*) FROM study_proposal_evidence") == 1
+            first_proposal_id = str(proposal.id)
+
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(
+                text("UPDATE study_proposals SET status = 'bogus' WHERE id = :id"),
+                {"id": uuid.UUID(first_proposal_id)},
+            )
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(
+                text("UPDATE study_proposals SET stale_reason = 'bogus' WHERE id = :id"),
+                {"id": uuid.UUID(first_proposal_id)},
+            )
+
+        command.downgrade(alembic_cfg, "0052_mcp_bindings")
+        for table in tables:
+            assert not _relation_exists(engine, table), table
+        assert _relation_exists(engine, "mcp_bindings")
+        command.upgrade(alembic_cfg, "head")
+        for table in tables:
+            assert _relation_exists(engine, table), table
+        assert _scalar(engine, "SELECT count(*) FROM study_proposals") == 0

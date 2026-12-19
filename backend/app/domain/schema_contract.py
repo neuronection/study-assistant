@@ -74,6 +74,9 @@ from ..core.vocab import (
     SourceUnitKind,
     StrVocab,
     StudioArtifactKind,
+    StudyProposalKind,
+    StudyProposalStaleReason,
+    StudyProposalStatus,
     StudySessionKind,
     StudySessionSource,
     StudyStatus,
@@ -131,6 +134,13 @@ CLOSED_SETS: dict[str, type[StrVocab]] = {
     "mcp_grants.scope": McpScope,
     "mcp_pairing_codes.client_kind": McpClientKind,
     "mcp_revocations.kind": McpRevocationKind,
+    "study_proposals.client_kind": McpClientKind,
+    "study_proposals.created_via": EvidenceCreatedVia,
+    "study_proposals.kind": StudyProposalKind,
+    "study_proposals.result_kind": OperationResultKind,
+    "study_proposals.stale_reason": StudyProposalStaleReason,
+    "study_proposals.status": StudyProposalStatus,
+    "study_proposal_evidence.retention": EvidenceRetention,
     "lecture_sessions.status": LectureStatus,
     "lecture_sessions.retention": LectureRetention,
     "media_segments.source": MediaSegmentSource,
@@ -191,6 +201,7 @@ JSON_SPECIES: dict[str, str] = {
     "mcp_pairing_codes.scopes": LIST,
     "mcp_pairing_codes.allowed_course_ids": LIST,
     "mcp_pairing_codes.allowed_node_ids": LIST,
+    "study_proposals.payload": STATE,
     "answers.error_tags": LIST,
     "activation_events.props": STATE,
     "audit_events.details": STATE,
@@ -395,6 +406,13 @@ PROFILE_SCOPE: dict[str, str] = {
     "mcp_receipts": "binding_id → mcp_bindings → profiles (transient receipt artifacts)",
     "mcp_replay": "binding_id → mcp_bindings → profiles (operational replay rows)",
     "mcp_revocations": "operational (instance revocation markers; ids/refs only, no content)",
+    "study_proposals": (
+        "profile_id (binding_id → mcp_bindings user/profile; course_id → courses.profile_id)"
+    ),
+    "study_proposal_evidence": (
+        "profile_id (proposal_id → study_proposals.profile_id; "
+        "evidence_id → study_evidence.profile_id)"
+    ),
     "media_segments": "profile_id",
     "mistakes": "profile_id",
     "models": INSTANCE,

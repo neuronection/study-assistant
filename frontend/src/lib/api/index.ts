@@ -96,6 +96,23 @@ export type {
 export { getNotifications } from './notifications'
 
 export type {
+  StudyProposal,
+  StudyProposalEvidenceLink,
+  StudyProposalKind,
+  StudyProposalList,
+  StudyProposalPreview,
+  StudyProposalStaleReason,
+  StudyProposalStatus,
+} from './proposals'
+
+export {
+  approveProposal,
+  getProposal,
+  listProposals,
+  rejectProposal,
+} from './proposals'
+
+export type {
   SourceCapabilitiesOut,
   SourceSelectionInput as SourceSelectionPayload,
   SourceSliceOut,
@@ -1019,7 +1036,7 @@ export {
   listMcpClientAudit,
   listMcpClients,
   MCP_CLIENT_KINDS,
-  MCP_H0_SCOPES,
+  MCP_ENABLED_SCOPES,
   MCP_SCOPE_VALUES,
   pairMcpClient,
   revokeMcpClient,

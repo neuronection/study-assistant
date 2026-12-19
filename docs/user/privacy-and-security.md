@@ -62,6 +62,25 @@ OAuth has one honest limit: because the redirect is loopback-only, the browser
 and the app must run on the same machine. Providers that cannot meet that bar
 stay out-of-process connector recipes rather than in-app accounts.
 
+## Connected clients (local MCP)
+
+Paired local harnesses use a profile-bound token from Settings → Tools →
+Connected clients. A binding chooses read (`study.read`) and/or propose
+(`study.propose`) scopes — at least one — optional course/node limits, expiry
+and revocation; the stage scope is not offered and stage selection is not
+implemented. Study stores tokens hashed, and a paired client can only read its
+allowed scope or create pending note/card proposals with evidence you already
+own. Proposals are untrusted until you approve them on the Client proposals
+page (`/proposals`); approval re-checks evidence and target and is the only way
+a note or card is created. Proposal evidence caches are scrubbed when evidence
+retention is downgraded, so offline or remounted views do not show cleared
+quotes. Revoking a binding (or a restore/epoch change) expires its pending
+proposals. Terminal (approved, rejected, expired or stale) proposal content is
+not purged separately: it stays stored until the profile/course is deleted or a
+backup replaces the store, and backups keep their copies. Remote
+MCP/OAuth/Cloudflare is off by default and this build adds no remote or Desktop
+support.
+
 ## The AI trust boundary
 
 Model output is treated as a suggestion, not a fact:
@@ -73,7 +92,10 @@ Model output is treated as a suggestion, not a fact:
   prompt promises.
 - **Edits are proposals.** When the chat offers to change a note or material, it
   shows a review card with a diff; nothing is written until you approve it, and
-  the target is re-checked at approval time.
+  the target is re-checked at approval time. Client-proposed notes and cards
+  follow the same rule on the Client proposals page: a paired client cannot
+  approve, spend model budget or change your review schedule, and card creation
+  waits for your explicit approval.
 - **Fetched content is untrusted.** Pages imported from the web are converted to
   plain markdown; scripts are never executed.
 

@@ -5814,6 +5814,15 @@
         "title": "EvidenceCreate",
         "type": "object"
       },
+      "EvidenceCreatedVia": {
+        "enum": [
+          "study_ui",
+          "desktop",
+          "external_harness"
+        ],
+        "title": "EvidenceCreatedVia",
+        "type": "string"
+      },
       "EvidenceIdInput": {
         "additionalProperties": false,
         "properties": {
@@ -10445,6 +10454,17 @@
         "title": "McpCharterOut",
         "type": "object"
       },
+      "McpClientKind": {
+        "description": "Closed client kinds for a local Study MCP binding.",
+        "enum": [
+          "harness",
+          "desktop",
+          "cli",
+          "other"
+        ],
+        "title": "McpClientKind",
+        "type": "string"
+      },
       "McpDescriptorOut": {
         "properties": {
           "command": {
@@ -13708,6 +13728,16 @@
         ],
         "title": "OnboardingStateOut",
         "type": "object"
+      },
+      "OperationResultKind": {
+        "enum": [
+          "evidence",
+          "note",
+          "card",
+          "chat_message"
+        ],
+        "title": "OperationResultKind",
+        "type": "string"
       },
       "OutlineChapterOut": {
         "properties": {
@@ -25254,6 +25284,340 @@
         ],
         "title": "StudyPlanRowOut",
         "type": "object"
+      },
+      "StudyProposalEvidenceLinkOut": {
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceOut"
+          },
+          "evidence_id": {
+            "title": "Evidence Id",
+            "type": "string"
+          },
+          "handle": {
+            "title": "Handle",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "handle",
+          "ordinal",
+          "evidence_id",
+          "evidence"
+        ],
+        "title": "StudyProposalEvidenceLinkOut",
+        "type": "object"
+      },
+      "StudyProposalKind": {
+        "description": "Closed external-harness proposal kinds (plan 243 H1A).",
+        "enum": [
+          "note",
+          "card"
+        ],
+        "title": "StudyProposalKind",
+        "type": "string"
+      },
+      "StudyProposalListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StudyProposalOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StudyProposalListOut",
+        "type": "object"
+      },
+      "StudyProposalOut": {
+        "properties": {
+          "approval_path": {
+            "title": "Approval Path",
+            "type": "string"
+          },
+          "binding_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binding Id"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_kind": {
+            "$ref": "#/components/schemas/McpClientKind"
+          },
+          "course_id": {
+            "title": "Course Id",
+            "type": "string"
+          },
+          "course_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Title"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_via": {
+            "$ref": "#/components/schemas/EvidenceCreatedVia"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "evidence_links": {
+            "items": {
+              "$ref": "#/components/schemas/StudyProposalEvidenceLinkOut"
+            },
+            "title": "Evidence Links",
+            "type": "array"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StudyProposalKind"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "node_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Title"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/StudyProposalPreviewOut"
+          },
+          "result_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Id"
+          },
+          "result_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationResultKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudyProposalStaleReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/StudyProposalStatus"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "created_via",
+          "client_id",
+          "client_kind",
+          "course_id",
+          "preview",
+          "evidence_links",
+          "approval_path",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "StudyProposalOut",
+        "type": "object"
+      },
+      "StudyProposalPreviewOut": {
+        "properties": {
+          "back_md": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Back Md"
+          },
+          "back_truncated": {
+            "default": false,
+            "title": "Back Truncated",
+            "type": "boolean"
+          },
+          "body_md": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Md"
+          },
+          "body_truncated": {
+            "default": false,
+            "title": "Body Truncated",
+            "type": "boolean"
+          },
+          "card_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Kind"
+          },
+          "front_md": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Front Md"
+          },
+          "front_truncated": {
+            "default": false,
+            "title": "Front Truncated",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StudyProposalKind"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "StudyProposalPreviewOut",
+        "type": "object"
+      },
+      "StudyProposalStaleReason": {
+        "description": "Closed reasons a proposal left ``pending`` without approval.",
+        "enum": [
+          "ttl_expired",
+          "binding_revoked",
+          "binding_expired",
+          "binding_epoch_changed",
+          "evidence_missing",
+          "evidence_retention_changed",
+          "target_invalid",
+          "duplicate_card"
+        ],
+        "title": "StudyProposalStaleReason",
+        "type": "string"
+      },
+      "StudyProposalStatus": {
+        "description": "Closed proposal lifecycle statuses.",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "expired",
+          "stale"
+        ],
+        "title": "StudyProposalStatus",
+        "type": "string"
       },
       "StudySessionBeatIn": {
         "properties": {
@@ -48848,6 +49212,267 @@
         "summary": "Patch Profile",
         "tags": [
           "profiles"
+        ]
+      }
+    },
+    "/api/v1/proposals": {
+      "get": {
+        "operationId": "list_proposals_api_v1_proposals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "course_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Course Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "node_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Node Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyProposalListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Proposals",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
+    "/api/v1/proposals/{proposal_id}": {
+      "get": {
+        "operationId": "get_proposal_api_v1_proposals__proposal_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyProposalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Proposal",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
+    "/api/v1/proposals/{proposal_id}/approve": {
+      "post": {
+        "operationId": "approve_proposal_api_v1_proposals__proposal_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyProposalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Proposal",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
+    "/api/v1/proposals/{proposal_id}/reject": {
+      "post": {
+        "operationId": "reject_proposal_api_v1_proposals__proposal_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyProposalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Proposal",
+        "tags": [
+          "proposals"
         ]
       }
     },

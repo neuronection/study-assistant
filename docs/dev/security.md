@@ -836,6 +836,41 @@ Model output is **untrusted input**. The rules:
 - Chat proposals are never applied directly. They are grounded against the
   turn's real context, surfaced as review cards, and applied only after the
   user approves — see the HITL proposal section of [ai.md](ai.md).
+- **External-harness proposals are untrusted Class-B inputs (plan 243 H1A).**
+  A binding with `study.propose` can only create pending note/card proposals
+  against 1–10 owned evidence references (retention snapshotted) with a 7-day
+  TTL and binding-scoped idempotency; propose-only bindings cannot call read
+  tools, and no MCP tool can approve, write, stage, infer or spend budget. MCP
+  proposal results stay plain-dict (`{proposal_id, kind, status, expires_at,
+  approval_path}` / `{proposal_id, kind, status, expires_at, result_kind?,
+  result_id?}` / `{error: code}`), pending closed-envelope contract alignment.
+  Audit/log rows keep only ids/enums/lengths/digests (never title/body/evidence
+  content). Proposal note tags reject over-60-char/control/bidi/surrogate items
+  (not truncated); note proposals reject embedded `sa-drawing://`/`sa-image://`
+  references at parsing and validate drawing blocks at approval (tampered
+  content marks stale). Approval is native/session-only under `/api/v1/proposals` (CSRF,
+  machine-bearer 403, anonymous 401, hidden foreign 404, no-store, fail-closed
+  `503` while MCP restore recovery is not ready): it atomically claims/locks
+  the proposal, serializes duplicate-card checks per profile/course and
+  conditionally transitions pending before creating the native note/card and
+  evidence links, never creates `FsrsState`, marks stale on
+  deleted/retention-changed evidence, invalid target, revoked/expired
+  `study.propose` grant or an exact normalized duplicate card in the same
+  profile/course/node/kind, and binding/grant revoke, expiry, epoch bump/restore
+  expire pending proposals and block approval. List responses cap previews at
+  4,000 chars with truncation flags; detail/decision responses return the full
+  body/front/back. Terminal proposal payloads are not purged on decision: they
+  remain until the proposal/profile/course is deleted or a backup replaces the
+  store, while linked evidence rows cascade with evidence deletion (accepted
+  residual; no terminal purge/redaction). The `/proposals` UI renders safe inert
+  previews (no Mermaid, raw HTML, remote images or clickable links) with the
+  shared evidence inspector, pages lists by `next_cursor` (**Load more**),
+  renders complete detail/front/back in bounded scroll containers before
+  approval, and scrubs proposal list/detail evidence caches fail-closed
+  (cancelling/invalidating queries) on retention downgrade or unconfirmed truth
+  so offline or remounted views cannot serve cleared quotes/locators;
+  `study.stage` selection remains deferred to H1B and no remote
+  MCP/OAuth/DPoP/Cloudflare/Desktop support is added.
 - Externally fetched content (URL imports, discovery results, RSS/YouTube
   metadata) is untrusted too: HTML is stripped, URLs are http(s)-validated, and
   fetched pages are converted to markdown, never executed.
@@ -1050,8 +1085,9 @@ data (blobs, database rows) is deleted by either change.
   stored fields only: backups, exports, trash snapshots and independent copies
   are not erased. The `operation_ledger` active-store expiry/purge is
   implemented by the plan 116 sweep (see “Operation ledger active-store
-  retention”); remote MCP and H0 external-client work remain deferred behind
-  `B-REMOTE-MCP` and plans 235/240/243.
+  retention”); remote MCP/OAuth/DPoP and Cloudflare edge adoption remain
+  deferred behind `B-REMOTE-MCP` and plans 235/240, Study local MCP H0/H1A
+  proposals are implemented, and H1B stage selection remains deferred.
 
 ## Network surface & access roots
 

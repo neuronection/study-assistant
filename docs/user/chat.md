@@ -101,6 +101,30 @@ Approved notes land in the course workspace (tagged as AI-proposed) and the
 card links straight to them. If you dismiss a couple of proposals, the tutor
 notices and becomes more conservative about proposing.
 
+## Client proposals (connected clients)
+
+Notes and cards proposed by a paired local client wait for your review on the
+**Client proposals** page (`/proposals`), also reachable from the notification
+bell and `/notifications` (the pending count combines tutor suggestions and
+client proposals, with a link to each). The page filters **Pending** or **All
+statuses**, loads 50 proposals at a time with **Load more**, supports a
+`?proposal=<id>` deep link, and shows a safe preview (remote images and
+clickable links are not rendered) plus evidence chips and the evidence
+inspector, client kind/origin, course/topic and created/expires times. Opening
+a proposal shows the complete note body or card front and back in a scrollable
+preview so you can review everything before approving; list rows stay bounded
+previews.
+
+Nothing is created until you confirm **Approve** in the dialog; **Reject**
+creates nothing. Approval creates the note or card with the shown evidence and
+offers a result link (open the note or review); no AI model runs, and approving
+a card does not change your review schedule. Expired, out-of-date, rejected and
+already-approved proposals show their state and create nothing; stale proposals
+explain why (expired window, revoked client binding, changed/missing evidence,
+invalid target or an identical card already exists). A paired client can be
+granted read-only, propose-only or both scopes; stage selection is not available
+yet.
+
 ## What the AI sees
 
 The **What the AI sees** panel (book icon, under the session picker) shows the
@@ -132,15 +156,21 @@ its arguments (name, type, required), what it returns, and an example. Two group
   before asserting math.
 - **Reading tools** — READ fetches an offered item's full content on demand
   (up to 3 per turn, char-budgeted).
-- **MCP resource tools** — the twelve read-only tools external AI agents can
-  call through `python -m studyassistant mcp` after you pair a client in
-  Settings → Connected clients and configure `SA_MCP_BINDING_TOKEN` (course
-  listing, node overview, materials, concepts, exercises, quizzes, notes,
-  flashcards, course mistakes, study plan, due cards, node context). Access is
-  bound to the paired client's profile and optional course/node allowlists; no
-  tool accepts a profile argument. The chat itself doesn't call these; they're
-  listed so you can see what a connected agent could read. Remote MCP/OAuth is
-  off by default (`SA_MCP_REMOTE_ENABLED=false`).
+- **MCP resource tools** — external AI agents can call a local MCP server
+  through `python -m studyassistant mcp` after you pair a client in
+  Settings → Connected clients and configure `SA_MCP_BINDING_TOKEN`. Twelve
+  read tools require `study.read` (course listing, node overview, materials,
+  concepts, exercises, quizzes, notes, flashcards, course mistakes, study plan,
+  due cards, node context); three proposal tools (`study_propose_note`,
+  `study_propose_card`, `study_get_proposal`) require `study.propose`.
+  Proposal tools only create pending note/card proposals with owned evidence
+  references and read their status — they never write, approve, run inference
+  or stage a selection, and stage selection (`study_stage_selection`) is not
+  implemented yet. Access is bound to the paired client's profile and optional
+  course/node allowlists; no tool accepts a profile argument. The chat itself
+  doesn't call these; they're listed so you can see what a connected agent
+  could read or propose. Remote MCP/OAuth/Cloudflare/Desktop support is not
+  available and remote MCP stays off (`SA_MCP_REMOTE_ENABLED=false`).
 
 ## Streaming
 

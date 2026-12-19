@@ -12,9 +12,9 @@ import {
 } from '@/components/ui/modal'
 import {
   MCP_CLIENT_KINDS,
-  MCP_H0_SCOPES,
   type McpClientKind,
   type McpPairRequest,
+  type McpScope,
   type McpServerDescriptor,
 } from '@/lib/api'
 import { ConnectedClientsErrorPanel } from './ConnectedClientsErrorPanel'
@@ -41,6 +41,7 @@ type FieldErrors = {
   label?: 'invalid'
   courses?: 'invalid' | 'duplicate'
   nodes?: 'invalid' | 'duplicate'
+  scopes?: 'required'
 }
 
 const inputClass =
@@ -65,6 +66,8 @@ export function ConnectClientDialog({
   const nodesInputId = `${baseId}-nodes`
   const limitHintId = `${baseId}-limit-hint`
   const remoteHintId = `${baseId}-remote-hint`
+  const scopesHintId = `${baseId}-scopes-hint`
+  const scopesErrorId = `${baseId}-scopes-error`
   const localTabId = `${baseId}-local-tab`
   const remoteTabId = `${baseId}-remote-tab`
   const localPanelId = `${baseId}-local-panel`
@@ -72,6 +75,8 @@ export function ConnectClientDialog({
   const [clientId, setClientId] = useState('')
   const [clientLabel, setClientLabel] = useState('')
   const [clientKind, setClientKind] = useState<McpClientKind>('harness')
+  const [readScope, setReadScope] = useState(true)
+  const [proposeScope, setProposeScope] = useState(false)
   const [coursesText, setCoursesText] = useState('')
   const [nodesText, setNodesText] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
@@ -107,6 +112,10 @@ export function ConnectClientDialog({
       : fieldErrors.nodes === 'invalid'
         ? t('settings.connectedClients.pairAllowlistInvalid')
         : null
+  const scopesError =
+    fieldErrors.scopes === 'required'
+      ? t('settings.connectedClients.pairScopesRequired')
+      : null
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -115,12 +124,22 @@ export function ConnectClientDialog({
     const labelIssue = validateClientLabel(clientLabel)
     const courses = parseAllowlistInput(coursesText)
     const nodes = parseAllowlistInput(nodesText)
-    if (clientIdIssue || labelIssue || courses.error || nodes.error) {
+    const selectedScopes: McpScope[] = []
+    if (readScope) selectedScopes.push('study.read')
+    if (proposeScope) selectedScopes.push('study.propose')
+    if (
+      clientIdIssue ||
+      labelIssue ||
+      courses.error ||
+      nodes.error ||
+      selectedScopes.length === 0
+    ) {
       setFieldErrors({
         clientId: clientIdIssue ?? undefined,
         label: labelIssue ?? undefined,
         courses: courses.error ?? undefined,
         nodes: nodes.error ?? undefined,
+        scopes: selectedScopes.length === 0 ? 'required' : undefined,
       })
       return
     }
@@ -129,7 +148,7 @@ export function ConnectClientDialog({
       client_id: clientId.trim(),
       client_kind: clientKind,
       client_label: clientLabel.trim() || null,
-      scopes: [...MCP_H0_SCOPES],
+      scopes: selectedScopes,
       allowed_course_ids: courses.ids,
       allowed_node_ids: nodes.ids,
       ttl_seconds: 300,
@@ -317,22 +336,32 @@ export function ConnectClientDialog({
                 </select>
               </div>
 
-              <fieldset className="space-y-1">
+              <fieldset
+                className="space-y-1"
+                aria-describedby={
+                  scopesError
+                    ? `${scopesErrorId} ${scopesHintId}`
+                    : scopesHintId
+                }
+              >
                 <legend className="text-xs font-medium">
                   {t('settings.connectedClients.pairScopes')}
                 </legend>
-                <label className={`${checkboxLabelClass} text-muted-foreground`}>
+                <label className={checkboxLabelClass}>
                   <input
                     type="checkbox"
                     className="size-4"
-                    checked
-                    readOnly
-                    disabled
+                    checked={readScope}
+                    onChange={(event) => {
+                      setReadScope(event.target.checked)
+                      if (fieldErrors.scopes) {
+                        setFieldErrors((prev) => ({ ...prev, scopes: undefined }))
+                      }
+                    }}
+                    disabled={pending}
+                    aria-invalid={scopesError ? true : undefined}
                   />
                   <span>{t('settings.connectedClients.scopeRead')}</span>
-                  <span className="text-muted-foreground text-xs">
-                    ({t('settings.connectedClients.pairReadRequired')})
-                  </span>
                 </label>
                 <label className={`${checkboxLabelClass} text-muted-foreground`}>
                   <input
@@ -341,20 +370,36 @@ export function ConnectClientDialog({
                     checked={false}
                     readOnly
                     disabled
+                    aria-disabled="true"
                   />
                   <span>{t('settings.connectedClients.scopeStage')}</span>
                 </label>
-                <label className={`${checkboxLabelClass} text-muted-foreground`}>
+                <label className={checkboxLabelClass}>
                   <input
                     type="checkbox"
                     className="size-4"
-                    checked={false}
-                    readOnly
-                    disabled
+                    checked={proposeScope}
+                    onChange={(event) => {
+                      setProposeScope(event.target.checked)
+                      if (fieldErrors.scopes) {
+                        setFieldErrors((prev) => ({ ...prev, scopes: undefined }))
+                      }
+                    }}
+                    disabled={pending}
+                    aria-invalid={scopesError ? true : undefined}
                   />
                   <span>{t('settings.connectedClients.scopePropose')}</span>
                 </label>
-                <p className="text-muted-foreground text-xs">
+                {scopesError ? (
+                  <p
+                    id={scopesErrorId}
+                    role="alert"
+                    className="text-danger text-xs"
+                  >
+                    {scopesError}
+                  </p>
+                ) : null}
+                <p id={scopesHintId} className="text-muted-foreground text-xs">
                   {t('settings.connectedClients.pairScopesHint')}
                 </p>
               </fieldset>

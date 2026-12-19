@@ -1,9 +1,9 @@
-"""Explicit read-only Study MCP tool registry/allowlist (plan 258 T3.1).
+"""Explicit Study MCP tool registry/allowlist (plan 258 T3.1, plan 243 H1A).
 
-Projection of the product capability registry (plan 243 H0): H0 publishes
-exactly the read resources through the binding/service layer. No
-stage/propose/write/approve/inference/budget tool is registered; excluded
-mutation tools remain internal chat-only (or absent entirely).
+Projection of the product capability registry: H1A publishes the existing
+read resources plus the three Class-B proposal tools (note/card proposals and
+their status read). No stage/write/approve/inference/budget tool is
+registered; approval is always native in Study.
 """
 
 from __future__ import annotations
@@ -25,7 +25,10 @@ from .capability_registry import (
     GET_NODE_NOTES_DESC,
     GET_NODE_OVERVIEW_DESC,
     GET_NODE_QUIZZES_DESC,
+    GET_PROPOSAL_DESC,
     LIST_COURSES_DESC,
+    PROPOSE_CARD_DESC,
+    PROPOSE_NOTE_DESC,
     CapabilityAudience,
     CapabilityRiskClass,
     capability_by_exposed_name,
@@ -35,45 +38,28 @@ from .capability_registry import (
 
 MCP_SERVER_NAME = "studyassistant"
 MCP_INSTRUCTIONS = (
-    "Read-only access to this learner's Study Assistant study resources via a "
+    "Scoped access to this learner's Study Assistant study resources via a "
     "verified local binding. Nodes form a per-course tree (root = the course "
     "itself, up to 4 levels); every node tool accepts a node_id and can roll up "
-    "descendants via include_children. No write, stage, propose, approve, "
-    "inference or budget tools exist by design."
+    "descendants via include_children. Proposal tools never write study content: "
+    "study_propose_note and study_propose_card create pending proposals with "
+    "evidence references that the learner approves natively in Study, and "
+    "study_get_proposal reports their status. No direct write, stage, approve, "
+    "inference or budget tool exists by design."
 )
 
-FORBIDDEN_TOOL_PREFIXES = ("write", "create", "delete", "update", "approve", "propose", "stage")
-FORBIDDEN_TOOL_TOKENS = ("stage", "propose", "approve", "write", "infer", "budget")
+FORBIDDEN_TOOL_PREFIXES = ("write", "create", "delete", "update", "approve", "stage")
+FORBIDDEN_TOOL_TOKENS = ("stage", "approve", "write", "infer", "budget")
 
-
-@dataclass(frozen=True)
-class ToolSpec:
-    keyword: str
-    name: str
-    description: str
-    argument: str | None  # "node" | "course" | None (chat line argument kind)
-    scope: str
-    call_name: str
-    defaults: tuple[tuple[str, Any], ...] = ()
-
-
-STUDY_TOOL_SPECS: tuple[ToolSpec, ...] = tuple(
-    ToolSpec(
-        keyword=str(entry.keyword),
-        name=str(entry.exposed_name),
-        description=entry.description,
-        argument=entry.argument_kind,
-        scope=str(entry.required_scope),
-        call_name=str(entry.call_name),
-        defaults=entry.defaults,
-    )
-    for entry in published_tool_capabilities()
-    if entry.risk_class == CapabilityRiskClass.READ and entry.required_scope == McpScope.READ.value
+PROPOSE_TOOL_NAME_SET = frozenset(
+    {"study_propose_note", "study_propose_card", "study_get_proposal"}
 )
-
-STUDY_TOOL_ALLOWLIST: frozenset[str] = frozenset(spec.name for spec in STUDY_TOOL_SPECS)
-# Stable MCP descriptor/tools-list order (matches the pre-H0 stdio resources).
-MCP_TOOL_DESCRIPTOR_ORDER: tuple[str, ...] = (
+PROPOSE_TOOL_ORDER: tuple[str, ...] = (
+    "study_propose_note",
+    "study_propose_card",
+    "study_get_proposal",
+)
+READ_TOOL_ORDER: tuple[str, ...] = (
     "list_courses",
     "get_node_overview",
     "get_node_materials",
@@ -87,19 +73,70 @@ MCP_TOOL_DESCRIPTOR_ORDER: tuple[str, ...] = (
     "get_course_due",
     "get_node_context",
 )
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    keyword: str | None
+    name: str
+    description: str
+    argument: str | None  # "node" | "course" | None (chat line argument kind)
+    scope: str
+    call_name: str
+    defaults: tuple[tuple[str, Any], ...] = ()
+    read_only: bool = True
+    risk_class: str = CapabilityRiskClass.READ.value
+
+
+def _spec_from_capability(entry: Any) -> ToolSpec:
+    return ToolSpec(
+        keyword=str(entry.keyword) if entry.keyword is not None else None,
+        name=str(entry.exposed_name),
+        description=entry.description,
+        argument=entry.argument_kind,
+        scope=str(entry.required_scope),
+        call_name=str(entry.call_name),
+        defaults=entry.defaults,
+        read_only=entry.risk_class == CapabilityRiskClass.READ,
+        risk_class=str(entry.risk_class.value),
+    )
+
+
+STUDY_TOOL_SPECS: tuple[ToolSpec, ...] = tuple(
+    _spec_from_capability(entry)
+    for entry in published_tool_capabilities()
+    if entry.required_scope in {McpScope.READ.value, McpScope.PROPOSE.value}
+)
+STUDY_READ_TOOL_SPECS: tuple[ToolSpec, ...] = tuple(
+    spec for spec in STUDY_TOOL_SPECS if spec.scope == McpScope.READ.value
+)
+STUDY_PROPOSE_TOOL_SPECS: tuple[ToolSpec, ...] = tuple(
+    spec for spec in STUDY_TOOL_SPECS if spec.scope == McpScope.PROPOSE.value
+)
+
+STUDY_TOOL_ALLOWLIST: frozenset[str] = frozenset(spec.name for spec in STUDY_TOOL_SPECS)
+MCP_TOOL_DESCRIPTOR_ORDER: tuple[str, ...] = READ_TOOL_ORDER + PROPOSE_TOOL_ORDER
 TOOL_SPEC_BY_NAME: dict[str, ToolSpec] = {spec.name: spec for spec in STUDY_TOOL_SPECS}
-TOOL_SPEC_BY_KEYWORD: dict[str, ToolSpec] = {spec.keyword: spec for spec in STUDY_TOOL_SPECS}
+TOOL_SPEC_BY_KEYWORD: dict[str, ToolSpec] = {
+    spec.keyword: spec for spec in STUDY_TOOL_SPECS if spec.keyword is not None
+}
 
 
 def _assert_allowlist_closed() -> None:
     assert len(STUDY_TOOL_ALLOWLIST) == len(STUDY_TOOL_SPECS), "duplicate MCP tool name"
     harness_projection = project_capabilities(CapabilityAudience.HARNESS)
-    assert {entry.exposed_name for entry in harness_projection if entry.exposed_name} == set(
-        STUDY_TOOL_ALLOWLIST
-    )
+    desktop_projection = project_capabilities(CapabilityAudience.DESKTOP)
+    harness_names = {entry.exposed_name for entry in harness_projection if entry.exposed_name}
+    desktop_names = {entry.exposed_name for entry in desktop_projection if entry.exposed_name}
+    assert harness_names == set(STUDY_TOOL_ALLOWLIST)
+    assert desktop_names == set(STUDY_TOOL_ALLOWLIST)
     for entry in harness_projection:
         if entry.risk_class == CapabilityRiskClass.INTERNAL:
             raise AssertionError(f"internal-only capability published to harness: {entry.id}")
+    if set(PROPOSE_TOOL_NAME_SET) - set(STUDY_TOOL_ALLOWLIST):
+        raise AssertionError("proposal tool missing from Study MCP allowlist")
+    if set(READ_TOOL_ORDER) - set(STUDY_TOOL_ALLOWLIST):
+        raise AssertionError("read tool missing from Study MCP allowlist")
     for spec in STUDY_TOOL_SPECS:
         lowered = spec.name.lower()
         if lowered.startswith(FORBIDDEN_TOOL_PREFIXES):
@@ -107,8 +144,12 @@ def _assert_allowlist_closed() -> None:
         for token in FORBIDDEN_TOOL_TOKENS:
             if token in lowered:
                 raise AssertionError(f"forbidden tool token in Study MCP allowlist: {spec.name}")
-        if spec.scope != McpScope.READ.value:
-            raise AssertionError(f"non-read H0 tool registered: {spec.name}")
+        if spec.scope not in {McpScope.READ.value, McpScope.PROPOSE.value}:
+            raise AssertionError(f"unexpected tool scope registered: {spec.name}")
+        if spec.scope == McpScope.PROPOSE.value and spec.name not in PROPOSE_TOOL_NAME_SET:
+            raise AssertionError(f"unexpected proposal tool registered: {spec.name}")
+        if spec.scope == McpScope.READ.value and spec.name in PROPOSE_TOOL_NAME_SET:
+            raise AssertionError(f"proposal tool registered with read scope: {spec.name}")
 
 
 _assert_allowlist_closed()
@@ -128,7 +169,7 @@ def tool_descriptors() -> list[dict[str, Any]]:
             "description": spec.description,
             "scope": spec.scope,
             "input_schema": tool_parameters(spec),
-            "read_only": True,
+            "read_only": spec.read_only,
         }
         for spec in (TOOL_SPEC_BY_NAME[name] for name in MCP_TOOL_DESCRIPTOR_ORDER)
     ]
@@ -152,9 +193,18 @@ __all__ = [
     "GET_NODE_NOTES_DESC",
     "GET_NODE_OVERVIEW_DESC",
     "GET_NODE_QUIZZES_DESC",
+    "GET_PROPOSAL_DESC",
     "LIST_COURSES_DESC",
     "MCP_INSTRUCTIONS",
     "MCP_SERVER_NAME",
+    "MCP_TOOL_DESCRIPTOR_ORDER",
+    "PROPOSE_CARD_DESC",
+    "PROPOSE_NOTE_DESC",
+    "PROPOSE_TOOL_NAME_SET",
+    "PROPOSE_TOOL_ORDER",
+    "READ_TOOL_ORDER",
+    "STUDY_PROPOSE_TOOL_SPECS",
+    "STUDY_READ_TOOL_SPECS",
     "STUDY_TOOL_ALLOWLIST",
     "STUDY_TOOL_SPECS",
     "TOOL_SPEC_BY_KEYWORD",
