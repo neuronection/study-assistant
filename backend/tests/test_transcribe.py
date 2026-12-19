@@ -227,6 +227,7 @@ class TranscribeGateway(ScriptedGateway):
         task: str = "transcribe",
         model: Any = None,
         course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> TranscriptionResult:
         if self.error is not None:
             raise self.error
@@ -245,6 +246,7 @@ class UnassignedTranscribeGateway(TranscribeGateway):
         task: str = "transcribe",
         model: Any = None,
         course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> TranscriptionResult:
         raise TaskUnassigned(task)
 

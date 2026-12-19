@@ -72,9 +72,7 @@ class StructuredFake(LLMGateway):
         self.generate_calls = 0
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -92,6 +90,8 @@ class StructuredFake(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.generate_calls += 1
         return self.text.pop(0) if self.text else '{"questions": []}'
@@ -102,6 +102,8 @@ class StructuredFake(LLMGateway):
         messages: list[Message],
         schema: type[Any],
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> dict[str, Any] | None:
         self.structured_calls += 1
         if "tools" not in self.caps:

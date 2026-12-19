@@ -97,7 +97,9 @@ def migrated_pg(_loopback_sockets: None) -> Iterator[tuple[Engine, str]]:
 
 
 class _PgSentinelGateway(ScriptedGateway):
-    def resolve_chain(self, task: str, course_id: str | None = None) -> list[ResolvedModel]:
+    def resolve_chain(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> list[ResolvedModel]:
         return [self.resolve(task, course_id)]
 
 

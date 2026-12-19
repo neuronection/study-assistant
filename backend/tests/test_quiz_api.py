@@ -60,9 +60,7 @@ class QuizGateway(LLMGateway):
         self.responses = list(responses)
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -80,6 +78,8 @@ class QuizGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         return self.responses.pop(0)
 
@@ -89,6 +89,8 @@ class QuizGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> Any:
         text = self.generate(task, messages, model)
         yield text
@@ -277,9 +279,7 @@ def test_quiz_generation_requires_assigned_model() -> None:
             super().__init__(session_factory=None)
 
         def resolve(
-            self,
-            task: str,
-            course_id: str | None = None,
+            self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
         ) -> ResolvedModel:
             raise TaskUnassigned(task)
 
@@ -289,6 +289,8 @@ def test_quiz_generation_requires_assigned_model() -> None:
             messages: list[Message],
             model: Any = None,
             course_id: str | None = None,
+            *,
+            owner_user_id: str | None = None,
         ) -> str:
             raise TaskUnassigned(task)
 

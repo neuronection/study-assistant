@@ -36,9 +36,7 @@ class GraphGateway(LLMGateway):
         self.responses = list(responses)
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -56,6 +54,8 @@ class GraphGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         return self.responses.pop(0)
 

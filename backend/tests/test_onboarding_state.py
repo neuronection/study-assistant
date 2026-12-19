@@ -1,3 +1,4 @@
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 
@@ -77,7 +78,7 @@ def test_state_reflects_provider_model_defaults_course_material(client: TestClie
         assert body["has_system_ai"] is True
 
         app = client.app
-        assert app is not None
+        assert isinstance(app, FastAPI)
         with app.state.session_factory() as session:
             user = session.scalars(select(User).where(User.email == "session@study.local")).one()
             provider = Provider(

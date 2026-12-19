@@ -42,9 +42,7 @@ class ProbeGateway(ScriptedGateway):
         self.calls: list[list[Message]] = []
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -62,6 +60,8 @@ class ProbeGateway(ScriptedGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.calls.append(messages)
         return super().generate(task, messages, model)
@@ -163,6 +163,8 @@ def test_quiz_generate_provider_error_maps_to_502(tmp_path: Path) -> None:
             messages: list[Message],
             model: Any = None,
             course_id: str | None = None,
+            *,
+            owner_user_id: str | None = None,
         ) -> str:
             raise GatewayProviderError(
                 ResolvedModel(

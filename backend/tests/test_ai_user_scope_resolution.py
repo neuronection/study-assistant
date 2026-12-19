@@ -17,7 +17,7 @@ from app.ai.decide import (
     resolve_decision_inherit,
 )
 from app.ai.decide.types import DECISION_DEFAULT_SLOT
-from app.ai.gateway import InvalidProviderScope, LLMGateway, TaskUnassigned
+from app.ai.gateway import LLMGateway, TaskUnassigned
 from app.ai.providers import (
     ProviderError,
     assign_course_default_task,
@@ -35,8 +35,9 @@ from app.ai.resolution import (
     USER_TASK,
     resolve_task_models,
 )
+from app.ai.scope import InvalidProviderScope
 from app.core import secrets
-from app.core.vocab import DecisionCapability
+from app.core.vocab import DecisionCapability, DecisionTransport
 from app.domain.models import (
     AiModel,
     Course,
@@ -391,6 +392,8 @@ def test_decision_resolution_scope_chain_and_cache_partition(db_session: Session
     # User default beats the system kind override under the scope chain.
     res_a = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session, owner_user_id=user_a.id)
     res_b = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session, owner_user_id=user_b.id)
+    assert isinstance(res_a, SystemOneResolution)
+    assert isinstance(res_b, SystemOneResolution)
     assert res_a.model.id == a_default.id
     assert res_b.model.id == b_default.id
     assert res_a.model.id != res_b.model.id
@@ -416,6 +419,7 @@ def test_decision_resolution_scope_chain_and_cache_partition(db_session: Session
         owner_user_id=user_a.id,
         course_id=course.id,
     )
+    assert isinstance(res_course, SystemOneResolution)
     assert res_course.model.id == course_model.id
 
     # Defense in depth: an explicit account owner that differs from the
@@ -430,6 +434,7 @@ def test_decision_resolution_scope_chain_and_cache_partition(db_session: Session
 
     # System-only still resolves without an owner.
     res_sys = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session)
+    assert isinstance(res_sys, SystemOneResolution)
     assert res_sys.model.id == sys_kind.id
 
     # Tampered user default pointing at another user's model is rejected.
@@ -519,7 +524,7 @@ def test_decision_cache_never_stores_key_and_rotation_uses_new_key_per_call(
         DecisionCapability.TOOL_DISPATCH, db_session, deps, owner_user_id=user.id
     )
     assert refreshed.kind == "systemone"
-    registration = registry_module.REGISTRATIONS[registry_module.DecisionTransport.SYSTEMONE]
+    registration = registry_module.REGISTRATIONS[DecisionTransport.SYSTEMONE]
     registration.create(refreshed, deps)
     assert captured == ["new-secret-key"]
     assert "new-secret-key" not in repr(registry_module._RESOLUTION_CACHE)
@@ -554,6 +559,7 @@ def test_decision_cache_invalidation_on_provider_mutation_user_delete_and_lru(
     db_session.flush()
     assert not registry_module._RESOLUTION_CACHE
     mutated = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session, owner_user_id=user.id)
+    assert isinstance(mutated, SystemOneResolution)
     assert mutated.kind == "systemone"
     assert mutated.base_url == "http://mutated.local"
 

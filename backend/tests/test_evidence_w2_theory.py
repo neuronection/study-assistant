@@ -49,7 +49,9 @@ class RecordingGateway(ScriptedGateway):
         super().__init__(responses)
         self.bound_history: list[frozenset[str] | None] = []
 
-    def resolve(self, task: str, course_id: str | None = None) -> ResolvedModel:
+    def resolve(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
             provider_type="openai_compatible",
@@ -60,7 +62,9 @@ class RecordingGateway(ScriptedGateway):
             api_key=None,
         )
 
-    def resolve_chain(self, task: str, course_id: str | None = None) -> list[ResolvedModel]:
+    def resolve_chain(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> list[ResolvedModel]:
         return [self.resolve(task, course_id)]
 
     def stream_events(
@@ -70,6 +74,8 @@ class RecordingGateway(ScriptedGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         self.bound_history.append(bound_tool_keys)
         text = self.generate(task, messages, model)

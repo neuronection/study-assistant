@@ -36,6 +36,8 @@ class BlockingGateway(ScriptedGateway):
         messages: list[Any],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.calls.append(messages)
         self.entered.set()
@@ -145,6 +147,8 @@ def test_turn_does_not_hold_the_write_lock_while_retries_run(tmp_path: Path) -> 
             messages: list[Any],
             model: Any = None,
             course_id: str | None = None,
+            *,
+            owner_user_id: str | None = None,
         ) -> str:
             self.calls.append(messages)
             self.entered.set()

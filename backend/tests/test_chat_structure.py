@@ -159,7 +159,9 @@ class NoGateway(LLMGateway):
     def __init__(self) -> None:
         super().__init__(session_factory=None)
 
-    def resolve(self, task: str, course_id: str | None = None) -> Any:
+    def resolve(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> Any:
         raise AssertionError("gateway must not be used while building structure context")
 
 

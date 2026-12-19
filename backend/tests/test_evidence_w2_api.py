@@ -88,7 +88,9 @@ class RecordingGateway(ScriptedGateway):
         self.bound_history: list[frozenset[str] | None] = []
         self.stream_calls = 0
 
-    def resolve(self, task: str, course_id: str | None = None) -> ResolvedModel:
+    def resolve(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> ResolvedModel:
         if self.credential_unavailable:
             raise ProviderCredentialUnavailable("provider credential is unavailable")
         if self.fail_resolve:
@@ -103,7 +105,9 @@ class RecordingGateway(ScriptedGateway):
             api_key=None,
         )
 
-    def resolve_chain(self, task: str, course_id: str | None = None) -> list[ResolvedModel]:
+    def resolve_chain(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> list[ResolvedModel]:
         return [self.resolve(task, course_id)]
 
     def stream_events(
@@ -113,6 +117,8 @@ class RecordingGateway(ScriptedGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         self.stream_calls += 1
         self.bound_history.append(bound_tool_keys)
@@ -2796,7 +2802,9 @@ class _SwapGateway(ScriptedGateway):
         self.provider_calls = 0
         self.credential_failure: str | None = None
 
-    def resolve_chain(self, task: str, course_id: str | None = None) -> list[ResolvedModel]:
+    def resolve_chain(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> list[ResolvedModel]:
         index = min(self.resolve_calls, len(self.chains) - 1)
         self.resolve_calls += 1
         return list(self.chains[index])
@@ -2810,6 +2818,7 @@ class _SwapGateway(ScriptedGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         del task, messages, resolved_chain, model, course_id, bound_tool_keys
         if self.credential_failure is not None:
@@ -2844,12 +2853,16 @@ class _PinnedEngineGateway(ScriptedGateway):
         self.unpinned_calls = 0
         self.used_chains: list[list[ResolvedModel]] = []
 
-    def resolve(self, task: str, course_id: str | None = None) -> ResolvedModel:
+    def resolve(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> ResolvedModel:
         del task, course_id
         self.resolve_calls += 1
         return self.swapped[0]
 
-    def resolve_chain(self, task: str, course_id: str | None = None) -> list[ResolvedModel]:
+    def resolve_chain(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> list[ResolvedModel]:
         del task, course_id
         self.chain_resolve_calls += 1
         if self.chain_resolve_calls == 1:
@@ -2869,6 +2882,7 @@ class _PinnedEngineGateway(ScriptedGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         del task, messages, model, course_id, bound_tool_keys
         return self._pinned(resolved_chain)
@@ -2883,6 +2897,7 @@ class _PinnedEngineGateway(ScriptedGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         del task, messages, language, model, course_id, bound_tool_keys
         return self._pinned(resolved_chain)
@@ -2894,6 +2909,8 @@ class _PinnedEngineGateway(ScriptedGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         del task, messages, model, course_id, bound_tool_keys
         self.unpinned_calls += 1
@@ -2908,6 +2925,7 @@ class _PinnedEngineGateway(ScriptedGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         del task, messages, language, model, course_id, bound_tool_keys
         self.unpinned_calls += 1

@@ -22,7 +22,9 @@ class SelfStoppingGateway(LLMGateway):
         super().__init__(session_factory=None)
         self.stop = threading.Event()
 
-    def resolve(self, task: str, course_id: str | None = None) -> ResolvedModel:
+    def resolve(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
             provider_type="openai_compatible",
@@ -40,6 +42,8 @@ class SelfStoppingGateway(LLMGateway):
         model: Any = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> Any:
         yield StreamChunk("text", "prefix ")
         self.stop.set()

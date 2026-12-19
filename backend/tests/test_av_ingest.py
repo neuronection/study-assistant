@@ -23,9 +23,7 @@ class AudioGateway(LLMGateway):
         self.calls: list[tuple[bytes, str]] = []
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         return ResolvedModel(
             provider_id="1",
@@ -47,6 +45,7 @@ class AudioGateway(LLMGateway):
         task: str = "transcribe",
         model: Any = None,
         course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> TranscriptionResult:
         del language, instruction, task, model, course_id
         if self.error is not None:

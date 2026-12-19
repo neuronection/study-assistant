@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from conftest import AnonymousTestClient, mint_session
@@ -84,7 +84,7 @@ def personal_setup(client: TestClient, key: str = "sk-personal-secret") -> dict[
         json={"api_key": key},
     )
     assert response.status_code == 200, response.text
-    return response.json()
+    return cast(dict[str, Any], response.json())
 
 
 def test_personal_setup_preset_only_and_scope_flags(client: TestClient) -> None:

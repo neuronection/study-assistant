@@ -39,7 +39,9 @@ class BlockedFakeGateway(LLMGateway):
         self.entered.clear()
         self.release.clear()
 
-    def resolve(self, task: str, course_id: str | None = None) -> Any:
+    def resolve(
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> Any:
         raise TaskUnassigned(task)
 
     def generate(
@@ -48,6 +50,8 @@ class BlockedFakeGateway(LLMGateway):
         messages: list[Message],
         model: Any = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         self.calls.append(messages)
         if self._armed:

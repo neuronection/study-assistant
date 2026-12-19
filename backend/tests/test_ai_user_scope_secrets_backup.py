@@ -82,19 +82,17 @@ def test_provider_delete_secret_cleanup_after_commit_and_failure_logging(
 
     # Delete via API commits then removes the secret; keyring delete failure
     # is swallowed and logged without secret material.
-    from app.ai import scope as scope_module
-
-    original_delete = scope_module.secrets.delete_secret
+    original_delete = app_secrets.delete_secret
 
     def failing_delete(ref_value: str) -> None:
         raise RuntimeError("keyring unavailable")
 
-    monkeypatch.setattr(scope_module.secrets, "delete_secret", failing_delete)
+    monkeypatch.setattr(app_secrets, "delete_secret", failing_delete)
     deleted = owner.delete(f"/api/v1/me/ai/providers/{provider_id}")
     assert deleted.status_code == 204
     # Secret remains because deletion failed, but the failure never leaked.
     assert app_secrets.get_secret(ref) == "sk-delete-me-secret"
-    monkeypatch.setattr(scope_module.secrets, "delete_secret", original_delete)
+    monkeypatch.setattr(app_secrets, "delete_secret", original_delete)
     with app.state.session_factory() as session:
         assert session.get(Provider, provider_id) is None
     app_secrets.delete_secret(ref)

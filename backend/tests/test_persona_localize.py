@@ -79,9 +79,7 @@ class LocalizeGateway(LLMGateway):
         self.text_calls = 0
 
     def resolve(
-        self,
-        task: str,
-        course_id: str | None = None,
+        self, task: str, course_id: str | None = None, *, owner_user_id: str | None = None
     ) -> ResolvedModel:
         del task, course_id
         return ResolvedModel(
@@ -100,6 +98,8 @@ class LocalizeGateway(LLMGateway):
         messages: list[Message],
         schema: type[Any],
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> dict[str, Any] | None:
         del schema, course_id
         self.calls.append((task, list(messages)))
@@ -118,6 +118,8 @@ class LocalizeGateway(LLMGateway):
         messages: list[Message],
         model: ResolvedModel | None = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         del task, model, course_id
         self.text_calls += 1
@@ -524,6 +526,8 @@ class BlockingGateway(LocalizeGateway):
         messages: list[Message],
         schema: type[Any],
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> dict[str, Any] | None:
         self.calls.append((task, list(messages)))
         self.started.set()
