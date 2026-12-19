@@ -392,9 +392,15 @@ describe('study admin surface (plan 88c)', () => {
         'tools.connectors',
         (route) =>
           hasReview(route) &&
-          (route.path?.startsWith('/api/v1/mcp') === true ||
+          (route.path?.startsWith('/api/v1/mcp/') === true ||
             route.path?.startsWith('/api/v1/tools/connectors') === true),
         12,
+      ],
+      [
+        'tools.mcp-server',
+        (route) =>
+          hasReview(route) && route.path?.startsWith('/api/v1/mcp-server/descriptor') === true,
+        1,
       ],
       [
         'tools.web-search',
@@ -413,7 +419,7 @@ describe('study admin surface (plan 88c)', () => {
     for (const [label, matches, expected] of groups) {
       expect(manifest.routes.filter(matches), `${label} admin routes`).toHaveLength(expected)
     }
-    expect(manifest.routes).toHaveLength(176)
+    expect(manifest.routes).toHaveLength(177)
   })
 
   test('the Users auth-mode control is declared as reviewed debt, not dropped', () => {

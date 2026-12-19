@@ -326,6 +326,43 @@ def mint_session(
     return f"{access_name}={token}; {cookie_names(kit.config).csrf}={csrf}", csrf, profile_id
 
 
+def mint_binding_token(
+    app: FastAPI,
+    *,
+    profile_id: str,
+    client_id: str = "test-harness",
+    client_kind: str = "harness",
+    scopes: list[str] | None = None,
+    allowed_course_ids: list[str] | None = None,
+    allowed_node_ids: list[str] | None = None,
+) -> tuple[str, str]:
+    """Create a paired local binding via the service and return ``(token, id)``."""
+    from app.domain.models import Profile
+    from app.services.mcp import bindings as binding_service
+
+    with app.state.session_factory() as session:
+        profile = session.get(Profile, profile_id)
+        assert profile is not None
+        _row, code = binding_service.pair_client(
+            session,
+            user_id=profile.user_id,
+            profile_id=profile_id,
+            client_id=client_id,
+            client_kind=client_kind,
+            scopes=scopes or ["study.read"],
+            allowed_course_ids=allowed_course_ids,
+            allowed_node_ids=allowed_node_ids,
+        )
+        binding, token = binding_service.exchange_pairing_code(
+            session,
+            code=code,
+            client_id=client_id,
+            client_kind=client_kind,
+        )
+        session.commit()
+        return token, str(binding.id)
+
+
 def grant_step_up(app: FastAPI, cookie_header: str, actions: Sequence[str]) -> None:
     """Register proofs directly in the SQL store (no bcrypt round per test).
 
@@ -447,6 +484,8 @@ def _settings(tmp_path: Path) -> Settings:
         spa_dist=tmp_path / "no-spa",
         log_level="WARNING",
         app_env="test",
+        # Plan 258: configured public origin for refresh Origin validation.
+        public_url="http://testserver",
         # The suite creates extra accounts through /auth/register after the
         # first admin exists; production defaults to closed-after-setup
         # (plan 88a §4.3) and has its own test_bootstrap.py coverage.
@@ -490,7 +529,14 @@ def desktop_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
         shell_secret="test-shell-secret",
     )
     app = create_app(settings)
-    with AuthedTestClient(app, headers={"X-Shell-Token": "test-shell-secret"}) as desktop:
+    with AuthedTestClient(app) as desktop:
+        kit = app.state.auth
+        shell = kit.shell_bootstrap.shell_token_value
+        marker = kit.shell_bootstrap.marker_token_value
+        desktop_any: Any = desktop
+        desktop.headers["Cookie"] = (
+            f"{desktop_any.session_cookie}; sa_shell={shell}; sa_desktop_csp={marker}"
+        )
         yield desktop
 
 

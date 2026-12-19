@@ -33,6 +33,7 @@ ALIAS_CANONICAL: dict[str, str] = {
     f"{_API}/tasks": f"{_API}/ai/tasks",
     f"{_API}/search-providers": f"{_API}/tools/web-search",
     f"{_API}/mcp": f"{_API}/tools/connectors",
+    f"{_API}/ai/mcp": f"{_API}/mcp-server/descriptor",
     f"{_API}/ai/tools": f"{_API}/tools/catalog",
     f"{_API}/skills": f"{_API}/tools/skills",
     f"{_API}/persona-defaults": f"{_API}/personas/default",

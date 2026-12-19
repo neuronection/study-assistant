@@ -585,6 +585,23 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
 
 ## Migration notes
 
+- **0052_mcp_bindings (plan 258 T3.1):** adds product-owned `mcp_bindings`,
+  `mcp_grants`, `mcp_pairing_codes`, `mcp_epochs`, `mcp_replay`,
+  `mcp_revocations`, `mcp_receipts`, `mcp_payloads` and `mcp_audit` with
+  closed CHECKs for scopes (`study.read|study.stage|study.propose`, H0 exposes
+  read only), client kinds, audit via/outcome and revocation kinds; hashed
+  pairing/binding tokens at rest, server-derived user/profile scope, optional
+  course/node allowlist JSON lists, expiry/epoch/revocation columns, unique
+  `(binding_id, jti)` replay and redacted audit details. `mcp_replay`,
+  `mcp_pairing_codes`, `mcp_receipts` and `mcp_payloads` are cleared with
+  binding/grant revocation on epoch/restore bumps; auth session/refresh
+  families are revoked and token versions bumped on the same bump. Downgrade
+  is lossy and drops the MCP tables in reverse FK order (`mcp_audit`,
+  `mcp_revocations`, `mcp_payloads`, `mcp_receipts`, `mcp_replay`,
+  `mcp_epochs`, `mcp_pairing_codes`, `mcp_grants`, `mcp_bindings`) with
+  SQLite and PostgreSQL-gated upgrade/downgrade/upgrade twins
+  (`test_mcp_bindings.py`, `test_migrations_postgres.py`; local PG skip is not
+  a pass, CI `postgres-gated` is required evidence).
 - **0051_source_revisions (plan 118):** adds `source_revisions` (`record`) and
   `source_units` (`operational`), `materials UNIQUE (id, profile_id)` plus the
   widened `materials.kind` CHECK (`code`, `notebook`), clears pre-existing/

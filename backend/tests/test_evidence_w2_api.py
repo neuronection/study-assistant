@@ -146,6 +146,7 @@ def _make_client(
         spa_dist=tmp_path / "no-spa",
         log_level="WARNING",
         app_env="test",
+        public_url="http://testserver",
         **(settings_extra or {}),
     )
     app = create_app(
@@ -2735,7 +2736,9 @@ def test_refresh_only_logout_returns_401_without_clearing_approvals(tmp_path: Pa
         assert logged_out.status_code == 401
         assert app.state.evidence_approvals.peek(token).state == "pending"
         # The refresh-only logout left the refresh family live for renewal.
-        refreshed = refresh_client.post("/api/v1/auth/refresh")
+        refreshed = refresh_client.post(
+            "/api/v1/auth/refresh", headers={"Origin": "http://testserver"}
+        )
         assert refreshed.status_code == 200, refreshed.text
         assert app.state.evidence_approvals.peek(token).state == "pending"
 

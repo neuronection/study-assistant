@@ -817,3 +817,49 @@ class OperationResultKind(StrVocab):
     NOTE = "note"
     CARD = "card"
     CHAT_MESSAGE = "chat_message"
+
+
+class McpScope(StrVocab):
+    """Closed Study MCP binding scopes (plan 258; stage/propose H1-gated)."""
+
+    READ = "study.read"
+    STAGE = "study.stage"
+    PROPOSE = "study.propose"
+
+
+class McpClientKind(StrVocab):
+    """Closed client kinds for a local Study MCP binding."""
+
+    HARNESS = "harness"
+    DESKTOP = "desktop"
+    CLI = "cli"
+    OTHER = "other"
+
+
+class McpAuditVia(StrVocab):
+    """How an MCP call or management action entered the service."""
+
+    STDIO = "stdio"
+    HTTP = "http"
+    MANAGEMENT = "management"
+    EXCHANGE = "exchange"
+
+
+class McpAuditOutcome(StrVocab):
+    """Closed outcome vocabulary for redacted MCP audit rows."""
+
+    OK = "ok"
+    DENIED = "denied"
+    ERROR = "error"
+
+
+class McpRevocationKind(StrVocab):
+    """Closed revocation marker kinds (bindings/epoch/restore artifacts)."""
+
+    BINDING = "binding"
+    TOKEN = "token"
+    EPOCH = "epoch"
+    FAMILY = "family"
+    RECEIPT = "receipt"
+    PAYLOAD = "payload"
+    REPLAY = "replay"

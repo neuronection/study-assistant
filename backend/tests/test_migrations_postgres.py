@@ -2459,3 +2459,180 @@ def test_source_migration_postgres() -> None:
             _scalar(engine, "SELECT count(*) FROM study_evidence WHERE revision_id IS NOT NULL")
             == 0
         )
+
+
+def test_mcp_bindings_migration_postgres_round_trip() -> None:
+    """0052 MCP binding tables, CHECKs, indexes, FKs and round-trip on PostgreSQL."""
+    from app.domain.models import (
+        McpAudit,
+        McpBinding,
+        McpEpoch,
+        McpGrant,
+        McpPairingCode,
+        McpPayload,
+        McpReceipt,
+        McpReplay,
+        McpRevocation,
+    )
+
+    tables = (
+        "mcp_bindings",
+        "mcp_grants",
+        "mcp_pairing_codes",
+        "mcp_epochs",
+        "mcp_replay",
+        "mcp_receipts",
+        "mcp_payloads",
+        "mcp_revocations",
+        "mcp_audit",
+    )
+    with _MIGRATION_LOCK, _scratch_database() as (alembic_cfg, engine):
+        command.upgrade(alembic_cfg, "0051_source_revisions")
+        user_id, profile_id = _seed_profile_pg(engine, prefix="pg-mcp")
+        assert all(not _relation_exists(engine, table) for table in tables)
+
+        command.upgrade(alembic_cfg, "head")
+        for table in tables:
+            assert _relation_exists(engine, table), table
+        bindings = _columns(engine, "mcp_bindings")
+        assert bindings["id"]["data_type"] == "uuid"
+        assert bindings["scopes"]["data_type"] == "jsonb"
+        assert bindings["allowed_node_ids"]["is_nullable"] == "YES"
+        assert bindings["legacy_local_only"]["is_nullable"] == "NO"
+        assert _columns(engine, "mcp_audit")["details"]["data_type"] == "jsonb"
+        for constraint, expected in (
+            ("ck_mcp_bindings_client_kind_allowed", "harness"),
+            ("ck_mcp_grants_scope_allowed", "study.read"),
+            ("ck_mcp_grants_scope_allowed", "study.propose"),
+            ("ck_mcp_audit_created_via_allowed", "exchange"),
+            ("ck_mcp_audit_outcome_allowed", "denied"),
+            ("ck_mcp_revocations_kind_allowed", "payload"),
+        ):
+            body = _scalar(
+                engine,
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name",
+                {"name": constraint},
+            )
+            assert expected in str(body), (constraint, body)
+        for index in (
+            "uq_mcp_bindings_token_hash",
+            "uq_mcp_grants_binding_scope",
+            "uq_mcp_pairing_codes_code_hash",
+            "uq_mcp_replay_binding_jti",
+        ):
+            assert (
+                _scalar(
+                    engine,
+                    "SELECT count(*) FROM pg_indexes WHERE indexname = :name",
+                    {"name": index},
+                )
+                == 1
+            ), index
+        for constraint, expected in (
+            ("fk_mcp_bindings_user_id", "ON DELETE CASCADE"),
+            ("fk_mcp_grants_binding_id", "mcp_bindings(id)"),
+            ("fk_mcp_audit_binding_id", "ON DELETE SET NULL"),
+            ("fk_mcp_receipts_binding_id", "mcp_bindings(id)"),
+        ):
+            body = _scalar(
+                engine,
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name",
+                {"name": constraint},
+            )
+            assert expected in str(body), (constraint, body)
+
+        factory = sessionmaker(bind=engine, expire_on_commit=False)
+        now = datetime.now(UTC)
+        with factory() as session:
+            binding = McpBinding(
+                user_id=user_id,
+                profile_id=profile_id,
+                client_id="pg-harness",
+                client_kind="harness",
+                token_hash="c" * 64,
+                scopes=["study.read"],
+                expires_at=now + timedelta(days=1),
+                epoch=1,
+                legacy_local_only=False,
+            )
+            session.add(binding)
+            session.flush()
+            session.add_all(
+                [
+                    McpGrant(
+                        binding_id=binding.id,
+                        profile_id=profile_id,
+                        scope="study.read",
+                    ),
+                    McpPairingCode(
+                        code_hash="d" * 64,
+                        user_id=user_id,
+                        profile_id=profile_id,
+                        client_id="pg-pending",
+                        client_kind="harness",
+                        scopes=["study.read"],
+                        expires_at=now + timedelta(minutes=5),
+                    ),
+                    McpEpoch(
+                        key="current",
+                        epoch=1,
+                        restore_marker="pg-marker",
+                    ),
+                    McpReplay(
+                        binding_id=binding.id,
+                        jti="pg-jti",
+                        epoch=1,
+                        expires_at=now + timedelta(minutes=5),
+                    ),
+                    McpReceipt(
+                        binding_id=binding.id,
+                        receipt_hash="e" * 64,
+                        expires_at=now + timedelta(minutes=5),
+                    ),
+                    McpPayload(
+                        binding_id=binding.id,
+                        payload_hash="f" * 64,
+                        expires_at=now + timedelta(minutes=5),
+                    ),
+                    McpRevocation(
+                        kind="binding",
+                        identifier=binding.id,
+                        epoch=1,
+                        reason="pg-test",
+                    ),
+                    McpAudit(
+                        binding_id=binding.id,
+                        user_id=user_id,
+                        profile_id=profile_id,
+                        created_via="stdio",
+                        tool="list_courses",
+                        outcome="ok",
+                        details={"count": 1},
+                    ),
+                ]
+            )
+            session.commit()
+            binding_id = str(binding.id)
+        assert _scalar(engine, "SELECT count(*) FROM mcp_bindings") == 1
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(
+                text("UPDATE mcp_grants SET scope = 'study.write' WHERE binding_id = :id"),
+                {"id": uuid.UUID(binding_id)},
+            )
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(
+                text("UPDATE mcp_bindings SET client_kind = 'unknown' WHERE id = :id"),
+                {"id": uuid.UUID(binding_id)},
+            )
+
+        command.downgrade(alembic_cfg, "0051_source_revisions")
+        for table in tables:
+            assert not _relation_exists(engine, table), table
+        assert _relation_exists(engine, "source_revisions")
+        assert _relation_exists(engine, "mcp_bindings") is False
+        assert _scalar(engine, "SELECT count(*) FROM profiles") == 1
+
+        command.upgrade(alembic_cfg, "head")
+        for table in tables:
+            assert _relation_exists(engine, table), table
+        assert _scalar(engine, "SELECT count(*) FROM mcp_bindings") == 0

@@ -75,6 +75,10 @@ class ContextSpec(BaseModel):
     chunk_chars: int = Field(default=1000, ge=200, le=4000)
     exclude_ai_composed: bool = False
     include_unassigned: bool = False
+    # Internal MCP node-allowlist bound: when set, every context input/output
+    # (materials, chunks, notes, concepts, hints, related nodes, breadcrumb)
+    # is restricted to the union of these roots' subtrees in this course.
+    allowed_node_ids: list[str] | None = None
 
 
 class ContextParams(BaseModel):
@@ -292,7 +296,57 @@ class ContextResolver:
             raise ContextError("course has no root node")
         return root
 
-    def _breadcrumb(self, node: TreeNode) -> list[dict[str, Any]]:
+    def _allowed_subtree_ids(self, spec: ContextSpec) -> set[str] | None:
+        if spec.allowed_node_ids is None:
+            return None
+        if not spec.allowed_node_ids:
+            return set()
+        roots = list(
+            self._session.scalars(
+                select(TreeNode).where(
+                    TreeNode.course_id == spec.course_id,
+                    TreeNode.id.in_(spec.allowed_node_ids),
+                )
+            )
+        )
+        allowed: set[str] = set()
+        for root in roots:
+            allowed.update(
+                self._session.scalars(
+                    select(TreeNode.id).where(
+                        TreeNode.course_id == spec.course_id,
+                        TreeNode.path.like(f"{root.path}%"),
+                    )
+                )
+            )
+        return allowed
+
+    def _allowed_material_ids(self, spec: ContextSpec, allowed_node_ids: set[str]) -> set[str]:
+        if not allowed_node_ids:
+            return set()
+        node_ids = list(allowed_node_ids)
+        ids: set[str] = set(
+            self._session.scalars(
+                select(MaterialLink.material_id).where(
+                    MaterialLink.course_id == spec.course_id,
+                    MaterialLink.node_id.in_(node_ids),
+                )
+            )
+        )
+        folder_links = [
+            link
+            for links in folder_links_by_node(self._session, node_ids).values()
+            for link in links
+        ]
+        for folder_link in folder_links:
+            folder = self._session.get(MaterialFolder, folder_link.folder_id)
+            if folder is not None:
+                ids |= folder_member_ids(self._session, folder)
+        return ids
+
+    def _breadcrumb(
+        self, node: TreeNode, allowed_node_ids: set[str] | None = None
+    ) -> list[dict[str, Any]]:
         chain: list[dict[str, Any]] = []
         current: TreeNode | None = node
         while current is not None:
@@ -303,12 +357,31 @@ class ContextResolver:
                 else None
             )
         chain.reverse()
+        root_id = chain[0]["id"] if chain else None
+        if allowed_node_ids is not None:
+            chain = [entry for entry in chain if entry["id"] in allowed_node_ids]
         course = self._session.get(Course, node.course_id)
-        if course is not None and chain:
+        if (
+            course is not None
+            and chain
+            and (
+                allowed_node_ids is None
+                or (
+                    root_id is not None
+                    and chain[0]["id"] == root_id
+                    and root_id in allowed_node_ids
+                )
+            )
+        ):
             chain[0] = {"id": chain[0]["id"], "title": course.title}
         return chain
 
-    def _hints(self, spec: ContextSpec, node: TreeNode) -> list[dict[str, Any]]:
+    def _hints(
+        self,
+        spec: ContextSpec,
+        node: TreeNode,
+        allowed_node_ids: set[str] | None = None,
+    ) -> list[dict[str, Any]]:
         hints: list[dict[str, Any]] = []
         chain: list[TreeNode] = []
         current: TreeNode | None = node
@@ -320,6 +393,8 @@ class ContextResolver:
                 else None
             )
         for ancestor in reversed(chain):
+            if allowed_node_ids is not None and ancestor.id not in allowed_node_ids:
+                continue
             if ancestor.ai_hint and ancestor.ai_hint.strip():
                 source = "Course guidance" if ancestor.is_root else f"Node '{ancestor.title}'"
                 hints.append({"source": source, "text": ancestor.ai_hint.strip()})
@@ -327,13 +402,35 @@ class ContextResolver:
             hints.append({"source": "For this request", "text": spec.hint.strip()})
         return hints
 
-    def _scope_material_ids(self, spec: ContextSpec, node: TreeNode) -> list[str] | None:
+    def _scope_material_ids(
+        self,
+        spec: ContextSpec,
+        node: TreeNode,
+        allowed_node_ids: set[str] | None = None,
+    ) -> list[str] | None:
+        if allowed_node_ids is not None:
+            if spec.scope == ContextScope.node:
+                ids: set[str] = set(
+                    self._session.scalars(
+                        select(MaterialLink.material_id).where(
+                            MaterialLink.course_id == spec.course_id,
+                            MaterialLink.node_id == node.id,
+                        )
+                    )
+                )
+                for folder_link in folder_links_by_node(self._session, [node.id])[node.id]:
+                    folder = self._session.get(MaterialFolder, folder_link.folder_id)
+                    if folder is not None:
+                        ids |= folder_member_ids(self._session, folder)
+                allowed_materials = self._allowed_material_ids(spec, allowed_node_ids)
+                return sorted(ids & allowed_materials)
+            return subtree_material_ids(self._session, node)
         if spec.scope == ContextScope.course or (
             node.is_root and spec.scope == ContextScope.subtree
         ):
             return None
         if spec.scope == ContextScope.node:
-            ids: set[str] = set(
+            ids = set(
                 self._session.scalars(
                     select(MaterialLink.material_id).where(
                         MaterialLink.course_id == spec.course_id,
@@ -361,12 +458,24 @@ class ContextResolver:
                 raise ContextError(f"{label} material {material_id} is not in this course")
 
     def _resolve_material_ids(
-        self, spec: ContextSpec, node: TreeNode
+        self,
+        spec: ContextSpec,
+        node: TreeNode,
+        allowed_node_ids: set[str] | None = None,
     ) -> tuple[list[str] | None, list[dict[str, Any]]]:
         self._validate_material_ids(spec.include_material_ids, spec, "included")
         self._validate_material_ids(spec.exclude_material_ids, spec, "excluded")
+        allowed_materials = (
+            self._allowed_material_ids(spec, allowed_node_ids)
+            if allowed_node_ids is not None
+            else None
+        )
+        if allowed_materials is not None:
+            for material_id in spec.include_material_ids:
+                if material_id not in allowed_materials:
+                    raise ContextError(f"included material {material_id} is outside allowed nodes")
         excluded = self._excluded_kind_ids(spec.course_id)
-        base = self._scope_material_ids(spec, node)
+        base = self._scope_material_ids(spec, node, allowed_node_ids)
         if base is None:
             statement = select(Material.id).where(Material.course_id == spec.course_id)
             if spec.exclude_ai_composed:
@@ -402,8 +511,17 @@ class ContextResolver:
                     )
                 )
                 merged -= composed
+            if allowed_materials is not None:
+                merged &= allowed_materials
             filtered = sorted(merged)
             candidates = filtered
+        if allowed_materials is not None:
+            if filtered is None:
+                filtered = sorted(allowed_materials)
+            filtered = [material_id for material_id in filtered if material_id in allowed_materials]
+            candidates = [
+                material_id for material_id in candidates if material_id in allowed_materials
+            ]
         materials: list[dict[str, Any]] = []
         if candidates:
             cards = {
@@ -420,7 +538,7 @@ class ContextResolver:
             }
             for material_id in candidates:
                 material = rows.get(material_id)
-                if material is None:
+                if material is None or material.course_id != spec.course_id:
                     continue
                 card = cards.get(material_id)
                 materials.append(
@@ -454,7 +572,9 @@ class ContextResolver:
             if isinstance(provenance, dict) and provenance.get("kind") in RETRIEVAL_EXCLUDED_KINDS
         }
 
-    def _resolve_notes(self, spec: ContextSpec) -> list[dict[str, Any]]:
+    def _resolve_notes(
+        self, spec: ContextSpec, allowed_node_ids: set[str] | None = None
+    ) -> list[dict[str, Any]]:
         if not spec.note_ids:
             return []
         notes = {
@@ -465,6 +585,10 @@ class ContextResolver:
             note = notes.get(note_id)
             if note is None or note.course_id != spec.course_id:
                 raise ContextError(f"note {note_id} is not in this course")
+            if allowed_node_ids is not None and (
+                note.node_id is None or note.node_id not in allowed_node_ids
+            ):
+                raise ContextError(f"note {note_id} is outside allowed nodes")
         result: list[dict[str, Any]] = []
         for note_id in spec.note_ids:
             note = notes[note_id]
@@ -487,7 +611,9 @@ class ContextResolver:
             result.append({"id": note.id, "title": note.title, "text": text})
         return result
 
-    def _resolve_concepts(self, spec: ContextSpec) -> list[dict[str, Any]]:
+    def _resolve_concepts(
+        self, spec: ContextSpec, allowed_node_ids: set[str] | None = None
+    ) -> list[dict[str, Any]]:
         if not spec.concept_ids:
             return []
         concepts = {
@@ -500,6 +626,17 @@ class ContextResolver:
             concept = concepts.get(concept_id)
             if concept is None or concept.course_id != spec.course_id:
                 raise ContextError(f"concept {concept_id} is not in this course")
+            if allowed_node_ids is not None:
+                linked = self._session.scalars(
+                    select(NodeConcept.id)
+                    .where(
+                        NodeConcept.concept_id == concept_id,
+                        NodeConcept.node_id.in_(list(allowed_node_ids)),
+                    )
+                    .limit(1)
+                ).first()
+                if linked is None:
+                    raise ContextError(f"concept {concept_id} is outside allowed nodes")
         return [
             {
                 "id": concept.id,
@@ -509,7 +646,9 @@ class ContextResolver:
             for concept in (concepts[concept_id] for concept_id in spec.concept_ids)
         ]
 
-    def _scope_nodes(self, node: TreeNode) -> list[dict[str, Any]]:
+    def _scope_nodes(
+        self, node: TreeNode, allowed_node_ids: set[str] | None = None
+    ) -> list[dict[str, Any]]:
         nodes: list[dict[str, Any]] = []
         parent = self._session.get(TreeNode, node.parent_id) if node.parent_id is not None else None
         if parent is not None:
@@ -563,6 +702,8 @@ class ContextResolver:
                     "relation": "child",
                 }
             )
+        if allowed_node_ids is not None:
+            nodes = [entry for entry in nodes if str(entry["id"]) in allowed_node_ids]
         return nodes[:NODES_CAP]
 
     def _diversified_query(self, spec: ContextSpec, node: TreeNode) -> str:
@@ -593,12 +734,17 @@ class ContextResolver:
         owner = active_profile_id()
         if owner is not None and str(course.profile_id) != str(owner):
             raise ContextError("course not found")
+        allowed_node_ids = self._allowed_subtree_ids(spec)
+        if allowed_node_ids is not None and spec.scope == ContextScope.course:
+            raise ContextError("course scope is not allowed for node-limited bindings")
         node = self._node(spec)
-        material_ids, materials = self._resolve_material_ids(spec, node)
-        notes = self._resolve_notes(spec)
-        concepts = self._resolve_concepts(spec)
-        hints = self._hints(spec, node)
-        nodes = self._scope_nodes(node)
+        if allowed_node_ids is not None and node.id not in allowed_node_ids:
+            raise ContextError("node not allowed")
+        material_ids, materials = self._resolve_material_ids(spec, node, allowed_node_ids)
+        notes = self._resolve_notes(spec, allowed_node_ids)
+        concepts = self._resolve_concepts(spec, allowed_node_ids)
+        hints = self._hints(spec, node, allowed_node_ids)
+        nodes = self._scope_nodes(node, allowed_node_ids)
         chunks: list[dict[str, Any]] = []
         if spec.max_chunks > 0 and (material_ids is None or material_ids):
             chunks = retrieve_chunks_hybrid(
@@ -627,7 +773,7 @@ class ContextResolver:
         return ContextBundle(
             spec,
             node=None if node.is_root else node,
-            breadcrumb=self._breadcrumb(node),
+            breadcrumb=self._breadcrumb(node, allowed_node_ids),
             material_ids=material_ids,
             materials=materials,
             chunks=chunks,

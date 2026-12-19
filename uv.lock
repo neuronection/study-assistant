@@ -1935,7 +1935,7 @@ wheels = [
 [[package]]
 name = "neuronection-auth-kit"
 version = "0.9.0"
-source = { git = "https://github.com/neuronection/auth-kit?rev=aa2922c01322891cd99e80be6952b62796a41ce4#aa2922c01322891cd99e80be6952b62796a41ce4" }
+source = { git = "https://github.com/neuronection/auth-kit?rev=484f7855114bd3f879761e17fe2ba2c312756c11#484f7855114bd3f879761e17fe2ba2c312756c11" }
 dependencies = [
     { name = "bcrypt" },
     { name = "cryptography" },
@@ -3370,7 +3370,7 @@ requires-dist = [
     { name = "mammoth", specifier = ">=1.12.1" },
     { name = "mcp", specifier = ">=1.7" },
     { name = "mutagen", specifier = ">=1.48.1" },
-    { name = "neuronection-auth-kit", git = "https://github.com/neuronection/auth-kit?rev=aa2922c01322891cd99e80be6952b62796a41ce4" },
+    { name = "neuronection-auth-kit", git = "https://github.com/neuronection/auth-kit?rev=484f7855114bd3f879761e17fe2ba2c312756c11" },
     { name = "numpy", specifier = ">=2.5.4" },
     { name = "opencv-python-headless", specifier = ">=5.0.0.93" },
     { name = "pillow", specifier = ">=11" },

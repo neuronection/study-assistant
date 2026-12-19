@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
 from conftest import AnonymousTestClient, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -34,6 +35,7 @@ CANONICAL = {
     "ai.tasks": "/api/v1/ai/tasks",
     "tools.catalog": "/api/v1/tools/catalog",
     "tools.connectors": "/api/v1/tools/connectors",
+    "tools.mcp-server": "/api/v1/mcp-server",
     "tools.web-search": "/api/v1/tools/web-search",
     "tools.skills": "/api/v1/tools/skills",
 }
@@ -49,6 +51,7 @@ ALIASES = {
     "/api/v1/tasks": "/api/v1/ai/tasks",
     "/api/v1/search-providers": "/api/v1/tools/web-search",
     "/api/v1/mcp": "/api/v1/tools/connectors",
+    "/api/v1/ai/mcp": "/api/v1/mcp-server/descriptor",
     "/api/v1/ai/tools": "/api/v1/tools/catalog",
     "/api/v1/skills": "/api/v1/tools/skills",
 }
@@ -65,6 +68,7 @@ COMMON_PREFIXES = {
     "ai.tasks": ("/api/v1/ai/tasks", "/api/v1/tasks"),
     "tools.catalog": ("/api/v1/tools/catalog", "/api/v1/ai/tools"),
     "tools.connectors": ("/api/v1/tools/connectors", "/api/v1/mcp"),
+    "tools.mcp-server": ("/api/v1/mcp-server",),
     "tools.web-search": ("/api/v1/tools/web-search", "/api/v1/search-providers"),
     "tools.skills": ("/api/v1/tools/skills", "/api/v1/skills"),
 }
@@ -76,6 +80,7 @@ RATE_BUCKET_PAIRS = (
     ("/api/v1/search-providers", "/api/v1/tools/web-search", "AI"),
     ("/api/v1/ai/tools", "/api/v1/tools/catalog", "AI"),
     ("/api/v1/mcp/servers", "/api/v1/tools/connectors/servers", "DEFAULT"),
+    ("/api/v1/ai/mcp", "/api/v1/mcp-server/descriptor", "DEFAULT"),
     ("/api/v1/skills", "/api/v1/tools/skills", "DEFAULT"),
     ("/api/v1/persona-defaults", "/api/v1/personas/default", "DEFAULT"),
     ("/api/v1/admin/persona-defaults", "/api/v1/admin/personas/default", "DEFAULT"),
@@ -115,8 +120,15 @@ def test_contract_declares_study_resources_and_aliases() -> None:
     for resource_id, path in CANONICAL.items():
         assert resources[resource_id]["user"]["canonical"] == path.removeprefix("/api/v1")
         row = adoption[resource_id]
-        assert row["status"] == "aligned"
-        assert row["conformance"] == "tests/test_api_surface.py"
+        if resource_id == "tools.mcp-server":
+            # Plan 258 T3.5 aligned after T3.1/T3.2 conformance.
+            assert row["status"] == "aligned"
+            assert "owner" not in row
+            assert row["conformance"] == "backend/tests/test_mcp_bindings.py"
+            assert row["variants"] == ["user"]
+        else:
+            assert row["status"] == "aligned"
+            assert row["conformance"] == "tests/test_api_surface.py"
     assert resources["tools.personas"]["admin"]["/admin/personas"]["target_scope"] == "tenant"
     declared_aliases = {
         alias["path"]: alias
@@ -126,6 +138,7 @@ def test_contract_declares_study_resources_and_aliases() -> None:
         + resources["ai.tasks"]["user"]["aliases"]
         + resources["tools.catalog"]["user"]["aliases"]
         + resources["tools.connectors"]["user"]["aliases"]
+        + resources["tools.mcp-server"]["user"]["aliases"]
         + resources["tools.web-search"]["user"]["aliases"]
         + resources["tools.skills"]["user"]["aliases"]
         if alias["product"] == PRODUCT
@@ -201,12 +214,95 @@ def test_extracted_artifact_matches_the_live_common_routes(client: TestClient) -
         for method in methods
         if method != "parameters" and _common(path) is not None
     }
-    extracted = json.loads(EXTRACTED.read_text(encoding="utf-8"))["routes"]
-    common = [row for row in extracted if row.get("common_resource")]
+    extracted = json.loads(EXTRACTED.read_text(encoding="utf-8"))
+    assert extracted["schema"] == 2
+    assert extracted["product"] == PRODUCT
+    common = [row for row in extracted["routes"] if row.get("common_resource")]
     assert {row["common_resource"] for row in common} == set(CANONICAL)
     assert {(row["method"].upper(), row["path"]) for row in common} == live
     for row in common:
         assert row["name"]
+
+
+def test_schema2_route_classes_exemptions_refresh_and_fixture_shapes(
+    client: TestClient,
+) -> None:
+    from nx_auth.route_classes import RouteClassError, build_classifier
+
+    from app.auth.route_rules import study_route_rules
+
+    extracted = json.loads(EXTRACTED.read_text(encoding="utf-8"))
+    assert extracted["schema"] == 2
+    assert extracted["product"] == PRODUCT
+    rows = extracted["routes"]
+    by_key = {(row["method"], row["path"]): row for row in rows}
+    expected_classes = {
+        ("GET", "/api/v1/instance/config"): ("public", None),
+        ("GET", "/api/v1/instance/update-check"): ("session", None),
+        ("GET", "/api/docs"): ("public", None),
+        ("POST", "/api/v1/shell/rendered"): ("public", None),
+        ("POST", "/api/v1/shell/exchange"): ("bootstrap", "exchange"),
+        ("POST", "/api/v1/me/mcp-clients/exchange"): ("bootstrap", "exchange"),
+        ("POST", "/api/v1/auth/refresh"): ("bootstrap", "refresh"),
+        ("GET", "/api/v1/mcp-server/descriptor"): ("session", None),
+        ("GET", "/api/v1/ai/mcp"): ("session", None),
+        ("GET", "/api/v1/me/mcp-clients"): ("management", None),
+        ("GET", "/api/v1/me/mcp-clients/audit"): ("management", None),
+        ("GET", "/"): ("public", None),
+    }
+    for key, (route_class, kind) in expected_classes.items():
+        row = by_key[key]
+        assert row["route_class"] == route_class, key
+        assert row.get("bootstrap_kind") == kind, key
+        assert "source" in row and row["source"] in {"router", "mount"}
+    assert by_key[("GET", "/api/v1/ai/mcp")]["deprecated"] is True
+    assert by_key[("GET", "/api/v1/ai/mcp")]["deprecation_id"] == "route-study-ai-mcp"
+    assert by_key[("GET", "/")]["source"] == "router"
+    assert by_key[("GET", "/api/v1/blobs/{sha256}")]["shell_exempt"] is True
+    assert by_key[("GET", "/api/v1/blobs/{sha256}")]["route_class"] == "session"
+    media = next(
+        row
+        for row in rows
+        if row["path"].startswith("/api/v1/personas/media/") and row["method"] == "GET"
+    )
+    assert media["route_class"] == "session" and media["shell_exempt"] is True
+    upload = by_key[("POST", "/api/v1/personas/media")]
+    assert upload["route_class"] == "session" and not upload.get("shell_exempt")
+
+    classifier = build_classifier(study_route_rules(spa_build=False))
+    for row in rows:
+        method = row.get("method") or "GET"
+        classification = classifier.classify("*" if method == "*" else method, row["path"])
+        assert classification.route_class == row["route_class"]
+        expected_source = "mount" if classification.source == "mount" else "router"
+        assert row["source"] == expected_source
+        if classification.shell_exempt:
+            assert row.get("shell_exempt") is True
+
+    # Fixture shapes: Study SPA-build mount "/" is public static/documents,
+    # while no-build emits exact GET "/" public; the /api catch-all is session.
+    spa_build = build_classifier(study_route_rules(spa_build=True))
+    root_build = spa_build.classify("GET", "/")
+    assert root_build.route_class == "public"
+    assert root_build.source == "mount"
+    assert root_build.static is True
+    assert spa_build.classify("GET", "/api/v1/study/courses").route_class == "session"
+    root_no_build = classifier.classify("GET", "/")
+    assert root_no_build.route_class == "public"
+    assert root_no_build.source == "router"
+    with pytest.raises(RouteClassError) as refresh_error:
+        classifier.classify("GET", "/api/v1/auth/refresh")
+    assert refresh_error.value.code == "invalid_bootstrap_kind"
+
+
+def test_ai_mcp_descriptor_alias_parity_and_headers(client: TestClient) -> None:
+    canonical = client.get("/api/v1/mcp-server/descriptor")
+    alias = client.get("/api/v1/ai/mcp")
+    assert canonical.status_code == alias.status_code == 200
+    assert canonical.json() == alias.json()
+    assert "Deprecation" not in canonical.headers
+    _assert_alias_headers(alias)
+    assert 'rel="successor-version"' in alias.headers["Link"]
 
 
 def test_old_and_canonical_paths_share_a_rate_bucket() -> None:

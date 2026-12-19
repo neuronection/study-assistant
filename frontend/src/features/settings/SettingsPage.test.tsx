@@ -38,6 +38,21 @@ const assignTaskDefault = vi.fn()
 const deleteProvider = vi.fn()
 const listMySessions = vi.fn().mockResolvedValue([])
 const listAdminUsers = vi.fn().mockResolvedValue([])
+const listMcpClients = vi.fn().mockResolvedValue([])
+const getMcpServerDescriptor = vi.fn().mockResolvedValue({
+  name: 'study-assistant',
+  version: '0.18.0',
+  command: 'python -m studyassistant mcp',
+  transport: 'stdio',
+  instructions: 'Local read-only study access.',
+  remote_enabled: false,
+  local_only: true,
+  descriptor_path: '/api/v1/mcp-server/descriptor',
+  pairing_path: '/api/v1/me/mcp-clients/pair',
+  exchange_path: '/api/v1/me/mcp-clients/exchange',
+  tools: [],
+})
+const listMcpClientAudit = vi.fn().mockResolvedValue([])
 const getCurrentUser = vi.fn().mockReturnValue({
   id: 'u-admin',
   email: 'ada@example.com',
@@ -57,6 +72,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...actual,
     listMySessions: () => listMySessions(),
     listAdminUsers: () => listAdminUsers(),
+    listMcpClients: () => listMcpClients(),
+    getMcpServerDescriptor: () => getMcpServerDescriptor(),
+    listMcpClientAudit: (...args: unknown[]) => listMcpClientAudit(...args),
     listProviders: () => listProviders(),
     listPresets: () => listPresets(),
     listModels: () => listModels(),
@@ -568,7 +586,7 @@ describe('SettingsPage', () => {
 
   test('the tools connectors section deep-links via ?section=', async () => {
     await renderSettings('/settings?tab=tools&section=connectors')
-    expect((await screen.findAllByText(/mcp resource server/i)).length).toBeGreaterThan(0)
+    expect(await screen.findByTestId('mcp-connected-clients-pointer')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Integrations' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -586,7 +604,7 @@ describe('SettingsPage', () => {
 
   test('older ?tab=ai&section=mcp deep link lands on tools → Integrations', async () => {
     await renderSettings('/settings?tab=ai&section=mcp')
-    expect((await screen.findAllByText(/mcp resource server/i)).length).toBeGreaterThan(0)
+    expect(await screen.findByTestId('mcp-connected-clients-pointer')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Integrations' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -976,5 +994,18 @@ describe('SettingsPage', () => {
     expect(screen.queryAllByText('User management')).toHaveLength(0)
     // deep-linking `?tab=users` falls back to the general tab
     expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
+  })
+
+  test('Connected clients lives under tools and renders one section without the connectors config', async () => {
+    listMcpClients.mockResolvedValue([])
+    listMcpClientAudit.mockResolvedValue([])
+    await renderSettings('/settings?tab=tools&section=mcp-server')
+    expect(await screen.findByTestId('connected-clients-section')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Connected clients' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(await screen.findByText('No connected clients')).toBeInTheDocument()
+    expect(screen.queryByTestId('mcp-connectors-card')).not.toBeInTheDocument()
   })
 })

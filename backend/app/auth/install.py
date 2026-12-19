@@ -40,8 +40,20 @@ from nx_auth.instance import IdentityMode, initialize_instance
 from nx_auth.shell import generate_shell_secret
 
 from ..core.config import Settings
+from ..local import browser_entrypoint_enabled, ensure_browser_profile_loginable
+from .route_rules import study_route_rules
 
 logger = logging.getLogger(__name__)
+
+
+def _machine_verifier(application: FastAPI, session_factory: Any) -> Any:
+    """Fail-closed auth-kit machine-route seam for local binding tokens."""
+    from ..services.mcp.bindings import make_machine_verifier
+
+    def ready() -> bool:
+        return bool(getattr(application.state, "mcp_store_ready", False))
+
+    return make_machine_verifier(session_factory, readiness=ready)
 
 
 def _settings_knob(settings: Settings, name: str) -> object | None:
@@ -55,7 +67,13 @@ def _settings_knob(settings: Settings, name: str) -> object | None:
     return getattr(settings, name.removeprefix("SA_").lower(), None)
 
 
-def install_identity(application: FastAPI, settings: Settings, session_factory: Any) -> None:
+def install_identity(
+    application: FastAPI,
+    settings: Settings,
+    session_factory: Any,
+    *,
+    spa_build: bool = False,
+) -> None:
     """Mount the family auth-kit (identity-auth §4/§5/§8/§10/§11)."""
     from .stores import (
         StudyAuditSink,
@@ -75,19 +93,29 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
     # §4 init-only rules (ADR-0028): one family implementation — §4.4
     # open-on-server coercion, unknown values fail closed, post-init env
     # flips ignored loudly, demo_mode written explicitly.
+    browser_entrypoint = (
+        browser_entrypoint_enabled() and settings.identity_mode is IdentityMode.DESKTOP
+    )
+    auth_mode_env = settings.auth_mode
+    if browser_entrypoint and not auth_mode_env:
+        # Browser/dev entrypoints have no pywebview bridge: a fresh desktop
+        # profile must initialize loginable rather than password-less open.
+        auth_mode_env = "authenticated"
     effective_auth_mode = initialize_instance(
         instance_store,
         identity_mode=settings.identity_mode,
-        auth_mode_env=settings.auth_mode,
+        auth_mode_env=auth_mode_env,
         demo_mode_env=settings.demo_mode,
         product="SA",
     )
+    if browser_entrypoint:
+        ensure_browser_profile_loginable(effective_auth_mode)
 
-    # §11 gate arms only when a shell actually attaches: shell.py sets
-    # SA_SHELL=1 before create_app. Shell-less desktop dev (run-dev.sh:
-    # uvicorn + vite, ADR-0023) has no shell to hold the secret or carry
-    # it as `?shell=` — arming the gate there would 403 every auth
-    # request from the dev SPA ("invalid shell token").
+    # §11/§4.6 cookie shell gate arms only when a shell actually attaches:
+    # shell.py sets SA_SHELL=1 before create_app. Shell-less desktop dev
+    # (run-dev.sh: uvicorn + vite, ADR-0023) has no shell to arm the
+    # boot-bound shell/marker cookies — arming the gate there would 403
+    # every request from the dev SPA ("invalid shell session").
     shell_attached = (
         settings.identity_mode is IdentityMode.DESKTOP and os.environ.get("SA_SHELL") == "1"
     )
@@ -97,7 +125,7 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         # bind here exposes an owner-level API to the network.
         logger.warning(
             "desktop identity WITHOUT an attached shell (SA_SHELL unset) — "
-            "the X-Shell-Token gate is DISARMED (§11 / ADR-0023); bind the "
+            "the cookie shell gate is DISARMED (§11 / ADR-0023); bind the "
             "server to loopback only"
         )
         if effective_auth_mode != "open":
@@ -140,10 +168,16 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         # 0.3.2) — see the module docstring for the routing note.
         **knob_overrides("SA", _knob),
     )
+    resolved_public_origin = (settings.public_url or settings.app_url or "").strip() or None
     auth_config = replace(
         auth_config,
-        # Public instance facts (S8 demo badge) must be readable pre-login.
-        auth_exempt_prefixes=(*auth_config.auth_exempt_prefixes, "/api/v1/instance"),
+        # Plan 258: only exact /instance/config is public; update-check is a
+        # session route. Route-class rules are the sole exemption authority;
+        # the prefix exemption list stays empty so no sibling prefix (e.g.
+        # /instance/config-extra) can inherit an exemption in any fallback.
+        auth_exempt_prefixes=(),
+        route_rules=study_route_rules(spa_build=spa_build),
+        public_origin=resolved_public_origin,
     )
 
     def _reclaim_erased_persona_media(asset_ids: set[str], blob_shas: set[str]) -> None:
@@ -188,17 +222,10 @@ def install_identity(application: FastAPI, settings: Settings, session_factory: 
         step_up_mode="mechanism",
         step_up_store=StudyStepUpStore(session_factory),
         shell_secret=shell_secret,
-        # Navigation-served content (PDF iframes, <img>) cannot carry
-        # X-Shell-Token — the blobs route skips the shell gate but stays
-        # session-authenticated + owner-scoped (ADR-0024). Persona media GET
-        # subresources are exempt only under the trailing slash, so the
-        # upload POST stays behind the shell token. Health is a public liveness
-        # probe (Docker HEALTHCHECK, release smoke): it exposes only
-        # status/version, never owner data.
-        shell_exempt_prefixes=(
-            "/api/v1/blobs",
-            "/api/v1/health",
-            "/api/v1/personas/media/",
-        ),
+        # Navigation-served content (PDF iframes, <img>) is governed by the
+        # route-class shell_exempt declarations (safe GET/HEAD only via the
+        # Study shell-safe-method guard); no duplicate raw prefix list.
+        shell_exempt_prefixes=(),
+        machine_verifier=_machine_verifier(application, session_factory),
         owner_email="owner@local",
     )

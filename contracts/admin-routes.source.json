@@ -2645,6 +2645,21 @@
       "resource": "tools.personas",
       "scope": "user",
       "variant": "user"
+    },
+    {
+      "class": "session",
+      "common_resource": "tools.mcp-server",
+      "manual_review": {
+        "baseline_count": 1,
+        "expiry": "2027-02-01",
+        "owner": "study",
+        "reason": "tools.mcp-server is a settings-map user-only surface; the study admin-surface has no matching product config (admin n/a), so the row stays owned debt",
+        "target_phase": "4"
+      },
+      "method": "GET",
+      "name": "get_descriptor_api_v1_mcp_server_descriptor_get",
+      "path": "/api/v1/mcp-server/descriptor",
+      "variant": "user"
     }
   ],
   "schema": 1

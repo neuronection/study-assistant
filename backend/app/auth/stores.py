@@ -13,7 +13,7 @@ import threading
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from nx_auth.audit import AuditEvent, AuditSink, bounded_details
 from nx_auth.lockout import ensure_aware
@@ -26,6 +26,7 @@ from nx_auth.protocols import (
 )
 from nx_auth.stepup import StepUpAction
 from sqlalchemy import func, or_, select, text, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -519,6 +520,38 @@ class StudySessionStore:
                 # throttle needed because refreshes are infrequent.
                 row.last_seen_at = datetime.now(UTC)
                 session.commit()
+
+    def rotate_if_current(
+        self,
+        family_id: str,
+        *,
+        expected_refresh_jti_hash: str,
+        new_refresh_jti_hash: str,
+        expires_at: datetime,
+    ) -> bool:
+        """Compare-and-swap rotation (`AtomicRotateStore`): one conditional
+        UPDATE wins only while the stored hash still equals the presented
+        token and the family is not revoked, so concurrent refreshes with
+        the same token cannot both rotate."""
+        with self._factory() as session:
+            result = cast(
+                CursorResult[Any],
+                session.execute(
+                    update(AuthSessionRow)
+                    .where(
+                        AuthSessionRow.id == family_id,
+                        AuthSessionRow.revoked_at.is_(None),
+                        AuthSessionRow.refresh_jti_hash == expected_refresh_jti_hash,
+                    )
+                    .values(
+                        refresh_jti_hash=new_refresh_jti_hash,
+                        expires_at=expires_at,
+                        last_seen_at=datetime.now(UTC),
+                    )
+                ),
+            )
+            session.commit()
+            return result.rowcount == 1
 
     def touch(
         self,

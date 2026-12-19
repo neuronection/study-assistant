@@ -1,2937 +1,4307 @@
 {
+  "generated_by": "scripts/extract-api-routes.py",
   "product": "study-assistant",
   "routes": [
     {
       "method": "GET",
       "name": "root__get",
-      "path": "/"
+      "path": "/",
+      "route_class": "public",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "api_docs",
+      "path": "/api/docs",
+      "route_class": "public",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "clear_activation_api_v1_activation_delete",
-      "path": "/api/v1/activation"
+      "path": "/api/v1/activation",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "record_activation_api_v1_activation_events_post",
-      "path": "/api/v1/activation/events"
+      "path": "/api/v1/activation/events",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "export_activation_api_v1_activation_export_get",
-      "path": "/api/v1/activation/export"
+      "path": "/api/v1/activation/export",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "activation_summary_api_v1_activation_summary_get",
-      "path": "/api/v1/activation/summary"
+      "path": "/api/v1/activation/summary",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "update_instance_api_v1_admin_instance_patch",
-      "path": "/api/v1/admin/instance"
+      "path": "/api/v1/admin/instance",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
+      "deprecated": true,
+      "deprecation_id": "route-study-admin-persona-defaults",
       "method": "GET",
       "name": "admin_get_default_api_v1_admin_persona_defaults_get",
-      "path": "/api/v1/admin/persona-defaults"
+      "path": "/api/v1/admin/persona-defaults",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
+      "deprecated": true,
+      "deprecation_id": "route-study-admin-persona-defaults",
       "method": "PUT",
       "name": "admin_set_default_api_v1_admin_persona_defaults_put",
-      "path": "/api/v1/admin/persona-defaults"
+      "path": "/api/v1/admin/persona-defaults",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
+      "deprecated": true,
+      "deprecation_id": "route-study-admin-persona-defaults",
       "method": "PUT",
       "name": "admin_lock_default_api_v1_admin_persona_defaults_lock_put",
-      "path": "/api/v1/admin/persona-defaults/lock"
+      "path": "/api/v1/admin/persona-defaults/lock",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "admin_list_personas_api_v1_admin_personas_get",
-      "path": "/api/v1/admin/personas"
+      "path": "/api/v1/admin/personas",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "admin_create_persona_api_v1_admin_personas_post",
-      "path": "/api/v1/admin/personas"
+      "path": "/api/v1/admin/personas",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "admin_get_default_api_v1_admin_personas_default_get",
-      "path": "/api/v1/admin/personas/default"
+      "path": "/api/v1/admin/personas/default",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "PUT",
       "name": "admin_set_default_api_v1_admin_personas_default_put",
-      "path": "/api/v1/admin/personas/default"
+      "path": "/api/v1/admin/personas/default",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "PUT",
       "name": "admin_lock_default_api_v1_admin_personas_default_lock_put",
-      "path": "/api/v1/admin/personas/default/lock"
+      "path": "/api/v1/admin/personas/default/lock",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "admin_localize_persona_api_v1_admin_personas_localize_post",
-      "path": "/api/v1/admin/personas/localize"
+      "path": "/api/v1/admin/personas/localize",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "DELETE",
       "name": "admin_delete_persona_api_v1_admin_personas__persona_id__delete",
-      "path": "/api/v1/admin/personas/{persona_id}"
+      "path": "/api/v1/admin/personas/{persona_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "admin_get_persona_api_v1_admin_personas__persona_id__get",
-      "path": "/api/v1/admin/personas/{persona_id}"
+      "path": "/api/v1/admin/personas/{persona_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "PATCH",
       "name": "admin_patch_persona_api_v1_admin_personas__persona_id__patch",
-      "path": "/api/v1/admin/personas/{persona_id}"
+      "path": "/api/v1/admin/personas/{persona_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "admin_archive_persona_api_v1_admin_personas__persona_id__archive_post",
-      "path": "/api/v1/admin/personas/{persona_id}/archive"
+      "path": "/api/v1/admin/personas/{persona_id}/archive",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "DELETE",
       "name": "admin_delete_draft_api_v1_admin_personas__persona_id__draft_delete",
-      "path": "/api/v1/admin/personas/{persona_id}/draft"
+      "path": "/api/v1/admin/personas/{persona_id}/draft",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "admin_move_persona_to_draft_api_v1_admin_personas__persona_id__draft_post",
-      "path": "/api/v1/admin/personas/{persona_id}/draft"
+      "path": "/api/v1/admin/personas/{persona_id}/draft",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "admin_discard_draft_api_v1_admin_personas__persona_id__draft_discard_post",
-      "path": "/api/v1/admin/personas/{persona_id}/draft/discard"
+      "path": "/api/v1/admin/personas/{persona_id}/draft/discard",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "admin_duplicate_persona_api_v1_admin_personas__persona_id__duplicate_post",
-      "path": "/api/v1/admin/personas/{persona_id}/duplicate"
+      "path": "/api/v1/admin/personas/{persona_id}/duplicate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "admin_get_locales_api_v1_admin_personas__persona_id__locales_get",
-      "path": "/api/v1/admin/personas/{persona_id}/locales"
+      "path": "/api/v1/admin/personas/{persona_id}/locales",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "PUT",
       "name": "admin_put_locales_api_v1_admin_personas__persona_id__locales_put",
-      "path": "/api/v1/admin/personas/{persona_id}/locales"
+      "path": "/api/v1/admin/personas/{persona_id}/locales",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "admin_review_locale_api_v1_admin_personas__persona_id__locales__locale__review_post",
-      "path": "/api/v1/admin/personas/{persona_id}/locales/{locale}/review"
+      "path": "/api/v1/admin/personas/{persona_id}/locales/{locale}/review",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "admin_preview_persona_api_v1_admin_personas__persona_id__preview_post",
-      "path": "/api/v1/admin/personas/{persona_id}/preview"
+      "path": "/api/v1/admin/personas/{persona_id}/preview",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "admin_publish_persona_api_v1_admin_personas__persona_id__publish_post",
-      "path": "/api/v1/admin/personas/{persona_id}/publish"
+      "path": "/api/v1/admin/personas/{persona_id}/publish",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "admin_versions_api_v1_admin_personas__persona_id__versions_get",
-      "path": "/api/v1/admin/personas/{persona_id}/versions"
+      "path": "/api/v1/admin/personas/{persona_id}/versions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "admin_version_diff_api_v1_admin_personas__persona_id__versions__version__diff_get",
-      "path": "/api/v1/admin/personas/{persona_id}/versions/{version}/diff"
+      "path": "/api/v1/admin/personas/{persona_id}/versions/{version}/diff",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "admin_restore_version_api_v1_admin_personas__persona_id__versions__version__restore_post",
-      "path": "/api/v1/admin/personas/{persona_id}/versions/{version}/restore"
+      "path": "/api/v1/admin/personas/{persona_id}/versions/{version}/restore",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_coverage_api_v1_admin_retrieval_coverage_get",
-      "path": "/api/v1/admin/retrieval/coverage"
+      "path": "/api/v1/admin/retrieval/coverage",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "post_cutover_api_v1_admin_retrieval_cutover_post",
-      "path": "/api/v1/admin/retrieval/cutover"
+      "path": "/api/v1/admin/retrieval/cutover",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "post_maintenance_api_v1_admin_retrieval_maintenance_post",
-      "path": "/api/v1/admin/retrieval/maintenance"
+      "path": "/api/v1/admin/retrieval/maintenance",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_overview_api_v1_admin_retrieval_overview_get",
-      "path": "/api/v1/admin/retrieval/overview"
+      "path": "/api/v1/admin/retrieval/overview",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_quality_api_v1_admin_retrieval_quality_get",
-      "path": "/api/v1/admin/retrieval/quality"
+      "path": "/api/v1/admin/retrieval/quality",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "post_quality_compare_api_v1_admin_retrieval_quality_compare_post",
-      "path": "/api/v1/admin/retrieval/quality/compare"
+      "path": "/api/v1/admin/retrieval/quality/compare",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_query_health_api_v1_admin_retrieval_query_health_get",
-      "path": "/api/v1/admin/retrieval/query-health"
+      "path": "/api/v1/admin/retrieval/query-health",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "post_reindex_api_v1_admin_retrieval_reindex_post",
-      "path": "/api/v1/admin/retrieval/reindex"
+      "path": "/api/v1/admin/retrieval/reindex",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_runs_api_v1_admin_retrieval_runs_get",
-      "path": "/api/v1/admin/retrieval/runs"
+      "path": "/api/v1/admin/retrieval/runs",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "post_cancel_run_api_v1_admin_retrieval_runs__run_id__cancel_post",
-      "path": "/api/v1/admin/retrieval/runs/{run_id}/cancel"
+      "path": "/api/v1/admin/retrieval/runs/{run_id}/cancel",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "post_retry_run_api_v1_admin_retrieval_runs__run_id__retry_post",
-      "path": "/api/v1/admin/retrieval/runs/{run_id}/retry"
+      "path": "/api/v1/admin/retrieval/runs/{run_id}/retry",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_spaces_api_v1_admin_retrieval_spaces_get",
-      "path": "/api/v1/admin/retrieval/spaces"
+      "path": "/api/v1/admin/retrieval/spaces",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "post_build_space_api_v1_admin_retrieval_spaces_post",
-      "path": "/api/v1/admin/retrieval/spaces"
+      "path": "/api/v1/admin/retrieval/spaces",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "post_activate_space_api_v1_admin_retrieval_spaces__space_id__activate_post",
-      "path": "/api/v1/admin/retrieval/spaces/{space_id}/activate"
+      "path": "/api/v1/admin/retrieval/spaces/{space_id}/activate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "post_drop_space_api_v1_admin_retrieval_spaces__space_id__drop_post",
-      "path": "/api/v1/admin/retrieval/spaces/{space_id}/drop"
+      "path": "/api/v1/admin/retrieval/spaces/{space_id}/drop",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "post_retire_space_api_v1_admin_retrieval_spaces__space_id__retire_post",
-      "path": "/api/v1/admin/retrieval/spaces/{space_id}/retire"
+      "path": "/api/v1/admin/retrieval/spaces/{space_id}/retire",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_usage_api_v1_admin_retrieval_usage_get",
-      "path": "/api/v1/admin/retrieval/usage"
+      "path": "/api/v1/admin/retrieval/usage",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_storage_status_api_v1_admin_storage_status_get",
-      "path": "/api/v1/admin/storage/status"
+      "path": "/api/v1/admin/storage/status",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_users_api_v1_admin_users_get",
-      "path": "/api/v1/admin/users"
+      "path": "/api/v1/admin/users",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "update_user_api_v1_admin_users__user_id__patch",
-      "path": "/api/v1/admin/users/{user_id}"
+      "path": "/api/v1/admin/users/{user_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "force_logout_user_api_v1_admin_users__user_id__force_logout_post",
-      "path": "/api/v1/admin/users/{user_id}/force-logout"
+      "path": "/api/v1/admin/users/{user_id}/force-logout",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "reset_user_password_api_v1_admin_users__user_id__reset_password_post",
-      "path": "/api/v1/admin/users/{user_id}/reset-password"
+      "path": "/api/v1/admin/users/{user_id}/reset-password",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "preview_context_api_v1_ai_context_preview_post",
-      "path": "/api/v1/ai/context/preview"
+      "path": "/api/v1/ai/context/preview",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "editor_transform_job_api_v1_ai_editor_jobs__job_id__get",
-      "path": "/api/v1/ai/editor/jobs/{job_id}"
+      "path": "/api/v1/ai/editor/jobs/{job_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "editor_transform_cancel_api_v1_ai_editor_jobs__job_id__cancel_post",
-      "path": "/api/v1/ai/editor/jobs/{job_id}/cancel"
+      "path": "/api/v1/ai/editor/jobs/{job_id}/cancel",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "editor_transform_api_v1_ai_editor_transform_post",
-      "path": "/api/v1/ai/editor/transform"
+      "path": "/api/v1/ai/editor/transform",
+      "route_class": "session",
+      "source": "router"
     },
     {
+      "deprecated": true,
+      "deprecation_id": "route-study-ai-mcp",
       "method": "GET",
       "name": "mcp_info_api_v1_ai_mcp_get",
-      "path": "/api/v1/ai/mcp"
+      "path": "/api/v1/ai/mcp",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.models",
       "method": "GET",
       "name": "list_models_api_v1_ai_models_get",
-      "path": "/api/v1/ai/models"
+      "path": "/api/v1/ai/models",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.models",
       "method": "POST",
       "name": "create_model_api_v1_ai_models_post",
-      "path": "/api/v1/ai/models"
+      "path": "/api/v1/ai/models",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.models",
       "method": "DELETE",
       "name": "delete_model_api_v1_ai_models__model_id__delete",
-      "path": "/api/v1/ai/models/{model_id}"
+      "path": "/api/v1/ai/models/{model_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.models",
       "method": "PATCH",
       "name": "update_model_api_v1_ai_models__model_id__patch",
-      "path": "/api/v1/ai/models/{model_id}"
+      "path": "/api/v1/ai/models/{model_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_prices_api_v1_ai_prices_get",
-      "path": "/api/v1/ai/prices"
+      "path": "/api/v1/ai/prices",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "put_price_api_v1_ai_prices_put",
-      "path": "/api/v1/ai/prices"
+      "path": "/api/v1/ai/prices",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_price_api_v1_ai_prices__override_id__delete",
-      "path": "/api/v1/ai/prices/{override_id}"
+      "path": "/api/v1/ai/prices/{override_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "GET",
       "name": "list_providers_api_v1_ai_providers_get",
-      "path": "/api/v1/ai/providers"
+      "path": "/api/v1/ai/providers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "POST",
       "name": "create_provider_api_v1_ai_providers_post",
-      "path": "/api/v1/ai/providers"
+      "path": "/api/v1/ai/providers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "GET",
       "name": "detect_local_api_v1_ai_providers_detect_local_get",
-      "path": "/api/v1/ai/providers/detect-local"
+      "path": "/api/v1/ai/providers/detect-local",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "GET",
       "name": "provider_presets_api_v1_ai_providers_presets_get",
-      "path": "/api/v1/ai/providers/presets"
+      "path": "/api/v1/ai/providers/presets",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "POST",
       "name": "setup_preset_provider_api_v1_ai_providers__preset_key__setup_post",
-      "path": "/api/v1/ai/providers/{preset_key}/setup"
+      "path": "/api/v1/ai/providers/{preset_key}/setup",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "DELETE",
       "name": "delete_provider_api_v1_ai_providers__provider_id__delete",
-      "path": "/api/v1/ai/providers/{provider_id}"
+      "path": "/api/v1/ai/providers/{provider_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "PATCH",
       "name": "update_provider_api_v1_ai_providers__provider_id__patch",
-      "path": "/api/v1/ai/providers/{provider_id}"
+      "path": "/api/v1/ai/providers/{provider_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "POST",
       "name": "discover_models_api_v1_ai_providers__provider_id__models_post",
-      "path": "/api/v1/ai/providers/{provider_id}/models"
+      "path": "/api/v1/ai/providers/{provider_id}/models",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "GET",
       "name": "remote_models_api_v1_ai_providers__provider_id__remote_models_get",
-      "path": "/api/v1/ai/providers/{provider_id}/remote-models"
+      "path": "/api/v1/ai/providers/{provider_id}/remote-models",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "PUT",
       "name": "set_provider_default_api_v1_ai_providers__provider_id__set_default_put",
-      "path": "/api/v1/ai/providers/{provider_id}/set-default"
+      "path": "/api/v1/ai/providers/{provider_id}/set-default",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
       "method": "POST",
       "name": "test_provider_api_v1_ai_providers__provider_id__test_post",
-      "path": "/api/v1/ai/providers/{provider_id}/test"
+      "path": "/api/v1/ai/providers/{provider_id}/test",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "speak_text_api_v1_ai_speak_post",
-      "path": "/api/v1/ai/speak"
+      "path": "/api/v1/ai/speak",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.tasks",
       "method": "GET",
       "name": "list_tasks_api_v1_ai_tasks_get",
-      "path": "/api/v1/ai/tasks"
+      "path": "/api/v1/ai/tasks",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.tasks",
       "method": "GET",
       "name": "list_task_defaults_api_v1_ai_tasks_defaults_get",
-      "path": "/api/v1/ai/tasks/defaults"
+      "path": "/api/v1/ai/tasks/defaults",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.tasks",
       "method": "PUT",
       "name": "put_task_default_api_v1_ai_tasks_defaults__requires__put",
-      "path": "/api/v1/ai/tasks/defaults/{requires}"
+      "path": "/api/v1/ai/tasks/defaults/{requires}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.tasks",
       "method": "PUT",
       "name": "put_task_api_v1_ai_tasks__task__put",
-      "path": "/api/v1/ai/tasks/{task}"
+      "path": "/api/v1/ai/tasks/{task}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.tasks",
       "method": "PUT",
       "name": "put_task_budget_api_v1_ai_tasks__task__budget_put",
-      "path": "/api/v1/ai/tasks/{task}/budget"
+      "path": "/api/v1/ai/tasks/{task}/budget",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.catalog",
+      "deprecated": true,
+      "deprecation_id": "route-study-ai-tools",
       "method": "GET",
       "name": "list_tools_api_v1_ai_tools_get",
-      "path": "/api/v1/ai/tools"
+      "path": "/api/v1/ai/tools",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "transcribe_audio_api_v1_ai_transcribe_post",
-      "path": "/api/v1/ai/transcribe"
+      "path": "/api/v1/ai/transcribe",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "costs_api_v1_analytics_costs_get",
-      "path": "/api/v1/analytics/costs"
+      "path": "/api/v1/analytics/costs",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "diagnostics_api_v1_analytics_diagnostics_get",
-      "path": "/api/v1/analytics/diagnostics"
+      "path": "/api/v1/analytics/diagnostics",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "exams_api_v1_analytics_exams_get",
-      "path": "/api/v1/analytics/exams"
+      "path": "/api/v1/analytics/exams",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "export_analytics_api_v1_analytics_export_get",
-      "path": "/api/v1/analytics/export"
+      "path": "/api/v1/analytics/export",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "set_goal_api_v1_analytics_goal_put",
-      "path": "/api/v1/analytics/goal"
+      "path": "/api/v1/analytics/goal",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "items_api_v1_analytics_items_get",
-      "path": "/api/v1/analytics/items"
+      "path": "/api/v1/analytics/items",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "materialize_api_v1_analytics_materialize_post",
-      "path": "/api/v1/analytics/materialize"
+      "path": "/api/v1/analytics/materialize",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "overview_api_v1_analytics_overview_get",
-      "path": "/api/v1/analytics/overview"
+      "path": "/api/v1/analytics/overview",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "recommendations_api_v1_analytics_recommendations_get",
-      "path": "/api/v1/analytics/recommendations"
+      "path": "/api/v1/analytics/recommendations",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "retention_api_v1_analytics_retention_get",
-      "path": "/api/v1/analytics/retention"
+      "path": "/api/v1/analytics/retention",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "workload_api_v1_analytics_workload_get",
-      "path": "/api/v1/analytics/workload"
+      "path": "/api/v1/analytics/workload",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "remove_anchor_api_v1_anchors__anchor_id__delete",
-      "path": "/api/v1/anchors/{anchor_id}"
+      "path": "/api/v1/anchors/{anchor_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_anchor_endpoint_api_v1_anchors__anchor_id__get",
-      "path": "/api/v1/anchors/{anchor_id}"
+      "path": "/api/v1/anchors/{anchor_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "patch_anchor_api_v1_anchors__anchor_id__patch",
-      "path": "/api/v1/anchors/{anchor_id}"
+      "path": "/api/v1/anchors/{anchor_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_artifacts_api_v1_artifacts_get",
-      "path": "/api/v1/artifacts"
+      "path": "/api/v1/artifacts",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "narrate_topic_api_v1_artifacts_narrate_post",
-      "path": "/api/v1/artifacts/narrate"
+      "path": "/api/v1/artifacts/narrate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_artifact_api_v1_artifacts__artifact_id__delete",
-      "path": "/api/v1/artifacts/{artifact_id}"
+      "path": "/api/v1/artifacts/{artifact_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_artifact_api_v1_artifacts__artifact_id__get",
-      "path": "/api/v1/artifacts/{artifact_id}"
+      "path": "/api/v1/artifacts/{artifact_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "retry_artifact_api_v1_artifacts__artifact_id__retry_post",
-      "path": "/api/v1/artifacts/{artifact_id}/retry"
+      "path": "/api/v1/artifacts/{artifact_id}/retry",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "demo_login_api_v1_auth_demo_post",
-      "path": "/api/v1/auth/demo"
+      "path": "/api/v1/auth/demo",
+      "route_class": "public",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "login_api_v1_auth_login_post",
-      "path": "/api/v1/auth/login"
+      "path": "/api/v1/auth/login",
+      "route_class": "public",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "logout_api_v1_auth_logout_post",
-      "path": "/api/v1/auth/logout"
+      "path": "/api/v1/auth/logout",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "logout_all_api_v1_auth_logout_all_post",
-      "path": "/api/v1/auth/logout-all"
+      "path": "/api/v1/auth/logout-all",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "me_api_v1_auth_me_get",
-      "path": "/api/v1/auth/me"
+      "path": "/api/v1/auth/me",
+      "route_class": "session",
+      "source": "router"
     },
     {
+      "bootstrap_kind": "refresh",
       "method": "POST",
       "name": "refresh_api_v1_auth_refresh_post",
-      "path": "/api/v1/auth/refresh"
+      "path": "/api/v1/auth/refresh",
+      "route_class": "bootstrap",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "register_api_v1_auth_register_post",
-      "path": "/api/v1/auth/register"
+      "path": "/api/v1/auth/register",
+      "route_class": "public",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "issue_step_up_proof_api_v1_auth_step_up_post",
-      "path": "/api/v1/auth/step-up"
+      "path": "/api/v1/auth/step-up",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_backup_now_api_v1_backup_create_post",
-      "path": "/api/v1/backup/create"
+      "path": "/api/v1/backup/create",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "export_backup_api_v1_backup_export_get",
-      "path": "/api/v1/backup/export"
+      "path": "/api/v1/backup/export",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "restore_backup_api_v1_backup_restore_post",
-      "path": "/api/v1/backup/restore"
+      "path": "/api/v1/backup/restore",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "backup_settings_api_v1_backup_settings_put",
-      "path": "/api/v1/backup/settings"
+      "path": "/api/v1/backup/settings",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "backup_status_api_v1_backup_status_get",
-      "path": "/api/v1/backup/status"
+      "path": "/api/v1/backup/status",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_backup_api_v1_backup__name__delete",
-      "path": "/api/v1/backup/{name}"
+      "path": "/api/v1/backup/{name}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "restore_backup_by_name_api_v1_backup__name__restore_post",
-      "path": "/api/v1/backup/{name}/restore"
+      "path": "/api/v1/backup/{name}/restore",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_blob_api_v1_blobs__sha256__get",
-      "path": "/api/v1/blobs/{sha256}"
+      "path": "/api/v1/blobs/{sha256}",
+      "route_class": "session",
+      "shell_exempt": true,
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_links_api_v1_calendar_links_get",
-      "path": "/api/v1/calendar/links"
+      "path": "/api/v1/calendar/links",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_link_api_v1_calendar_links_post",
-      "path": "/api/v1/calendar/links"
+      "path": "/api/v1/calendar/links",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "discover_calendars_api_v1_calendar_links_discover_post",
-      "path": "/api/v1/calendar/links/discover"
+      "path": "/api/v1/calendar/links/discover",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "remove_link_api_v1_calendar_links__link_id__delete",
-      "path": "/api/v1/calendar/links/{link_id}"
+      "path": "/api/v1/calendar/links/{link_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "patch_link_api_v1_calendar_links__link_id__patch",
-      "path": "/api/v1/calendar/links/{link_id}"
+      "path": "/api/v1/calendar/links/{link_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "oauth_complete_api_v1_calendar_links__link_id__oauth_complete_post",
-      "path": "/api/v1/calendar/links/{link_id}/oauth/complete"
+      "path": "/api/v1/calendar/links/{link_id}/oauth/complete",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "oauth_start_api_v1_calendar_links__link_id__oauth_start_post",
-      "path": "/api/v1/calendar/links/{link_id}/oauth/start"
+      "path": "/api/v1/calendar/links/{link_id}/oauth/start",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "set_secret_api_v1_calendar_links__link_id__secret_post",
-      "path": "/api/v1/calendar/links/{link_id}/secret"
+      "path": "/api/v1/calendar/links/{link_id}/secret",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "sync_link_api_v1_calendar_links__link_id__sync_post",
-      "path": "/api/v1/calendar/links/{link_id}/sync"
+      "path": "/api/v1/calendar/links/{link_id}/sync",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "test_link_api_v1_calendar_links__link_id__test_post",
-      "path": "/api/v1/calendar/links/{link_id}/test"
+      "path": "/api/v1/calendar/links/{link_id}/test",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "oauth_callback_api_v1_calendar_oauth_callback_get",
-      "path": "/api/v1/calendar/oauth/callback"
+      "path": "/api/v1/calendar/oauth/callback",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "provider_catalog_api_v1_calendar_providers_get",
-      "path": "/api/v1/calendar/providers"
+      "path": "/api/v1/calendar/providers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_captures_api_v1_capture_get",
-      "path": "/api/v1/capture"
+      "path": "/api/v1/capture",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_capture_api_v1_capture_post",
-      "path": "/api/v1/capture"
+      "path": "/api/v1/capture",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "assemble_capture_pages_api_v1_capture_assemble_post",
-      "path": "/api/v1/capture/assemble"
+      "path": "/api/v1/capture/assemble",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "discard_capture_endpoint_api_v1_capture__capture_id__delete",
-      "path": "/api/v1/capture/{capture_id}"
+      "path": "/api/v1/capture/{capture_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "commit_capture_endpoint_api_v1_capture__capture_id__commit_post",
-      "path": "/api/v1/capture/{capture_id}/commit"
+      "path": "/api/v1/capture/{capture_id}/commit",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "edit_message_api_v1_chat_messages__message_id__edit_post",
-      "path": "/api/v1/chat/messages/{message_id}/edit"
+      "path": "/api/v1/chat/messages/{message_id}/edit",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "regenerate_message_api_v1_chat_messages__message_id__regenerate_post",
-      "path": "/api/v1/chat/messages/{message_id}/regenerate"
+      "path": "/api/v1/chat/messages/{message_id}/regenerate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "select_message_api_v1_chat_messages__message_id__select_post",
-      "path": "/api/v1/chat/messages/{message_id}/select"
+      "path": "/api/v1/chat/messages/{message_id}/select",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "patch_message_state_api_v1_chat_messages__message_id__state_patch",
-      "path": "/api/v1/chat/messages/{message_id}/state"
+      "path": "/api/v1/chat/messages/{message_id}/state",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_proposals_api_v1_chat_proposals_get",
-      "path": "/api/v1/chat/proposals"
+      "path": "/api/v1/chat/proposals",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "approve_proposal_api_v1_chat_proposals__proposal_id__approve_post",
-      "path": "/api/v1/chat/proposals/{proposal_id}/approve"
+      "path": "/api/v1/chat/proposals/{proposal_id}/approve",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "dismiss_proposal_api_v1_chat_proposals__proposal_id__dismiss_post",
-      "path": "/api/v1/chat/proposals/{proposal_id}/dismiss"
+      "path": "/api/v1/chat/proposals/{proposal_id}/dismiss",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_sessions_api_v1_chat_sessions_get",
-      "path": "/api/v1/chat/sessions"
+      "path": "/api/v1/chat/sessions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_session_api_v1_chat_sessions_post",
-      "path": "/api/v1/chat/sessions"
+      "path": "/api/v1/chat/sessions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_session_api_v1_chat_sessions__session_id__delete",
-      "path": "/api/v1/chat/sessions/{session_id}"
+      "path": "/api/v1/chat/sessions/{session_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "update_session_api_v1_chat_sessions__session_id__patch",
-      "path": "/api/v1/chat/sessions/{session_id}"
+      "path": "/api/v1/chat/sessions/{session_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "session_context_api_v1_chat_sessions__session_id__context_get",
-      "path": "/api/v1/chat/sessions/{session_id}/context"
+      "path": "/api/v1/chat/sessions/{session_id}/context",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_messages_api_v1_chat_sessions__session_id__messages_get",
-      "path": "/api/v1/chat/sessions/{session_id}/messages"
+      "path": "/api/v1/chat/sessions/{session_id}/messages",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "send_message_api_v1_chat_sessions__session_id__messages_post",
-      "path": "/api/v1/chat/sessions/{session_id}/messages"
+      "path": "/api/v1/chat/sessions/{session_id}/messages",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "switch_session_persona_api_v1_chat_sessions__session_id__persona_post",
-      "path": "/api/v1/chat/sessions/{session_id}/persona"
+      "path": "/api/v1/chat/sessions/{session_id}/persona",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "answer_quiz_question_api_v1_chat_sessions__session_id__quiz_answer_post",
-      "path": "/api/v1/chat/sessions/{session_id}/quiz-answer"
+      "path": "/api/v1/chat/sessions/{session_id}/quiz-answer",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "stop_session_turn_api_v1_chat_sessions__session_id__stop_post",
-      "path": "/api/v1/chat/sessions/{session_id}/stop"
+      "path": "/api/v1/chat/sessions/{session_id}/stop",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "session_branch_tree_api_v1_chat_sessions__session_id__tree_get",
-      "path": "/api/v1/chat/sessions/{session_id}/tree"
+      "path": "/api/v1/chat/sessions/{session_id}/tree",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "reset_working_dir_api_v1_config_working_dir_delete",
-      "path": "/api/v1/config/working-dir"
+      "path": "/api/v1/config/working-dir",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_working_dir_api_v1_config_working_dir_get",
-      "path": "/api/v1/config/working-dir"
+      "path": "/api/v1/config/working-dir",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "set_working_dir_api_v1_config_working_dir_put",
-      "path": "/api/v1/config/working-dir"
+      "path": "/api/v1/config/working-dir",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "validate_working_dir_api_v1_config_working_dir_validate_post",
-      "path": "/api/v1/config/working-dir/validate"
+      "path": "/api/v1/config/working-dir/validate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_courses_api_v1_courses_get",
-      "path": "/api/v1/courses"
+      "path": "/api/v1/courses",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_course_api_v1_courses_post",
-      "path": "/api/v1/courses"
+      "path": "/api/v1/courses",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "genesis_commit_api_v1_courses_genesis_post",
-      "path": "/api/v1/courses/genesis"
+      "path": "/api/v1/courses/genesis",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "genesis_draft_api_v1_courses_genesis_draft_post",
-      "path": "/api/v1/courses/genesis/draft"
+      "path": "/api/v1/courses/genesis/draft",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "import_course_api_v1_courses_import_post",
-      "path": "/api/v1/courses/import"
+      "path": "/api/v1/courses/import",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_scratchpad_api_v1_courses_scratchpad_get",
-      "path": "/api/v1/courses/scratchpad"
+      "path": "/api/v1/courses/scratchpad",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_course_api_v1_courses__course_id__delete",
-      "path": "/api/v1/courses/{course_id}"
+      "path": "/api/v1/courses/{course_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_course_api_v1_courses__course_id__get",
-      "path": "/api/v1/courses/{course_id}"
+      "path": "/api/v1/courses/{course_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "update_course_api_v1_courses__course_id__patch",
-      "path": "/api/v1/courses/{course_id}"
+      "path": "/api/v1/courses/{course_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "course_concept_graph_api_v1_courses__course_id__concepts_get",
-      "path": "/api/v1/courses/{course_id}/concepts"
+      "path": "/api/v1/courses/{course_id}/concepts",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "commit_course_concepts_api_v1_courses__course_id__concepts_commit_post",
-      "path": "/api/v1/courses/{course_id}/concepts/commit"
+      "path": "/api/v1/courses/{course_id}/concepts/commit",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "extract_course_concepts_api_v1_courses__course_id__concepts_extract_post",
-      "path": "/api/v1/courses/{course_id}/concepts/extract"
+      "path": "/api/v1/courses/{course_id}/concepts/extract",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "duplicate_api_v1_courses__course_id__duplicate_post",
-      "path": "/api/v1/courses/{course_id}/duplicate"
+      "path": "/api/v1/courses/{course_id}/duplicate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "export_course_api_v1_courses__course_id__export_get",
-      "path": "/api/v1/courses/{course_id}/export"
+      "path": "/api/v1/courses/{course_id}/export",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "assign_course_folder_materials_api_v1_courses__course_id__folder_materials_post",
-      "path": "/api/v1/courses/{course_id}/folder-materials"
+      "path": "/api/v1/courses/{course_id}/folder-materials",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "unassign_course_folder_materials_api_v1_courses__course_id__folder_materials__folder_id__delete",
-      "path": "/api/v1/courses/{course_id}/folder-materials/{folder_id}"
+      "path": "/api/v1/courses/{course_id}/folder-materials/{folder_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "course_materials_api_v1_courses__course_id__materials_get",
-      "path": "/api/v1/courses/{course_id}/materials"
+      "path": "/api/v1/courses/{course_id}/materials",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "assign_course_material_api_v1_courses__course_id__materials_post",
-      "path": "/api/v1/courses/{course_id}/materials"
+      "path": "/api/v1/courses/{course_id}/materials",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "unassigned_course_materials_api_v1_courses__course_id__materials_unassigned_get",
-      "path": "/api/v1/courses/{course_id}/materials/unassigned"
+      "path": "/api/v1/courses/{course_id}/materials/unassigned",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "unassign_course_material_api_v1_courses__course_id__materials__material_id__delete",
-      "path": "/api/v1/courses/{course_id}/materials/{material_id}"
+      "path": "/api/v1/courses/{course_id}/materials/{material_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "add_node_api_v1_courses__course_id__nodes_post",
-      "path": "/api/v1/courses/{course_id}/nodes"
+      "path": "/api/v1/courses/{course_id}/nodes",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "promote_node_api_v1_courses__course_id__nodes__node_id__promote_post",
-      "path": "/api/v1/courses/{course_id}/nodes/{node_id}/promote"
+      "path": "/api/v1/courses/{course_id}/nodes/{node_id}/promote",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "outline_commit_api_v1_courses__course_id__outline_commit_post",
-      "path": "/api/v1/courses/{course_id}/outline/commit"
+      "path": "/api/v1/courses/{course_id}/outline/commit",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "outline_draft_api_v1_courses__course_id__outline_draft_post",
-      "path": "/api/v1/courses/{course_id}/outline/draft"
+      "path": "/api/v1/courses/{course_id}/outline/draft",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_papers_api_v1_courses__course_id__papers_get",
-      "path": "/api/v1/courses/{course_id}/papers"
+      "path": "/api/v1/courses/{course_id}/papers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_paper_api_v1_courses__course_id__papers_post",
-      "path": "/api/v1/courses/{course_id}/papers"
+      "path": "/api/v1/courses/{course_id}/papers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "placement_suggestions_api_v1_courses__course_id__placement_suggestions_post",
-      "path": "/api/v1/courses/{course_id}/placement-suggestions"
+      "path": "/api/v1/courses/{course_id}/placement-suggestions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_course_plan_api_v1_courses__course_id__plan_get",
-      "path": "/api/v1/courses/{course_id}/plan"
+      "path": "/api/v1/courses/{course_id}/plan",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_plan_item_api_v1_courses__course_id__plan_post",
-      "path": "/api/v1/courses/{course_id}/plan"
+      "path": "/api/v1/courses/{course_id}/plan",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "export_course_plan_ics_api_v1_courses__course_id__plan_ics_get",
-      "path": "/api/v1/courses/{course_id}/plan.ics"
+      "path": "/api/v1/courses/{course_id}/plan.ics",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "generate_course_plan_api_v1_courses__course_id__plan_generate_post",
-      "path": "/api/v1/courses/{course_id}/plan/generate"
+      "path": "/api/v1/courses/{course_id}/plan/generate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "import_course_ics_api_v1_courses__course_id__plan_import_ics_post",
-      "path": "/api/v1/courses/{course_id}/plan/import-ics"
+      "path": "/api/v1/courses/{course_id}/plan/import-ics",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "preview_course_ics_api_v1_courses__course_id__plan_import_ics_preview_post",
-      "path": "/api/v1/courses/{course_id}/plan/import-ics/preview"
+      "path": "/api/v1/courses/{course_id}/plan/import-ics/preview",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_plan_item_api_v1_courses__course_id__plan__item_id__delete",
-      "path": "/api/v1/courses/{course_id}/plan/{item_id}"
+      "path": "/api/v1/courses/{course_id}/plan/{item_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "update_plan_item_api_v1_courses__course_id__plan__item_id__patch",
-      "path": "/api/v1/courses/{course_id}/plan/{item_id}"
+      "path": "/api/v1/courses/{course_id}/plan/{item_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_course_tasks_api_v1_courses__course_id__tasks_get",
-      "path": "/api/v1/courses/{course_id}/tasks"
+      "path": "/api/v1/courses/{course_id}/tasks",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_course_task_defaults_api_v1_courses__course_id__tasks_defaults_get",
-      "path": "/api/v1/courses/{course_id}/tasks/defaults"
+      "path": "/api/v1/courses/{course_id}/tasks/defaults",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "put_course_task_default_api_v1_courses__course_id__tasks_defaults__requires__put",
-      "path": "/api/v1/courses/{course_id}/tasks/defaults/{requires}"
+      "path": "/api/v1/courses/{course_id}/tasks/defaults/{requires}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "put_course_task_api_v1_courses__course_id__tasks__task__put",
-      "path": "/api/v1/courses/{course_id}/tasks/{task}"
+      "path": "/api/v1/courses/{course_id}/tasks/{task}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "course_tree_api_v1_courses__course_id__tree_get",
-      "path": "/api/v1/courses/{course_id}/tree"
+      "path": "/api/v1/courses/{course_id}/tree",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_deleted_items_api_v1_deleted_items_get",
-      "path": "/api/v1/deleted-items"
+      "path": "/api/v1/deleted-items",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "purge_deleted_item_api_v1_deleted_items__item_id__delete",
-      "path": "/api/v1/deleted-items/{item_id}"
+      "path": "/api/v1/deleted-items/{item_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "restore_deleted_item_api_v1_deleted_items__item_id__restore_post",
-      "path": "/api/v1/deleted-items/{item_id}/restore"
+      "path": "/api/v1/deleted-items/{item_id}/restore",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "discovery_kinds_api_v1_discovery_kinds_get",
-      "path": "/api/v1/discovery/kinds"
+      "path": "/api/v1/discovery/kinds",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "discovery_search_api_v1_discovery_search_post",
-      "path": "/api/v1/discovery/search"
+      "path": "/api/v1/discovery/search",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_suggestions_api_v1_discovery_suggestions_get",
-      "path": "/api/v1/discovery/suggestions"
+      "path": "/api/v1/discovery/suggestions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "save_suggestion_api_v1_discovery_suggestions_post",
-      "path": "/api/v1/discovery/suggestions"
+      "path": "/api/v1/discovery/suggestions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_suggestion_api_v1_discovery_suggestions__suggestion_id__delete",
-      "path": "/api/v1/discovery/suggestions/{suggestion_id}"
+      "path": "/api/v1/discovery/suggestions/{suggestion_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "patch_suggestion_api_v1_discovery_suggestions__suggestion_id__patch",
-      "path": "/api/v1/discovery/suggestions/{suggestion_id}"
+      "path": "/api/v1/discovery/suggestions/{suggestion_id}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "create_evidence_api_v1_evidence_post",
+      "path": "/api/v1/evidence",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "preview_evidence_api_v1_evidence_preview_post",
+      "path": "/api/v1/evidence/preview",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "DELETE",
+      "name": "delete_evidence_api_v1_evidence__evidence_id__delete",
+      "path": "/api/v1/evidence/{evidence_id}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "get_evidence_api_v1_evidence__evidence_id__get",
+      "path": "/api/v1/evidence/{evidence_id}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "PATCH",
+      "name": "update_evidence_retention_route_api_v1_evidence__evidence_id__retention_patch",
+      "path": "/api/v1/evidence/{evidence_id}/retention",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_exercises_api_v1_exercises_get",
-      "path": "/api/v1/exercises"
+      "path": "/api/v1/exercises",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_exercise_api_v1_exercises_post",
-      "path": "/api/v1/exercises"
+      "path": "/api/v1/exercises",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "start_drill_api_v1_exercises_drills_post",
-      "path": "/api/v1/exercises/drills"
+      "path": "/api/v1/exercises/drills",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "drill_patterns_api_v1_exercises_drills_patterns_get",
-      "path": "/api/v1/exercises/drills/patterns"
+      "path": "/api/v1/exercises/drills/patterns",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_pattern_api_v1_exercises_drills_patterns_post",
-      "path": "/api/v1/exercises/drills/patterns"
+      "path": "/api/v1/exercises/drills/patterns",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "propose_patterns_api_v1_exercises_drills_propose_post",
-      "path": "/api/v1/exercises/drills/propose"
+      "path": "/api/v1/exercises/drills/propose",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "generate_exercise_api_v1_exercises_generate_post",
-      "path": "/api/v1/exercises/generate"
+      "path": "/api/v1/exercises/generate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "submit_step_answer_api_v1_exercises_sessions__session_id__answer_post",
-      "path": "/api/v1/exercises/sessions/{session_id}/answer"
+      "path": "/api/v1/exercises/sessions/{session_id}/answer",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "ask_about_session_api_v1_exercises_sessions__session_id__ask_post",
-      "path": "/api/v1/exercises/sessions/{session_id}/ask"
+      "path": "/api/v1/exercises/sessions/{session_id}/ask",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "request_hint_api_v1_exercises_sessions__session_id__hint_post",
-      "path": "/api/v1/exercises/sessions/{session_id}/hint"
+      "path": "/api/v1/exercises/sessions/{session_id}/hint",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "session_summary_note_api_v1_exercises_sessions__session_id__summary_note_post",
-      "path": "/api/v1/exercises/sessions/{session_id}/summary-note"
+      "path": "/api/v1/exercises/sessions/{session_id}/summary-note",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "session_transcript_api_v1_exercises_sessions__session_id__transcript_get",
-      "path": "/api/v1/exercises/sessions/{session_id}/transcript"
+      "path": "/api/v1/exercises/sessions/{session_id}/transcript",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_teach_back_exercise_api_v1_exercises_teach_back_post",
-      "path": "/api/v1/exercises/teach-back"
+      "path": "/api/v1/exercises/teach-back",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_exercise_api_v1_exercises__exercise_id__delete",
-      "path": "/api/v1/exercises/{exercise_id}"
+      "path": "/api/v1/exercises/{exercise_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_exercise_api_v1_exercises__exercise_id__get",
-      "path": "/api/v1/exercises/{exercise_id}"
+      "path": "/api/v1/exercises/{exercise_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "rename_exercise_api_v1_exercises__exercise_id__patch",
-      "path": "/api/v1/exercises/{exercise_id}"
+      "path": "/api/v1/exercises/{exercise_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "move_exercise_api_v1_exercises__exercise_id__move_patch",
-      "path": "/api/v1/exercises/{exercise_id}/move"
+      "path": "/api/v1/exercises/{exercise_id}/move",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "start_session_api_v1_exercises__exercise_id__sessions_post",
-      "path": "/api/v1/exercises/{exercise_id}/sessions"
+      "path": "/api/v1/exercises/{exercise_id}/sessions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "similar_exercise_api_v1_exercises__exercise_id__similar_post",
-      "path": "/api/v1/exercises/{exercise_id}/similar"
+      "path": "/api/v1/exercises/{exercise_id}/similar",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "exercise_steps_api_v1_exercises__exercise_id__steps_get",
-      "path": "/api/v1/exercises/{exercise_id}/steps"
+      "path": "/api/v1/exercises/{exercise_id}/steps",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_host_profile_api_v1_extensions_host_profile_get",
-      "path": "/api/v1/extensions/host-profile"
+      "path": "/api/v1/extensions/host-profile",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_extension_documentation_api_v1_extensions__extension_id__documentation_get",
-      "path": "/api/v1/extensions/{extension_id}/documentation"
+      "path": "/api/v1/extensions/{extension_id}/documentation",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_sources_api_v1_external_sources_get",
-      "path": "/api/v1/external-sources"
+      "path": "/api/v1/external-sources",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_source_api_v1_external_sources_post",
-      "path": "/api/v1/external-sources"
+      "path": "/api/v1/external-sources",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "provider_catalog_api_v1_external_sources_providers_get",
-      "path": "/api/v1/external-sources/providers"
+      "path": "/api/v1/external-sources/providers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_source_api_v1_external_sources__source_id__delete",
-      "path": "/api/v1/external-sources/{source_id}"
+      "path": "/api/v1/external-sources/{source_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "patch_source_api_v1_external_sources__source_id__patch",
-      "path": "/api/v1/external-sources/{source_id}"
+      "path": "/api/v1/external-sources/{source_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "accept_suggestion_api_v1_external_sources__source_id__accept_post",
-      "path": "/api/v1/external-sources/{source_id}/accept"
+      "path": "/api/v1/external-sources/{source_id}/accept",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "upload_backup_api_v1_external_sources__source_id__backup_post",
-      "path": "/api/v1/external-sources/{source_id}/backup"
+      "path": "/api/v1/external-sources/{source_id}/backup",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_remote_backups_api_v1_external_sources__source_id__backups_get",
-      "path": "/api/v1/external-sources/{source_id}/backups"
+      "path": "/api/v1/external-sources/{source_id}/backups",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "download_remote_backup_api_v1_external_sources__source_id__backups__name__get",
-      "path": "/api/v1/external-sources/{source_id}/backups/{name}"
+      "path": "/api/v1/external-sources/{source_id}/backups/{name}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "restore_remote_backup_api_v1_external_sources__source_id__backups__name__restore_post",
-      "path": "/api/v1/external-sources/{source_id}/backups/{name}/restore"
+      "path": "/api/v1/external-sources/{source_id}/backups/{name}/restore",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "oauth_complete_api_v1_external_sources__source_id__oauth_complete_post",
-      "path": "/api/v1/external-sources/{source_id}/oauth/complete"
+      "path": "/api/v1/external-sources/{source_id}/oauth/complete",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "oauth_connect_api_v1_external_sources__source_id__oauth_connect_post",
-      "path": "/api/v1/external-sources/{source_id}/oauth/connect"
+      "path": "/api/v1/external-sources/{source_id}/oauth/connect",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "oauth_disconnect_api_v1_external_sources__source_id__oauth_disconnect_post",
-      "path": "/api/v1/external-sources/{source_id}/oauth/disconnect"
+      "path": "/api/v1/external-sources/{source_id}/oauth/disconnect",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "oauth_start_api_v1_external_sources__source_id__oauth_start_post",
-      "path": "/api/v1/external-sources/{source_id}/oauth/start"
+      "path": "/api/v1/external-sources/{source_id}/oauth/start",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "scan_source_api_v1_external_sources__source_id__scan_post",
-      "path": "/api/v1/external-sources/{source_id}/scan"
+      "path": "/api/v1/external-sources/{source_id}/scan",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "set_secret_api_v1_external_sources__source_id__secret_put",
-      "path": "/api/v1/external-sources/{source_id}/secret"
+      "path": "/api/v1/external-sources/{source_id}/secret",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_secret_api_v1_external_sources__source_id__secret__slot__delete",
-      "path": "/api/v1/external-sources/{source_id}/secret/{slot}"
+      "path": "/api/v1/external-sources/{source_id}/secret/{slot}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_cards_api_v1_flashcards_get",
-      "path": "/api/v1/flashcards"
+      "path": "/api/v1/flashcards",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_card_api_v1_flashcards_post",
-      "path": "/api/v1/flashcards"
+      "path": "/api/v1/flashcards",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "due_cards_api_v1_flashcards_due_get",
-      "path": "/api/v1/flashcards/due"
+      "path": "/api/v1/flashcards/due",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "export_anki_api_v1_flashcards_export_anki_get",
-      "path": "/api/v1/flashcards/export-anki"
+      "path": "/api/v1/flashcards/export-anki",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "generate_cards_api_v1_flashcards_generate_post",
-      "path": "/api/v1/flashcards/generate"
+      "path": "/api/v1/flashcards/generate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "import_anki_api_v1_flashcards_import_anki_post",
-      "path": "/api/v1/flashcards/import-anki"
+      "path": "/api/v1/flashcards/import-anki",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_card_api_v1_flashcards__card_id__delete",
-      "path": "/api/v1/flashcards/{card_id}"
+      "path": "/api/v1/flashcards/{card_id}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "get_card_evidence_api_v1_flashcards__card_id__evidence_get",
+      "path": "/api/v1/flashcards/{card_id}/evidence",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "review_card_api_v1_flashcards__card_id__review_post",
-      "path": "/api/v1/flashcards/{card_id}/review"
+      "path": "/api/v1/flashcards/{card_id}/review",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_folders_api_v1_folders_get",
-      "path": "/api/v1/folders"
+      "path": "/api/v1/folders",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_folder_api_v1_folders_post",
-      "path": "/api/v1/folders"
+      "path": "/api/v1/folders",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_folder_api_v1_folders__folder_id__delete",
-      "path": "/api/v1/folders/{folder_id}"
+      "path": "/api/v1/folders/{folder_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "folder_delete_info_api_v1_folders__folder_id__delete_info_get",
-      "path": "/api/v1/folders/{folder_id}/delete-info"
+      "path": "/api/v1/folders/{folder_id}/delete-info",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "folder_links_api_v1_folders__folder_id__links_get",
-      "path": "/api/v1/folders/{folder_id}/links"
+      "path": "/api/v1/folders/{folder_id}/links",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "move_folder_api_v1_folders__folder_id__move_patch",
-      "path": "/api/v1/folders/{folder_id}/move"
+      "path": "/api/v1/folders/{folder_id}/move",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "rename_folder_api_v1_folders__folder_id__rename_patch",
-      "path": "/api/v1/folders/{folder_id}/rename"
+      "path": "/api/v1/folders/{folder_id}/rename",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "unlink_folder_api_v1_folders__folder_id__unlink_post",
-      "path": "/api/v1/folders/{folder_id}/unlink"
+      "path": "/api/v1/folders/{folder_id}/unlink",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_dirs_api_v1_fs_dirs_get",
-      "path": "/api/v1/fs/dirs"
+      "path": "/api/v1/fs/dirs",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "health_api_v1_health_get",
-      "path": "/api/v1/health"
+      "path": "/api/v1/health",
+      "route_class": "public",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_instance_config_api_v1_instance_config_get",
-      "path": "/api/v1/instance/config"
+      "path": "/api/v1/instance/config",
+      "route_class": "public",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_update_check_api_v1_instance_update_check_get",
-      "path": "/api/v1/instance/update-check"
+      "path": "/api/v1/instance/update-check",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_jobs_api_v1_jobs_get",
-      "path": "/api/v1/jobs"
+      "path": "/api/v1/jobs",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_failed_jobs_api_v1_jobs_failed_delete",
-      "path": "/api/v1/jobs/failed"
+      "path": "/api/v1/jobs/failed",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "retry_failed_jobs_api_v1_jobs_retry_failed_post",
-      "path": "/api/v1/jobs/retry-failed"
+      "path": "/api/v1/jobs/retry-failed",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "jobs_summary_api_v1_jobs_summary_get",
-      "path": "/api/v1/jobs/summary"
+      "path": "/api/v1/jobs/summary",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "job_types_api_v1_jobs_types_get",
-      "path": "/api/v1/jobs/types"
+      "path": "/api/v1/jobs/types",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_job_api_v1_jobs__job_id__delete",
-      "path": "/api/v1/jobs/{job_id}"
+      "path": "/api/v1/jobs/{job_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_job_api_v1_jobs__job_id__get",
-      "path": "/api/v1/jobs/{job_id}"
+      "path": "/api/v1/jobs/{job_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "cancel_job_api_v1_jobs__job_id__cancel_post",
-      "path": "/api/v1/jobs/{job_id}/cancel"
+      "path": "/api/v1/jobs/{job_id}/cancel",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "retry_job_api_v1_jobs__job_id__retry_post",
-      "path": "/api/v1/jobs/{job_id}/retry"
+      "path": "/api/v1/jobs/{job_id}/retry",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_lectures_api_v1_lectures_get",
-      "path": "/api/v1/lectures"
+      "path": "/api/v1/lectures",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_lecture_api_v1_lectures_post",
-      "path": "/api/v1/lectures"
+      "path": "/api/v1/lectures",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "cancel_lecture_api_v1_lectures__session_id__delete",
-      "path": "/api/v1/lectures/{session_id}"
+      "path": "/api/v1/lectures/{session_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_lecture_api_v1_lectures__session_id__get",
-      "path": "/api/v1/lectures/{session_id}"
+      "path": "/api/v1/lectures/{session_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "patch_lecture_api_v1_lectures__session_id__patch",
-      "path": "/api/v1/lectures/{session_id}"
+      "path": "/api/v1/lectures/{session_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_lecture_chunks_api_v1_lectures__session_id__chunks_get",
-      "path": "/api/v1/lectures/{session_id}/chunks"
+      "path": "/api/v1/lectures/{session_id}/chunks",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "upload_lecture_chunk_api_v1_lectures__session_id__chunks__seq__put",
-      "path": "/api/v1/lectures/{session_id}/chunks/{seq}"
+      "path": "/api/v1/lectures/{session_id}/chunks/{seq}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "finalize_lecture_api_v1_lectures__session_id__finalize_post",
-      "path": "/api/v1/lectures/{session_id}/finalize"
+      "path": "/api/v1/lectures/{session_id}/finalize",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "purge_lecture_audio_api_v1_lectures__session_id__purge_audio_post",
-      "path": "/api/v1/lectures/{session_id}/purge-audio"
+      "path": "/api/v1/lectures/{session_id}/purge-audio",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_materials_api_v1_materials_get",
-      "path": "/api/v1/materials"
+      "path": "/api/v1/materials",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "upload_material_api_v1_materials_post",
-      "path": "/api/v1/materials"
+      "path": "/api/v1/materials",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "accepted_types_api_v1_materials_accepted_get",
-      "path": "/api/v1/materials/accepted"
+      "path": "/api/v1/materials/accepted",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "export_bibliography_api_v1_materials_bibliography_bib_get",
-      "path": "/api/v1/materials/bibliography.bib"
+      "path": "/api/v1/materials/bibliography.bib",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "compose_material_api_v1_materials_compose_post",
-      "path": "/api/v1/materials/compose"
+      "path": "/api/v1/materials/compose",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "compose_material_async_api_v1_materials_compose_async_post",
-      "path": "/api/v1/materials/compose/async"
+      "path": "/api/v1/materials/compose/async",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "derive_materials_batch_api_v1_materials_derive_post",
-      "path": "/api/v1/materials/derive"
+      "path": "/api/v1/materials/derive",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "import_bibliography_file_api_v1_materials_import_bibliography_post",
-      "path": "/api/v1/materials/import-bibliography"
+      "path": "/api/v1/materials/import-bibliography",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "import_url_material_api_v1_materials_import_url_post",
-      "path": "/api/v1/materials/import-url"
+      "path": "/api/v1/materials/import-url",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_link_material_api_v1_materials_link_post",
-      "path": "/api/v1/materials/link"
+      "path": "/api/v1/materials/link",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_text_file_api_v1_materials_text_post",
-      "path": "/api/v1/materials/text"
+      "path": "/api/v1/materials/text",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_material_api_v1_materials__material_id__delete",
-      "path": "/api/v1/materials/{material_id}"
+      "path": "/api/v1/materials/{material_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_material_api_v1_materials__material_id__get",
-      "path": "/api/v1/materials/{material_id}"
+      "path": "/api/v1/materials/{material_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "update_material_api_v1_materials__material_id__patch",
-      "path": "/api/v1/materials/{material_id}"
+      "path": "/api/v1/materials/{material_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_material_anchors_api_v1_materials__material_id__anchors_get",
-      "path": "/api/v1/materials/{material_id}/anchors"
+      "path": "/api/v1/materials/{material_id}/anchors",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_material_anchor_api_v1_materials__material_id__anchors_post",
-      "path": "/api/v1/materials/{material_id}/anchors"
+      "path": "/api/v1/materials/{material_id}/anchors",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "copy_material_api_v1_materials__material_id__copy_post",
-      "path": "/api/v1/materials/{material_id}/copy"
+      "path": "/api/v1/materials/{material_id}/copy",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "derive_material_api_v1_materials__material_id__derive_post",
-      "path": "/api/v1/materials/{material_id}/derive"
+      "path": "/api/v1/materials/{material_id}/derive",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "add_material_drawing_api_v1_materials__material_id__drawings_post",
-      "path": "/api/v1/materials/{material_id}/drawings"
+      "path": "/api/v1/materials/{material_id}/drawings",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_material_drawing_api_v1_materials__material_id__drawings__drawing_id__delete",
-      "path": "/api/v1/materials/{material_id}/drawings/{drawing_id}"
+      "path": "/api/v1/materials/{material_id}/drawings/{drawing_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "update_material_drawing_api_v1_materials__material_id__drawings__drawing_id__put",
-      "path": "/api/v1/materials/{material_id}/drawings/{drawing_id}"
+      "path": "/api/v1/materials/{material_id}/drawings/{drawing_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "reocr_material_drawing_api_v1_materials__material_id__drawings__drawing_id__reocr_post",
-      "path": "/api/v1/materials/{material_id}/drawings/{drawing_id}/reocr"
+      "path": "/api/v1/materials/{material_id}/drawings/{drawing_id}/reocr",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "edit_extraction_api_v1_materials__material_id__extraction_patch",
-      "path": "/api/v1/materials/{material_id}/extraction"
+      "path": "/api/v1/materials/{material_id}/extraction",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "review_extraction_api_v1_materials__material_id__extraction_review_post",
-      "path": "/api/v1/materials/{material_id}/extraction/review"
+      "path": "/api/v1/materials/{material_id}/extraction/review",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_extraction_versions_api_v1_materials__material_id__extractions_get",
-      "path": "/api/v1/materials/{material_id}/extractions"
+      "path": "/api/v1/materials/{material_id}/extractions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "diff_extraction_versions_api_v1_materials__material_id__extractions_diff_get",
-      "path": "/api/v1/materials/{material_id}/extractions/diff"
+      "path": "/api/v1/materials/{material_id}/extractions/diff",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_extraction_version_api_v1_materials__material_id__extractions__version__get",
-      "path": "/api/v1/materials/{material_id}/extractions/{version}"
+      "path": "/api/v1/materials/{material_id}/extractions/{version}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "material_links_api_v1_materials__material_id__links_get",
-      "path": "/api/v1/materials/{material_id}/links"
+      "path": "/api/v1/materials/{material_id}/links",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "material_media_api_v1_materials__material_id__media_get",
-      "path": "/api/v1/materials/{material_id}/media"
+      "path": "/api/v1/materials/{material_id}/media",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "rebuild_media_transcript_api_v1_materials__material_id__media_rebuild_post",
-      "path": "/api/v1/materials/{material_id}/media/rebuild"
+      "path": "/api/v1/materials/{material_id}/media/rebuild",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_segment_api_v1_materials__material_id__media_segments_post",
-      "path": "/api/v1/materials/{material_id}/media/segments"
+      "path": "/api/v1/materials/{material_id}/media/segments",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "mindmap_edit_api_v1_materials__material_id__mindmap_edit_post",
-      "path": "/api/v1/materials/{material_id}/mindmap-edit"
+      "path": "/api/v1/materials/{material_id}/mindmap-edit",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "move_material_api_v1_materials__material_id__move_patch",
-      "path": "/api/v1/materials/{material_id}/move"
+      "path": "/api/v1/materials/{material_id}/move",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "parse_link_material_api_v1_materials__material_id__parse_post",
-      "path": "/api/v1/materials/{material_id}/parse"
+      "path": "/api/v1/materials/{material_id}/parse",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "reingest_material_api_v1_materials__material_id__reingest_post",
-      "path": "/api/v1/materials/{material_id}/reingest"
+      "path": "/api/v1/materials/{material_id}/reingest",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "get_material_source_api_v1_materials__material_id__source_get",
+      "path": "/api/v1/materials/{material_id}/source",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "get_material_source_unit_api_v1_materials__material_id__source_units__unit_key__get",
+      "path": "/api/v1/materials/{material_id}/source/units/{unit_key}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "set_study_state_api_v1_materials__material_id__study_state_put",
-      "path": "/api/v1/materials/{material_id}/study-state"
+      "path": "/api/v1/materials/{material_id}/study-state",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "transcribe_link_audio_api_v1_materials__material_id__transcribe_audio_post",
-      "path": "/api/v1/materials/{material_id}/transcribe-audio"
+      "path": "/api/v1/materials/{material_id}/transcribe-audio",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "translate_material_api_v1_materials__material_id__translate_post",
-      "path": "/api/v1/materials/{material_id}/translate"
+      "path": "/api/v1/materials/{material_id}/translate",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "common_resource": "tools.mcp-server",
+      "method": "GET",
+      "name": "get_descriptor_api_v1_mcp_server_descriptor_get",
+      "path": "/api/v1/mcp-server/descriptor",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
       "method": "GET",
       "name": "get_mcp_charter_api_v1_mcp_charter_get",
-      "path": "/api/v1/mcp/charter"
+      "path": "/api/v1/mcp/charter",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
       "method": "GET",
       "name": "list_servers_api_v1_mcp_servers_get",
-      "path": "/api/v1/mcp/servers"
+      "path": "/api/v1/mcp/servers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
       "method": "POST",
       "name": "add_server_api_v1_mcp_servers_post",
-      "path": "/api/v1/mcp/servers"
+      "path": "/api/v1/mcp/servers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
       "method": "DELETE",
       "name": "remove_server_api_v1_mcp_servers__server_id__delete",
-      "path": "/api/v1/mcp/servers/{server_id}"
+      "path": "/api/v1/mcp/servers/{server_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
       "method": "PATCH",
       "name": "update_server_api_v1_mcp_servers__server_id__patch",
-      "path": "/api/v1/mcp/servers/{server_id}"
+      "path": "/api/v1/mcp/servers/{server_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-study-mcp",
       "method": "POST",
       "name": "refresh_server_api_v1_mcp_servers__server_id__refresh_post",
-      "path": "/api/v1/mcp/servers/{server_id}/refresh"
+      "path": "/api/v1/mcp/servers/{server_id}/refresh",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_me_api_v1_me_delete",
-      "path": "/api/v1/me"
+      "path": "/api/v1/me",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "get_bindings_api_v1_me_mcp_clients_get",
+      "path": "/api/v1/me/mcp-clients",
+      "route_class": "management",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "get_audit_api_v1_me_mcp_clients_audit_get",
+      "path": "/api/v1/me/mcp-clients/audit",
+      "route_class": "management",
+      "source": "router"
+    },
+    {
+      "bootstrap_kind": "exchange",
+      "method": "POST",
+      "name": "exchange_pairing_code_api_v1_me_mcp_clients_exchange_post",
+      "path": "/api/v1/me/mcp-clients/exchange",
+      "route_class": "bootstrap",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "pair_client_api_v1_me_mcp_clients_pair_post",
+      "path": "/api/v1/me/mcp-clients/pair",
+      "route_class": "management",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "revoke_api_v1_me_mcp_clients__binding_id__revoke_post",
+      "path": "/api/v1/me/mcp-clients/{binding_id}/revoke",
+      "route_class": "management",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "rotate_api_v1_me_mcp_clients__binding_id__rotate_post",
+      "path": "/api/v1/me/mcp-clients/{binding_id}/rotate",
+      "route_class": "management",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "change_password_api_v1_me_password_patch",
-      "path": "/api/v1/me/password"
+      "path": "/api/v1/me/password",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_my_profile_api_v1_me_profile_get",
-      "path": "/api/v1/me/profile"
+      "path": "/api/v1/me/profile",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "patch_my_profile_api_v1_me_profile_patch",
-      "path": "/api/v1/me/profile"
+      "path": "/api/v1/me/profile",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_my_avatar_api_v1_me_profile_avatar_delete",
-      "path": "/api/v1/me/profile/avatar"
+      "path": "/api/v1/me/profile/avatar",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_my_avatar_api_v1_me_profile_avatar_get",
-      "path": "/api/v1/me/profile/avatar"
+      "path": "/api/v1/me/profile/avatar",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "put_my_avatar_api_v1_me_profile_avatar_put",
-      "path": "/api/v1/me/profile/avatar"
+      "path": "/api/v1/me/profile/avatar",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_my_sessions_api_v1_me_sessions_get",
-      "path": "/api/v1/me/sessions"
+      "path": "/api/v1/me/sessions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "revoke_other_sessions_api_v1_me_sessions_revoke_others_post",
-      "path": "/api/v1/me/sessions/revoke-others"
+      "path": "/api/v1/me/sessions/revoke-others",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "revoke_my_session_api_v1_me_sessions__family_id__delete",
-      "path": "/api/v1/me/sessions/{family_id}"
+      "path": "/api/v1/me/sessions/{family_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "merge_media_segments_api_v1_media_segments_merge_post",
-      "path": "/api/v1/media/segments/merge"
+      "path": "/api/v1/media/segments/merge",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_segment_api_v1_media_segments__segment_id__delete",
-      "path": "/api/v1/media/segments/{segment_id}"
+      "path": "/api/v1/media/segments/{segment_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "patch_segment_api_v1_media_segments__segment_id__patch",
-      "path": "/api/v1/media/segments/{segment_id}"
+      "path": "/api/v1/media/segments/{segment_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "split_media_segment_api_v1_media_segments__segment_id__split_post",
-      "path": "/api/v1/media/segments/{segment_id}/split"
+      "path": "/api/v1/media/segments/{segment_id}/split",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.models",
+      "deprecated": true,
+      "deprecation_id": "route-study-models",
       "method": "GET",
       "name": "list_models_api_v1_models_get",
-      "path": "/api/v1/models"
+      "path": "/api/v1/models",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.models",
+      "deprecated": true,
+      "deprecation_id": "route-study-models",
       "method": "POST",
       "name": "create_model_api_v1_models_post",
-      "path": "/api/v1/models"
+      "path": "/api/v1/models",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.models",
+      "deprecated": true,
+      "deprecation_id": "route-study-models",
       "method": "DELETE",
       "name": "delete_model_api_v1_models__model_id__delete",
-      "path": "/api/v1/models/{model_id}"
+      "path": "/api/v1/models/{model_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.models",
+      "deprecated": true,
+      "deprecation_id": "route-study-models",
       "method": "PATCH",
       "name": "update_model_api_v1_models__model_id__patch",
-      "path": "/api/v1/models/{model_id}"
+      "path": "/api/v1/models/{model_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "restore_node_api_v1_nodes_restore_post",
-      "path": "/api/v1/nodes/restore"
+      "path": "/api/v1/nodes/restore",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_node_api_v1_nodes__node_id__delete",
-      "path": "/api/v1/nodes/{node_id}"
+      "path": "/api/v1/nodes/{node_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_node_api_v1_nodes__node_id__get",
-      "path": "/api/v1/nodes/{node_id}"
+      "path": "/api/v1/nodes/{node_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "patch_node_api_v1_nodes__node_id__patch",
-      "path": "/api/v1/nodes/{node_id}"
+      "path": "/api/v1/nodes/{node_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "node_artifacts_api_v1_nodes__node_id__artifacts_get",
-      "path": "/api/v1/nodes/{node_id}/artifacts"
+      "path": "/api/v1/nodes/{node_id}/artifacts",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "add_node_concept_api_v1_nodes__node_id__concepts_post",
-      "path": "/api/v1/nodes/{node_id}/concepts"
+      "path": "/api/v1/nodes/{node_id}/concepts",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "remove_node_concept_api_v1_nodes__node_id__concepts__concept_id__delete",
-      "path": "/api/v1/nodes/{node_id}/concepts/{concept_id}"
+      "path": "/api/v1/nodes/{node_id}/concepts/{concept_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "draft_node_note_api_v1_nodes__node_id__draft_note_post",
-      "path": "/api/v1/nodes/{node_id}/draft-note"
+      "path": "/api/v1/nodes/{node_id}/draft-note",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "assign_folder_materials_api_v1_nodes__node_id__folder_materials_post",
-      "path": "/api/v1/nodes/{node_id}/folder-materials"
+      "path": "/api/v1/nodes/{node_id}/folder-materials",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "unassign_folder_materials_api_v1_nodes__node_id__folder_materials__folder_id__delete",
-      "path": "/api/v1/nodes/{node_id}/folder-materials/{folder_id}"
+      "path": "/api/v1/nodes/{node_id}/folder-materials/{folder_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "assign_material_api_v1_nodes__node_id__materials_post",
-      "path": "/api/v1/nodes/{node_id}/materials"
+      "path": "/api/v1/nodes/{node_id}/materials",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "unassign_material_api_v1_nodes__node_id__materials__material_id__delete",
-      "path": "/api/v1/nodes/{node_id}/materials/{material_id}"
+      "path": "/api/v1/nodes/{node_id}/materials/{material_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "mirror_folder_api_v1_nodes__node_id__mirror_folder_post",
-      "path": "/api/v1/nodes/{node_id}/mirror-folder"
+      "path": "/api/v1/nodes/{node_id}/mirror-folder",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "move_node_api_v1_nodes__node_id__move_patch",
-      "path": "/api/v1/nodes/{node_id}/move"
+      "path": "/api/v1/nodes/{node_id}/move",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "review_node_endpoint_api_v1_nodes__node_id__review_post",
-      "path": "/api/v1/nodes/{node_id}/review"
+      "path": "/api/v1/nodes/{node_id}/review",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "node_workspace_api_v1_nodes__node_id__workspace_get",
-      "path": "/api/v1/nodes/{node_id}/workspace"
+      "path": "/api/v1/nodes/{node_id}/workspace",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_notes_api_v1_notes_get",
-      "path": "/api/v1/notes"
+      "path": "/api/v1/notes",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_note_api_v1_notes_post",
-      "path": "/api/v1/notes"
+      "path": "/api/v1/notes",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "compose_note_api_v1_notes_compose_post",
-      "path": "/api/v1/notes/compose"
+      "path": "/api/v1/notes/compose",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_note_tags_api_v1_notes_tags_list_get",
-      "path": "/api/v1/notes/tags/list"
+      "path": "/api/v1/notes/tags/list",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "export_course_vault_api_v1_notes_vault_zip_get",
-      "path": "/api/v1/notes/vault.zip"
+      "path": "/api/v1/notes/vault.zip",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_note_api_v1_notes__note_id__delete",
-      "path": "/api/v1/notes/{note_id}"
+      "path": "/api/v1/notes/{note_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_note_api_v1_notes__note_id__get",
-      "path": "/api/v1/notes/{note_id}"
+      "path": "/api/v1/notes/{note_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "update_note_api_v1_notes__note_id__patch",
-      "path": "/api/v1/notes/{note_id}"
+      "path": "/api/v1/notes/{note_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "run_note_action_api_v1_notes__note_id__actions_post",
-      "path": "/api/v1/notes/{note_id}/actions"
+      "path": "/api/v1/notes/{note_id}/actions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "add_drawing_api_v1_notes__note_id__drawings_post",
-      "path": "/api/v1/notes/{note_id}/drawings"
+      "path": "/api/v1/notes/{note_id}/drawings",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_drawing_api_v1_notes__note_id__drawings__drawing_id__delete",
-      "path": "/api/v1/notes/{note_id}/drawings/{drawing_id}"
+      "path": "/api/v1/notes/{note_id}/drawings/{drawing_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "update_drawing_api_v1_notes__note_id__drawings__drawing_id__put",
-      "path": "/api/v1/notes/{note_id}/drawings/{drawing_id}"
+      "path": "/api/v1/notes/{note_id}/drawings/{drawing_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "reocr_drawing_api_v1_notes__note_id__drawings__drawing_id__reocr_post",
-      "path": "/api/v1/notes/{note_id}/drawings/{drawing_id}/reocr"
+      "path": "/api/v1/notes/{note_id}/drawings/{drawing_id}/reocr",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "get_note_evidence_api_v1_notes__note_id__evidence_get",
+      "path": "/api/v1/notes/{note_id}/evidence",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "add_note_evidence_api_v1_notes__note_id__evidence_post",
+      "path": "/api/v1/notes/{note_id}/evidence",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_note_links_api_v1_notes__note_id__links_get",
-      "path": "/api/v1/notes/{note_id}/links"
+      "path": "/api/v1/notes/{note_id}/links",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "move_note_api_v1_notes__note_id__move_patch",
-      "path": "/api/v1/notes/{note_id}/move"
+      "path": "/api/v1/notes/{note_id}/move",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "restore_note_version_api_v1_notes__note_id__restore_post",
-      "path": "/api/v1/notes/{note_id}/restore"
+      "path": "/api/v1/notes/{note_id}/restore",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_note_versions_api_v1_notes__note_id__versions_get",
-      "path": "/api/v1/notes/{note_id}/versions"
+      "path": "/api/v1/notes/{note_id}/versions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "diff_note_versions_api_v1_notes__note_id__versions_diff_get",
-      "path": "/api/v1/notes/{note_id}/versions/diff"
+      "path": "/api/v1/notes/{note_id}/versions/diff",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_note_version_api_v1_notes__note_id__versions__version_id__get",
-      "path": "/api/v1/notes/{note_id}/versions/{version_id}"
+      "path": "/api/v1/notes/{note_id}/versions/{version_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "notifications_api_v1_notifications_get",
-      "path": "/api/v1/notifications"
+      "path": "/api/v1/notifications",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_sample_course_api_v1_onboarding_sample_post",
-      "path": "/api/v1/onboarding/sample"
+      "path": "/api/v1/onboarding/sample",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_onboarding_state_api_v1_onboarding_state_get",
-      "path": "/api/v1/onboarding/state"
+      "path": "/api/v1/onboarding/state",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "remove_paper_api_v1_papers__paper_id__delete",
-      "path": "/api/v1/papers/{paper_id}"
+      "path": "/api/v1/papers/{paper_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_paper_api_v1_papers__paper_id__get",
-      "path": "/api/v1/papers/{paper_id}"
+      "path": "/api/v1/papers/{paper_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "paper_result_api_v1_papers__paper_id__report_get",
-      "path": "/api/v1/papers/{paper_id}/report"
+      "path": "/api/v1/papers/{paper_id}/report",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
+      "deprecated": true,
+      "deprecation_id": "route-study-persona-defaults",
       "method": "GET",
       "name": "get_persona_default_api_v1_persona_defaults_get",
-      "path": "/api/v1/persona-defaults"
+      "path": "/api/v1/persona-defaults",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
+      "deprecated": true,
+      "deprecation_id": "route-study-persona-defaults",
       "method": "PUT",
       "name": "put_persona_default_api_v1_persona_defaults_put",
-      "path": "/api/v1/persona-defaults"
+      "path": "/api/v1/persona-defaults",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "list_personas_api_v1_personas_get",
-      "path": "/api/v1/personas"
+      "path": "/api/v1/personas",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "create_persona_route_api_v1_personas_post",
-      "path": "/api/v1/personas"
+      "path": "/api/v1/personas",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "bootstrap_api_v1_personas_bootstrap_get",
-      "path": "/api/v1/personas/bootstrap"
+      "path": "/api/v1/personas/bootstrap",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "get_persona_default_api_v1_personas_default_get",
-      "path": "/api/v1/personas/default"
+      "path": "/api/v1/personas/default",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "PUT",
       "name": "put_persona_default_api_v1_personas_default_put",
-      "path": "/api/v1/personas/default"
+      "path": "/api/v1/personas/default",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "localize_persona_route_api_v1_personas_localize_post",
-      "path": "/api/v1/personas/localize"
+      "path": "/api/v1/personas/localize",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "upload_persona_media_route_api_v1_personas_media_post",
-      "path": "/api/v1/personas/media"
+      "path": "/api/v1/personas/media",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "get_persona_media_api_v1_personas_media__asset_id__get",
-      "path": "/api/v1/personas/media/{asset_id}"
+      "path": "/api/v1/personas/media/{asset_id}",
+      "route_class": "session",
+      "shell_exempt": true,
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "get_persona_media_thumb_api_v1_personas_media__asset_id__thumb_get",
-      "path": "/api/v1/personas/media/{asset_id}/thumb"
+      "path": "/api/v1/personas/media/{asset_id}/thumb",
+      "route_class": "session",
+      "shell_exempt": true,
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "list_persona_tools_api_v1_personas_tools_get",
-      "path": "/api/v1/personas/tools"
+      "path": "/api/v1/personas/tools",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "DELETE",
       "name": "delete_persona_route_api_v1_personas__persona_id__delete",
-      "path": "/api/v1/personas/{persona_id}"
+      "path": "/api/v1/personas/{persona_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "get_persona_api_v1_personas__persona_id__get",
-      "path": "/api/v1/personas/{persona_id}"
+      "path": "/api/v1/personas/{persona_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "PATCH",
       "name": "patch_persona_api_v1_personas__persona_id__patch",
-      "path": "/api/v1/personas/{persona_id}"
+      "path": "/api/v1/personas/{persona_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "duplicate_persona_route_api_v1_personas__persona_id__duplicate_post",
-      "path": "/api/v1/personas/{persona_id}/duplicate"
+      "path": "/api/v1/personas/{persona_id}/duplicate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "get_locales_api_v1_personas__persona_id__locales_get",
-      "path": "/api/v1/personas/{persona_id}/locales"
+      "path": "/api/v1/personas/{persona_id}/locales",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "PUT",
       "name": "put_locales_api_v1_personas__persona_id__locales_put",
-      "path": "/api/v1/personas/{persona_id}/locales"
+      "path": "/api/v1/personas/{persona_id}/locales",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "review_locale_api_v1_personas__persona_id__locales__locale__review_post",
-      "path": "/api/v1/personas/{persona_id}/locales/{locale}/review"
+      "path": "/api/v1/personas/{persona_id}/locales/{locale}/review",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "POST",
       "name": "preview_persona_api_v1_personas__persona_id__preview_post",
-      "path": "/api/v1/personas/{persona_id}/preview"
+      "path": "/api/v1/personas/{persona_id}/preview",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "get_skills_api_v1_personas__persona_id__skills_get",
-      "path": "/api/v1/personas/{persona_id}/skills"
+      "path": "/api/v1/personas/{persona_id}/skills",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "PUT",
       "name": "put_skills_api_v1_personas__persona_id__skills_put",
-      "path": "/api/v1/personas/{persona_id}/skills"
+      "path": "/api/v1/personas/{persona_id}/skills",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "get_tools_api_v1_personas__persona_id__tools_get",
-      "path": "/api/v1/personas/{persona_id}/tools"
+      "path": "/api/v1/personas/{persona_id}/tools",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "PUT",
       "name": "put_tools_api_v1_personas__persona_id__tools_put",
-      "path": "/api/v1/personas/{persona_id}/tools"
+      "path": "/api/v1/personas/{persona_id}/tools",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.personas",
       "method": "GET",
       "name": "user_version_diff_api_v1_personas__persona_id__versions__version__diff_get",
-      "path": "/api/v1/personas/{persona_id}/versions/{version}/diff"
+      "path": "/api/v1/personas/{persona_id}/versions/{version}/diff",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_planner_capacity_api_v1_plan_capacity_get",
-      "path": "/api/v1/plan/capacity"
+      "path": "/api/v1/plan/capacity",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "put_planner_capacity_api_v1_plan_capacity_put",
-      "path": "/api/v1/plan/capacity"
+      "path": "/api/v1/plan/capacity",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "plan_upcoming_api_v1_plan_upcoming_get",
-      "path": "/api/v1/plan/upcoming"
+      "path": "/api/v1/plan/upcoming",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "commit_week_plan_api_v1_plan_week_commit_post",
-      "path": "/api/v1/plan/week/commit"
+      "path": "/api/v1/plan/week/commit",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "preview_week_plan_api_v1_plan_week_preview_post",
-      "path": "/api/v1/plan/week/preview"
+      "path": "/api/v1/plan/week/preview",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_profiles_api_v1_profiles_get",
-      "path": "/api/v1/profiles"
+      "path": "/api/v1/profiles",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "add_profile_api_v1_profiles_post",
-      "path": "/api/v1/profiles"
+      "path": "/api/v1/profiles",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_preferences_api_v1_profiles_preferences_get",
-      "path": "/api/v1/profiles/preferences"
+      "path": "/api/v1/profiles/preferences",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "update_preferences_api_v1_profiles_preferences_put",
-      "path": "/api/v1/profiles/preferences"
+      "path": "/api/v1/profiles/preferences",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "remove_profile_api_v1_profiles__profile_id__delete",
-      "path": "/api/v1/profiles/{profile_id}"
+      "path": "/api/v1/profiles/{profile_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "patch_profile_api_v1_profiles__profile_id__patch",
-      "path": "/api/v1/profiles/{profile_id}"
+      "path": "/api/v1/profiles/{profile_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "GET",
       "name": "list_providers_api_v1_providers_get",
-      "path": "/api/v1/providers"
+      "path": "/api/v1/providers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "POST",
       "name": "create_provider_api_v1_providers_post",
-      "path": "/api/v1/providers"
+      "path": "/api/v1/providers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "GET",
       "name": "detect_local_api_v1_providers_detect_local_get",
-      "path": "/api/v1/providers/detect-local"
+      "path": "/api/v1/providers/detect-local",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "GET",
       "name": "provider_presets_api_v1_providers_presets_get",
-      "path": "/api/v1/providers/presets"
+      "path": "/api/v1/providers/presets",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "POST",
       "name": "setup_preset_provider_api_v1_providers__preset_key__setup_post",
-      "path": "/api/v1/providers/{preset_key}/setup"
+      "path": "/api/v1/providers/{preset_key}/setup",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "DELETE",
       "name": "delete_provider_api_v1_providers__provider_id__delete",
-      "path": "/api/v1/providers/{provider_id}"
+      "path": "/api/v1/providers/{provider_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "PATCH",
       "name": "update_provider_api_v1_providers__provider_id__patch",
-      "path": "/api/v1/providers/{provider_id}"
+      "path": "/api/v1/providers/{provider_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "POST",
       "name": "discover_models_api_v1_providers__provider_id__models_post",
-      "path": "/api/v1/providers/{provider_id}/models"
+      "path": "/api/v1/providers/{provider_id}/models",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "GET",
       "name": "remote_models_api_v1_providers__provider_id__remote_models_get",
-      "path": "/api/v1/providers/{provider_id}/remote-models"
+      "path": "/api/v1/providers/{provider_id}/remote-models",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "PUT",
       "name": "set_provider_default_api_v1_providers__provider_id__set_default_put",
-      "path": "/api/v1/providers/{provider_id}/set-default"
+      "path": "/api/v1/providers/{provider_id}/set-default",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.providers",
+      "deprecated": true,
+      "deprecation_id": "route-study-providers",
       "method": "POST",
       "name": "test_provider_api_v1_providers__provider_id__test_post",
-      "path": "/api/v1/providers/{provider_id}/test"
+      "path": "/api/v1/providers/{provider_id}/test",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_quizzes_api_v1_quiz_activities_get",
-      "path": "/api/v1/quiz/activities"
+      "path": "/api/v1/quiz/activities",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_quiz_api_v1_quiz_activities__activity_id__delete",
-      "path": "/api/v1/quiz/activities/{activity_id}"
+      "path": "/api/v1/quiz/activities/{activity_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_quiz_api_v1_quiz_activities__activity_id__get",
-      "path": "/api/v1/quiz/activities/{activity_id}"
+      "path": "/api/v1/quiz/activities/{activity_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "rename_quiz_api_v1_quiz_activities__activity_id__patch",
-      "path": "/api/v1/quiz/activities/{activity_id}"
+      "path": "/api/v1/quiz/activities/{activity_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "quiz_answer_key_api_v1_quiz_activities__activity_id__answer_key_get",
-      "path": "/api/v1/quiz/activities/{activity_id}/answer-key"
+      "path": "/api/v1/quiz/activities/{activity_id}/answer-key",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "start_attempt_api_v1_quiz_activities__activity_id__attempts_post",
-      "path": "/api/v1/quiz/activities/{activity_id}/attempts"
+      "path": "/api/v1/quiz/activities/{activity_id}/attempts",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "export_caq_api_v1_quiz_activities__activity_id__export_get",
-      "path": "/api/v1/quiz/activities/{activity_id}/export"
+      "path": "/api/v1/quiz/activities/{activity_id}/export",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "export_qpkg_api_v1_quiz_activities__activity_id__export_qpkg_get",
-      "path": "/api/v1/quiz/activities/{activity_id}/export-qpkg"
+      "path": "/api/v1/quiz/activities/{activity_id}/export-qpkg",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "move_quiz_api_v1_quiz_activities__activity_id__move_patch",
-      "path": "/api/v1/quiz/activities/{activity_id}/move"
+      "path": "/api/v1/quiz/activities/{activity_id}/move",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "quiz_questions_api_v1_quiz_activities__activity_id__questions_get",
-      "path": "/api/v1/quiz/activities/{activity_id}/questions"
+      "path": "/api/v1/quiz/activities/{activity_id}/questions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "set_quiz_time_limit_api_v1_quiz_activities__activity_id__time_limit_patch",
-      "path": "/api/v1/quiz/activities/{activity_id}/time-limit"
+      "path": "/api/v1/quiz/activities/{activity_id}/time-limit",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_attempts_api_v1_quiz_attempts_get",
-      "path": "/api/v1/quiz/attempts"
+      "path": "/api/v1/quiz/attempts",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "submit_answer_api_v1_quiz_attempts__attempt_id__answers_post",
-      "path": "/api/v1/quiz/attempts/{attempt_id}/answers"
+      "path": "/api/v1/quiz/attempts/{attempt_id}/answers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "finish_attempt_api_v1_quiz_attempts__attempt_id__finish_post",
-      "path": "/api/v1/quiz/attempts/{attempt_id}/finish"
+      "path": "/api/v1/quiz/attempts/{attempt_id}/finish",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "ask_about_question_api_v1_quiz_attempts__attempt_id__questions__question_id__ask_post",
-      "path": "/api/v1/quiz/attempts/{attempt_id}/questions/{question_id}/ask"
+      "path": "/api/v1/quiz/attempts/{attempt_id}/questions/{question_id}/ask",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_quiz_help_api_v1_quiz_attempts__attempt_id__questions__question_id__help_get",
-      "path": "/api/v1/quiz/attempts/{attempt_id}/questions/{question_id}/help"
+      "path": "/api/v1/quiz/attempts/{attempt_id}/questions/{question_id}/help",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "request_quiz_hint_api_v1_quiz_attempts__attempt_id__questions__question_id__hint_post",
-      "path": "/api/v1/quiz/attempts/{attempt_id}/questions/{question_id}/hint"
+      "path": "/api/v1/quiz/attempts/{attempt_id}/questions/{question_id}/hint",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "attempt_report_api_v1_quiz_attempts__attempt_id__report_get",
-      "path": "/api/v1/quiz/attempts/{attempt_id}/report"
+      "path": "/api/v1/quiz/attempts/{attempt_id}/report",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "generate_quiz_api_v1_quiz_generate_post",
-      "path": "/api/v1/quiz/generate"
+      "path": "/api/v1/quiz/generate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "import_caq_api_v1_quiz_import_post",
-      "path": "/api/v1/quiz/import"
+      "path": "/api/v1/quiz/import",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "import_qpkg_api_v1_quiz_import_qpkg_post",
-      "path": "/api/v1/quiz/import-qpkg"
+      "path": "/api/v1/quiz/import-qpkg",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "inbox_scan_api_v1_quiz_inbox_get",
-      "path": "/api/v1/quiz/inbox"
+      "path": "/api/v1/quiz/inbox",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "inbox_path_api_v1_quiz_inbox_path_get",
-      "path": "/api/v1/quiz/inbox/path"
+      "path": "/api/v1/quiz/inbox/path",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "inbox_import_api_v1_quiz_inbox__filename__import_post",
-      "path": "/api/v1/quiz/inbox/{filename}/import"
+      "path": "/api/v1/quiz/inbox/{filename}/import",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_mistakes_api_v1_quiz_mistakes_get",
-      "path": "/api/v1/quiz/mistakes"
+      "path": "/api/v1/quiz/mistakes",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "recognize_handwriting_api_v1_quiz_recognize_post",
-      "path": "/api/v1/quiz/recognize"
+      "path": "/api/v1/quiz/recognize",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "review_due_api_v1_review_due_get",
-      "path": "/api/v1/review/due"
+      "path": "/api/v1/review/due",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_filters_api_v1_review_filters_get",
-      "path": "/api/v1/review/filters"
+      "path": "/api/v1/review/filters",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_filter_api_v1_review_filters_post",
-      "path": "/api/v1/review/filters"
+      "path": "/api/v1/review/filters",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_filter_api_v1_review_filters__filter_id__delete",
-      "path": "/api/v1/review/filters/{filter_id}"
+      "path": "/api/v1/review/filters/{filter_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "preview_card_api_v1_review_preview__card_id__post",
-      "path": "/api/v1/review/preview/{card_id}"
+      "path": "/api/v1/review/preview/{card_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "search_api_v1_search_get",
-      "path": "/api/v1/search"
+      "path": "/api/v1/search",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
       "method": "GET",
       "name": "get_search_providers_api_v1_search_providers_get",
-      "path": "/api/v1/search-providers"
+      "path": "/api/v1/search-providers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
       "method": "POST",
       "name": "create_search_provider_api_v1_search_providers_post",
-      "path": "/api/v1/search-providers"
+      "path": "/api/v1/search-providers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
       "method": "GET",
       "name": "search_provider_catalog_api_v1_search_providers_catalog_get",
-      "path": "/api/v1/search-providers/catalog"
+      "path": "/api/v1/search-providers/catalog",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
       "method": "DELETE",
       "name": "remove_search_provider_api_v1_search_providers__provider_id__delete",
-      "path": "/api/v1/search-providers/{provider_id}"
+      "path": "/api/v1/search-providers/{provider_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
       "method": "PUT",
       "name": "update_search_provider_api_v1_search_providers__provider_id__put",
-      "path": "/api/v1/search-providers/{provider_id}"
+      "path": "/api/v1/search-providers/{provider_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
       "method": "POST",
       "name": "reorder_search_provider_api_v1_search_providers__provider_id__move_post",
-      "path": "/api/v1/search-providers/{provider_id}/move"
+      "path": "/api/v1/search-providers/{provider_id}/move",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
+      "deprecated": true,
+      "deprecation_id": "route-study-search-providers",
       "method": "POST",
       "name": "test_search_provider_api_v1_search_providers__provider_id__test_post",
-      "path": "/api/v1/search-providers/{provider_id}/test"
+      "path": "/api/v1/search-providers/{provider_id}/test",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "bootstrap_kind": "exchange",
+      "method": "POST",
+      "name": "shell_exchange_api_v1_shell_exchange_post",
+      "path": "/api/v1/shell/exchange",
+      "route_class": "bootstrap",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "shell_rendered_api_v1_shell_rendered_post",
-      "path": "/api/v1/shell/rendered"
+      "path": "/api/v1/shell/rendered",
+      "route_class": "public",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "GET",
       "name": "list_skills_api_v1_skills_get",
-      "path": "/api/v1/skills"
+      "path": "/api/v1/skills",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "GET",
       "name": "context_vars_api_v1_skills_context_vars_get",
-      "path": "/api/v1/skills/context-vars"
+      "path": "/api/v1/skills/context-vars",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "GET",
       "name": "course_types_api_v1_skills_course_types_get",
-      "path": "/api/v1/skills/course-types"
+      "path": "/api/v1/skills/course-types",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "POST",
       "name": "add_course_type_api_v1_skills_course_types_post",
-      "path": "/api/v1/skills/course-types"
+      "path": "/api/v1/skills/course-types",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "PATCH",
       "name": "update_course_type_api_v1_skills_course_types__course_type_id__patch",
-      "path": "/api/v1/skills/course-types/{course_type_id}"
+      "path": "/api/v1/skills/course-types/{course_type_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "POST",
       "name": "export_pack_api_v1_skills_export_post",
-      "path": "/api/v1/skills/export"
+      "path": "/api/v1/skills/export",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "POST",
       "name": "import_pack_api_v1_skills_packs_import_post",
-      "path": "/api/v1/skills/packs/import"
+      "path": "/api/v1/skills/packs/import",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "POST",
       "name": "test_run_api_v1_skills_test_run_post",
-      "path": "/api/v1/skills/test-run"
+      "path": "/api/v1/skills/test-run",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "POST",
       "name": "diff_versions_api_v1_skills__skill_key__diff__left_id___right_id__post",
-      "path": "/api/v1/skills/{skill_key}/diff/{left_id}/{right_id}"
+      "path": "/api/v1/skills/{skill_key}/diff/{left_id}/{right_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "GET",
       "name": "resolution_api_v1_skills__skill_key__resolution_get",
-      "path": "/api/v1/skills/{skill_key}/resolution"
+      "path": "/api/v1/skills/{skill_key}/resolution",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "POST",
       "name": "restore_default_api_v1_skills__skill_key__restore_post",
-      "path": "/api/v1/skills/{skill_key}/restore"
+      "path": "/api/v1/skills/{skill_key}/restore",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "GET",
       "name": "skill_versions_api_v1_skills__skill_key__versions_get",
-      "path": "/api/v1/skills/{skill_key}/versions"
+      "path": "/api/v1/skills/{skill_key}/versions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "POST",
       "name": "save_version_api_v1_skills__skill_key__versions_post",
-      "path": "/api/v1/skills/{skill_key}/versions"
+      "path": "/api/v1/skills/{skill_key}/versions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
+      "deprecated": true,
+      "deprecation_id": "route-study-skills",
       "method": "POST",
       "name": "activate_version_api_v1_skills__skill_key__versions__version_id__activate_post",
-      "path": "/api/v1/skills/{skill_key}/versions/{version_id}/activate"
+      "path": "/api/v1/skills/{skill_key}/versions/{version_id}/activate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_solve_api_v1_solve_post",
-      "path": "/api/v1/solve"
+      "path": "/api/v1/solve",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "solve_history_api_v1_solve_history_get",
-      "path": "/api/v1/solve/history"
+      "path": "/api/v1/solve/history",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "recognize_solve_api_v1_solve_recognize_post",
-      "path": "/api/v1/solve/recognize"
+      "path": "/api/v1/solve/recognize",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_solve_api_v1_solve__entry_id__delete",
-      "path": "/api/v1/solve/{entry_id}"
+      "path": "/api/v1/solve/{entry_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_solve_api_v1_solve__entry_id__get",
-      "path": "/api/v1/solve/{entry_id}"
+      "path": "/api/v1/solve/{entry_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "save_solve_note_api_v1_solve__entry_id__note_post",
-      "path": "/api/v1/solve/{entry_id}/note"
+      "path": "/api/v1/solve/{entry_id}/note",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "solve_variants_api_v1_solve__entry_id__variants_post",
-      "path": "/api/v1/solve/{entry_id}/variants"
+      "path": "/api/v1/solve/{entry_id}/variants",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "check_solve_variant_api_v1_solve__entry_id__variants_check_post",
-      "path": "/api/v1/solve/{entry_id}/variants/check"
+      "path": "/api/v1/solve/{entry_id}/variants/check",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_sources_api_v1_sources_get",
-      "path": "/api/v1/sources"
+      "path": "/api/v1/sources",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "add_source_api_v1_sources_post",
-      "path": "/api/v1/sources"
+      "path": "/api/v1/sources",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "scan_all_sources_api_v1_sources_scan_all_post",
-      "path": "/api/v1/sources/scan-all"
+      "path": "/api/v1/sources/scan-all",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_source_api_v1_sources__source_id__delete",
-      "path": "/api/v1/sources/{source_id}"
+      "path": "/api/v1/sources/{source_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "relink_source_api_v1_sources__source_id__patch",
-      "path": "/api/v1/sources/{source_id}"
+      "path": "/api/v1/sources/{source_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "browse_source_api_v1_sources__source_id__browse_get",
-      "path": "/api/v1/sources/{source_id}/browse"
+      "path": "/api/v1/sources/{source_id}/browse",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "ingest_source_file_api_v1_sources__source_id__ingest_post",
-      "path": "/api/v1/sources/{source_id}/ingest"
+      "path": "/api/v1/sources/{source_id}/ingest",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "set_source_mirror_api_v1_sources__source_id__mirror_patch",
-      "path": "/api/v1/sources/{source_id}/mirror"
+      "path": "/api/v1/sources/{source_id}/mirror",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "mirror_backfill_source_api_v1_sources__source_id__mirror_backfill_post",
-      "path": "/api/v1/sources/{source_id}/mirror-backfill"
+      "path": "/api/v1/sources/{source_id}/mirror-backfill",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "reveal_source_api_v1_sources__source_id__reveal_post",
-      "path": "/api/v1/sources/{source_id}/reveal"
+      "path": "/api/v1/sources/{source_id}/reveal",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "scan_source_api_v1_sources__source_id__scan_post",
-      "path": "/api/v1/sources/{source_id}/scan"
+      "path": "/api/v1/sources/{source_id}/scan",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_studio_artifacts_api_v1_studio_artifacts_get",
-      "path": "/api/v1/studio/artifacts"
+      "path": "/api/v1/studio/artifacts",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "create_studio_artifact_api_v1_studio_artifacts_post",
-      "path": "/api/v1/studio/artifacts"
+      "path": "/api/v1/studio/artifacts",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_studio_artifact_api_v1_studio_artifacts__artifact_id__delete",
-      "path": "/api/v1/studio/artifacts/{artifact_id}"
+      "path": "/api/v1/studio/artifacts/{artifact_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_studio_artifact_api_v1_studio_artifacts__artifact_id__get",
-      "path": "/api/v1/studio/artifacts/{artifact_id}"
+      "path": "/api/v1/studio/artifacts/{artifact_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "update_studio_artifact_api_v1_studio_artifacts__artifact_id__patch",
-      "path": "/api/v1/studio/artifacts/{artifact_id}"
+      "path": "/api/v1/studio/artifacts/{artifact_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "studio_markdown_api_v1_studio_artifacts__artifact_id__markdown_get",
-      "path": "/api/v1/studio/artifacts/{artifact_id}/markdown"
+      "path": "/api/v1/studio/artifacts/{artifact_id}/markdown",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "POST",
       "name": "start_study_session_api_v1_study_sessions_post",
-      "path": "/api/v1/study-sessions"
+      "path": "/api/v1/study-sessions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "study_session_summary_api_v1_study_sessions_summary_get",
-      "path": "/api/v1/study-sessions/summary"
+      "path": "/api/v1/study-sessions/summary",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PATCH",
       "name": "beat_study_session_api_v1_study_sessions__session_id__patch",
-      "path": "/api/v1/study-sessions/{session_id}"
+      "path": "/api/v1/study-sessions/{session_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "list_study_states_api_v1_study_states_get",
-      "path": "/api/v1/study-states"
+      "path": "/api/v1/study-states",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "DELETE",
       "name": "delete_course_fsrs_api_v1_study_courses__course_id__fsrs_delete",
-      "path": "/api/v1/study/courses/{course_id}/fsrs"
+      "path": "/api/v1/study/courses/{course_id}/fsrs",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_course_fsrs_api_v1_study_courses__course_id__fsrs_get",
-      "path": "/api/v1/study/courses/{course_id}/fsrs"
+      "path": "/api/v1/study/courses/{course_id}/fsrs",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "put_course_fsrs_api_v1_study_courses__course_id__fsrs_put",
-      "path": "/api/v1/study/courses/{course_id}/fsrs"
+      "path": "/api/v1/study/courses/{course_id}/fsrs",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "get_fsrs_settings_api_v1_study_fsrs_get",
-      "path": "/api/v1/study/fsrs"
+      "path": "/api/v1/study/fsrs",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "PUT",
       "name": "put_fsrs_settings_api_v1_study_fsrs_put",
-      "path": "/api/v1/study/fsrs"
+      "path": "/api/v1/study/fsrs",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "study_next_api_v1_study_next_get",
-      "path": "/api/v1/study/next"
+      "path": "/api/v1/study/next",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.tasks",
+      "deprecated": true,
+      "deprecation_id": "route-study-tasks",
       "method": "GET",
       "name": "list_tasks_api_v1_tasks_get",
-      "path": "/api/v1/tasks"
+      "path": "/api/v1/tasks",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.tasks",
+      "deprecated": true,
+      "deprecation_id": "route-study-tasks",
       "method": "GET",
       "name": "list_task_defaults_api_v1_tasks_defaults_get",
-      "path": "/api/v1/tasks/defaults"
+      "path": "/api/v1/tasks/defaults",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.tasks",
+      "deprecated": true,
+      "deprecation_id": "route-study-tasks",
       "method": "PUT",
       "name": "put_task_default_api_v1_tasks_defaults__requires__put",
-      "path": "/api/v1/tasks/defaults/{requires}"
+      "path": "/api/v1/tasks/defaults/{requires}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.tasks",
+      "deprecated": true,
+      "deprecation_id": "route-study-tasks",
       "method": "PUT",
       "name": "put_task_api_v1_tasks__task__put",
-      "path": "/api/v1/tasks/{task}"
+      "path": "/api/v1/tasks/{task}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "ai.tasks",
+      "deprecated": true,
+      "deprecation_id": "route-study-tasks",
       "method": "PUT",
       "name": "put_task_budget_api_v1_tasks__task__budget_put",
-      "path": "/api/v1/tasks/{task}/budget"
+      "path": "/api/v1/tasks/{task}/budget",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.catalog",
       "method": "GET",
       "name": "list_tools_api_v1_tools_catalog_get",
-      "path": "/api/v1/tools/catalog"
+      "path": "/api/v1/tools/catalog",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
       "method": "GET",
       "name": "get_mcp_charter_api_v1_tools_connectors_charter_get",
-      "path": "/api/v1/tools/connectors/charter"
+      "path": "/api/v1/tools/connectors/charter",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
       "method": "GET",
       "name": "list_servers_api_v1_tools_connectors_servers_get",
-      "path": "/api/v1/tools/connectors/servers"
+      "path": "/api/v1/tools/connectors/servers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
       "method": "POST",
       "name": "add_server_api_v1_tools_connectors_servers_post",
-      "path": "/api/v1/tools/connectors/servers"
+      "path": "/api/v1/tools/connectors/servers",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
       "method": "DELETE",
       "name": "remove_server_api_v1_tools_connectors_servers__server_id__delete",
-      "path": "/api/v1/tools/connectors/servers/{server_id}"
+      "path": "/api/v1/tools/connectors/servers/{server_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
       "method": "PATCH",
       "name": "update_server_api_v1_tools_connectors_servers__server_id__patch",
-      "path": "/api/v1/tools/connectors/servers/{server_id}"
+      "path": "/api/v1/tools/connectors/servers/{server_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.connectors",
       "method": "POST",
       "name": "refresh_server_api_v1_tools_connectors_servers__server_id__refresh_post",
-      "path": "/api/v1/tools/connectors/servers/{server_id}/refresh"
+      "path": "/api/v1/tools/connectors/servers/{server_id}/refresh",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "GET",
       "name": "list_skills_api_v1_tools_skills_get",
-      "path": "/api/v1/tools/skills"
+      "path": "/api/v1/tools/skills",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "GET",
       "name": "context_vars_api_v1_tools_skills_context_vars_get",
-      "path": "/api/v1/tools/skills/context-vars"
+      "path": "/api/v1/tools/skills/context-vars",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "GET",
       "name": "course_types_api_v1_tools_skills_course_types_get",
-      "path": "/api/v1/tools/skills/course-types"
+      "path": "/api/v1/tools/skills/course-types",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "POST",
       "name": "add_course_type_api_v1_tools_skills_course_types_post",
-      "path": "/api/v1/tools/skills/course-types"
+      "path": "/api/v1/tools/skills/course-types",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "PATCH",
       "name": "update_course_type_api_v1_tools_skills_course_types__course_type_id__patch",
-      "path": "/api/v1/tools/skills/course-types/{course_type_id}"
+      "path": "/api/v1/tools/skills/course-types/{course_type_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "POST",
       "name": "export_pack_api_v1_tools_skills_export_post",
-      "path": "/api/v1/tools/skills/export"
+      "path": "/api/v1/tools/skills/export",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "POST",
       "name": "import_pack_api_v1_tools_skills_packs_import_post",
-      "path": "/api/v1/tools/skills/packs/import"
+      "path": "/api/v1/tools/skills/packs/import",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "POST",
       "name": "test_run_api_v1_tools_skills_test_run_post",
-      "path": "/api/v1/tools/skills/test-run"
+      "path": "/api/v1/tools/skills/test-run",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "POST",
       "name": "diff_versions_api_v1_tools_skills__skill_key__diff__left_id___right_id__post",
-      "path": "/api/v1/tools/skills/{skill_key}/diff/{left_id}/{right_id}"
+      "path": "/api/v1/tools/skills/{skill_key}/diff/{left_id}/{right_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "GET",
       "name": "resolution_api_v1_tools_skills__skill_key__resolution_get",
-      "path": "/api/v1/tools/skills/{skill_key}/resolution"
+      "path": "/api/v1/tools/skills/{skill_key}/resolution",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "POST",
       "name": "restore_default_api_v1_tools_skills__skill_key__restore_post",
-      "path": "/api/v1/tools/skills/{skill_key}/restore"
+      "path": "/api/v1/tools/skills/{skill_key}/restore",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "GET",
       "name": "skill_versions_api_v1_tools_skills__skill_key__versions_get",
-      "path": "/api/v1/tools/skills/{skill_key}/versions"
+      "path": "/api/v1/tools/skills/{skill_key}/versions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "POST",
       "name": "save_version_api_v1_tools_skills__skill_key__versions_post",
-      "path": "/api/v1/tools/skills/{skill_key}/versions"
+      "path": "/api/v1/tools/skills/{skill_key}/versions",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.skills",
       "method": "POST",
       "name": "activate_version_api_v1_tools_skills__skill_key__versions__version_id__activate_post",
-      "path": "/api/v1/tools/skills/{skill_key}/versions/{version_id}/activate"
+      "path": "/api/v1/tools/skills/{skill_key}/versions/{version_id}/activate",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
       "method": "GET",
       "name": "get_search_providers_api_v1_tools_web_search_get",
-      "path": "/api/v1/tools/web-search"
+      "path": "/api/v1/tools/web-search",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
       "method": "POST",
       "name": "create_search_provider_api_v1_tools_web_search_post",
-      "path": "/api/v1/tools/web-search"
+      "path": "/api/v1/tools/web-search",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
       "method": "GET",
       "name": "search_provider_catalog_api_v1_tools_web_search_catalog_get",
-      "path": "/api/v1/tools/web-search/catalog"
+      "path": "/api/v1/tools/web-search/catalog",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
       "method": "DELETE",
       "name": "remove_search_provider_api_v1_tools_web_search__provider_id__delete",
-      "path": "/api/v1/tools/web-search/{provider_id}"
+      "path": "/api/v1/tools/web-search/{provider_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
       "method": "PUT",
       "name": "update_search_provider_api_v1_tools_web_search__provider_id__put",
-      "path": "/api/v1/tools/web-search/{provider_id}"
+      "path": "/api/v1/tools/web-search/{provider_id}",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
       "method": "POST",
       "name": "reorder_search_provider_api_v1_tools_web_search__provider_id__move_post",
-      "path": "/api/v1/tools/web-search/{provider_id}/move"
+      "path": "/api/v1/tools/web-search/{provider_id}/move",
+      "route_class": "session",
+      "source": "router"
     },
     {
       "common_resource": "tools.web-search",
       "method": "POST",
       "name": "test_search_provider_api_v1_tools_web_search__provider_id__test_post",
-      "path": "/api/v1/tools/web-search/{provider_id}/test"
+      "path": "/api/v1/tools/web-search/{provider_id}/test",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "openapi_json",
+      "path": "/openapi.json",
+      "route_class": "public",
+      "source": "router"
     },
     {
       "method": "GET",
       "name": "ready_ready_get",
-      "path": "/ready"
+      "path": "/ready",
+      "route_class": "public",
+      "source": "router"
     }
   ],
-  "schema": 1
+  "schema": 2
 }

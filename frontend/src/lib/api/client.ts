@@ -206,6 +206,10 @@ const PROFILE_EXEMPT_PREFIXES: readonly string[] = [
   '/api/docs',
 ]
 
+function isAuthBootstrapUrl(url: string): boolean {
+  return url.startsWith('/api/v1/auth/') || url === '/api/v1/shell/exchange'
+}
+
 function needsProfileGate(url: string): boolean {
   if (profileSettled || !url.startsWith('/api/')) {
     return false
@@ -213,22 +217,9 @@ function needsProfileGate(url: string): boolean {
   return !PROFILE_EXEMPT_PREFIXES.some((prefix) => url.startsWith(prefix))
 }
 
-let shellToken: string | null = null
-try {
-  const fromUrl = new URLSearchParams(window.location.search).get('shell')
-  if (fromUrl) sessionStorage.setItem('nx_shell', fromUrl)
-  shellToken = fromUrl ?? sessionStorage.getItem('nx_shell')
-} catch {
-  shellToken = null
-}
-
 /** Fired when a request cannot be authenticated even after a refresh
  * attempt — the AuthGate listens and drops back to the login screen. */
 export const UNAUTHENTICATED_EVENT = 'nx:unauthenticated'
-
-export function hasShellToken(): boolean {
-  return shellToken !== null
-}
 
 function cookieValue(name: string): string | null {
   const prefix = `${name}=`
@@ -254,9 +245,6 @@ function requestHeaders(init?: HeadersInit): Headers {
   const headers = new Headers(init)
   if (activeProfileId !== null) {
     headers.set('X-Profile-Id', activeProfileId)
-  }
-  if (shellToken !== null && !headers.has('X-Shell-Token')) {
-    headers.set('X-Shell-Token', shellToken)
   }
   const csrf = cookieValue('sa_csrf')
   if (csrf !== null && !headers.has('X-CSRF-Token')) {
@@ -293,7 +281,7 @@ export async function apiFetch(
   init: RequestInit & { stepUpRetried?: boolean } = {},
 ): Promise<Response> {
   const response = await rawFetch(url, init)
-  if (response.status === 403 && !url.startsWith('/api/v1/auth/')) {
+  if (response.status === 403 && !isAuthBootstrapUrl(url)) {
     // A gated admin mutation answered `403 step_up_required`: ask the
     // mounted provider for the password proof, then replay exactly once.
     // A cancel (or `step_up_unavailable`) leaves the action untouched.
@@ -307,7 +295,7 @@ export async function apiFetch(
     }
     return response
   }
-  if (response.status !== 401 || url.startsWith('/api/v1/auth/')) {
+  if (response.status !== 401 || isAuthBootstrapUrl(url)) {
     return response
   }
   // Expired access with a live refresh cookie: rotate + retry once,

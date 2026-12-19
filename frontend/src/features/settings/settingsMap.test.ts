@@ -73,6 +73,14 @@ describe('settings-map contract', () => {
     expect(declaredSections('tools')).toEqual([...TOOLS_TAB_SECTIONS])
   })
 
+  test('tools.mcp-server is aligned with its canonical tools → mcp-server home', () => {
+    const domain = map.domains.find((entry) => entry.id === 'tools.mcp-server')
+    expect(domain).toBeDefined()
+    expect(domain!.home).toEqual({ tab: 'tools', section: 'mcp-server' })
+    expect(domain!.adopters?.['study-assistant']?.startsWith('aligned')).toBe(true)
+    expect(TOOLS_TAB_SECTIONS).toContain('mcp-server')
+  })
+
   test("the declared developer tab sections match the app's developer sections", () => {
     expect(declaredSections('developer')).toEqual([...DEVELOPER_TAB_SECTIONS])
   })

@@ -9,8 +9,8 @@ export type { GenerateContext, GenerateScope } from './hand-types'
 export type AiContextPreview = Omit<Schemas['PreviewOut'], 'stats'> & { stats: AiContextStats }
 export type AiToolArgument = Schemas['ToolArgumentOut']
 export type AiToolInfo = Schemas['ToolInfoOut']
-export type McpToolInfo = Schemas['McpToolOut']
-export type McpInfo = Schemas['McpInfoOut']
+export type McpToolInfo = Schemas['McpServerToolOut']
+export type McpInfo = Schemas['McpDescriptorOut']
 export type EditorTransformMode = NonNullable<Schemas['EditorTransformIn']['mode']>
 export type EditorTransformRequest = Schemas['EditorTransformIn']
 export type EditorTransformJobOut = Schemas['EditorTransformJobOut']
@@ -36,8 +36,11 @@ export async function listAiTools(): Promise<AiToolInfo[]> {
   return body.tools
 }
 
+/** Canonical Study MCP descriptor (`GET /api/v1/mcp-server/descriptor`).
+ * Kept under its historical name for compatibility; the frontend no longer
+ * calls the retired `GET /api/v1/ai/mcp` alias. */
 export async function listMcpInfo(): Promise<McpInfo> {
-  const response = await apiFetch('/api/v1/ai/mcp')
+  const response = await apiFetch('/api/v1/mcp-server/descriptor')
   return json<McpInfo>(response)
 }
 

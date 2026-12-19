@@ -6,7 +6,21 @@ profile's courses, notes, materials, exercises, plan items, chat history or
 trash — list endpoints are filtered and direct reads are 404.
 """
 
+import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+from app.domain.models import (
+    Activity,
+    Answer,
+    Attempt,
+    Course,
+    CourseType,
+    ErrorPattern,
+    Question,
+)
+from app.services.mcp import service as mcp_service
+from app.services.mcp.service import ResourceError
 
 
 def _second_profile(client: TestClient) -> dict[str, str]:
@@ -87,3 +101,131 @@ def test_second_profile_cannot_read_first_profiles_data(client: TestClient) -> N
 
     assert course_id in _ids(client.get("/api/v1/courses").json())
     assert note_id in _ids(client.get("/api/v1/notes").json())
+
+
+def test_two_profile_mcp_service_never_leaks_answers_notes_patterns_or_context(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    first_profile = str(client.get("/api/v1/profiles").json()[0]["id"])
+    second = client.post("/api/v1/profiles", json={"name": "MCP other learner"})
+    assert second.status_code == 201
+    second_profile = str(second.json()["id"])
+    second_headers = {"X-Profile-Id": second_profile}
+
+    course_a = client.post("/api/v1/courses", json={"title": "Profile A course"})
+    assert course_a.status_code == 201
+    course_a_id = str(course_a.json()["id"])
+    root_a = str(client.get(f"/api/v1/courses/{course_a_id}/tree").json()[0]["id"])
+    note_a = client.post(
+        "/api/v1/notes",
+        json={"title": "Profile A secret note", "course_id": course_a_id, "node_id": root_a},
+    )
+    assert note_a.status_code == 201
+
+    course_b = client.post(
+        "/api/v1/courses", json={"title": "Profile B course"}, headers=second_headers
+    )
+    assert course_b.status_code == 201
+    course_b_id = str(course_b.json()["id"])
+    root_b = str(
+        client.get(f"/api/v1/courses/{course_b_id}/tree", headers=second_headers).json()[0]["id"]
+    )
+
+    with app.state.session_factory() as session:
+        shared_type = CourseType(key="mcp-leak-shared", name="Shared type")
+        other_type = CourseType(key="mcp-leak-other", name="Other type")
+        session.add_all([shared_type, other_type])
+        session.flush()
+        course_a_row = session.get(Course, course_a_id)
+        course_b_row = session.get(Course, course_b_id)
+        assert course_a_row is not None and course_b_row is not None
+        course_a_row.course_type_id = shared_type.id
+        course_b_row.course_type_id = shared_type.id
+        session.add_all(
+            [
+                ErrorPattern(
+                    key="mcp-sys-shared",
+                    course_type_id=shared_type.id,
+                    name="System shared",
+                    description="system pattern for the shared type",
+                    is_system=True,
+                    is_active=True,
+                ),
+                ErrorPattern(
+                    key="mcp-sys-other",
+                    course_type_id=other_type.id,
+                    name="System other",
+                    description="system pattern for another type",
+                    is_system=True,
+                    is_active=True,
+                ),
+                ErrorPattern(
+                    key="mcp-user-leak",
+                    course_type_id=shared_type.id,
+                    name="Profile A discovered",
+                    description="user-discovered pattern must never cross profiles",
+                    is_system=False,
+                    is_active=True,
+                ),
+            ]
+        )
+        activity = Activity(
+            profile_id=first_profile,
+            course_id=course_a_id,
+            node_id=root_a,
+            type="quiz",
+            title="Profile A quiz",
+        )
+        session.add(activity)
+        session.flush()
+        question = Question(
+            activity_id=activity.id,
+            type="single",
+            stem=[{"type": "text", "md": "Profile A question"}],
+            options=[{"type": "text", "md": "A"}],
+            answer={"index": 0},
+        )
+        session.add(question)
+        session.flush()
+        attempt = Attempt(activity_id=activity.id, mode="practice")
+        session.add(attempt)
+        session.flush()
+        session.add(
+            Answer(
+                attempt_id=attempt.id,
+                question_id=question.id,
+                correct=False,
+                error_tags=["profile-a-tag"],
+            )
+        )
+        session.commit()
+
+    with app.state.session_factory() as session:
+        # Profile B sees only its own course and cannot address A's node/course.
+        listed_b = mcp_service.list_courses(session, second_profile)
+        assert [entry["id"] for entry in listed_b["courses"]] == [course_b_id]
+        with pytest.raises(ResourceError):
+            mcp_service.get_node_notes(session, root_a, second_profile)
+        with pytest.raises(ResourceError):
+            mcp_service.get_node_context(session, root_a, second_profile)
+        with pytest.raises(ResourceError):
+            mcp_service.get_course_mistakes(session, course_a_id, second_profile)
+
+        mistakes_b = mcp_service.get_course_mistakes(session, course_b_id, second_profile)
+        assert mistakes_b["recent_wrong_answer_count"] == 0
+        assert mistakes_b["recent_wrong"] == []
+        assert mistakes_b["top_error_tags"] == []
+        patterns_b = {row["key"] for row in mistakes_b["discovered_patterns"]}
+        assert "mcp-user-leak" not in patterns_b
+        assert "mcp-sys-other" not in patterns_b
+        assert patterns_b == {"mcp-sys-shared"}
+
+        mistakes_a = mcp_service.get_course_mistakes(session, course_a_id, first_profile)
+        assert mistakes_a["top_error_tags"] == [("profile-a-tag", 1)]
+        # Even the owner's profile never receives a global user-discovered
+        # row in H0: only system patterns matching the course type.
+        assert {row["key"] for row in mistakes_a["discovered_patterns"]} == {"mcp-sys-shared"}
+        notes_b = mcp_service.get_node_notes(session, root_b, second_profile)
+        assert notes_b["notes"] == []

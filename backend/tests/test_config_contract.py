@@ -74,6 +74,7 @@ KNOWN_UNRESOLVED_KNOBS: dict[str, str] = {}
 # name -> reader file(s) whose source must mention the name.
 READ_ELSEWHERE = {
     "SA_SHELL": ("app/auth/install.py",),
+    "SA_BROWSER_ENTRYPOINT": ("app/local.py",),
     "SA_ENV_FILE": ("app/core/config.py",),
     "XDG_DATA_HOME": ("app/core/config.py",),
     "HOME": ("app/core/config.py",),

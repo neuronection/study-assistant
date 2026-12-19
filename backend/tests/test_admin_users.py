@@ -540,7 +540,12 @@ def test_admin_instance_transition_refusal_paths(desktop_client: TestClient) -> 
     app = desktop_client.app
     assert isinstance(app, FastAPI)
     factory = app.state.session_factory
-    plain = AnonymousTestClient(app, headers={"X-Shell-Token": "test-shell-secret"})
+    plain = AnonymousTestClient(
+        app,
+        base_url="http://127.0.0.1:8200",
+        headers={"Host": "127.0.0.1:8200", "Origin": "http://127.0.0.1:8200"},
+        client=("127.0.0.1", 50000),
+    )
     # §11.3: an open instance mounts no self-signup — /register answers 404
     # there and 201 once the instance is authenticated.
     assert (

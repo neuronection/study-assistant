@@ -402,6 +402,7 @@ class ToolsMixin(TurnContextMixin):
         if spec is None:
             return f"error: unknown resource tool '{keyword}'"
         kwargs: dict[str, Any] = dict(spec.get("kwargs") or {})
+        kwargs["profile_id"] = chat_session.profile_id
         if spec["arg"] == "node":
             node_id = self._resolve_node_arg(argument, chat_session, registry)
             if node_id is None:
