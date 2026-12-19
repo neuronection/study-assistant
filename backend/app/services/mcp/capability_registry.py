@@ -20,7 +20,7 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
-from ...ai.tools import CHAT_TOOL_CATALOG
+from ...ai.tools import CHAT_TOOL_CATALOG, QUIZ_TOOL
 from ...core.vocab import McpScope
 
 
@@ -344,7 +344,7 @@ STUDY_INTERNAL_CAPABILITIES: tuple[CapabilityDefinition, ...] = tuple(
         input_schema=_chat_input_schema(entry),
         risk_class=CapabilityRiskClass.INTERNAL,
     )
-    for entry in CHAT_TOOL_CATALOG
+    for entry in (*CHAT_TOOL_CATALOG, QUIZ_TOOL)
 )
 
 
@@ -393,9 +393,9 @@ def validate_registry() -> None:
         if (
             entry.kind == CapabilityKind.TOOL
             and entry.risk_class == CapabilityRiskClass.INTERNAL
-            and CapabilityAudience.HARNESS in entry.audiences
+            and entry.audiences & {CapabilityAudience.HARNESS, CapabilityAudience.DESKTOP}
         ):
-            raise AssertionError(f"internal-only tool published to harness: {entry.id}")
+            raise AssertionError(f"internal-only tool published to Desktop/harness: {entry.id}")
         if entry.exposed_name is not None and not isinstance(entry.input_schema, Mapping):
             raise AssertionError(f"published capability lacks input schema: {entry.id}")
 

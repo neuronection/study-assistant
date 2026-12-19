@@ -6,7 +6,15 @@ import copy
 from collections.abc import Mapping
 from typing import Any
 
-from app.ai.mcp_resources import RESOURCE_TOOL_BY_KEYWORD, RESOURCE_TOOLS
+import anyio
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.ai.mcp_resources import (
+    RESOURCE_TOOL_BY_KEYWORD,
+    RESOURCE_TOOLS,
+    create_resource_server,
+)
 from app.core.vocab import McpScope
 from app.services.mcp import tool_registry
 from app.services.mcp.capability_registry import (
@@ -51,6 +59,11 @@ def test_projection_hides_internal_only_and_shares_desktop_harness_catalog() -> 
     internal = project_capabilities(CapabilityAudience.INTERNAL)
     internal_only = {entry.title for entry in STUDY_INTERNAL_CAPABILITIES}
     assert internal_only
+    assert {"QUIZ", "CALC", "READ"} <= internal_only
+    assert {"PROPOSE_EDITS", "PROPOSE_GENERATIONS"}.isdisjoint(internal_only)
+    assert "PROPOSE_EDITS" not in {
+        entry.exposed_name for entry in STUDY_CAPABILITY_REGISTRY if entry.exposed_name
+    }
     assert internal_only.isdisjoint(harness_names)
     assert internal_only.isdisjoint(desktop_names)
     assert len(internal) > len(harness_names)
@@ -130,6 +143,26 @@ def test_published_capabilities_match_mcp_and_chat_projections() -> None:
     assert {tool["name"] for tool in RESOURCE_TOOLS} == set(tool_registry.STUDY_TOOL_ALLOWLIST) - {
         "get_node_context"
     }
+
+
+def test_live_mcp_server_schemas_match_registry() -> None:
+    engine = create_engine("sqlite://")
+    factory = sessionmaker(bind=engine)
+    server = create_resource_server(factory, "dummy-token")
+    try:
+        tools = {tool.name: tool for tool in anyio.run(server.list_tools)}
+    finally:
+        engine.dispose()
+    published = {entry.exposed_name: entry for entry in published_tool_capabilities()}
+    assert set(tools) == set(published)
+    for name, entry in published.items():
+        assert tools[name].description == entry.description
+        assert tools[name].input_schema == _plain(entry.input_schema)
+    context_schema = tools["get_node_context"].input_schema
+    assert "include_children" not in context_schema["properties"]
+    assert context_schema["properties"]["scope"]["enum"] == ["subtree", "node", "course"]
+    assert context_schema["properties"]["query"] == {"type": "string", "maxLength": 500}
+    assert context_schema["properties"]["max_chunks"]["default"] == 12
 
 
 def _plain(value: Any) -> Any:
