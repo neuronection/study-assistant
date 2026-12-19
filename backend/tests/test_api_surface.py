@@ -121,9 +121,9 @@ def test_contract_declares_study_resources_and_aliases() -> None:
         assert resources[resource_id]["user"]["canonical"] == path.removeprefix("/api/v1")
         row = adoption[resource_id]
         if resource_id == "tools.mcp-server":
-            # Plan 258 T3.5 flips aligned after T3.1/T3.2 conformance.
-            assert row["status"] == "pending"
-            assert row["owner"] == "study"
+            # Plan 258 T3.5 aligned after T3.1/T3.2 conformance.
+            assert row["status"] == "aligned"
+            assert "owner" not in row
             assert row["conformance"] == "backend/tests/test_mcp_bindings.py"
             assert row["variants"] == ["user"]
         else:
