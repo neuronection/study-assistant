@@ -238,6 +238,15 @@ def test_desktop_exchange_positive_and_negative_matrix(
         get_route = _loopback(app).get("/api/v1/auth/desktop/exchange")
         assert get_route.status_code in {403, 405}
 
+        boot_code = app.state.auth.issue_shell_code()
+        app.state.auth.shell_bootstrap.rotate_boot()
+        stale_boot = _loopback(app).post(
+            "/api/v1/auth/desktop/exchange",
+            json={"code": boot_code},
+            headers={"Origin": LOOPBACK},
+        )
+        assert stale_boot.status_code in {401, 403}
+
 
 def test_retired_header_and_query_never_bypass_shell_gate(
     tmp_path: Path,
@@ -627,6 +636,150 @@ def test_login_refresh_logout_restart_rearm_and_csp_marker(
         assert not _has_desktop_csp(retained_live.get("/api/v1/health"))
 
 
+def test_open_desktop_restart_rearms_shell_with_valid_access_cookie(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = _desktop_app(
+        tmp_path,
+        monkeypatch,
+        name="open-restart",
+        auth_mode="open",
+    )
+    with AnonymousTestClient(app) as _runner:
+        client = _loopback(app)
+        exchanged = _exchange(client, app)
+        assert exchanged.status_code == 200, exchanged.text
+        owner = exchanged.json()
+        access = client.cookies.get("sa_access")
+        csrf = client.cookies.get("sa_csrf")
+        assert access and csrf
+        app.state.auth.shell_bootstrap.rotate_boot()
+        refused = client.get("/api/v1/auth/me")
+        assert refused.status_code == 403
+        _assert_cleared(refused, "sa_shell")
+        _assert_cleared(refused, "sa_desktop_csp")
+        assert client.cookies.get("sa_access") == access
+
+        exchange_code = app.state.auth.issue_shell_code()
+        already_authenticated = client.post(
+            "/api/v1/auth/desktop/exchange",
+            json={"code": exchange_code},
+            headers={"Origin": LOOPBACK},
+        )
+        assert already_authenticated.status_code == 403
+        assert client.cookies.get("sa_access") == access
+
+        bad_rearm = client.post(
+            "/api/v1/shell/exchange",
+            json={"code": "wrong-code"},
+            headers={"Origin": LOOPBACK, "X-CSRF-Token": csrf},
+        )
+        assert bad_rearm.status_code in {401, 403}
+        assert client.get("/api/v1/auth/me").status_code == 403
+
+        rearm_code = app.state.auth.issue_shell_code()
+        rearm = client.post(
+            "/api/v1/shell/exchange",
+            json={"code": rearm_code},
+            headers={"Origin": LOOPBACK, "X-CSRF-Token": csrf},
+        )
+        assert rearm.status_code == 200, rearm.text
+        assert rearm.headers["cache-control"] == "no-store"
+        assert _set_cookie_lines(rearm, "sa_shell")
+        assert _set_cookie_lines(rearm, "sa_desktop_csp")
+        assert client.cookies.get("sa_access") == access
+        assert client.cookies.get("sa_csrf") == csrf
+        assert client.cookies.get("sa_refresh") is None
+        me = client.get("/api/v1/auth/me")
+        assert me.status_code == 200
+        assert me.json()["id"] == owner["id"]
+
+
+def test_browser_entrypoint_fresh_profile_is_loginable_without_bridge(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.auth.stores import StudyInstanceStore
+    from app.local import configure_browser_entrypoint
+
+    env: dict[str, str] = {}
+    configure_browser_entrypoint(env)
+    assert env == {
+        "SA_AUTH_MODE": "authenticated",
+        "SA_BROWSER_ENTRYPOINT": "1",
+    }
+    monkeypatch.delenv("SA_AUTH_MODE", raising=False)
+    monkeypatch.setenv("SA_BROWSER_ENTRYPOINT", env["SA_BROWSER_ENTRYPOINT"])
+    monkeypatch.setenv("SA_SHELL", "1")
+    app = create_app(
+        _settings(
+            tmp_path,
+            "browser-fresh",
+            identity_mode=IdentityMode.DESKTOP,
+            shell_secret="test-shell-secret",
+        )
+    )
+    with AnonymousTestClient(app) as _runner:
+        assert StudyInstanceStore(app.state.session_factory).get("auth_mode") == "authenticated"
+        client = _loopback(app)
+        assert client.get("/api/v1/auth/me").status_code == 403
+        registered = client.post(
+            "/api/v1/auth/register",
+            json={"email": "browser@study.local", "password": PASSWORD},
+            headers={"Origin": LOOPBACK},
+        )
+        assert registered.status_code == 201, registered.text
+        assert registered.json()["is_admin"] is True
+        assert client.cookies.get("sa_access")
+        assert client.cookies.get("sa_shell")
+        assert client.cookies.get("sa_desktop_csp")
+        assert client.get("/api/v1/auth/me").status_code == 200
+
+        login_client = _loopback(app)
+        login = login_client.post(
+            "/api/v1/auth/login",
+            json={"email": "browser@study.local", "password": PASSWORD},
+            headers={"Origin": LOOPBACK},
+        )
+        assert login.status_code == 200, login.text
+        assert login_client.get("/api/v1/auth/me").status_code == 200
+
+
+def test_browser_entrypoint_refuses_existing_open_desktop_profile(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.auth.stores import StudyInstanceStore
+    from app.local import BrowserEntrypointError
+
+    existing = _desktop_app(
+        tmp_path,
+        monkeypatch,
+        name="browser-open-profile",
+        auth_mode="open",
+    )
+    factory = existing.state.session_factory
+    assert StudyInstanceStore(factory).get("auth_mode") == "open"
+    existing.state.engine.dispose()
+
+    monkeypatch.setenv("SA_AUTH_MODE", "authenticated")
+    monkeypatch.setenv("SA_BROWSER_ENTRYPOINT", "1")
+    with pytest.raises(BrowserEntrypointError) as error:
+        create_app(
+            _settings(
+                tmp_path,
+                "browser-open-profile",
+                identity_mode=IdentityMode.DESKTOP,
+                shell_secret="test-shell-secret",
+            )
+        )
+    message = str(error.value)
+    assert "'open' desktop profile" in message
+    assert "pnpm app" in message
+    assert "reset" in message
+
+
 def test_demo_login_arms_shell_and_marker_in_desktop(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -647,7 +800,7 @@ def test_demo_login_arms_shell_and_marker_in_desktop(
         assert client.get("/api/v1/auth/me").status_code == 200
 
 
-def test_system_browser_open_arm_and_desktop_exchange(
+def test_system_browser_open_navigation_arms_only_shell_cookies(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -667,17 +820,21 @@ def test_system_browser_open_arm_and_desktop_exchange(
         assert browser.cookies.get("sa_desktop_csp")
         assert browser.cookies.get("sa_access") is None
         assert browser.cookies.get("sa_refresh") is None
-        exchanged = browser.post(
-            "/api/v1/auth/desktop/exchange",
-            json={"code": open_app.state.auth.issue_shell_code()},
-            headers={
-                "Origin": LOOPBACK,
-                "Sec-Fetch-Site": "same-origin",
-                "Sec-Fetch-Mode": "cors",
-            },
+        # Navigation arming is not a session: without a bridge code the
+        # browser cannot mint a session and still lands on login/401.
+        assert browser.get("/api/v1/auth/me").status_code == 401
+        assert (
+            browser.post(
+                "/api/v1/auth/desktop/exchange",
+                json={},
+                headers={
+                    "Origin": LOOPBACK,
+                    "Sec-Fetch-Site": "same-origin",
+                    "Sec-Fetch-Mode": "cors",
+                },
+            ).status_code
+            == 401
         )
-        assert exchanged.status_code == 200, exchanged.text
-        assert browser.cookies.get("sa_access")
 
         for bad_headers in (
             {**nav_headers, "Sec-Fetch-Site": "cross-site"},
@@ -711,15 +868,6 @@ def test_system_browser_open_arm_and_desktop_exchange(
             headers={**nav_headers, "Cookie": "sa_access=stale"},
         ).get("/")
         assert not _set_cookie_lines(with_session, "sa_shell")
-
-        old_code = open_app.state.auth.issue_shell_code()
-        open_app.state.auth.shell_bootstrap.rotate_boot()
-        stale_code = _loopback(open_app).post(
-            "/api/v1/auth/desktop/exchange",
-            json={"code": old_code},
-            headers={"Origin": LOOPBACK},
-        )
-        assert stale_code.status_code in {401, 403}
 
     authenticated = _desktop_app(
         tmp_path,

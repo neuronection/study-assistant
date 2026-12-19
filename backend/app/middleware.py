@@ -17,9 +17,12 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from nx_auth.cookies import clear_shell_cookies, cookie_names, parse_cookies
 from nx_auth.headers import HeaderPolicy, SecurityHeadersMiddleware, desktop_csp, web_csp
 from nx_auth.ratelimit import InMemoryCounter, RateLimitPolicy, client_ip, mount_rate_limit
+from nx_auth.route_classes import RouteClassError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .core.config import Settings
@@ -316,6 +319,57 @@ def _request_user_id(scope: Any) -> str | None:
         return str(user_id) if user_id is not None else None
     except Exception:
         return None
+
+
+class ShellSafeMethodGuardMiddleware:
+    """Keep shell-exempt route-class declarations GET/HEAD-only.
+
+    Auth-kit's shell gate consumes the route-class `shell_exempt` marker
+    without a method check. Study's navigation-served exemptions are
+    safe-method only (blob documents, persona media GETs), so this outer
+    guard requires a valid shell cookie for any non-safe request that
+    classifies as shell-exempt. Segment matching stays with the route
+    classifier (no duplicate raw prefix list).
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        method = str(scope.get("method") or "GET").upper()
+        if method in {"GET", "HEAD"}:
+            await self.app(scope, receive, send)
+            return
+        app_state = getattr(scope.get("app"), "state", None)
+        kit = getattr(app_state, "auth", None)
+        classifier = getattr(app_state, "route_classifier", None)
+        if kit is None or classifier is None or not getattr(kit, "shell_attached", False):
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path") or "")
+        try:
+            classification = classifier.classify(method, path)
+        except RouteClassError:
+            await self.app(scope, receive, send)
+            return
+        if not getattr(classification, "shell_exempt", False):
+            await self.app(scope, receive, send)
+            return
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        cookies = parse_cookies(headers.get("cookie"))
+        names = cookie_names(kit.config)
+        if kit.shell_bootstrap.validate_shell_cookie(cookies.get(names.shell)):
+            await self.app(scope, receive, send)
+            return
+        response = JSONResponse(status_code=403, content={"detail": "invalid shell session"})
+        clear_shell_cookies(response, kit.config)
+        await response(scope, receive, send)
 
 
 class RequestIdMiddleware:

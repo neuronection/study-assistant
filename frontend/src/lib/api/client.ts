@@ -206,6 +206,10 @@ const PROFILE_EXEMPT_PREFIXES: readonly string[] = [
   '/api/docs',
 ]
 
+function isAuthBootstrapUrl(url: string): boolean {
+  return url.startsWith('/api/v1/auth/') || url === '/api/v1/shell/exchange'
+}
+
 function needsProfileGate(url: string): boolean {
   if (profileSettled || !url.startsWith('/api/')) {
     return false
@@ -277,7 +281,7 @@ export async function apiFetch(
   init: RequestInit & { stepUpRetried?: boolean } = {},
 ): Promise<Response> {
   const response = await rawFetch(url, init)
-  if (response.status === 403 && !url.startsWith('/api/v1/auth/')) {
+  if (response.status === 403 && !isAuthBootstrapUrl(url)) {
     // A gated admin mutation answered `403 step_up_required`: ask the
     // mounted provider for the password proof, then replay exactly once.
     // A cancel (or `step_up_unavailable`) leaves the action untouched.
@@ -291,7 +295,7 @@ export async function apiFetch(
     }
     return response
   }
-  if (response.status !== 401 || url.startsWith('/api/v1/auth/')) {
+  if (response.status !== 401 || isAuthBootstrapUrl(url)) {
     return response
   }
   // Expired access with a live refresh cookie: rotate + retry once,

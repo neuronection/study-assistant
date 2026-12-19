@@ -1,4 +1,5 @@
 import importlib
+import webbrowser
 from pathlib import Path
 from typing import Any, cast
 
@@ -71,6 +72,36 @@ def test_desktop_bridge_issues_fresh_one_time_shell_codes(
     assert store.consume_code(first) is False
     assert store.consume_code(second) is True
     assert DesktopBridge(access).issue_shell_code() is None
+
+
+def test_run_browser_refuses_open_profile_without_opening_browser(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import shell as shell_module
+    from app.local import BrowserEntrypointError
+
+    monkeypatch.setenv("SA_SHELL", "1")
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        config_dir=tmp_path / "config",
+        spa_dist=tmp_path / "no-spa",
+        log_level="WARNING",
+        app_env="test",
+    )
+    monkeypatch.setattr(shell_module, "configure_browser_entrypoint", lambda: None)
+    monkeypatch.setattr(shell_module, "get_settings", lambda: settings)
+
+    def refuse(_settings: Settings) -> Any:
+        raise BrowserEntrypointError(
+            "Browser/dev mode cannot open an existing 'open' desktop profile"
+        )
+
+    monkeypatch.setattr(shell_module, "create_app", refuse)
+    opened: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(webbrowser, "open", lambda *args, **kwargs: opened.append(args))
+    with pytest.raises(SystemExit, match="Browser/dev mode cannot open"):
+        shell_module.run_browser()
+    assert opened == []
 
 
 def test_find_free_port() -> None:

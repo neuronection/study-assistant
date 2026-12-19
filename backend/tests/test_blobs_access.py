@@ -118,6 +118,23 @@ def test_desktop_shell_gate_exempts_navigations(desktop_client: TestClient) -> N
     assert nav.get("/api/v1/chat/sessions").status_code == 403
 
 
+def test_shell_exempt_routes_are_safe_method_and_segment_scoped(
+    desktop_client: TestClient,
+) -> None:
+    client = cast(Any, desktop_client)
+    app = client.app
+    session_only = AnonymousTestClient(app, headers={"Cookie": client.session_cookie})
+    assert session_only.get("/api/v1/blobs-extra").status_code == 403
+    refused_post = session_only.post(
+        "/api/v1/personas/media/x",
+        headers={
+            "X-Profile-Id": client.headers["X-Profile-Id"],
+            "X-CSRF-Token": client.headers["X-CSRF-Token"],
+        },
+    )
+    assert refused_post.status_code == 403
+
+
 def test_health_is_reachable_without_the_shell_cookie(desktop_client: TestClient) -> None:
     """Public liveness probes (Docker HEALTHCHECK, release smoke) do not
     need the shell cookie; health exposes no owner data."""

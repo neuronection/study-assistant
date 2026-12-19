@@ -8,6 +8,7 @@ real adapters) so wiring drift fails here, in `pytest -m contract`.
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import pytest
@@ -17,7 +18,7 @@ from nx_auth.cookies import cookie_names
 from nx_auth.testing import assert_cookie_flags, forge_token
 from nx_auth.tokens import AuthMode, TokenKind, mint_token
 
-from app.auth.stores import StudyUserStore
+from app.auth.stores import StudySessionStore, StudyUserStore
 
 PASSWORD = "correct-horse-battery"
 
@@ -123,6 +124,47 @@ def test_refresh_replay_revokes_family_and_bumps_ver(raw_client: TestClient) -> 
     assert raw_client.get("/api/v1/auth/me").status_code == 401
     application = raw_client.app
     assert isinstance(application, FastAPI)
+    user = StudyUserStore(application.state.session_factory).get(user_id)
+    assert user is not None and user.token_version == 2
+
+
+@pytest.mark.contract  # §18.3 — concurrent refresh race: one winner, reuse revoked
+def test_concurrent_refresh_race_rotates_once_and_revokes_family(
+    raw_client: TestClient,
+) -> None:
+    user_id = _register(raw_client, "refresh-race@example.com")
+    _access, refresh = _names(raw_client)
+    token = raw_client.cookies.get(refresh)
+    csrf = raw_client.cookies.get("sa_csrf")
+    assert token and csrf
+    barrier = threading.Barrier(2)
+    responses: list[Any] = []
+    lock = threading.Lock()
+
+    def refresh_once() -> None:
+        barrier.wait()
+        response = raw_client.post(
+            "/api/v1/auth/refresh",
+            headers={
+                "Cookie": f"{refresh}={token}; sa_csrf={csrf}",
+                "X-CSRF-Token": csrf,
+                "Origin": "http://testserver",
+            },
+        )
+        with lock:
+            responses.append(response)
+
+    threads = [threading.Thread(target=refresh_once) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=15)
+        assert not thread.is_alive()
+    assert sorted(response.status_code for response in responses) == [200, 423]
+    application = raw_client.app
+    assert isinstance(application, FastAPI)
+    families = StudySessionStore(application.state.session_factory).list_for_user(user_id)
+    assert families and all(family.revoked_at is not None for family in families)
     user = StudyUserStore(application.state.session_factory).get(user_id)
     assert user is not None and user.token_version == 2
 

@@ -17,6 +17,7 @@ from fastapi import FastAPI
 
 from .api.desktop import DesktopFileAccess
 from .core.config import get_settings
+from .local import BrowserEntrypointError, configure_browser_entrypoint
 from .main import create_app
 
 logger = structlog.get_logger(__name__)
@@ -215,19 +216,21 @@ def save_window_state(data_dir: Path, state: WindowState) -> None:
 
 
 def run_browser() -> None:
+    # Browser mode has no pywebview bridge: fresh profiles boot in
+    # authenticated desktop mode (first-user registration/login), and an
+    # existing open desktop profile is refused clearly instead of showing
+    # a dead login gate. Existing profile mode is init-only.
+    configure_browser_entrypoint()
     settings = get_settings()
     # Attach the cookie shell gate (plan 258 §4.6) before the app is built
     # — create_app arms it only for shell-attached processes; shell-less
     # desktop dev (run-dev.sh) stays ungated. (The desktop identity itself
     # is declared by app/local.py's bootstrap.)
     os.environ["SA_SHELL"] = "1"
-    app = create_app(settings)
-    # The system browser has no pywebview js_api bridge, so it cannot fetch
-    # the one-time exchange code without a URL/storage carrier (retired).
-    # The bare loopback URL is opened instead: auth-kit arms only the
-    # boot-bound shell/marker cookies on a safe top-level loopback
-    # navigation, and browser mode uses the normal login/refresh flow
-    # (both arm shell/marker on loopback in desktop shell-attached mode).
+    try:
+        app = create_app(settings)
+    except BrowserEntrypointError as error:
+        raise SystemExit(f"\n{error}\n") from None
     url = f"http://{settings.host}:{settings.port}"
     threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     uvicorn.run(app, host=settings.host, port=settings.port, log_level=settings.log_level.lower())

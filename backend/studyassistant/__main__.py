@@ -62,6 +62,9 @@ if __name__ == "__main__":
 
         run_mcp_stdio()
     elif mode == "web":
+        from app.local import configure_browser_entrypoint
+
+        configure_browser_entrypoint()
         _bootstrap()
         from app.shell import run_browser
 

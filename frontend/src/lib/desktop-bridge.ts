@@ -1,9 +1,11 @@
+interface PywebviewApi {
+  pick_folder?: () => Promise<string | null>
+  pick_data_dir?: () => Promise<string | null>
+  issue_shell_code?: () => Promise<string | null>
+}
+
 interface PywebviewBridge {
-  api: {
-    pick_folder: () => Promise<string | null>
-    pick_data_dir?: () => Promise<string | null>
-    issue_shell_code?: () => Promise<string | null>
-  }
+  api?: PywebviewApi
 }
 
 declare global {
@@ -16,25 +18,30 @@ let pickingFolder = false
 let pickingDataDir = false
 
 export function desktopBridge(): PywebviewBridge | undefined {
-  return window.pywebview
+  const bridge = window.pywebview
+  return bridge !== undefined && bridge !== null && typeof bridge === 'object' ? bridge : undefined
 }
 
 export function desktopFolderMode(): boolean {
-  return desktopBridge() !== undefined
+  return desktopBridge()?.api !== undefined
 }
 
 export function hasDataDirPicker(): boolean {
-  return typeof desktopBridge()?.api.pick_data_dir === 'function'
+  return typeof desktopBridge()?.api?.pick_data_dir === 'function'
 }
 
 export async function pickFolder(): Promise<string | null> {
   const bridge = desktopBridge()
-  if (bridge === undefined || pickingFolder) {
+  if (bridge?.api === undefined || pickingFolder) {
+    return null
+  }
+  const pick = bridge.api.pick_folder
+  if (typeof pick !== 'function') {
     return null
   }
   pickingFolder = true
   try {
-    return await bridge.api.pick_folder()
+    return await pick()
   } finally {
     pickingFolder = false
   }
@@ -42,7 +49,7 @@ export async function pickFolder(): Promise<string | null> {
 
 export async function pickDataDir(): Promise<string | null> {
   const bridge = desktopBridge()
-  if (bridge === undefined || typeof bridge.api.pick_data_dir !== 'function' || pickingDataDir) {
+  if (bridge?.api === undefined || typeof bridge.api.pick_data_dir !== 'function' || pickingDataDir) {
     return null
   }
   pickingDataDir = true
@@ -57,12 +64,13 @@ export async function pickDataDir(): Promise<string | null> {
  * code stays in memory, is posted in a JSON body, and is never written to
  * the URL, storage or logs. */
 export async function requestShellExchangeCode(): Promise<string | null> {
-  const bridge = desktopBridge()
-  if (bridge === undefined || typeof bridge.api.issue_shell_code !== 'function') {
-    return null
-  }
   try {
-    const code = await bridge.api.issue_shell_code()
+    const api = desktopBridge()?.api
+    const issue = api?.issue_shell_code
+    if (typeof issue !== 'function') {
+      return null
+    }
+    const code = await issue()
     return typeof code === 'string' && code.length > 0 ? code : null
   } catch {
     return null

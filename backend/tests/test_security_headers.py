@@ -124,6 +124,55 @@ def test_valid_shell_marker_unlocks_the_desktop_csp(desktop_client: TestClient) 
     assert expired_boot.get("/api/v1/health").headers["content-security-policy"] == WEB_CSP
 
 
+def test_refusal_responses_carry_baseline_headers(raw_client: TestClient) -> None:
+    session_refusal = raw_client.get("/api/v1/auth/me")
+    assert session_refusal.status_code == 401
+    _assert_baseline(dict(session_refusal.headers))
+    route_class_refusal = raw_client.post(
+        "/api/v1/auth/desktop/exchange", json={"code": "anything"}
+    )
+    assert route_class_refusal.status_code == 404
+    _assert_baseline(dict(route_class_refusal.headers))
+
+
+def test_shell_gate_refusals_are_headers_and_rate_accounted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nx_auth.instance import IdentityMode
+
+    monkeypatch.setenv("SA_SHELL", "1")
+    app = create_app(
+        Settings(
+            data_dir=tmp_path / "data",
+            config_dir=tmp_path / "config",
+            spa_dist=tmp_path / "no-spa",
+            log_level="WARNING",
+            app_env="test",
+            identity_mode=IdentityMode.DESKTOP,
+            shell_secret="test-shell-secret",
+            ratelimit_default=2,
+        )
+    )
+    with AnonymousTestClient(app) as _runner:
+        client = AnonymousTestClient(
+            app,
+            base_url="http://127.0.0.1:8200",
+            headers={
+                "Host": "127.0.0.1:8200",
+                "Origin": "http://127.0.0.1:8200",
+            },
+            client=("127.0.0.1", 50000),
+        )
+        for _ in range(2):
+            refused = client.get("/api/v1/profiles")
+            assert refused.status_code == 403
+            _assert_baseline(dict(refused.headers))
+        blocked = client.get("/api/v1/profiles")
+        assert blocked.status_code == 429
+        assert "retry-after" in blocked.headers
+        _assert_baseline(dict(blocked.headers))
+
+
 def test_headers_present_on_static_mounts_too(tmp_path: Path) -> None:
     """H3: the SPA shell and its assets get the same hardening — the
     middleware wraps the mounted static files, not just API routes

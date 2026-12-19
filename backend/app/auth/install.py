@@ -40,6 +40,7 @@ from nx_auth.instance import IdentityMode, initialize_instance
 from nx_auth.shell import generate_shell_secret
 
 from ..core.config import Settings
+from ..local import browser_entrypoint_enabled, ensure_browser_profile_loginable
 from .route_rules import study_route_rules
 
 logger = logging.getLogger(__name__)
@@ -92,13 +93,23 @@ def install_identity(
     # §4 init-only rules (ADR-0028): one family implementation — §4.4
     # open-on-server coercion, unknown values fail closed, post-init env
     # flips ignored loudly, demo_mode written explicitly.
+    browser_entrypoint = (
+        browser_entrypoint_enabled() and settings.identity_mode is IdentityMode.DESKTOP
+    )
+    auth_mode_env = settings.auth_mode
+    if browser_entrypoint and not auth_mode_env:
+        # Browser/dev entrypoints have no pywebview bridge: a fresh desktop
+        # profile must initialize loginable rather than password-less open.
+        auth_mode_env = "authenticated"
     effective_auth_mode = initialize_instance(
         instance_store,
         identity_mode=settings.identity_mode,
-        auth_mode_env=settings.auth_mode,
+        auth_mode_env=auth_mode_env,
         demo_mode_env=settings.demo_mode,
         product="SA",
     )
+    if browser_entrypoint:
+        ensure_browser_profile_loginable(effective_auth_mode)
 
     # §11/§4.6 cookie shell gate arms only when a shell actually attaches:
     # shell.py sets SA_SHELL=1 before create_app. Shell-less desktop dev
@@ -211,17 +222,10 @@ def install_identity(
         step_up_mode="mechanism",
         step_up_store=StudyStepUpStore(session_factory),
         shell_secret=shell_secret,
-        # Navigation-served content (PDF iframes, <img>) is not driven by
-        # the cookie shell gate — the blobs route skips the shell gate but
-        # stays session-authenticated + owner-scoped (ADR-0024). Persona
-        # media GET subresources are exempt only under the trailing slash,
-        # so the upload POST stays behind the shell cookie. Health is a
-        # public liveness probe (Docker HEALTHCHECK, release smoke): it
-        # exposes only status/version, never owner data.
-        shell_exempt_prefixes=(
-            "/api/v1/blobs",
-            "/api/v1/personas/media/",
-        ),
+        # Navigation-served content (PDF iframes, <img>) is governed by the
+        # route-class shell_exempt declarations (safe GET/HEAD only via the
+        # Study shell-safe-method guard); no duplicate raw prefix list.
+        shell_exempt_prefixes=(),
         machine_verifier=_machine_verifier(application, session_factory),
         owner_email="owner@local",
     )

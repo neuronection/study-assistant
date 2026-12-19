@@ -9,9 +9,11 @@ never fires on a revoked family, and both revoke paths drop the device facts.
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
+from nx_auth.protocols import AtomicRotateStore
 
 from app.auth.stores import StudySessionStore, StudyUserStore
 
@@ -75,6 +77,92 @@ def test_touch_is_throttled_and_skips_revoked(client: TestClient) -> None:
     # revoked families are never touched again
     store.touch(family, last_seen_at=later + timedelta(seconds=400))
     assert store.get(family).last_seen_at == advanced.last_seen_at  # type: ignore[union-attr]
+
+
+def test_rotate_if_current_cas_rejects_stale_and_revoked(client: TestClient) -> None:
+    store, users = _store(client)
+    assert isinstance(store, AtomicRotateStore)
+    user = users.create(email="store-cas@study.local", password_hash=None)
+    now = datetime.now(UTC)
+    expires = now + timedelta(hours=2)
+    family = store.create(
+        user_id=user.id,
+        refresh_jti_hash="a" * 64,
+        expires_at=now + timedelta(hours=1),
+        absolute_expires_at=now + timedelta(days=1),
+    )
+    assert (
+        store.rotate_if_current(
+            family,
+            expected_refresh_jti_hash="wrong",
+            new_refresh_jti_hash="b" * 64,
+            expires_at=expires,
+        )
+        is False
+    )
+    assert (
+        store.rotate_if_current(
+            family,
+            expected_refresh_jti_hash="a" * 64,
+            new_refresh_jti_hash="b" * 64,
+            expires_at=expires,
+        )
+        is True
+    )
+    assert (
+        store.rotate_if_current(
+            family,
+            expected_refresh_jti_hash="a" * 64,
+            new_refresh_jti_hash="c" * 64,
+            expires_at=expires,
+        )
+        is False
+    )
+    store.revoke(family)
+    assert (
+        store.rotate_if_current(
+            family,
+            expected_refresh_jti_hash="b" * 64,
+            new_refresh_jti_hash="d" * 64,
+            expires_at=expires,
+        )
+        is False
+    )
+
+
+def test_rotate_if_current_is_atomic_under_concurrency(client: TestClient) -> None:
+    store, users = _store(client)
+    user = users.create(email="store-cas-race@study.local", password_hash=None)
+    now = datetime.now(UTC)
+    expires = now + timedelta(hours=2)
+    family = store.create(
+        user_id=user.id,
+        refresh_jti_hash="a" * 64,
+        expires_at=now + timedelta(hours=1),
+        absolute_expires_at=now + timedelta(days=1),
+    )
+    barrier = threading.Barrier(2)
+    results: list[bool] = []
+    lock = threading.Lock()
+
+    def rotate(new_hash: str) -> None:
+        barrier.wait()
+        rotated = store.rotate_if_current(
+            family,
+            expected_refresh_jti_hash="a" * 64,
+            new_refresh_jti_hash=new_hash,
+            expires_at=expires,
+        )
+        with lock:
+            results.append(rotated)
+
+    threads = [threading.Thread(target=rotate, args=(f"{i}" * 64,)) for i in (1, 2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=15)
+        assert not thread.is_alive()
+    assert sorted(results) == [False, True]
 
 
 def test_revoke_all_clears_device_facts(client: TestClient) -> None:

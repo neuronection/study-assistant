@@ -347,7 +347,13 @@ a configuration rollback.
   code from the pywebview js_api bridge exchanged same-origin in a JSON
   body, or armed/refreshed on loopback login/register/demo/refresh
   responses (authenticated re-arm uses `/shell/exchange` with session +
-  CSRF). The Docker stack runs `SA_HOST=0.0.0.0` behind nginx and
+  CSRF; after a restart with a still-valid access cookie the SPA re-arms
+  via `/shell/exchange` and re-verifies `/auth/me`). Browser/dev modes
+  (`pnpm webapp`, `pnpm dev`, `studyassistant web`) have no bridge: fresh
+  profiles initialize authenticated desktop login/register, and an
+  existing open desktop profile is refused with a clear error (use the
+  desktop app to enable login or reset a loginable profile). The Docker
+  stack runs `SA_HOST=0.0.0.0` behind nginx and
   terminates there. The shipped `nginx.conf` is HTTP-only
   (loopback/VPN/dev); internet-facing deployments use `nginx-TLS.conf`
   (certbot ACME + HSTS) and declare `SA_PUBLIC_URL=https://…` — cookie
@@ -359,8 +365,12 @@ a configuration rollback.
   `/api/docs`, `/api/v1/shell/rendered`, auth login/register/demo/mfa/setup,
   exact `/api/v1/auth/refresh`, exact exchange routes); navigation-served
   owner-scoped `/api/v1/blobs` and `/api/v1/personas/media/` GETs stay
-  session-authenticated and shell-exempt; `/ws` requires the `Origin` gate
-  and a valid access cookie.
+  session-authenticated and shell-exempt (the shell-safe-method guard
+  enforces segment/GET-HEAD-only shell exemption; raw prefix lists are not
+  duplicated); `/ws` requires the `Origin` gate and a valid access cookie.
+  The general limiter and baseline security headers wrap auth-kit's
+  route-class/shell-gate/CSRF/session refusals, so 4xx refusals carry the
+  hardened header set and are rate-accounted; RequestId stays outermost.
   Auth, sessions, and admin user management come from the family auth-kit
   (`/api/v1/auth/*`, `/api/v1/me/*`, `/api/v1/admin/*`) — cookie sessions +
   double-submit CSRF, lockout and rate limits. See

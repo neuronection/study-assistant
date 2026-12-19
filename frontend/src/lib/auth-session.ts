@@ -30,8 +30,12 @@ async function loadUser(): Promise<boolean> {
 }
 
 /** Ask the pywebview bridge for a fresh one-time code and exchange it in a
- * same-origin JSON request body. No bridge (system browser / dev server) or
- * a refused open-desktop exchange falls back to the normal login gate. */
+ * same-origin JSON request body. On open-desktop restart with a still-valid
+ * access cookie the exchange answers 403 (already authenticated before
+ * consuming the code), so a fresh code is sent to `/api/v1/shell/exchange`
+ * (with the client's CSRF echo/cookies) to re-arm the shell without minting
+ * a session; `loadUser()` then verifies the existing session. Missing
+ * bridges, wrong/expired codes and refused re-arms fall back to login. */
 async function exchangeDesktopBoot(): Promise<boolean> {
   const code = await requestShellExchangeCode()
   if (code === null) {
@@ -40,10 +44,27 @@ async function exchangeDesktopBoot(): Promise<boolean> {
   try {
     const response = await apiFetch('/api/v1/auth/desktop/exchange', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code }),
     })
-    return response.ok
+    if (response.ok) {
+      return true
+    }
+    if (response.status !== 403) {
+      return false
+    }
+    const rearmCode = await requestShellExchangeCode()
+    if (rearmCode === null) {
+      return false
+    }
+    const rearm = await apiFetch('/api/v1/shell/exchange', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: rearmCode }),
+    })
+    return rearm.ok
   } catch {
     return false
   }
@@ -55,7 +76,9 @@ async function exchangeDesktopBoot(): Promise<boolean> {
 2. expired access + valid refresh cookie → rotate, re-check;
 3. pywebview desktop shell → one-time bridge js_api code exchanged same-origin
    at `/api/v1/auth/desktop/exchange` (zero setup — implicit owner on `open`
-   instances; 404 on authenticated/server ones);
+   instances; 404 on authenticated/server ones); when an existing open-desktop
+   access cookie already authenticates, a fresh code re-arms the shell via
+   `/api/v1/shell/exchange` and the session is re-verified with `/auth/me`;
 4. otherwise anonymous → the login gate.
 */
 export async function bootSession(): Promise<boolean> {
@@ -63,10 +86,6 @@ export async function bootSession(): Promise<boolean> {
   if (await tryRefreshSession()) {
     if (await loadUser()) return true
   }
-  // Desktop DIM boot exchange (open desktop only): the one-time code comes
-  // from the shell's process-memory bridge js_api (never URL/storage/log).
-  // Server/web and authenticated desktop answer 404, and open desktop with
-  // a valid session/refresh cookie answers 403 — all fall to the login gate.
   if (await exchangeDesktopBoot()) return loadUser()
   currentUser = null
   return false

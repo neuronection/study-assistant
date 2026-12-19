@@ -29,6 +29,47 @@ class DatabaseVersionError(RuntimeError):
     """The datastore was created by an incompatible (pre-squash) release."""
 
 
+class BrowserEntrypointError(RuntimeError):
+    """A browser/dev entrypoint cannot boot the current desktop profile."""
+
+
+def configure_browser_entrypoint(
+    environ: MutableMapping[str, str] | None = None,
+) -> None:
+    """Default a fresh browser/dev profile to a loginable desktop mode.
+
+    Browser and shell-less dev entrypoints have no pywebview bridge, so
+    an open desktop profile's password-less implicit owner cannot be
+    booted there. A fresh profile therefore initializes as authenticated
+    (first-user registration/login). Real OS env values still win; an
+    existing profile's stored auth_mode is init-only and is checked by
+    `ensure_browser_profile_loginable`.
+    """
+    env = os.environ if environ is None else environ
+    if not env.get("SA_AUTH_MODE"):
+        env["SA_AUTH_MODE"] = "authenticated"
+    env["SA_BROWSER_ENTRYPOINT"] = "1"
+
+
+def browser_entrypoint_enabled(environ: MutableMapping[str, str] | None = None) -> bool:
+    env = os.environ if environ is None else environ
+    return env.get("SA_BROWSER_ENTRYPOINT") == "1"
+
+
+def ensure_browser_profile_loginable(auth_mode: str) -> None:
+    if auth_mode != "open":
+        return
+    raise BrowserEntrypointError(
+        "Browser/dev mode cannot open an existing 'open' desktop profile: "
+        "the retired URL shell secret is gone and a browser has no pywebview "
+        "bridge to exchange a one-time desktop code. Open the desktop app "
+        "(`pnpm app`) to sign in and enable login (Settings → Users → Require "
+        "login), or reset a fresh loginable profile with "
+        "`python -m studyassistant reset --yes` (or `pnpm webapp --reset`) "
+        "and relaunch. Existing data was not modified."
+    )
+
+
 def default_data_dir(environ: MutableMapping[str, str] | None = None) -> Path:
     """Effective data directory (matches Settings.data_dir): `SA_DATA_DIR`
     when set, else the override-aware platform default."""

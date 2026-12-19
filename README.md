@@ -307,8 +307,11 @@ pnpm webapp                               # build + serve + open http://127.0.0.
 
 `pnpm webapp` (recommended) serves the built app in your browser; `pnpm dev` runs
 uvicorn + Vite with hot reload on `localhost:3200`; `pnpm app` opens the pywebview
-desktop window. All modes accept `--reset` to wipe local data. Override the port with
-`SA_PORT`.
+desktop window. Browser/dev modes have no pywebview bridge: fresh profiles start in
+authenticated login/register mode (first user becomes admin), and an existing open
+desktop profile is refused with instructions (open `pnpm app` to enable login or reset
+to a fresh loginable profile). All modes accept `--reset` to wipe local data. Override
+the port with `SA_PORT`.
 
 ### Connect an AI provider
 

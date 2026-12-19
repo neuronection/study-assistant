@@ -13,9 +13,17 @@ pnpm webapp
 ```
 
 The backend serves the built app at `http://127.0.0.1:8200` (override the port with
-`SA_PORT`). Press Ctrl+C in the terminal to stop it. Alternatively `pnpm dev` runs the
-frontend with hot reload at `http://localhost:3200`, and `pnpm app` opens the desktop
-window (pywebview) — currently not recommended, see the known-issues note in
+`SA_PORT`). Press Ctrl+C in the terminal to stop it. On a fresh profile browser mode
+starts in authenticated desktop login/register mode — register the first admin
+account on the sign-in screen, then sign in. Because browser mode has no pywebview
+bridge, an existing **open** desktop profile is refused with instructions: open the
+desktop app (`pnpm app`) and enable **Settings → Users → Require login**, or reset to a
+fresh loginable profile (`pnpm webapp --reset`, or `python -m studyassistant reset --yes`
+with `--all` to remove backups first). Your existing data is not modified by a
+refusal. Alternatively `pnpm dev` runs the frontend with hot reload at
+`http://localhost:3200` (same fresh-profile login/register default and open-profile
+refusal), and `pnpm app` opens the desktop window (pywebview, zero-setup bridge
+exchange) — currently not recommended, see the known-issues note in
 `docs/STATUS.md`.
 
 ## First-run wizard

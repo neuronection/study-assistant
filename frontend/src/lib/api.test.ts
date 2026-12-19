@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { resetProfileGateForTests, tryRefreshSession } from './api/client'
+import {
+  UNAUTHENTICATED_EVENT,
+  resetProfileGateForTests,
+  tryRefreshSession,
+} from './api/client'
 import {
   apiDetailMessage,
   apiFetch,
@@ -204,6 +208,29 @@ describe('apiFetch', () => {
       expect(refreshCall).toBeTruthy()
       expect((refreshCall?.[1] as RequestInit).method).toBe('POST')
     } finally {
+      document.cookie = 'sa_csrf=; Max-Age=0; path=/'
+    }
+  })
+
+  test('shell exchange 401 does not refresh or announce session loss', async () => {
+    document.cookie = 'sa_csrf=csrf-shell; path=/'
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 401 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const listener = vi.fn()
+    window.addEventListener(UNAUTHENTICATED_EVENT, listener)
+    try {
+      const response = await apiFetch('/api/v1/shell/exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: 'expired' }),
+      })
+      expect(response.status).toBe(401)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const init = fetchMock.mock.calls[0][1] as RequestInit
+      expect(new Headers(init.headers).get('X-CSRF-Token')).toBe('csrf-shell')
+      expect(listener).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener(UNAUTHENTICATED_EVENT, listener)
       document.cookie = 'sa_csrf=; Max-Age=0; path=/'
     }
   })

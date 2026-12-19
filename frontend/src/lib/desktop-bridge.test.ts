@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { requestShellExchangeCode } from './desktop-bridge'
+import { desktopFolderMode, requestShellExchangeCode } from './desktop-bridge'
 
 afterEach(() => {
   delete window.pywebview
@@ -21,7 +21,14 @@ describe('requestShellExchangeCode', () => {
     expect(window.localStorage.length).toBe(0)
   })
 
-  test('returns null without a bridge, method, code, or on failure', async () => {
+  test('returns null without a bridge, api, method, code, or on failure', async () => {
+    expect(await requestShellExchangeCode()).toBeNull()
+    window.pywebview = {}
+    expect(desktopFolderMode()).toBe(false)
+    expect(await requestShellExchangeCode()).toBeNull()
+    window.pywebview = {
+      api: {},
+    }
     expect(await requestShellExchangeCode()).toBeNull()
     window.pywebview = {
       api: { pick_folder: vi.fn().mockResolvedValue(null) },

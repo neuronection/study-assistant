@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Webapp mode: serve the built SPA from the backend and open it in the default browser.
+# Fresh profiles boot in authenticated desktop login/register mode (first user
+# becomes admin); an existing open desktop profile is refused with instructions
+# (use `pnpm app` to enable login, or `--reset --yes` for a fresh profile).
 # Usage: scripts/webapp.sh [--rebuild] [--force] [--reset [--yes] [--all]]
 #   --rebuild  rebuild the frontend even if dist exists
 #   --force    kill any process holding the port first
@@ -69,4 +72,4 @@ if [[ -n "$holders" ]]; then
   exit 1
 fi
 
-exec env SA_PORT="$PORT" uv run --directory backend python -m studyassistant web
+exec env SA_PORT="$PORT" SA_AUTH_MODE="${SA_AUTH_MODE:-authenticated}" SA_BROWSER_ENTRYPOINT=1 uv run --directory backend python -m studyassistant web

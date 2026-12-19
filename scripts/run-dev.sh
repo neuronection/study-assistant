@@ -7,8 +7,10 @@
 #
 # Usage:
 #   ./scripts/run-dev.sh                  # desktop dev: SQLite profile +
-#                                         # desktop identity (no login UI;
-#                                         # ADR-0023)
+#                                         # desktop identity with browser
+#                                         # login/register on a fresh profile
+#                                         # (existing open desktop profile is
+#                                         # refused; use `pnpm app` or reset)
 #   ./scripts/run-dev.sh --force          # kill processes holding the ports first
 #   ./scripts/run-dev.sh --force-stop     # stop all study dev processes, exit
 #   ./scripts/run-dev.sh --reset [--yes] [--all]
@@ -116,12 +118,14 @@ if [[ "$WEB" = true ]]; then
     fi
   fi
 else
-  # Desktop dev (ADR-0023): local SQLite profile + desktop identity — no
-  # login UI. Exported explicitly because the Settings default is
-  # "server"; without this the "desktop" dev loop silently ran server
-  # identity on SQLite.
+  # Desktop dev: local SQLite profile + desktop identity with browser
+  # login/register on a fresh profile. The shell-less dev server has no
+  # pywebview bridge, so fresh profiles initialize authenticated and an
+  # existing open desktop profile is refused clearly by the backend.
   export SA_IDENTITY_MODE=desktop
-  dc_info "desktop mode → identity: desktop, database: SQLite (local profile)"
+  export SA_AUTH_MODE="${SA_AUTH_MODE:-authenticated}"
+  export SA_BROWSER_ENTRYPOINT=1
+  dc_info "desktop dev mode → identity: desktop, login/register on fresh profile, database: SQLite (local profile)"
 fi
 
 if [[ "$NO_BOOTSTRAP" = false ]]; then

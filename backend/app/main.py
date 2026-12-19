@@ -39,6 +39,7 @@ from .middleware import (
     ProfileBindingMiddleware,
     RegistrationWindowMiddleware,
     RequestIdMiddleware,
+    ShellSafeMethodGuardMiddleware,
     SpaStaticFiles,
     mount_rate_limiting,
 )
@@ -468,11 +469,10 @@ def create_app(
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["content-type", "x-profile-id", "x-csrf-token"],
         )
-    # Route-scoped body cap is added before the kit limiter/security headers
-    # so those wrap its 413 responses while identity/profile middleware stays
-    # outermost (headers wrap the limiter, so 429/413 carry the hardened set).
+    # Route-scoped body cap stays inside auth-kit; the limiter/security
+    # headers are mounted after install_identity below so they also wrap
+    # auth-kit refusals (route-class/shell-gate/CSRF/session 4xx).
     app.add_middleware(PersonaBodyCapMiddleware)
-    mount_rate_limiting(app, settings)
     app.state.settings = settings
     app.state.core_dumps_disabled = core_dumps_disabled
     app.state.evidence_approvals = EvidenceApprovalStore()
@@ -488,8 +488,8 @@ def create_app(
         data_dir=settings.data_dir,
     )
 
-    # Order matters: profile binding registers first so the kit's session
-    # enforcement stays the outermost middleware (§15 runs inside it).
+    # Profile binding registers before install so it runs inside the
+    # kit's session enforcement (§15 runs inside SessionAuth).
     app.add_middleware(
         ProfileBindingMiddleware,
         session_factory=app.state.session_factory,
@@ -507,6 +507,11 @@ def create_app(
         app.state.session_factory,
         spa_build=_find_spa_dist(settings) is not None,
     )
+    # Outer to auth-kit's route-class/shell gate: safe-method shell-exempt
+    # enforcement, then the general limiter + baseline security headers so
+    # every auth-kit refusal carries them and is rate-accounted.
+    app.add_middleware(ShellSafeMethodGuardMiddleware)
+    mount_rate_limiting(app, settings)
 
     storage_config, objects = open_configured_store(settings)
     app.state.storage_config = storage_config
