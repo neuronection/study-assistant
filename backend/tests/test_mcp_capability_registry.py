@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import anyio
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -145,6 +146,31 @@ def test_published_capabilities_match_mcp_and_chat_projections() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    "audience",
+    [CapabilityAudience.DESKTOP, CapabilityAudience.HARNESS],
+)
+def test_validate_registry_rejects_internal_risk_published_resource(
+    monkeypatch: pytest.MonkeyPatch,
+    audience: CapabilityAudience,
+) -> None:
+    bad = CapabilityDefinition(
+        id="study.synthetic_internal_resource",
+        kind=CapabilityKind.RESOURCE,
+        title="synthetic internal resource",
+        description="not published",
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        audiences=frozenset({CapabilityAudience.INTERNAL, audience}),
+        risk_class=CapabilityRiskClass.INTERNAL,
+    )
+    monkeypatch.setattr(
+        "app.services.mcp.capability_registry.STUDY_CAPABILITY_REGISTRY",
+        (*STUDY_CAPABILITY_REGISTRY, bad),
+    )
+    with pytest.raises(AssertionError, match="internal-risk capability"):
+        validate_registry()
+
+
 def test_live_mcp_server_schemas_match_registry() -> None:
     engine = create_engine("sqlite://")
     factory = sessionmaker(bind=engine)
@@ -156,6 +182,7 @@ def test_live_mcp_server_schemas_match_registry() -> None:
     published = {entry.exposed_name: entry for entry in published_tool_capabilities()}
     assert set(tools) == set(published)
     for name, entry in published.items():
+        assert isinstance(name, str)
         assert tools[name].description == entry.description
         assert tools[name].input_schema == _plain(entry.input_schema)
     context_schema = tools["get_node_context"].input_schema

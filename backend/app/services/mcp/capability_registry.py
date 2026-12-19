@@ -390,12 +390,13 @@ def validate_registry() -> None:
     for entry in STUDY_CAPABILITY_REGISTRY:
         if not entry.audiences:
             raise AssertionError(f"capability has no audience: {entry.id}")
-        if (
-            entry.kind == CapabilityKind.TOOL
-            and entry.risk_class == CapabilityRiskClass.INTERNAL
-            and entry.audiences & {CapabilityAudience.HARNESS, CapabilityAudience.DESKTOP}
-        ):
-            raise AssertionError(f"internal-only tool published to Desktop/harness: {entry.id}")
+        if entry.risk_class == CapabilityRiskClass.INTERNAL and entry.audiences & {
+            CapabilityAudience.HARNESS,
+            CapabilityAudience.DESKTOP,
+        }:
+            raise AssertionError(
+                f"internal-risk capability published to Desktop/harness: {entry.id}"
+            )
         if entry.exposed_name is not None and not isinstance(entry.input_schema, Mapping):
             raise AssertionError(f"published capability lacks input schema: {entry.id}")
 
