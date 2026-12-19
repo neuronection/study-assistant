@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..ai.gateway import BudgetExceeded, ProviderError, TaskUnassigned
 from ..ai.mcp_resources import RESOURCE_TOOLS
+from ..ai.providers.errors import sanitize_provider_error
 from ..ai.speech import MAX_TTS_CHARS
 from ..ai.tools import CHAT_CAPABILITY_CATALOG, CHAT_TOOL_CATALOG
 from ..core.vocab import ToolEntryKind
@@ -223,7 +224,7 @@ async def transcribe_audio(
     except BudgetExceeded as error:
         raise HTTPException(status_code=429, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
 
 
 class SpeakIn(BaseModel):
@@ -252,7 +253,7 @@ async def speak_text(
     except BudgetExceeded as error:
         raise HTTPException(status_code=429, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     return Response(
         content=result.audio,
         media_type=result.mime,

@@ -464,7 +464,7 @@ def personal_setup_provider(
         raise HTTPException(status_code=409, detail=str(error)) from error
     except ProviderError as error:
         session.rollback()
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     _audit_user(session, actor, "ai.user.provider_setup", outcome.provider_id)
     session.commit()
     provider = session.get(Provider, outcome.provider_id)
@@ -521,7 +521,7 @@ def personal_update_provider(
         session.rollback()
         raise HTTPException(status_code=409, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     if provider is None:
         raise HTTPException(status_code=404, detail="provider not found")
     _audit_user(session, actor, "ai.user.provider_update", provider_id)
@@ -542,7 +542,7 @@ def personal_delete_provider(
             provider_id, scope=ProviderScope.USER.value, user_id=str(actor.user_id)
         )
     except ProviderError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     if not deleted:
         raise HTTPException(status_code=404, detail="provider not found")
     _audit_user(session, actor, "ai.user.provider_delete", provider_id)
@@ -678,7 +678,7 @@ def personal_set_provider_default(
         )
     except ProviderError as error:
         session.rollback()
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     except CrossProviderModelError as error:
         session.rollback()
         raise HTTPException(status_code=409, detail=str(error)) from error
@@ -934,7 +934,7 @@ def personal_put_task_default(
         )
     except ProviderError as error:
         session.rollback()
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     _audit_user(session, actor, "ai.user.task_default", requires)
     session.commit()
     labels = _personal_labels(session, actor)
@@ -971,7 +971,7 @@ def personal_put_task(
         )
     except ProviderError as error:
         session.rollback()
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=422, detail=sanitize_provider_error(error)) from error
     _audit_user(session, actor, "ai.user.task_update", task)
     session.commit()
     return _personal_task_out(session, actor, task_def)

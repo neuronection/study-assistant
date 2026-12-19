@@ -503,7 +503,9 @@ class ComposeService:
                     )
                 markdown = result.output_text.strip()
         except ProviderError as error:
-            raise ComposeError(str(error)) from error
+            from ..ai.providers.errors import sanitize_provider_error
+
+            raise ComposeError(sanitize_provider_error(error)) from error
         needs_review = False
         if kind == "formula_sheet":
             markdown, unknown, total = _strip_unknown_formulas(markdown, known_keys)

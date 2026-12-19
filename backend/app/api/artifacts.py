@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..ai.providers.errors import sanitize_provider_error
 from ..core.vocab import ArtifactStatus
 from ..domain.models import Artifact
 from ..jobs.payloads import ArtifactRenderPayload
@@ -83,7 +84,7 @@ def narrate_topic(body: NarrationIn, session: Session = Depends(get_session)) ->
     except ArtifactError as error:
         session.rollback()
         status = 409 if "already exists" in str(error) else 422
-        raise HTTPException(status_code=status, detail=str(error)) from error
+        raise HTTPException(status_code=status, detail=sanitize_provider_error(error)) from error
     session.commit()
     return _out(artifact)
 

@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+import subprocess
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -280,47 +281,187 @@ def _validate_restored_provider_refs_session(factory: Any) -> None:
     _validate_provider_records(records, user_ids)
 
 
-def _validate_restored_provider_refs_pg(target_url: str, dump: bytes) -> None:
-    """Validate provider refs in a throwaway database before the live swap.
+def _unescape_pg_copy(value: str) -> str | None:
+    if value == r"\N":
+        return None
+    escapes = {
+        "b": "\b",
+        "f": "\f",
+        "n": "\n",
+        "r": "\r",
+        "t": "\t",
+        "v": "\v",
+        "\\": "\\",
+    }
+    out: list[str] = []
+    index = 0
+    length = len(value)
+    while index < length:
+        char = value[index]
+        if char != "\\" or index + 1 >= length:
+            out.append(char)
+            index += 1
+            continue
+        code = value[index + 1]
+        if code in escapes:
+            out.append(escapes[code])
+            index += 2
+        elif code in "01234567":
+            end = index + 1
+            digits = ""
+            while end < length and len(digits) < 3 and value[end] in "01234567":
+                digits += value[end]
+                end += 1
+            out.append(chr(int(digits, 8)))
+            index = end
+        elif code == "x" and index + 2 < length:
+            end = index + 2
+            digits = ""
+            while end < length and len(digits) < 2 and value[end] in "0123456789abcdefABCDEF":
+                digits += value[end]
+                end += 1
+            if digits:
+                out.append(chr(int(digits, 16)))
+                index = end
+            else:
+                out.append("x")
+                index += 2
+        else:
+            out.append(code)
+            index += 2
+    return "".join(out)
 
-    `pg_restore` cannot be rolled back across the live database atomically;
-    restoring the dump into a scratch database on the same server and running
-    the same validation there makes a missing/forged provider reference fail
-    closed with the live database (and blobs/markers) untouched.
+
+def _pg_copy_rows(dump: bytes, tables: tuple[str, ...]) -> dict[str, list[dict[str, str | None]]]:
+    """Read selected table rows from a custom-format dump without a server.
+
+    `pg_restore --data-only` renders the archive's COPY blocks locally, so
+    validation needs only the client tools + the host keyring (never CREATEDB
+    or a maintenance database connection from the DML-only app role).
     """
-    from uuid import uuid4
+    with tempfile.NamedTemporaryFile(suffix=".dump", delete=False) as handle:
+        handle.write(dump)
+        path = handle.name
+    try:
+        result = subprocess.run(
+            [
+                "pg_restore",
+                "--data-only",
+                *[f"--table={table}" for table in tables],
+                "--file=-",
+                path,
+            ],
+            capture_output=True,
+        )
+    except OSError as error:
+        raise BackupError("pg_restore is unavailable to validate the backup") from error
+    finally:
+        Path(path).unlink(missing_ok=True)
+    if result.returncode != 0:
+        raise BackupError("backup database could not be read for provider validation")
+    try:
+        text = result.stdout.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise BackupError("backup database metadata is not readable") from error
+    rows: dict[str, list[dict[str, str | None]]] = {table: [] for table in tables}
+    seen: set[str] = set()
+    current: str | None = None
+    columns: list[str] = []
+    for line in text.splitlines():
+        if line.startswith("COPY "):
+            header = line.removeprefix("COPY ").split(" FROM stdin;", 1)[0].strip()
+            table_part, _, columns_part = header.partition("(")
+            table = table_part.strip().split(".")[-1].strip('"')
+            current = table if table in rows else None
+            if current is not None:
+                seen.add(current)
+                columns = [
+                    part.strip().strip('"')
+                    for part in columns_part.rstrip(")").split(",")
+                    if part.strip()
+                ]
+            continue
+        if current is None:
+            continue
+        if line == r"\.":
+            current = None
+            continue
+        values = line.split("\t")
+        if len(values) != len(columns):
+            raise BackupError("backup provider metadata is malformed")
+        rows.setdefault(current, []).append(
+            dict(zip(columns, (_unescape_pg_copy(value) for value in values), strict=True))
+        )
+    missing = [table for table in tables if table not in seen]
+    if missing:
+        raise BackupError("backup database is missing metadata for " + ", ".join(sorted(missing)))
+    return rows
 
+
+def _validate_restored_provider_refs_pg(dump: bytes) -> None:
+    """Validate provider/user refs from the dump before the live swap.
+
+    Parses the archive's COPY rows locally with `pg_restore --data-only` and
+    applies the same keyring-reference validation as SQLite; no database
+    connection or CREATE DATABASE privilege is required, so the production
+    DML-only app role can fail closed before touching the live database.
+    """
+    parsed = _pg_copy_rows(dump, ("users", "providers"))
+    user_ids = {str(row["id"]) for row in parsed["users"] if row.get("id") is not None}
+
+    def _bool(value: str | None) -> bool | None:
+        if value is None:
+            return None
+        return value.strip().lower() in {"t", "true", "1", "yes", "on"}
+
+    records = [
+        (
+            row.get("id"),
+            row.get("scope"),
+            row.get("user_id"),
+            row.get("keyring_ref"),
+            _bool(row.get("is_local")),
+            row.get("base_url"),
+        )
+        for row in parsed["providers"]
+    ]
+    _validate_provider_records(records, user_ids)
+
+
+def _require_restore_privileges_pg(target_url: str) -> None:
+    """Fail closed unless the app connection can run the DDL restore.
+
+    PostgreSQL restore pre-validation no longer needs CREATEDB (it reads the
+    dump locally), but the live `pg_restore --clean` still drops and recreates
+    schema objects. Under the split deployment the web role is DML-only, so
+    check before touching the live database or blobs/markers.
+    """
     from sqlalchemy import create_engine, text
-    from sqlalchemy.engine import make_url
-    from sqlalchemy.orm import Session
+    from sqlalchemy.exc import SQLAlchemyError
     from sqlalchemy.pool import NullPool
 
-    from ..services.platform.backup import restore_database_pg
-
-    base = make_url(target_url)
-    scratch = f"sa_restore_check_{uuid4().hex[:16]}"
-    scratch_url = base.set(database=scratch)
-    admin = create_engine(base.set(database="postgres"), poolclass=NullPool)
-    scratch_engine: Any = None
-    created = False
+    engine = create_engine(target_url, poolclass=NullPool)
     try:
-        with admin.connect() as conn:
-            conn.execution_options(isolation_level="AUTOCOMMIT")
-            conn.execute(text(f'CREATE DATABASE "{scratch}"'))
-        created = True
-        try:
-            restore_database_pg(scratch_url.render_as_string(hide_password=False), dump)
-            scratch_engine = create_engine(scratch_url, poolclass=NullPool)
-            _validate_restored_provider_refs_session(lambda: Session(scratch_engine))
-        finally:
-            if scratch_engine is not None:
-                scratch_engine.dispose()
-            if created:
-                with admin.connect() as conn:
-                    conn.execution_options(isolation_level="AUTOCOMMIT")
-                    conn.execute(text(f'DROP DATABASE IF EXISTS "{scratch}" WITH (FORCE)'))
+        with engine.connect() as connection:
+            allowed = connection.execute(
+                text(
+                    "SELECT r.rolsuper OR pg_has_role(r.oid, d.datdba, 'USAGE') "
+                    "FROM pg_database d JOIN pg_roles r ON r.rolname = current_user "
+                    "WHERE d.datname = current_database()"
+                )
+            ).scalar()
+    except SQLAlchemyError as error:
+        raise HTTPException(status_code=503, detail="restore database is unavailable") from error
     finally:
-        admin.dispose()
+        engine.dispose()
+    if not allowed:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "in-app restore requires database owner privileges; "
+                "use the restore runbook or scripts/restore.sh"
+            ),
+        )
 
 
 def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
@@ -366,14 +507,10 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         )
     if target_pg is not None:
         try:
-            _validate_restored_provider_refs_pg(target_pg, database.data)
+            _validate_restored_provider_refs_pg(database.data)
+            _require_restore_privileges_pg(target_pg)
         except BackupError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
-        except Exception as error:
-            raise HTTPException(
-                status_code=503,
-                detail="backup could not be validated before restore",
-            ) from error
 
     blobs_root = request.app.state.blobs.local_root().resolve()
     destinations: list[tuple[Path, bytes]] = []
@@ -453,6 +590,7 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
             request.app.state.mcp_store_ready = False
             invalidate_restore_marker(settings.data_dir)
             raise HTTPException(status_code=422, detail=str(error)) from error
+
     # Plan 258 T3.1: a restore forces an MCP epoch bump/revocation (and auth
     # session/refresh invalidation) before serving continues — old bindings,
     # replay/pairing/receipt/payload artifacts and auth refresh/session

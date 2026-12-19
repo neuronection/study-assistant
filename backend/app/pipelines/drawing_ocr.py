@@ -3,6 +3,7 @@ from typing import Any, cast
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import LLMGateway, ProviderError, TaskUnassigned
+from ..ai.providers.errors import sanitize_provider_error
 from ..domain.models import Material, MaterialDrawing, Note, NoteDrawing, utcnow
 from ..jobs.cancellation import ensure_target_exists
 from ..jobs.payloads import DrawingOcrPayload
@@ -71,7 +72,7 @@ def make_drawing_ocr_handler(gateway: LLMGateway, blobs: BlobStore) -> JobHandle
                 **owner_kwargs(engine.transcribe, source_owner),
             )
         except (TaskUnassigned, ProviderError) as error:
-            raise JobError(str(error)) from error
+            raise JobError(sanitize_provider_error(error)) from error
 
         model = NoteDrawing if kind == "note" else MaterialDrawing
         ensure_target_exists(session, model, str(drawing_id), "drawing")

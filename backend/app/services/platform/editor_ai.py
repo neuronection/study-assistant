@@ -361,17 +361,23 @@ class EditorTransformService:
                         job.model_label = value.model_label
                 session.commit()
         except (TaskUnassigned, ProviderError) as error:
+            from ...ai.providers.errors import sanitize_provider_error
+
+            detail = sanitize_provider_error(error)
             job.status = "error"
-            job.error = str(error)
+            job.error = detail
             self._publish(
-                bus, job.id, {"type": "editor_error", "job_id": job.id, "message": str(error)}
+                bus, job.id, {"type": "editor_error", "job_id": job.id, "message": detail}
             )
             return
         except Exception as error:
+            from ...ai.providers.errors import sanitize_provider_error
+
+            detail = sanitize_provider_error(error)
             job.status = "error"
-            job.error = str(error)
+            job.error = detail
             self._publish(
-                bus, job.id, {"type": "editor_error", "job_id": job.id, "message": str(error)}
+                bus, job.id, {"type": "editor_error", "job_id": job.id, "message": detail}
             )
             return
         if job.cancelled:

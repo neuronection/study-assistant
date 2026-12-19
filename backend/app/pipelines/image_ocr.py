@@ -3,6 +3,7 @@ from typing import Any, cast
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import LLMGateway, ProviderError, TaskUnassigned
+from ..ai.providers.errors import sanitize_provider_error
 from ..domain.models import Material, MaterialImage
 from ..jobs.cancellation import ensure_target_exists
 from ..jobs.payloads import ImageOcrPayload
@@ -50,7 +51,7 @@ def make_image_ocr_handler(gateway: LLMGateway, blobs: BlobStore) -> JobHandler:
                 **owner_kwargs(engine.transcribe, owner_user_id),
             )
         except (TaskUnassigned, ProviderError) as error:
-            raise JobError(str(error)) from error
+            raise JobError(sanitize_provider_error(error)) from error
 
         ensure_target_exists(session, MaterialImage, str(image_id), "material image")
         image.ocr_version += 1

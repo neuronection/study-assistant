@@ -425,7 +425,9 @@ def _consume_stream(
                 buffer.append(part.text)
     except ProviderError as error:
         if buffer:
-            return buffer, native_raw, reasoning, str(error)[:200]
+            from ..providers.errors import sanitize_provider_error
+
+            return buffer, native_raw, reasoning, sanitize_provider_error(error)[:200]
         if state["native_tools"] and is_tool_unsupported_error(error):
             if deps.resolved_provider_chain:
                 degrade_native_tools(deps.resolved_provider_chain[0])

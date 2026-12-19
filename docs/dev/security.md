@@ -55,13 +55,18 @@ page's sections below in sync with it when security behavior changes.
 - **Provider keys are scoped and validated before every secret access.**
   Provider rows carry `scope` (`system` or `user`) and deterministic keyring
   refs (`provider:<id>` / `user:<user_id>:provider:<id>`); forged or malformed
-  refs fail closed before any decrypt. Outbound Google model/transcription/TTS
-  calls send the key in the `x-goog-api-key` header (never a query parameter).
-  Provider errors returned or persisted in provider status are bounded and
-  sanitized (`app/ai/providers/errors.py`): URL userinfo/query/fragment,
-  bearer/API-key headers, query credentials and known key shapes are stripped,
-  and the live key is redacted; raw exception text is never persisted or
-  returned. Pinned by `tests/test_ai_provider_error_redaction.py`.
+  refs fail closed before any decrypt. Outbound Google chat, transcription,
+  embedding, remote-model and TTS calls send the key in the `x-goog-api-key`
+  header (never a query parameter). Provider errors returned, persisted or
+  logged (provider status, setup/test/discovery/remote responses, transcribe/
+  speak/API details, `jobs.error`, `lecture.error`, streaming/editor failures,
+  `ai_interactions` metadata and retrieval/background logs) are bounded and
+  sanitized (`app/ai/providers/errors.py` + the shared job/chat scrubber):
+  URL userinfo/query/fragment, bearer/API-key headers, query credentials and
+  known key shapes are stripped, and the live key is redacted; raw exception
+  text is never persisted or returned. Pinned by
+  `tests/test_ai_provider_error_redaction.py` and
+  `tests/test_google_provider_error_redaction.py`.
 - **Decision resolutions never cache decrypted keys.** The decision resolver
   cache is key-free, bounded LRU (256 entries), rehydrates session-bound rows
   and resolves/validates credentials per call, and invalidates on

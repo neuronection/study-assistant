@@ -27,6 +27,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from ..ai.embeddings import embed_with_tags
+from ..ai.providers.errors import sanitize_provider_error
 from ..ai.tokenizers.accounting import TokenAccounting, embedding_accounting
 from ..core.vocab import JobType
 from ..domain.models import Chunk, Job, VectorSpace
@@ -385,7 +386,7 @@ def _reindex(
                 "vector_reindex_embed_failed",
                 job_id=job.id,
                 count=len(ids),
-                error=str(error)[:300],
+                error=sanitize_provider_error(error),
             )
             mark_failed(ids)
             return
@@ -562,7 +563,7 @@ def _reindex_tokens(
                 "vector_reindex_embed_failed",
                 job_id=job.id,
                 count=len(specs),
-                error=str(error)[:300],
+                error=sanitize_provider_error(error),
             )
             failed += len(chunk_ids)
             failed_ids.extend(sorted(chunk_ids))

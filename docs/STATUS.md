@@ -36,8 +36,12 @@ text is sanitized (URL query/userinfo, bearer/API-key headers/shapes, live key
 stripped; Google key in `x-goog-api-key`); the decision resolution cache is
 key-free, bounded (LRU 256) and invalidated on provider/model/task/user
 flushes and restore; OCR owner threading covers quiz/solve recognize;
-PostgreSQL backup restore pre-validates provider references in a throwaway
-database before swapping (SQLite keeps pre-swap validation). Migration
+PostgreSQL backup restore pre-validates provider references by parsing the
+archive dump locally with `pg_restore --data-only` (no scratch database and no
+`CREATEDB` needed from the DML-only app role) before swapping, then requires
+database-owner DDL privilege so the split DML-only deployment fails closed 503
+without touching live data (use the restore runbook/`scripts/restore.sh` with
+the owner credential); SQLite keeps pre-swap validation. Migration
 `0054_study_ai_user_scope` adds `providers.scope`/`user_id`, partial unique
 name indexes, owner/scope CHECKs, `user_task_assignments` and
 `user_default_task_assignments` (embeddings CHECK-forbidden) and retires
@@ -52,12 +56,13 @@ for non-owner admins in course overrides (course responses lack explicit
 source/owner metadata so the UI resolves via personal labels), makes
 onboarding personal-scope/optional when instance AI exists, and ships copy in
 all six locales. Recorded implementation evidence: backend targeted/full
-suites green (3,707 passed / 12 skipped locally on SQLite; PostgreSQL-gated
+suites green (3,712 passed / 12 skipped locally on SQLite; PostgreSQL-gated
 tests skipped without `SA_TEST_DATABASE_URL` — CI `postgres-gated` is required
-and a local skip is not a PostgreSQL pass), ruff/format/mypy, route/schema
-extraction and data-model checks green; frontend `pnpm verify` green (bundle
-entry 299.0/300 kB). Tests include `test_ai_user_scope_{api,migration,resolution,secrets_backup}.py`,
-`test_ai_provider_error_redaction.py`, `test_rate_limit.py`,
+and a local skip is not a PostgreSQL pass), ruff/format/mypy app,
+route/schema extraction and data-model/alignment/changelog checks green;
+frontend `pnpm verify` green (bundle entry 299.0/300 kB). Tests include
+`test_ai_user_scope_{api,migration,resolution,secrets_backup}.py`,
+`test_ai_provider_error_redaction.py`, `test_google_provider_error_redaction.py`, `test_rate_limit.py`,
 `test_backup_postgres.py`, `test_decide_conformance.py` and the Settings/
 provider/models/tasks/course/onboarding/API scope frontend suites. Accepted
 limits: personal budgets are not available (budgets/interactions remain

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from ..ai.contracts.contracts import Constraint, validate
 from ..ai.gateway import LLMGateway, Message, ProviderError, TaskUnassigned
 from ..ai.language import repair_reminder
+from ..ai.providers.errors import sanitize_provider_error
 from ..ai.skills import NOTE_ACTION_SYSTEM, NOTE_COMPOSE_SYSTEM
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..core.vocab import OperationResultKind, OperationStatus
@@ -517,7 +518,7 @@ def compose_note(
                 **owner_kwargs(gateway.generate_with_language, owner_id),
             )
         except (TaskUnassigned, ProviderError) as error:
-            raise HTTPException(status_code=502, detail=str(error)) from error
+            raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
         validation = validate(output, constraints, {})
         if validation.ok:
             feedback = ""
@@ -1233,7 +1234,7 @@ def run_note_action(
                 **owner_kwargs(gateway.generate, owner_id),
             )
         except (TaskUnassigned, ProviderError) as error:
-            raise HTTPException(status_code=502, detail=str(error)) from error
+            raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
         validation = validate(output, constraints, {})
         if validation.ok:
             feedback = ""

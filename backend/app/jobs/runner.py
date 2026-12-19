@@ -186,7 +186,8 @@ class JobRunner:
             try:
                 job = self._claim_next()
             except Exception as error:
-                logger.exception("job_claim_failed", error=str(error))
+                sanitized = sanitize_error_detail(str(error))
+                logger.exception("job_claim_failed", error=sanitized)
                 self._wake.wait(self._poll_interval)
                 self._wake.clear()
                 continue
@@ -270,12 +271,14 @@ class JobRunner:
                     self._mark_cancelled(job_id, CANCELLED_ERROR)
                 except Exception as error:
                     session.rollback()
+                    sanitized = sanitize_error_detail(str(error))
                     logger.exception(
-                        "job_failed", job_id=job_id, job_type=job_type, error=str(error)
+                        "job_failed", job_id=job_id, job_type=job_type, error=sanitized
                     )
                     self._mark_failed(job_id, str(error))
         except Exception as error:
-            logger.exception("job_handler_setup_failed", job_id=job_id, error=str(error))
+            sanitized = sanitize_error_detail(str(error))
+            logger.exception("job_handler_setup_failed", job_id=job_id, error=sanitized)
             self._mark_failed(job_id, str(error))
         finally:
             clear_cancel(job_id)
@@ -324,7 +327,7 @@ class JobRunner:
                     "progress": failed.progress or 0,
                     "stage": "failed",
                     "status": JobStatus.FAILED,
-                    "error": str(error)[:500],
+                    "error": sanitize_error_detail(str(error), 500),
                 },
             )
 

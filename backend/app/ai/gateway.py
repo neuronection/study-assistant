@@ -154,6 +154,8 @@ def _error_status(error: BaseException) -> int | None:
 
 
 def _provider_failure(resolved: ResolvedModel, error: Exception) -> ProviderError:
+    from .providers.errors import sanitize_provider_error
+
     status = getattr(error, "status_code", None)
     if isinstance(status, int):
         body = str(error).replace("\n", " ")[:200]
@@ -168,7 +170,10 @@ def _provider_failure(resolved: ResolvedModel, error: Exception) -> ProviderErro
             reason = f"HTTP {found} {str(error)[:200]}".strip()
         else:
             reason = f"{type(error).__name__}: {error}"
-    return ProviderError(resolved, reason)
+    return ProviderError(
+        resolved,
+        sanitize_provider_error(reason, api_key=resolved.api_key),
+    )
 
 
 def is_transient_error(error: BaseException) -> bool:
@@ -367,10 +372,12 @@ class LLMGateway:
                 session.add(row)
                 session.commit()
         except Exception as error:
+            from .providers.errors import sanitize_provider_error
+
             logger.warning(
                 "ai_interaction_ledger_failed",
                 task=task,
-                error=str(error)[:300],
+                error=sanitize_provider_error(error),
             )
 
     def _resolve_chain(
@@ -810,7 +817,11 @@ class LLMGateway:
                 with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
                     return transcribe_with(client, resolved, data, mime, language, instruction)
             except TranscriptionUnsupported as error:
-                raise ProviderError(resolved, str(error)) from error
+                from .providers.errors import sanitize_provider_error
+
+                raise ProviderError(
+                    resolved, sanitize_provider_error(error, api_key=resolved.api_key)
+                ) from error
             except Exception as error:
                 if attempt + 1 >= self._retry_attempts or not is_transient_error(error):
                     raise _provider_failure(resolved, error) from error
@@ -865,7 +876,11 @@ class LLMGateway:
                 with httpx.Client(timeout=self._timeout, transport=self._transport) as client:
                     return speak_with(client, resolved, text, voice)
             except SpeechUnsupported as error:
-                raise ProviderError(resolved, str(error)) from error
+                from .providers.errors import sanitize_provider_error
+
+                raise ProviderError(
+                    resolved, sanitize_provider_error(error, api_key=resolved.api_key)
+                ) from error
             except Exception as error:
                 if attempt + 1 >= self._retry_attempts or not is_transient_error(error):
                     raise _provider_failure(resolved, error) from error

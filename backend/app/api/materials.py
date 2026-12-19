@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import ProviderError, TaskUnassigned
+from ..ai.providers.errors import sanitize_provider_error
 from ..core.profile_context import active_user_id
 from ..core.vocab import (
     CitationKind,
@@ -457,11 +458,11 @@ def compose_material(
             language=language,
         )
     except ComposeError as error:
-        message = str(error)
+        message = sanitize_provider_error(error)
         status = 502 if "provider" in message.lower() else 422
         raise HTTPException(status_code=status, detail=message) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     services = MaterialsService(session, request.app.state.blobs)
     job_id = services.queue_ingest(material, request.app.state.jobs) if live is None else None
     session.commit()
@@ -741,7 +742,7 @@ def mindmap_edit(
             **owner_kwargs(gateway.generate, owner_id),
         )
     except (TaskUnassigned, ProviderError) as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     if not output.strip():
         raise HTTPException(status_code=422, detail="the model returned an empty mindmap")
     return MindmapEditOut(markdown=output.strip())
@@ -1224,7 +1225,7 @@ def translate_material(
     except BudgetExceeded as error:
         raise HTTPException(status_code=429, detail=str(error)) from error
     except (TaskUnassigned, ProviderError) as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     from ..services.content.annotations import reanchor_material
 
     reanchor_material(session, material.id)

@@ -508,14 +508,26 @@ def _cached_resolution(
     compute: Callable[[], DecisionResolution],
     session: Session,
     deps: DecisionEngineDeps,
+    *,
+    revision_scope: tuple[str | None, str | None] | None = None,
 ) -> DecisionResolution:
-    revision_source = deps.config_revision or (
-        lambda current: default_config_revision(
-            current,
-            owner_user_id=deps.owner_user_id,
-            course_id=deps.course_id,
+    revision_source: Callable[[Session], str]
+    if deps.config_revision is not None:
+        revision_source = deps.config_revision
+    else:
+        revision_owner, revision_course = (
+            revision_scope if revision_scope is not None else (deps.owner_user_id, deps.course_id)
         )
-    )
+
+        def _bounded_revision(current: Session) -> str:
+            return default_config_revision(
+                current,
+                owner_user_id=revision_owner,
+                course_id=revision_course,
+            )
+
+        revision_source = _bounded_revision
+
     revision = revision_source(session)
     cached = _RESOLUTION_CACHE.get(cache_key)
     if cached is not None and cached[0] == revision:
@@ -547,16 +559,22 @@ def resolve_decision(
     if owner_user_id is not None or course_id is not None:
         deps.owner_user_id = owner_user_id
         deps.course_id = course_id
-    scope_key = _scope_cache_key(deps)
     try:
-        return _cached_resolution(
-            f"{capability.value}:{scope_key}",
-            lambda: _compute_resolution(capability, session, deps),
+        effective_owner, effective_course = effective_scope(
             session,
-            deps,
+            owner_user_id=deps.owner_user_id,
+            course_id=deps.course_id,
         )
     except ScopeMismatchError as error:
         return UnconfiguredResolution(reason=str(error))
+    scope_key = _scope_cache_key(deps)
+    return _cached_resolution(
+        f"{capability.value}:{scope_key}",
+        lambda: _compute_resolution(capability, session, deps),
+        session,
+        deps,
+        revision_scope=(effective_owner, effective_course),
+    )
 
 
 def resolve_decision_inherit(
@@ -602,6 +620,7 @@ def resolve_decision_inherit(
         ),
         session,
         deps,
+        revision_scope=(effective_owner, effective_course),
     )
 
 

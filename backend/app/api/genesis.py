@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import ProviderError
+from ..ai.providers.errors import sanitize_provider_error
 from ..extensions.search.provider import (
     SearchError,
     search_with_fallback,
@@ -107,7 +108,7 @@ def genesis_draft(
     except CourseError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except ProviderError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail=sanitize_provider_error(error)) from error
     session.commit()
     out = GenesisDraftOut.model_validate(draft)
     out.sources = found_sources

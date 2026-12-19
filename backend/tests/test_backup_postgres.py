@@ -695,9 +695,9 @@ def test_source_tables_anchor_mac_and_evidence_pins_backup_restore_postgres(
         _drop_database(base, scratch)
 
 
-@pytest.mark.parametrize("mode", ["missing", "forged"])
+@pytest.mark.parametrize("mode", ["missing", "forged", "dml_role"])
 def test_restore_validates_provider_refs_before_pg_swap(tmp_path: Path, mode: str) -> None:
-    """A missing/forged provider reference fails before touching the live DB."""
+    """Invalid refs fail closed on a DML-only role; valid restore requires DDL."""
     base = make_url(DATABASE_URL)
     archive_name = f"{base.database or 'postgres'}_arch_{uuid.uuid4().hex[:8]}"
     live_name = f"{base.database or 'postgres'}_live_{uuid.uuid4().hex[:8]}"
@@ -714,6 +714,14 @@ def test_restore_validates_provider_refs_before_pg_swap(tmp_path: Path, mode: st
 
         archive_engine = create_engine(archive_url, poolclass=NullPool)
         live_engine = create_engine(live_url, poolclass=NullPool)
+        app_role = f"sa_dml_{uuid.uuid4().hex[:8]}"
+        with live_engine.begin() as conn:
+            conn.execute(
+                text(
+                    f"CREATE ROLE \"{app_role}\" LOGIN PASSWORD 'dml-only-pw' "
+                    "NOCREATEDB NOSUPERUSER"
+                )
+            )
         try:
             archive_factory = sessionmaker(bind=archive_engine, expire_on_commit=False)
             with archive_factory() as session:
@@ -728,13 +736,16 @@ def test_restore_validates_provider_refs_before_pg_swap(tmp_path: Path, mode: st
                     scope="user",
                     user_id=user.id,
                     enabled=True,
+                    is_local=mode == "dml_role",
                 )
                 session.add(provider)
                 session.flush()
                 if mode == "missing":
                     provider.keyring_ref = f"user:{user.id}:provider:{provider.id}"
-                else:
+                elif mode == "forged":
                     provider.keyring_ref = f"user:{uuid.uuid4()}:provider:{provider.id}"
+                else:
+                    provider.keyring_ref = f"user:{user.id}:provider:{provider.id}"
                 session.commit()
                 archive_provider_id = provider.id
 
@@ -762,12 +773,15 @@ def test_restore_validates_provider_refs_before_pg_swap(tmp_path: Path, mode: st
                 blobs_dir,
                 database_url=archive_url.render_as_string(hide_password=False),
             )
+            app_url = live_url.set(username=app_role, password="dml-only-pw").render_as_string(
+                hide_password=False
+            )
             request = SimpleNamespace(
                 app=SimpleNamespace(
                     state=SimpleNamespace(
                         settings=Settings(
                             data_dir=tmp_path,
-                            database_url=live_url.render_as_string(hide_password=False),
+                            database_url=app_url,
                         ),
                         blobs=SimpleNamespace(local_root=lambda: blobs_dir),
                         evidence_approvals=None,
@@ -777,16 +791,22 @@ def test_restore_validates_provider_refs_before_pg_swap(tmp_path: Path, mode: st
             )
             with pytest.raises(HTTPException) as raised:
                 apply_restore(request, package)  # type: ignore[arg-type]
-            assert raised.value.status_code == 422
-            assert "credential" in str(raised.value.detail).lower() or (
-                "provider" in str(raised.value.detail).lower()
-            )
+            if mode == "dml_role":
+                assert raised.value.status_code == 503
+                assert "privilege" in str(raised.value.detail).lower()
+            else:
+                assert raised.value.status_code == 422
+                assert "credential" in str(raised.value.detail).lower() or (
+                    "provider" in str(raised.value.detail).lower()
+                )
             with live_factory() as session:
                 assert session.get(Provider, sentinel_id) is not None
                 assert session.get(Provider, archive_provider_id) is None
                 assert session.scalars(select(Provider)).all()[0].name == "Live sentinel"
         finally:
             archive_engine.dispose()
+            with live_engine.begin() as conn:
+                conn.execute(text(f'DROP ROLE IF EXISTS "{app_role}"'))
             live_engine.dispose()
     finally:
         _drop_database(base, archive_name)

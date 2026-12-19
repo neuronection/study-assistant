@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..ai.embeddings import embed_with_tags
 from ..ai.gateway import ProviderError
+from ..ai.providers.errors import sanitize_provider_error
 from ..domain.models import Chunk, Extraction, Material, MaterialIndexCard
 from ..jobs.cancellation import ensure_target_exists
 from ..jobs.payloads import PostprocessPayload
@@ -197,7 +198,11 @@ def make_postprocess_handler(embedder: Embedder, describer: Describer) -> JobHan
         try:
             embedded = embed_extraction(session, extraction, embedder)
         except ProviderError as error:
-            logger.warning("embeddings_failed", material_id=material.id, reason=str(error))
+            logger.warning(
+                "embeddings_failed",
+                material_id=material.id,
+                reason=sanitize_provider_error(error),
+            )
             session.rollback()
             extraction = _latest_extraction(session, payload.get("extraction_id"), material.id)
             embedded = 0
@@ -212,7 +217,11 @@ def make_postprocess_handler(embedder: Embedder, describer: Describer) -> JobHan
         try:
             described = describe_material(session, material, extraction, describer)
         except ProviderError as error:
-            logger.warning("describe_failed", material_id=material.id, reason=str(error))
+            logger.warning(
+                "describe_failed",
+                material_id=material.id,
+                reason=sanitize_provider_error(error),
+            )
             session.rollback()
             described = False
         except Exception:

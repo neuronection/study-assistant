@@ -600,8 +600,11 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   keyring access; operator cleanup runbook is in `docs/dev/security.md`).
   SQLite and PostgreSQL-gated shape/constraint/round-trip coverage lives in
   `test_ai_user_scope_migration.py` and `test_migrations_postgres.py`;
-  backup/restore validates provider refs pre-swap on both dialects
-  (`test_ai_user_scope_secrets_backup.py`, `test_backup_postgres.py`).
+  backup/restore validates provider refs pre-swap on both dialects (PostgreSQL
+  parses the dump locally with `pg_restore --data-only`, requiring no scratch
+  database/`CREATEDB`; see `docs/dev/deployment.md` for the split-role restore
+  caveat) in `test_ai_user_scope_secrets_backup.py` and
+  `test_backup_postgres.py`.
 - **0053_study_proposals (plan 243 H1A):** adds `study_proposals` and
   `study_proposal_evidence` for external-harness note/card proposals with closed
   kind/status/created-via/result/stale vocabularies, binding-scoped

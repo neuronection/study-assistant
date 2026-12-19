@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session
 from app.ai.decide import (
     DecisionEngineDeps,
     OffResolution,
+    SystemOneResolution,
     UnconfiguredResolution,
     clear_decision_resolution_cache,
     resolve_decision,
+    resolve_decision_inherit,
 )
 from app.ai.decide.types import DECISION_DEFAULT_SLOT
 from app.ai.gateway import InvalidProviderScope, LLMGateway, TaskUnassigned
@@ -570,3 +572,52 @@ def test_decision_cache_invalidation_on_provider_mutation_user_delete_and_lru(
     registry_module._cached_resolution("k1", lambda: OffResolution(), db_session, deps)
     registry_module._cached_resolution("k3", lambda: OffResolution(), db_session, deps)
     assert list(registry_module._RESOLUTION_CACHE) == ["k1", "k3"]
+
+
+def test_resolve_decision_inherit_mismatched_scope_never_leaks_scope_error(
+    db_session: Session,
+) -> None:
+    user_a = _user(db_session, "inherit-a")
+    user_b = _user(db_session, "inherit-b")
+    profile_a = _profile(db_session, user_a)
+    course = Course(profile_id=profile_a.id, title="Inherit course")
+    db_session.add(course)
+    db_session.flush()
+    provider = _provider(db_session, key="decision-key")
+    model = _model(db_session, provider, "course-decision", caps=["decision"])
+    model.decision_transport = "systemone"
+    db_session.flush()
+    row = db_session.get(DefaultTaskAssignment, DECISION_DEFAULT_SLOT)
+    if row is None:
+        row = DefaultTaskAssignment(
+            requires=DECISION_DEFAULT_SLOT, model_id=model.id, fallback_model_id=None
+        )
+        db_session.add(row)
+    else:
+        row.model_id = model.id
+    db_session.flush()
+    clear_decision_resolution_cache()
+
+    warm = resolve_decision_inherit(
+        DecisionCapability.TOOL_DISPATCH,
+        db_session,
+        owner_user_id=user_a.id,
+        course_id=course.id,
+    )
+    assert isinstance(warm, SystemOneResolution)
+
+    mismatch = resolve_decision_inherit(
+        DecisionCapability.TOOL_DISPATCH,
+        db_session,
+        owner_user_id=user_b.id,
+        course_id=course.id,
+    )
+    assert isinstance(mismatch, UnconfiguredResolution)
+
+    deps = DecisionEngineDeps(
+        session=db_session,
+        owner_user_id=user_b.id,
+        course_id=course.id,
+    )
+    from_deps = resolve_decision_inherit(DecisionCapability.TOOL_DISPATCH, db_session, deps)
+    assert isinstance(from_deps, UnconfiguredResolution)

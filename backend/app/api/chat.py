@@ -21,6 +21,7 @@ from ..ai.gateway import (
 )
 from ..ai.mentions import registry_from_json
 from ..ai.proposals import GENERATE_ACTIONS
+from ..ai.providers.errors import sanitize_provider_error
 from ..ai.tokenizers import embedding_accounting, token_count
 from ..core.errors import sanitize_error_detail
 from ..core.events import EventBus
@@ -867,7 +868,7 @@ def approve_proposal(
         try:
             result = _execute_create_note(session, profile.id, chat_session, proposal)
         except ProposalActionError as error:
-            mark_stale(proposal, str(error))
+            mark_stale(proposal, sanitize_provider_error(error))
             session.commit()
             return _proposal_row_out(proposal)
     else:
@@ -884,7 +885,7 @@ def approve_proposal(
                 ),
             )
         except ProposalActionError as error:
-            mark_stale(proposal, str(error))
+            mark_stale(proposal, sanitize_provider_error(error))
             session.commit()
             return _proposal_row_out(proposal)
         if status != "executed":
@@ -957,7 +958,7 @@ def _execute_compose_material(
             blobs=request.app.state.blobs,
         )
     except (ComposeError, ContextError, ProviderError) as error:
-        mark_stale(proposal, str(error))
+        mark_stale(proposal, sanitize_provider_error(error))
         session.commit()
         return None
     job_id = MaterialsService(session, request.app.state.blobs).queue_ingest(

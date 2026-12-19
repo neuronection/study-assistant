@@ -17,6 +17,12 @@ _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}
 _SECRET_ASSIGN = re.compile(
     r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|authorization|bearer)(\s*[=:]\s*)\S+"
 )
+_URL_QUERY_OR_FRAGMENT = re.compile(r"(https?://[^\s'\"<>?#]+)[?#][^\s'\"<>]*")
+_URL_KEY_QUERY = re.compile(
+    r"(?i)([?&](?:key|api[_-]?key|apikey|access[_-]?token|auth[_-]?token|token|secret|"
+    r"client[_-]?secret|password)=)[^&\s#]+"
+)
+_AIZA_KEY = re.compile(r"\bAIza[0-9A-Za-z_-]{16,}\b")
 
 
 def sanitize_error_detail(text: str, limit: int = _MAX_DETAIL) -> str:
@@ -29,8 +35,11 @@ def sanitize_error_detail(text: str, limit: int = _MAX_DETAIL) -> str:
     (class name, HTTP status, provider wording) without the secrets.
     """
     scrubbed = _URL_CREDS.sub(r"\1***:***@", text)
+    scrubbed = _URL_QUERY_OR_FRAGMENT.sub(r"\1", scrubbed)
+    scrubbed = _URL_KEY_QUERY.sub(r"\1***", scrubbed)
     scrubbed = _BEARER.sub("Bearer ***", scrubbed)
     scrubbed = _KEY_SHAPED.sub("***", scrubbed)
+    scrubbed = _AIZA_KEY.sub("***", scrubbed)
     scrubbed = _JWT.sub("***", scrubbed)
     scrubbed = _SECRET_ASSIGN.sub(lambda m: f"{m.group(1)}{m.group(2)}***", scrubbed)
     return scrubbed[:limit]

@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..ai.gateway import ProviderError, TaskUnassigned
+from ..ai.providers.errors import sanitize_provider_error
 from ..core.vocab import FlashcardKind, OperationResultKind, OperationStatus, WsTopic
 from ..domain.models import (
     Exercise,
@@ -245,7 +246,7 @@ def generate_cards(
         session.rollback()
         raise HTTPException(
             status_code=502 if isinstance(error, (TaskUnassigned, ProviderError)) else 422,
-            detail=str(error),
+            detail=sanitize_provider_error(error),
         ) from error
     session.commit()
     return [

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import sqlite3
+import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
@@ -225,3 +226,52 @@ def test_backup_excludes_secrets_and_restore_fails_closed_when_missing_or_forged
         row = session.get(Provider, provider_id)
         assert row is not None
         assert row.keyring_ref == ref
+
+
+def test_pg_restore_copy_parser_validates_provider_rows_without_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from app.api import backup as backup_api
+    from app.services.platform.backup import BackupError
+
+    user_id = "00000000-0000-0000-0000-000000000001"
+    provider_id = "00000000-0000-0000-0000-000000000002"
+    keyring_ref = f"user:{user_id}:provider:{provider_id}"
+    output = (
+        "SET statement_timeout = 0;\n"
+        "COPY public.users (id, email) FROM stdin;\n"
+        f"{user_id}\towner@example.test\n"
+        "\\.\n"
+        "COPY public.providers (id, scope, user_id, keyring_ref, is_local, base_url) FROM stdin;\n"
+        f"{provider_id}\tuser\t{user_id}\t{keyring_ref}\tt\thttps://local.example.test/v1\n"
+        "\\.\n"
+    ).encode()
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], **kwargs: object) -> SimpleNamespace:
+        calls.append(list(args))
+        return SimpleNamespace(returncode=0, stdout=output)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    backup_api._validate_restored_provider_refs_pg(b"dump")
+    assert calls and "--data-only" in calls[0]
+    assert "--file=-" in calls[0]
+
+    assert backup_api._unescape_pg_copy(r"a\tb\n\101") == "a\tb\nA"
+    assert backup_api._unescape_pg_copy(r"\N") is None
+    assert backup_api._unescape_pg_copy(r"\\") == "\\"
+
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0,
+            stdout=(
+                f"COPY public.users (id, email) FROM stdin;\n{user_id}\towner@example.test\n\\.\n"
+            ).encode(),
+        ),
+    )
+    with pytest.raises(BackupError, match="missing metadata"):
+        backup_api._validate_restored_provider_refs_pg(b"dump")

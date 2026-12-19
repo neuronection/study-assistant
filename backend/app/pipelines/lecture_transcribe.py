@@ -5,6 +5,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..ai.gateway import BudgetExceeded, ProviderError, TaskUnassigned
+from ..ai.providers.errors import sanitize_provider_error
 from ..ai.transcribe import TranscriptionSegment
 from ..core.vocab import LectureStatus, MediaSegmentSource
 from ..domain.models import (
@@ -130,7 +131,9 @@ def make_lecture_transcribe_handler(
             )
         except (TaskUnassigned, ProviderError, BudgetExceeded) as error:
             lecture.status = LectureStatus.READY.value
-            lecture.error = f"recorded — transcription unavailable: {error}"
+            lecture.error = "recorded — transcription unavailable: " + sanitize_provider_error(
+                error
+            )
             material.status = "ready"
             session.commit()
             report(100, "deferred")

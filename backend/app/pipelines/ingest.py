@@ -4,7 +4,8 @@ from typing import Any, cast
 import fitz
 from sqlalchemy.orm import Session
 
-from ..ai.gateway import LLMGateway, TaskUnassigned
+from ..ai.gateway import LLMGateway, ProviderError, TaskUnassigned
+from ..ai.providers.errors import sanitize_provider_error
 from ..core.config import Settings, get_settings
 from ..core.vocab import (
     ExtractionMode,
@@ -247,8 +248,8 @@ def make_ingest_handler(
                         course_id=material.course_id,
                         owner_user_id=owner_user_id,
                     )
-                except TaskUnassigned as error:
-                    raise JobError(str(error)) from error
+                except (TaskUnassigned, ProviderError) as error:
+                    raise JobError(sanitize_provider_error(error)) from error
                 parts.append(result.markdown)
                 report(
                     base_progress + span * (index + 1) // max(1, len(images)),
@@ -456,7 +457,6 @@ def make_ingest_handler(
                 if gateway is None:
                     raise JobError("transcription requires a gateway")
                 report(30, "transcribing recording")
-                from ..ai.gateway import ProviderError
                 from ..services.platform.skills import SkillService
 
                 skill = SkillService(session).resolve("transcribe.audio")
@@ -472,10 +472,8 @@ def make_ingest_handler(
                         course_id=material.course_id,
                         **owner_kwargs(gateway.transcribe, owner_user_id),
                     )
-                except TaskUnassigned as error:
-                    raise JobError(str(error)) from error
-                except ProviderError as error:
-                    raise JobError(str(error)) from error
+                except (TaskUnassigned, ProviderError) as error:
+                    raise JobError(sanitize_provider_error(error)) from error
                 header_lines = [
                     f"*Transcript of `{material.filename}`",
                 ]

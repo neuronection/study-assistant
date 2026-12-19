@@ -29,6 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ...core.errors import sanitize_error_detail
 from ...core.vocab import JobStatus, JobType
 from ...domain.models import AuditEvent as AuditEventRow
 from ...domain.models import Job
@@ -286,8 +287,9 @@ def run_vector_action(
         session.rollback()
         failed = session.get(Job, job.id)
         if failed is not None:
+            detail = sanitize_error_detail(str(error), 500)
             failed.status = JobStatus.FAILED.value
-            failed.error = str(error)[:500]
+            failed.error = detail
             failed.finished_at = _utcnow()
             failed.lock_key = None
             reason = getattr(error, "reason", None)
@@ -298,7 +300,7 @@ def run_vector_action(
                     {
                         "refusal": {
                             "reason": reason,
-                            "message": str(error)[:500],
+                            "message": detail,
                             **extra,
                         },
                         **extra,
