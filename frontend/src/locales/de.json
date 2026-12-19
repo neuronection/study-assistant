@@ -5098,6 +5098,8 @@
     "filterAll": "Alle Status",
     "loading": "Vorschläge werden geladen…",
     "loadingDetail": "Vorschlag wird geladen…",
+    "loadMore": "Mehr laden",
+    "loadingMore": "Weitere werden geladen…",
     "retry": "Erneut versuchen",
     "emptyPendingTitle": "Keine ausstehenden Vorschläge",
     "emptyPendingBody": "Wenn ein verbundener Client eine Notiz oder Karte vorschlägt, erscheint sie hier zur Freigabe.",

@@ -5193,6 +5193,8 @@
     "filterAll": "Todos los estados",
     "loading": "Cargando propuestas…",
     "loadingDetail": "Cargando propuesta…",
+    "loadMore": "Cargar más",
+    "loadingMore": "Cargando más…",
     "retry": "Reintentar",
     "emptyPendingTitle": "No hay propuestas pendientes",
     "emptyPendingBody": "Cuando un cliente conectado proponga una nota o tarjeta, aparecerá aquí para tu aprobación.",

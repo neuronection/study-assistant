@@ -5003,6 +5003,8 @@
     "filterAll": "所有状态",
     "loading": "正在加载提案……",
     "loadingDetail": "正在加载提案……",
+    "loadMore": "加载更多",
+    "loadingMore": "正在加载更多……",
     "retry": "重试",
     "emptyPendingTitle": "没有待处理的提案",
     "emptyPendingBody": "当已连接的客户端提交笔记或卡片提案时，会显示在这里供您批准。",

@@ -5098,6 +5098,8 @@
     "filterAll": "All statuses",
     "loading": "Loading proposals…",
     "loadingDetail": "Loading proposal…",
+    "loadMore": "Load more",
+    "loadingMore": "Loading more…",
     "retry": "Retry",
     "emptyPendingTitle": "No proposals waiting",
     "emptyPendingBody": "When a connected client proposes a note or card, it appears here for your approval.",

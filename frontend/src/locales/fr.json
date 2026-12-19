@@ -5193,6 +5193,8 @@
     "filterAll": "Tous les statuts",
     "loading": "Chargement des propositions…",
     "loadingDetail": "Chargement de la proposition…",
+    "loadMore": "Charger plus",
+    "loadingMore": "Chargement…",
     "retry": "Réessayer",
     "emptyPendingTitle": "Aucune proposition en attente",
     "emptyPendingBody": "Lorsqu’un client connecté propose une note ou une fiche, elle apparaît ici pour votre approbation.",

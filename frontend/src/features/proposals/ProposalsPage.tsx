@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 import {
@@ -30,6 +35,7 @@ import {
   type StudyProposal,
 } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
+import { sanitizeFailClosedProposals } from '@/lib/evidenceCache'
 
 import {
   ProposalConfirmDialog,
@@ -198,7 +204,10 @@ function ProposalPreviewBlock({ proposal }: { proposal: StudyProposal }) {
             ))}
           </ul>
         ) : null}
-        <div className="bg-subtle border-border rounded-md border p-3">
+        <div
+          className="bg-subtle border-border max-h-[70vh] overflow-y-auto rounded-md border p-3"
+          data-testid="proposal-note-body-scroll"
+        >
           {preview.body_md?.trim() ? (
             <MarkdownSurface
               value={preview.body_md}
@@ -231,7 +240,10 @@ function ProposalPreviewBlock({ proposal }: { proposal: StudyProposal }) {
           {cardKindLabel(preview.card_kind ?? null, t)}
         </MetaRow>
       </dl>
-      <div className="bg-subtle border-border space-y-3 rounded-md border p-3">
+      <div
+        className="bg-subtle border-border max-h-[70vh] space-y-3 overflow-y-auto rounded-md border p-3"
+        data-testid="proposal-card-scroll"
+      >
         <div className="space-y-1">
           <h4 className="text-muted-foreground text-xs font-medium">
             {t('proposals.front')}
@@ -528,15 +540,21 @@ export function ProposalsView({
   const profileKey = getActiveProfile() ?? 'default'
 
   const listKey = ['study-proposals', profileKey, filter] as const
-  const listQuery = useQuery({
+  const listQuery = useInfiniteQuery({
     queryKey: listKey,
-    queryFn: ({ signal }) =>
-      listProposals(
-        filter === 'pending'
-          ? { status: 'pending', limit: 50 }
-          : { limit: 50 },
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      const data = await listProposals(
+        {
+          ...(filter === 'pending' ? { status: 'pending' as const } : {}),
+          limit: 50,
+          ...(pageParam !== undefined ? { cursor: pageParam } : {}),
+        },
         { signal },
-      ),
+      )
+      return sanitizeFailClosedProposals(queryClient, data)
+    },
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     retry: false,
   })
 
@@ -544,7 +562,11 @@ export function ProposalsView({
     selectedId === null ? null : (['study-proposal', profileKey, selectedId] as const)
   const detailQuery = useQuery({
     queryKey: detailKey ?? ['study-proposal', profileKey, 'none'],
-    queryFn: ({ signal }) => getProposal(selectedId as string, { signal }),
+    queryFn: async ({ signal }) =>
+      sanitizeFailClosedProposals(
+        queryClient,
+        await getProposal(selectedId as string, { signal }),
+      ),
     enabled: selectedId !== null,
     retry: false,
   })
@@ -556,10 +578,14 @@ export function ProposalsView({
   }, [selectedId])
 
   const applyResult = (updated: StudyProposal, kind: 'approved' | 'rejected') => {
-    queryClient.setQueryData(['study-proposal', profileKey, updated.id], updated)
+    const sanitized = sanitizeFailClosedProposals(queryClient, updated)
+    queryClient.setQueryData(
+      ['study-proposal', profileKey, sanitized.id],
+      sanitized,
+    )
     setConfirm(null)
     setActionError(null)
-    setNotice({ kind, proposal: updated })
+    setNotice({ kind, proposal: sanitized })
     void queryClient.invalidateQueries({ queryKey: ['study-proposals'] })
     void queryClient.invalidateQueries({ queryKey: ['notifications'] })
   }
@@ -617,7 +643,7 @@ export function ProposalsView({
     selectedId !== null && detailQuery.isError
       ? classifyProposalError(detailQuery.error)
       : null
-  const proposals = listQuery.data?.items ?? []
+  const proposals = listQuery.data?.pages.flatMap((page) => page.items) ?? []
   const selectedProposal =
     selectedId !== null && detailQuery.data?.id === selectedId
       ? detailQuery.data
@@ -702,49 +728,80 @@ export function ProposalsView({
                 />
               </div>
             ) : (
-              <ul className="space-y-2" data-testid="proposals-list">
-                {proposals.map((proposal) => {
-                  const selected = proposal.id === selectedId
-                  const Icon = proposal.kind === 'note' ? StickyNote : FileText
-                  return (
-                    <li key={proposal.id}>
-                      <button
-                        type="button"
-                        data-testid={`proposal-row-${proposal.id}`}
-                        aria-current={selected ? 'true' : undefined}
-                        onClick={() => onSelect(proposal.id)}
-                        className={`border-border bg-surface hover:bg-subtle focus-visible:outline-ring flex min-h-20 w-full flex-col gap-1 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                          selected ? 'border-primary' : ''
-                        }`}
-                      >
-                        <span className="flex w-full items-center gap-2">
-                          <Icon
-                            className="text-primary size-4 shrink-0"
-                            aria-hidden
-                          />
-                          <span className="min-w-0 flex-1 truncate font-medium">
-                            {rowTitle(proposal, t)}
+              <>
+                <ul className="space-y-2" data-testid="proposals-list">
+                  {proposals.map((proposal) => {
+                    const selected = proposal.id === selectedId
+                    const Icon = proposal.kind === 'note' ? StickyNote : FileText
+                    return (
+                      <li key={proposal.id}>
+                        <button
+                          type="button"
+                          data-testid={`proposal-row-${proposal.id}`}
+                          aria-current={selected ? 'true' : undefined}
+                          onClick={() => onSelect(proposal.id)}
+                          className={`border-border bg-surface hover:bg-subtle focus-visible:outline-ring flex min-h-20 w-full flex-col gap-1 rounded-lg border p-3 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                            selected ? 'border-primary' : ''
+                          }`}
+                        >
+                          <span className="flex w-full items-center gap-2">
+                            <Icon
+                              className="text-primary size-4 shrink-0"
+                              aria-hidden
+                            />
+                            <span className="min-w-0 flex-1 truncate font-medium">
+                              {rowTitle(proposal, t)}
+                            </span>
+                            <Badge variant={proposalStatusVariant(proposal.status)}>
+                              {proposalStatusLabel(proposal.status, t)}
+                            </Badge>
                           </span>
-                          <Badge variant={proposalStatusVariant(proposal.status)}>
-                            {proposalStatusLabel(proposal.status, t)}
-                          </Badge>
-                        </span>
-                        <span className="text-muted-foreground flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                          <span>{proposalKindLabel(proposal.kind, t)}</span>
-                          <span aria-hidden>·</span>
-                          <span className="min-w-0 truncate">
-                            {proposal.course_title ?? proposal.course_id}
+                          <span className="text-muted-foreground flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                            <span>{proposalKindLabel(proposal.kind, t)}</span>
+                            <span aria-hidden>·</span>
+                            <span className="min-w-0 truncate">
+                              {proposal.course_title ?? proposal.course_id}
+                            </span>
+                            <span aria-hidden>·</span>
+                            <time dateTime={proposal.created_at}>
+                              {formatDateTime(proposal.created_at)}
+                            </time>
                           </span>
-                          <span aria-hidden>·</span>
-                          <time dateTime={proposal.created_at}>
-                            {formatDateTime(proposal.created_at)}
-                          </time>
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+                {listQuery.isFetchNextPageError ? (
+                  <div className="mt-2">
+                    <ErrorPanel
+                      info={classifyProposalError(listQuery.error)}
+                      testId="proposals-load-more-error"
+                      onRetry={() => void listQuery.fetchNextPage()}
+                    />
+                  </div>
+                ) : null}
+                {listQuery.hasNextPage ? (
+                  <div className="mt-3 flex justify-center">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11"
+                      data-testid="proposals-load-more"
+                      disabled={listQuery.isFetchingNextPage}
+                      onClick={() => void listQuery.fetchNextPage()}
+                    >
+                      {listQuery.isFetchingNextPage ? (
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                      ) : null}
+                      {listQuery.isFetchingNextPage
+                        ? t('proposals.loadingMore')
+                        : t('proposals.loadMore')}
+                    </Button>
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
         </section>

@@ -15,6 +15,7 @@ const listProposals = vi.fn()
 const getProposal = vi.fn()
 const approveProposal = vi.fn()
 const rejectProposal = vi.fn()
+const updateEvidenceRetention = vi.fn()
 const navigateSpy = vi.fn()
 let mockSearch: { proposal?: string } = {}
 
@@ -26,6 +27,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
     getProposal: (...args: unknown[]) => getProposal(...args),
     approveProposal: (...args: unknown[]) => approveProposal(...args),
     rejectProposal: (...args: unknown[]) => rejectProposal(...args),
+    updateEvidenceRetention: (...args: unknown[]) =>
+      updateEvidenceRetention(...args),
   }
 })
 
@@ -114,20 +117,25 @@ function makeProposal(overrides: Partial<StudyProposal> = {}): StudyProposal {
   }
 }
 
-function renderWithClient(node: React.ReactNode) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
+function renderWithClient(node: React.ReactNode, client?: QueryClient) {
+  const activeClient =
+    client ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
   return {
-    client,
-    ...render(<QueryClientProvider client={client}>{node}</QueryClientProvider>),
+    client: activeClient,
+    ...render(
+      <QueryClientProvider client={activeClient}>{node}</QueryClientProvider>,
+    ),
   }
 }
 
-function renderView(selectedId: string | null = null) {
+function renderView(selectedId: string | null = null, client?: QueryClient) {
   const onSelect = vi.fn()
   const view = renderWithClient(
     <ProposalsView selectedId={selectedId} onSelect={onSelect} />,
+    client,
   )
   return { ...view, onSelect }
 }
@@ -147,6 +155,7 @@ beforeEach(() => {
   getProposal.mockReset()
   approveProposal.mockReset()
   rejectProposal.mockReset()
+  updateEvidenceRetention.mockReset()
   window.localStorage.clear()
   window.sessionStorage.clear()
 })
@@ -640,6 +649,240 @@ describe('ProposalsView', () => {
       search: (prev: Record<string, unknown>) => Record<string, unknown>
     }
     expect(call.search({ proposal: 'p-1' })).toEqual({ proposal: undefined })
+  })
+
+  test('loads older proposals with next_cursor while keeping the filter, busy state and deep link', async () => {
+    const user = userEvent.setup()
+    const first = makeProposal({ id: 'p-1' })
+    const older = makeProposal({
+      id: 'p-older',
+      preview: {
+        ...first.preview,
+        title: 'Older proposal',
+      },
+    })
+    let resolveOlder: (value: {
+      items: StudyProposal[]
+      next_cursor: null
+    }) => void = () => undefined
+    listProposals
+      .mockResolvedValueOnce({ items: [first], next_cursor: 'cursor-2' })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOlder = resolve
+        }),
+      )
+    getProposal.mockResolvedValue(first)
+    renderView('p-1')
+    await screen.findByTestId('proposal-detail')
+    const button = await screen.findByTestId('proposals-load-more')
+    expect(button).toHaveTextContent('Load more')
+    expect(button.className).toContain('min-h-11')
+    await user.click(button)
+    await waitFor(() =>
+      expect(listProposals).toHaveBeenLastCalledWith(
+        { status: 'pending', limit: 50, cursor: 'cursor-2' },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
+    )
+    expect(button).toBeDisabled()
+    expect(button).toHaveTextContent('Loading more…')
+    resolveOlder({ items: [older], next_cursor: null })
+    expect(await screen.findByTestId('proposal-row-p-older')).toBeInTheDocument()
+    expect(screen.getByTestId('proposal-row-p-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('proposals-load-more')).not.toBeInTheDocument()
+    expect(getProposal).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('proposal-detail')).toHaveTextContent('Derivative notes')
+  })
+
+  test('renders the complete detail body for review even when the list preview is truncated', async () => {
+    const longBody = `BEGIN_FULL_REVIEW ${'LONG_REVIEW_SENTENCE '.repeat(260)}END_FULL_REVIEW <script>alert(1)</script> ![x](https://evil.example/a.png) [link](javascript:alert(2))`
+    expect(longBody.length).toBeGreaterThan(5000)
+    const listProposal = makeProposal({
+      preview: {
+        ...makeProposal().preview,
+        body_md: 'BEGIN_FULL_REVIEW truncated list preview',
+        body_truncated: true,
+      },
+    })
+    const detailProposal = makeProposal({
+      preview: {
+        ...listProposal.preview,
+        body_md: longBody,
+        body_truncated: false,
+      },
+    })
+    listProposals.mockResolvedValue({ items: [listProposal], next_cursor: null })
+    getProposal.mockResolvedValue(detailProposal)
+    const { container } = renderView('p-1')
+    const detail = await screen.findByTestId('proposal-detail')
+    const preview = within(detail).getByTestId('proposal-preview-note')
+    expect(preview.textContent).toContain('BEGIN_FULL_REVIEW')
+    expect(preview.textContent).toContain('END_FULL_REVIEW')
+    expect(preview.textContent).toContain('LONG_REVIEW_SENTENCE')
+    expect(within(detail).queryByText(/Preview truncated/)).not.toBeInTheDocument()
+    const scroll = within(detail).getByTestId('proposal-note-body-scroll')
+    expect(scroll.className).toContain('overflow-y-auto')
+    expect(within(detail).getByTestId('proposal-approve')).toBeEnabled()
+    expect(container.querySelector('script')).toBeNull()
+    expect(container.querySelector('img')).toBeNull()
+    expect(preview.querySelector('svg')).toBeNull()
+    expect(preview.querySelector('a')).toBeNull()
+  })
+
+  test('renders complete card front and back from the detail record before approval', async () => {
+    const longFront = `CARD_FRONT_BEGIN ${'FRONT_TEXT '.repeat(500)}CARD_FRONT_END`
+    const longBack = `CARD_BACK_BEGIN ${'BACK_TEXT '.repeat(500)}CARD_BACK_END`
+    expect(longFront.length).toBeGreaterThan(5000)
+    expect(longBack.length).toBeGreaterThan(5000)
+    const card = makeProposal({
+      id: 'p-card-full',
+      kind: 'card',
+      preview: {
+        kind: 'card',
+        title: null,
+        body_md: null,
+        body_truncated: false,
+        tags: [],
+        card_kind: 'card_basic',
+        front_md: longFront,
+        back_md: longBack,
+        front_truncated: false,
+        back_truncated: false,
+      },
+    })
+    listProposals.mockResolvedValue({ items: [card], next_cursor: null })
+    getProposal.mockResolvedValue(card)
+    renderView('p-card-full')
+    const detail = await screen.findByTestId('proposal-detail')
+    const preview = within(detail).getByTestId('proposal-preview-card')
+    expect(preview.textContent).toContain('CARD_FRONT_BEGIN')
+    expect(preview.textContent).toContain('CARD_FRONT_END')
+    expect(preview.textContent).toContain('CARD_BACK_BEGIN')
+    expect(preview.textContent).toContain('CARD_BACK_END')
+    expect(within(detail).queryByText(/Preview truncated/)).not.toBeInTheDocument()
+    expect(within(preview).getByTestId('proposal-card-scroll').className).toContain(
+      'overflow-y-auto',
+    )
+    expect(within(detail).getByTestId('proposal-approve')).toBeEnabled()
+  })
+
+  test('downgrading evidence from the proposal inspector scrubs proposal caches across offline remount and failed refetch', async () => {
+    const user = userEvent.setup()
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+          refetchOnMount: false,
+          refetchOnWindowFocus: false,
+        },
+      },
+    })
+    const stale = makeProposal()
+    stale.evidence_links = [
+      {
+        ...stale.evidence_links[0],
+        evidence: {
+          ...stale.evidence_links[0].evidence,
+          quote: 'PROPOSAL_OLD_QUOTE',
+          quote_bytes: 19,
+          locator: { coordinate_space: 'chunk', chunk_id: 'proposal-old-chunk' },
+        },
+      },
+    ]
+    const maskedEvidence = {
+      ...stale.evidence_links[0].evidence,
+      retention: 'redacted' as const,
+      quote: null,
+      quote_truncated: false,
+      quote_bytes: 0,
+      locator: null,
+      verification_state: null,
+    }
+    const masked = makeProposal({
+      ...stale,
+      evidence_links: [
+        {
+          ...stale.evidence_links[0],
+          evidence: maskedEvidence,
+        },
+      ],
+    })
+    let serverProposal = stale
+    listProposals.mockImplementation(async () => ({
+      items: [serverProposal],
+      next_cursor: null,
+    }))
+    getProposal.mockImplementation(async () => serverProposal)
+    updateEvidenceRetention.mockImplementation(async () => {
+      serverProposal = masked
+      return maskedEvidence
+    })
+
+    const first = renderView('p-1', client)
+    const detail = await screen.findByTestId('proposal-detail')
+    await user.click(
+      within(detail).getByRole('button', { name: /Evidence e0: Lecture notes/ }),
+    )
+    const inspector = await screen.findByRole('dialog', { name: 'Evidence e0' })
+    expect(inspector).toHaveTextContent('PROPOSAL_OLD_QUOTE')
+    await user.click(within(inspector).getByRole('button', { name: 'Redact source' }))
+    const confirm = await screen.findByRole('alertdialog', {
+      name: 'Change retention to Redacted?',
+    })
+    await user.click(
+      within(confirm).getByRole('button', { name: 'Redact source' }),
+    )
+    expect(
+      await screen.findByText('Retention updated to Redacted.'),
+    ).toBeInTheDocument()
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Evidence e0' })).getByRole(
+        'button',
+        { name: 'Close' },
+      ),
+    )
+    await waitFor(() => {
+      const dump = JSON.stringify(
+        client.getQueryCache().getAll().map((query) => query.state.data),
+      )
+      expect(dump).not.toContain('PROPOSAL_OLD_QUOTE')
+      expect(dump).not.toContain('proposal-old-chunk')
+      expect(dump).toContain('Derivative notes')
+    })
+    first.unmount()
+
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    listProposals.mockRejectedValue(new TypeError('Failed to fetch'))
+    getProposal.mockRejectedValue(new TypeError('Failed to fetch'))
+    const second = renderView('p-1', client)
+    const remounted = await screen.findByTestId('proposal-detail')
+    expect(remounted).toHaveTextContent('Derivative notes')
+    await user.click(
+      within(remounted).getByRole('button', { name: /Evidence e0: Lecture notes/ }),
+    )
+    const remountedInspector = await screen.findByRole('dialog', {
+      name: 'Evidence e0',
+    })
+    expect(remountedInspector).not.toHaveTextContent('PROPOSAL_OLD_QUOTE')
+    expect(remountedInspector).not.toHaveTextContent('proposal-old-chunk')
+    expect(remountedInspector).toHaveTextContent('No quote is stored for this retention.')
+    expect(remountedInspector).toHaveTextContent('No source locator')
+    await user.click(
+      within(remountedInspector).getByRole('button', { name: 'Close' }),
+    )
+    await client.refetchQueries({ queryKey: ['study-proposal'] })
+    await waitFor(() => {
+      const dump = JSON.stringify(
+        client.getQueryCache().getAll().map((query) => query.state.data),
+      )
+      expect(dump).not.toContain('PROPOSAL_OLD_QUOTE')
+      expect(dump).not.toContain('proposal-old-chunk')
+    })
+    expect(document.body.textContent).not.toContain('PROPOSAL_OLD_QUOTE')
+    expect(document.body.textContent).not.toContain('proposal-old-chunk')
+    second.unmount()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
   })
 
   test('has no axe violations with a list and detail rendered', async () => {
