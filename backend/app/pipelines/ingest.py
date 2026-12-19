@@ -223,6 +223,9 @@ def make_ingest_handler(
             skill = SkillService(session).resolve("ocr.page")
             page_instruction = skill.system_template if skill is not None else None
         document_context = f"Document: {material.title}"
+        from ..ai.scope import owner_user_id_for_profile
+
+        owner_user_id = owner_user_id_for_profile(session, str(material.profile_id))
 
         def ocr_images(images: list[tuple[bytes, str]], base_progress: int, span: int) -> str:
             if ocr is None:
@@ -241,6 +244,8 @@ def make_ingest_handler(
                         instruction=page_instruction,
                         session=session,
                         preprocess=preprocess.value,
+                        course_id=material.course_id,
+                        owner_user_id=owner_user_id,
                     )
                 except TaskUnassigned as error:
                     raise JobError(str(error)) from error
@@ -330,6 +335,8 @@ def make_ingest_handler(
                                         instruction=page_instruction,
                                         session=session,
                                         preprocess=preprocess.value,
+                                        course_id=material.course_id,
+                                        owner_user_id=owner_user_id,
                                     )
                                 except TaskUnassigned:
                                     degraded = True
@@ -456,7 +463,15 @@ def make_ingest_handler(
                 instruction = skill.system_template if skill is not None else None
                 mime = material.mime or "audio/mpeg"
                 try:
-                    result = gateway.transcribe(data, mime, instruction=instruction)
+                    from ..ai.gateway import owner_kwargs
+
+                    result = gateway.transcribe(
+                        data,
+                        mime,
+                        instruction=instruction,
+                        course_id=material.course_id,
+                        **owner_kwargs(gateway.transcribe, owner_user_id),
+                    )
                 except TaskUnassigned as error:
                     raise JobError(str(error)) from error
                 except ProviderError as error:

@@ -95,11 +95,14 @@ def genesis_draft(
                 lines.append(f"- {hit['title']} — {hit['url']}\n  {hit['content']}")
         sources_block = "\n".join(lines) if lines else None
     try:
+        from ..ai.scope import owner_user_id_for_profile
+
         draft = OutlineService(request.app.state.gateway).draft_genesis(
             profile_id=profile.id,
             topic=body.topic,
             level=body.level,
             sources_block=sources_block,
+            owner_user_id=owner_user_id_for_profile(session, str(profile.id)),
         )
     except CourseError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

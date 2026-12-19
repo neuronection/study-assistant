@@ -724,6 +724,10 @@ def mindmap_edit(
     user_prompt = f"Current mindmap:\n\n{extraction.markdown}\n\n{guidance}".strip()
 
     gateway = request.app.state.gateway
+    from ..ai.gateway import owner_kwargs
+    from ..ai.scope import owner_user_id_for_profile
+
+    owner_id = owner_user_id_for_profile(session, str(profile.id))
     try:
         output = gateway.generate(
             "material_compose",
@@ -732,6 +736,7 @@ def mindmap_edit(
                 Message(role="user", content=user_prompt),
             ],
             course_id=material.course_id,
+            **owner_kwargs(gateway.generate, owner_id),
         )
     except (TaskUnassigned, ProviderError) as error:
         raise HTTPException(status_code=502, detail=str(error)) from error

@@ -424,7 +424,10 @@ def preview_evidence(
                 )
             history = compute_history_disclosure(session, chat_session, mode=body.mode.value)
             provider, provider_digest = provider_preview(
-                request.app.state.gateway, CHAT_TASK, chat_session.course_id
+                request.app.state.gateway,
+                CHAT_TASK,
+                chat_session.course_id,
+                owner_user_id=str(profile.user_id),
             )
             theory_passages = (
                 [passage.binding() for passage in included_passages]

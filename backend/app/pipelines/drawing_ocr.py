@@ -40,8 +40,36 @@ def make_drawing_ocr_handler(gateway: LLMGateway, blobs: BlobStore) -> JobHandle
 
         report(40, "transcribing")
         engine = NotesOcrEngine(gateway)
+        from ..ai.scope import owner_user_id_for_course, owner_user_id_for_profile
+
+        if kind == "note":
+            source_note = session.get(Note, str(owner_id))
+            note_course_id = source_note.course_id if source_note is not None else None
+            source_owner = (
+                owner_user_id_for_profile(session, str(source_note.profile_id))
+                if source_note is not None
+                else None
+            )
+        else:
+            source_material = session.get(Material, str(owner_id))
+            note_course_id = source_material.course_id if source_material is not None else None
+            source_owner = (
+                owner_user_id_for_profile(session, str(source_material.profile_id))
+                if source_material is not None
+                else None
+            )
+        if source_owner is None and note_course_id is not None:
+            source_owner = owner_user_id_for_course(session, note_course_id)
         try:
-            markdown = engine.transcribe(png, "image/png", session=session)
+            from ..ai.gateway import owner_kwargs
+
+            markdown = engine.transcribe(
+                png,
+                "image/png",
+                session=session,
+                course_id=note_course_id,
+                **owner_kwargs(engine.transcribe, source_owner),
+            )
         except (TaskUnassigned, ProviderError) as error:
             raise JobError(str(error)) from error
 

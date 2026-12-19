@@ -220,6 +220,7 @@ class OutlineService:
         topic: str,
         level: str | None = None,
         sources_block: str | None = None,
+        owner_user_id: str | None = None,
     ) -> dict[str, Any]:
         topic = topic.strip()
         if not topic:
@@ -234,12 +235,15 @@ class OutlineService:
                 "Web sources found for this topic — ground the outline in them "
                 "where they are relevant:\n" + sources_block
             )
+        from ...ai.gateway import owner_kwargs
+
         text = self._gateway.generate(
             OUTLINE_TASK,
             [
                 Message(role="system", content=GENESIS_SYSTEM_PROMPT),
                 Message(role="user", content="\n".join(lines)),
             ],
+            **owner_kwargs(self._gateway.generate, owner_user_id),
         )
         match = _JSON_RE.search(text)
         if match is None:

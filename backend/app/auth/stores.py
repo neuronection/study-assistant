@@ -391,9 +391,13 @@ class StudyUserStore:
         # user row through the FK cascades.
         asset_ids: set[str] = set()
         blob_shas: set[str] = set()
+        provider_ids: list[str] = []
         with self._factory() as session:
             row = session.get(UserRow, user_id)
             if row is not None:
+                from ..core.vocab import ProviderScope
+                from ..domain.models import Provider as ProviderRow
+
                 for asset in session.scalars(
                     select(AiPersonaMediaAssetRow).where(
                         AiPersonaMediaAssetRow.owner_user_id == user_id
@@ -402,8 +406,22 @@ class StudyUserStore:
                     asset_ids.add(asset.asset_id)
                     blob_shas.add(asset.blob_sha)
                     blob_shas.add(asset.thumb_blob_sha)
+                provider_ids = [
+                    str(pid)
+                    for pid in session.scalars(
+                        select(ProviderRow.id).where(
+                            ProviderRow.scope == ProviderScope.USER.value,
+                            ProviderRow.user_id == user_id,
+                        )
+                    )
+                ]
                 session.delete(row)
                 session.commit()
+        # Delete personal-provider credentials only after the DB commit so
+        # a failed erase never strands a live key; failures log only the UUID.
+        from ..ai.scope import delete_user_provider_secrets_after_commit
+
+        delete_user_provider_secrets_after_commit(user_id, provider_ids)
         if self._on_media_erased is not None and (asset_ids or blob_shas):
             self._on_media_erased(asset_ids, blob_shas)
         self._notify_invalidated(user_id)

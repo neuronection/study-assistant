@@ -2,6 +2,8 @@ import re
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from nx_auth.deps import get_current_user
+from nx_auth.principal import Principal
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -181,6 +183,7 @@ async def transcribe_audio(
     request: Request,
     file: Annotated[UploadFile, File()],
     language: Annotated[str | None, Form()] = None,
+    actor: Principal = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> TranscribeOut:
     if language is not None:
@@ -201,12 +204,17 @@ async def transcribe_audio(
     version = SkillService(session).resolve("transcribe.audio")
     instruction = version.system_template if version is not None else None
     try:
+        from ..ai.gateway import owner_kwargs
+
+        gateway = request.app.state.gateway
+        owner_id = str(actor.user_id)
         return await run_in_threadpool(
-            request.app.state.gateway.transcribe,
+            gateway.transcribe,
             data,
             mime,
             language=language,
             instruction=instruction,
+            **owner_kwargs(gateway.transcribe, owner_id),
         )
     except TaskUnassigned as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
@@ -225,12 +233,17 @@ class SpeakIn(BaseModel):
 async def speak_text(
     body: SpeakIn,
     request: Request,
+    actor: Principal = Depends(get_current_user),
 ) -> Response:
     try:
+        from ..ai.gateway import owner_kwargs
+
+        gateway = request.app.state.gateway
         result = await run_in_threadpool(
-            request.app.state.gateway.speak,
+            gateway.speak,
             body.text,
             voice=body.voice,
+            **owner_kwargs(gateway.speak, str(actor.user_id)),
         )
     except TaskUnassigned as error:
         raise HTTPException(status_code=409, detail=str(error)) from error

@@ -62,6 +62,7 @@ from ..core.vocab import (
     ProfileLinkKind,
     ProposalAnchorOp,
     ProposalTargetKind,
+    ProviderScope,
     QuestionType,
     QuizVerdict,
     SkillActivation,
@@ -153,6 +154,7 @@ CLOSED_SETS: dict[str, type[StrVocab]] = {
     "operation_ledger.result_kind": OperationResultKind,
     "plan_items.kind": PlanItemKind,
     "plan_items.origin": PlanItemOrigin,
+    "providers.scope": ProviderScope,
     "user_profile_links.kind": ProfileLinkKind,
     "questions.flag": ItemFlag,
     "questions.type": QuestionType,
@@ -424,8 +426,15 @@ PROFILE_SCOPE: dict[str, str] = {
     "note_versions": "profile_id",
     "notes": "profile_id",
     "plan_items": "profile_id",
-    "profiles": "own row",
-    "providers": INSTANCE,
+    "profiles": "profile-scoped learner data (owned by an account user_id → users.id)",
+    "providers": (
+        "system (instance) or user scope via user_id → users.id (account-wide, "
+        "shared by all profiles of that account)"
+    ),
+    "user_task_assignments": "user_id → users.id (account-wide personal AI overrides)",
+    "user_default_task_assignments": (
+        "user_id → users.id (account-wide personal capability defaults)"
+    ),
     "questions": "activity_id → activities.profile_id",
     "quiz_help_events": "attempt_id → attempts → activities.profile_id",
     "quizme_answers": "profile_id",

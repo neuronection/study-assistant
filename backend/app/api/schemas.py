@@ -128,6 +128,7 @@ class ProviderOut(BaseModel):
     masked_key: str | None
     status: ProviderStatus | None
     created_at: datetime
+    scope: str = "system"
 
 
 class ModelOut(BaseModel):

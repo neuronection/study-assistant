@@ -146,7 +146,19 @@ def _embed_token_extraction(
 def describe_material(
     session: Session, material: Material, extraction: Extraction, describer: Describer
 ) -> bool:
-    result = describer(material.title, extraction.markdown, material.course_id)
+    from ..ai.gateway import accepts_keyword
+    from ..ai.scope import owner_user_id_for_profile
+
+    owner_id = owner_user_id_for_profile(session, str(material.profile_id))
+    if accepts_keyword(describer, "owner_user_id"):
+        result = describer(
+            material.title,
+            extraction.markdown,
+            material.course_id,
+            owner_user_id=owner_id,
+        )  # type: ignore[call-arg]
+    else:
+        result = describer(material.title, extraction.markdown, material.course_id)
     if result is None:
         return False
     summary = result.get("summary")

@@ -73,6 +73,7 @@ from ..gateway import (
     ProviderError,
     ResolvedModel,
     is_tool_unsupported_error,
+    owner_kwargs,
 )
 from ..language import apply_language
 from ..mcp_resources import RESOURCE_TOOL_BY_KEYWORD
@@ -214,6 +215,14 @@ class ChatTurnDeps:
         self.persona_override_version = persona_override_version
         self.persona_override_snapshot = persona_override_snapshot
         self.resolved_provider_chain = resolved_provider_chain
+        from ..scope import owner_user_id_for_profile
+
+        session_obj = getattr(service, "_session", None)
+        self.owner_user_id = (
+            owner_user_id_for_profile(session_obj, chat_session.profile_id)
+            if session_obj is not None
+            else None
+        )
 
     def elapsed_ms(self) -> int:
         return int((time.monotonic() - self.started) * 1000)
@@ -263,7 +272,10 @@ def _retrieve(deps: ChatTurnDeps, _state: ChatTurnState) -> dict[str, Any]:
             except Exception:
                 native_tools = False
         else:
-            native_tools = deps.service.native_tools_enabled(deps.chat_session.course_id)
+            native_tools = deps.service.native_tools_enabled(
+                deps.chat_session.course_id,
+                owner_user_id=deps.owner_user_id,
+            )
     return {
         "session_id": deps.chat_session.id,
         "attempt": 0,
@@ -371,6 +383,10 @@ def _consume_stream(
                 resolved_chain=pinned_chain,
                 course_id=deps.chat_session.course_id,
                 **stream_kwargs,
+                **owner_kwargs(
+                    deps.gateway.stream_events_with_language_and_chain,
+                    deps.owner_user_id,
+                ),
             )
         elif pinned_chain is not None and supports_pinned:
             stream = deps.gateway.stream_events_with_chain(
@@ -379,6 +395,7 @@ def _consume_stream(
                 resolved_chain=pinned_chain,
                 course_id=deps.chat_session.course_id,
                 **stream_kwargs,
+                **owner_kwargs(deps.gateway.stream_events_with_chain, deps.owner_user_id),
             )
         elif language is not None:
             stream = deps.gateway.stream_events_with_language(
@@ -387,6 +404,7 @@ def _consume_stream(
                 language=language,
                 course_id=deps.chat_session.course_id,
                 **stream_kwargs,
+                **owner_kwargs(deps.gateway.stream_events_with_language, deps.owner_user_id),
             )
         else:
             stream = deps.gateway.stream_events(
@@ -394,6 +412,7 @@ def _consume_stream(
                 messages,
                 course_id=deps.chat_session.course_id,
                 **stream_kwargs,
+                **owner_kwargs(deps.gateway.stream_events, deps.owner_user_id),
             )
         for part in stream:
             if deps.stopped():
@@ -411,7 +430,13 @@ def _consume_stream(
             if deps.resolved_provider_chain:
                 degrade_native_tools(deps.resolved_provider_chain[0])
             else:
-                degrade_native_tools(deps.gateway.resolve(CHAT_TASK, deps.chat_session.course_id))
+                degrade_native_tools(
+                    deps.gateway.resolve(
+                        CHAT_TASK,
+                        deps.chat_session.course_id,
+                        **owner_kwargs(deps.gateway.resolve, deps.owner_user_id),
+                    )
+                )
             return buffer, native_raw, reasoning, DEGRADED
         raise
     if deps.on_round_stream_end is not None:
@@ -821,7 +846,11 @@ def _agent_round(deps: ChatTurnDeps, state: ChatTurnState) -> dict[str, Any]:
         model_name: str | None = deps.resolved_provider_chain[0].label
     else:
         try:
-            model_name = deps.gateway.resolve(CHAT_TASK, deps.chat_session.course_id).label
+            model_name = deps.gateway.resolve(
+                CHAT_TASK,
+                deps.chat_session.course_id,
+                **owner_kwargs(deps.gateway.resolve, deps.owner_user_id),
+            ).label
         except Exception:
             model_name = None
     base_updates: dict[str, Any] = {

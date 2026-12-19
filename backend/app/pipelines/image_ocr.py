@@ -30,11 +30,25 @@ def make_image_ocr_handler(gateway: LLMGateway, blobs: BlobStore) -> JobHandler:
         data = blobs.get(image.blob_sha)
         if data is None:
             raise JobError("material image missing from store")
+        material = session.get(Material, str(material_id))
+        if material is None:
+            raise JobError(f"material {material_id} not found")
+        from ..ai.scope import owner_user_id_for_profile
+
+        owner_user_id = owner_user_id_for_profile(session, str(material.profile_id))
 
         report(40, "transcribing")
         engine = NotesOcrEngine(gateway)
+        from ..ai.gateway import owner_kwargs
+
         try:
-            markdown = engine.transcribe(data, image.mime or "image/png", session=session)
+            markdown = engine.transcribe(
+                data,
+                image.mime or "image/png",
+                session=session,
+                course_id=material.course_id,
+                **owner_kwargs(engine.transcribe, owner_user_id),
+            )
         except (TaskUnassigned, ProviderError) as error:
             raise JobError(str(error)) from error
 
@@ -43,9 +57,6 @@ def make_image_ocr_handler(gateway: LLMGateway, blobs: BlobStore) -> JobHandler:
         image.ocr_markdown = markdown
         image.ocr_job_id = None
 
-        material = session.get(Material, str(material_id))
-        if material is None:
-            raise JobError(f"material {material_id} not found")
         service = MaterialsService(session, blobs)
         latest = service.latest_extraction(material.id)
         sync_material_fts(

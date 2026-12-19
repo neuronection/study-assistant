@@ -146,10 +146,11 @@ def _enable_localize(client: TestClient, *, assigned: bool = True) -> None:
                     name="localize-provider",
                     type="openai_compatible",
                     base_url="http://localhost/v1",
-                    keyring_ref="provider:localize",
+                    keyring_ref="pending",
                 )
                 session.add(provider)
                 session.flush()
+                provider.keyring_ref = f"provider:{provider.id}"
             model = session.scalars(
                 select(AiModel).where(
                     AiModel.provider_id == provider.id,

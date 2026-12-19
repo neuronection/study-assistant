@@ -35,10 +35,11 @@ def _provider_model(session: Session, provider_type: str, model_id: str) -> AiMo
         name=f"p-{provider_type}",
         type=provider_type,
         base_url="http://x/v1",
-        keyring_ref="provider:test",
+        keyring_ref="pending",
     )
     session.add(provider)
     session.flush()
+    provider.keyring_ref = f"provider:{provider.id}"
     model = AiModel(
         provider_id=provider.id,
         external_id=model_id,

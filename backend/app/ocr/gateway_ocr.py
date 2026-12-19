@@ -30,11 +30,15 @@ class GatewayOcr(OcrEngine):
         instruction: str | None = None,
         session: Session | None = None,
         preprocess: str = "auto",
+        course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> OcrPageResult:
         payload, payload_mime = prepare_ocr_image(
             data, mime, ocr_image_max_edge(session), preprocess=preprocess
         )
         prompt = f"Transcribe this page. {context}".strip() if context else "Transcribe this page."
+        from ..ai.gateway import owner_kwargs
+
         text = self._gateway.generate(
             OCR_TASK,
             [
@@ -47,6 +51,8 @@ class GatewayOcr(OcrEngine):
                     ],
                 ),
             ],
+            course_id=course_id,
+            **owner_kwargs(self._gateway.generate, owner_user_id),
         )
         markdown = _strip_outer_fence(text)
         return OcrPageResult(markdown=markdown, raw_text=text)

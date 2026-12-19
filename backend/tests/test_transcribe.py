@@ -149,10 +149,11 @@ def test_server_error_falls_back_to_fallback_model(tmp_path: object) -> None:
             name="p",
             type="openai_compatible",
             base_url="http://localhost/v1",
-            keyring_ref="provider:1",
+            keyring_ref="pending",
         )
         session.add(provider)
         session.flush()
+        provider.keyring_ref = f"provider:{provider.id}"
         primary = AiModel(
             provider_id=provider.id,
             external_id="primary",

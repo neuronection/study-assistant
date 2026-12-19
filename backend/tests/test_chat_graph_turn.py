@@ -81,11 +81,12 @@ def sse_harness(
             name="mock",
             type="openai_compatible",
             base_url="http://localhost/v1",
-            keyring_ref="mock-chat-key",
+            keyring_ref="pending",
             enabled=True,
         )
         session.add(provider)
         session.flush()
+        provider.keyring_ref = f"provider:{provider.id}"
         model = AiModel(
             provider_id=provider.id,
             external_id="mock-chat",

@@ -366,10 +366,11 @@ def test_provider_unassigned_is_singleton_and_hits_the_daily_cap(db_session: Ses
     _assert_no_raw_text(dict(event.payload))
 
     provider = Provider(
-        name="p", type="openai_compatible", base_url="http://x/v1", keyring_ref="provider:1"
+        name="p", type="openai_compatible", base_url="http://x/v1", keyring_ref="pending"
     )
     db_session.add(provider)
     db_session.flush()
+    provider.keyring_ref = f"provider:{provider.id}"
     model = AiModel(
         provider_id=provider.id,
         external_id="embed",

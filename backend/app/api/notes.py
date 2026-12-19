@@ -502,9 +502,17 @@ def compose_note(
                 )
             )
         messages.append(Message(role="user", content=prompt))
+        from ..ai.gateway import owner_kwargs
+        from ..ai.scope import owner_user_id_for_profile
+
+        owner_id = owner_user_id_for_profile(session, str(profile.id))
         try:
             output = gateway.generate_with_language(
-                "description", messages, course_id=body.course_id, language=language
+                "description",
+                messages,
+                course_id=body.course_id,
+                language=language,
+                **owner_kwargs(gateway.generate_with_language, owner_id),
             )
         except (TaskUnassigned, ProviderError) as error:
             raise HTTPException(status_code=502, detail=str(error)) from error
@@ -1211,8 +1219,17 @@ def run_note_action(
                 )
             )
         messages.append(Message(role="user", content=prompt))
+        from ..ai.gateway import owner_kwargs
+        from ..ai.scope import owner_user_id_for_profile
+
+        owner_id = owner_user_id_for_profile(session, str(profile.id))
         try:
-            output = gateway.generate("description", messages, course_id=note.course_id)
+            output = gateway.generate(
+                "description",
+                messages,
+                course_id=note.course_id,
+                **owner_kwargs(gateway.generate, owner_id),
+            )
         except (TaskUnassigned, ProviderError) as error:
             raise HTTPException(status_code=502, detail=str(error)) from error
         validation = validate(output, constraints, {})

@@ -116,10 +116,17 @@ def make_lecture_transcribe_handler(
             session.commit()
             raise JobError("recording audio is missing")
         try:
+            from ..ai.gateway import owner_kwargs
+            from ..ai.scope import owner_user_id_for_profile
+
             result = gateway.transcribe(
                 data,
                 material.mime or "audio/webm",
                 course_id=lecture.course_id,
+                **owner_kwargs(
+                    gateway.transcribe,
+                    owner_user_id_for_profile(session, str(lecture.profile_id)),
+                ),
             )
         except (TaskUnassigned, ProviderError, BudgetExceeded) as error:
             lecture.status = LectureStatus.READY.value

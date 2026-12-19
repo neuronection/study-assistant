@@ -5,7 +5,7 @@ import re
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -36,6 +36,11 @@ from .language import (
 )
 from .model_pricing import resolve_price
 from .model_pricing_data import MODEL_PRICING_COMPILED, MODEL_PRICING_ROWS
+from .resolution import resolve_task_models
+from .scope import (
+    InvalidProviderScope,
+    validate_provider_scope,
+)
 from .speech import (
     SpeechResult,
     SpeechUnsupported,
@@ -86,6 +91,23 @@ def accepts_keyword(callable_obj: Any, name: str) -> bool:
     ):
         return True
     return any(item.kind is inspect.Parameter.VAR_KEYWORD for item in parameters.values())
+
+
+class OwnerKwargs(TypedDict, total=False):
+    owner_user_id: str
+
+
+def owner_kwargs(callable_obj: Any, owner_user_id: str | None) -> OwnerKwargs:
+    """Pass ``owner_user_id`` only to implementations that accept it.
+
+    Production ``LLMGateway`` entry points accept it; lightweight test doubles
+    with pre-plan signatures keep working without a TypeError.
+    """
+    if owner_user_id is None:
+        return {}
+    if not accepts_keyword(callable_obj, "owner_user_id"):
+        return {}
+    return {"owner_user_id": owner_user_id}
 
 
 class TaskUnassigned(RuntimeError):
@@ -176,13 +198,25 @@ _CACHED_TASK_NAMES = frozenset({"chat"})
 CACHE_READ_RATE = 0.1
 
 
-def _resolve_model(session: Session, model_id: str) -> tuple[AiModel, Provider]:
+def _resolve_model(
+    session: Session,
+    model_id: str,
+    *,
+    owner_user_id: str | None = None,
+    system_only: bool = False,
+) -> tuple[AiModel, Provider]:
     model = session.get(AiModel, model_id)
     if model is None:
         raise TaskUnassigned("model-missing")
     provider = session.get(Provider, model.provider_id)
     if provider is None or not provider.enabled:
         raise TaskUnassigned(model.external_id)
+    scope = validate_provider_scope(session, provider)
+    if scope == "system":
+        pass
+    else:
+        if system_only or owner_user_id is None or str(provider.user_id) != str(owner_user_id):
+            raise InvalidProviderScope("model provider is outside the active owner scope")
     return model, provider
 
 
@@ -340,65 +374,48 @@ class LLMGateway:
             )
 
     def _resolve_chain(
-        self, task: str, model: ResolvedModel | None, course_id: str | None = None
+        self,
+        task: str,
+        model: ResolvedModel | None,
+        course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> list[ResolvedModel]:
         if model is not None:
             return [model]
         if self._session_factory is None:
             raise TaskUnassigned(task)
         with self._session_factory() as session:
-            from ..ai.tasks import TASKS_BY_NAME
-            from ..domain.models import (
-                CourseDefaultTaskAssignment,
-                CourseTaskAssignment,
-                DefaultTaskAssignment,
-                TaskAssignment,
-            )
-
-            assignment = session.get(TaskAssignment, task)
-            task_def = TASKS_BY_NAME.get(task)
-            default: DefaultTaskAssignment | None = None
-            if task_def is not None:
-                default = session.get(DefaultTaskAssignment, task_def.requires)
-
-            # ADR-0037: capability defaults are single-slot — the overlay's
-            # default and course-default layers contribute a primary only;
-            # the fallback position belongs to specialist assignments.
-            global_model_id = default.model_id if default is not None else None
-            global_fallback_id: str | None = None
-            if assignment is not None:
-                if assignment.model_id is not None:
-                    global_model_id = assignment.model_id
-                if assignment.fallback_model_id is not None:
-                    global_fallback_id = assignment.fallback_model_id
-
-            course_default: CourseDefaultTaskAssignment | None = None
-            if course_id is not None and task_def is not None:
-                course_default = session.get(
-                    CourseDefaultTaskAssignment,
-                    (course_id, task_def.requires),
+            try:
+                resolved = resolve_task_models(
+                    session,
+                    task,
+                    owner_user_id=owner_user_id,
+                    course_id=course_id,
                 )
-                # ADR-0037: the course layer contributes a primary only.
-                if course_default is not None and course_default.model_id is not None:
-                    global_model_id = course_default.model_id
-
-            if course_id is not None:
-                course_override = session.get(CourseTaskAssignment, (course_id, task))
-                if course_override is not None:
-                    if course_override.model_id is not None:
-                        global_model_id = course_override.model_id
-                    if course_override.fallback_model_id is not None:
-                        global_fallback_id = course_override.fallback_model_id
-
-            model_id = global_model_id
-            fallback_id = global_fallback_id
-            candidates = (model_id, fallback_id)
+            except ValueError as error:
+                raise TaskUnassigned(task) from error
+            candidates = (
+                (resolved.primary.model_id, resolved.primary.source),
+                (resolved.fallback.model_id, resolved.fallback.source),
+            )
             chain: list[ResolvedModel] = []
-            for model_id in candidates:
+            for model_id, source in candidates:
                 if model_id is None:
                     continue
+                system_layer = source in (
+                    "system_task",
+                    "system_default",
+                    "system_decision_kind",
+                    "system_decision_default",
+                )
                 try:
-                    db_model, provider = _resolve_model(session, model_id)
+                    db_model, provider = _resolve_model(
+                        session,
+                        model_id,
+                        owner_user_id=resolved.owner_user_id,
+                        system_only=resolved.system_only or system_layer,
+                    )
                 except TaskUnassigned:
                     continue
                 is_local = (
@@ -406,7 +423,8 @@ class LLMGateway:
                     if provider.is_local is not None
                     else _is_local_url(provider.base_url)
                 )
-                api_key = secrets.get_secret(provider.keyring_ref)
+                validate_provider_scope(session, provider)
+                api_key = secrets.get_secret(str(provider.keyring_ref))
                 if api_key is None and not is_local:
                     raise ProviderCredentialUnavailable("provider credential is unavailable")
                 chain.append(
@@ -430,14 +448,40 @@ class LLMGateway:
                 return chain
         raise TaskUnassigned(task)
 
-    def resolve(self, task: str, course_id: str | None = None) -> ResolvedModel:
-        return self._resolve_chain(task, None, course_id)[0]
+    def resolve(
+        self,
+        task: str,
+        course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
+    ) -> ResolvedModel:
+        return self._resolve_chain(
+            task,
+            None,
+            course_id,
+            **owner_kwargs(self._resolve_chain, owner_user_id),
+        )[0]
 
-    def resolve_chain(self, task: str, course_id: str | None = None) -> list[ResolvedModel]:
+    def resolve_chain(
+        self,
+        task: str,
+        course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
+    ) -> list[ResolvedModel]:
         try:
-            return self._resolve_chain(task, None, course_id)
+            return self._resolve_chain(
+                task,
+                None,
+                course_id,
+                **owner_kwargs(self._resolve_chain, owner_user_id),
+            )
         except TaskUnassigned:
-            resolved = self.resolve(task, course_id)
+            resolved = self.resolve(
+                task,
+                course_id,
+                **owner_kwargs(self.resolve, owner_user_id),
+            )
             if resolved is None:
                 raise TaskUnassigned(task) from None
             return [resolved]
@@ -488,10 +532,17 @@ class LLMGateway:
         messages: list[Message],
         model: ResolvedModel | None = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> str:
         selection, effective_messages = self._prepare_language(task, messages)
         self._check_budget(task)
-        chain = self._resolve_chain(task, model, course_id)
+        chain = self._resolve_chain(
+            task,
+            model,
+            course_id,
+            **owner_kwargs(self._resolve_chain, owner_user_id),
+        )
         started = time.monotonic()
         last_error: ProviderError | None = None
         for resolved in chain:
@@ -522,13 +573,20 @@ class LLMGateway:
         messages: list[Message],
         schema: type[Any],
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> dict[str, Any] | None:
         selection, effective_messages = self._prepare_language(task, messages)
         self._check_budget(task)
         started = time.monotonic()
         last_error: ProviderError | None = None
         try:
-            chain = self._resolve_chain(task, None, course_id)
+            chain = self._resolve_chain(
+                task,
+                None,
+                course_id,
+                **owner_kwargs(self._resolve_chain, owner_user_id),
+            )
         except TaskUnassigned:
             return None
         for resolved in chain:
@@ -584,9 +642,16 @@ class LLMGateway:
         language: LanguageSelection,
         model: ResolvedModel | None = None,
         course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> str:
         prepared = _prepared_messages(messages, task, language)
-        return self.generate(task, prepared, model, course_id)
+        return self.generate(
+            task,
+            prepared,
+            model,
+            course_id,
+            **owner_kwargs(self.generate, owner_user_id),
+        )
 
     def generate_structured_with_language(
         self,
@@ -596,9 +661,16 @@ class LLMGateway:
         *,
         language: LanguageSelection,
         course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> dict[str, Any] | None:
         prepared = _prepared_messages(messages, task, language)
-        return self.generate_structured(task, prepared, schema, course_id)
+        return self.generate_structured(
+            task,
+            prepared,
+            schema,
+            course_id,
+            **owner_kwargs(self.generate_structured, owner_user_id),
+        )
 
     def stream_with_language(
         self,
@@ -608,9 +680,16 @@ class LLMGateway:
         language: LanguageSelection,
         model: ResolvedModel | None = None,
         course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> Iterator[str]:
         prepared = _prepared_messages(messages, task, language)
-        return self.stream(task, prepared, model, course_id)
+        return self.stream(
+            task,
+            prepared,
+            model,
+            course_id,
+            **owner_kwargs(self.stream, owner_user_id),
+        )
 
     def stream_events_with_language(
         self,
@@ -621,6 +700,7 @@ class LLMGateway:
         model: ResolvedModel | None = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         prepared = _prepared_messages(messages, task, language)
         return self.stream_events(
@@ -629,6 +709,7 @@ class LLMGateway:
             model,
             course_id,
             bound_tool_keys=bound_tool_keys,
+            **owner_kwargs(self.stream_events, owner_user_id),
         )
 
     def stream_events_with_language_and_chain(
@@ -641,6 +722,7 @@ class LLMGateway:
         model: ResolvedModel | None = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         prepared = _prepared_messages(messages, task, language)
         return self._stream_events(
@@ -650,6 +732,7 @@ class LLMGateway:
             course_id,
             bound_tool_keys=bound_tool_keys,
             resolved_chain=resolved_chain,
+            **owner_kwargs(self._stream_events, owner_user_id),
         )
 
     def stream_events_with_chain(
@@ -661,6 +744,7 @@ class LLMGateway:
         model: ResolvedModel | None = None,
         course_id: str | None = None,
         bound_tool_keys: frozenset[str] | None = None,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         return self._stream_events(
             task,
@@ -669,6 +753,7 @@ class LLMGateway:
             course_id,
             bound_tool_keys=bound_tool_keys,
             resolved_chain=resolved_chain,
+            **owner_kwargs(self._stream_events, owner_user_id),
         )
 
     def transcribe(
@@ -681,9 +766,15 @@ class LLMGateway:
         task: str = "transcribe",
         model: ResolvedModel | None = None,
         course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> TranscriptionResult:
         self._check_budget(task)
-        chain = self._resolve_chain(task, model, course_id)
+        chain = self._resolve_chain(
+            task,
+            model,
+            course_id,
+            **owner_kwargs(self._resolve_chain, owner_user_id),
+        )
         started = time.monotonic()
         last_error: ProviderError | None = None
         for resolved in chain:
@@ -734,9 +825,15 @@ class LLMGateway:
         task: str = "tts",
         model: ResolvedModel | None = None,
         course_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> SpeechResult:
         self._check_budget(task)
-        chain = self._resolve_chain(task, model, course_id)
+        chain = self._resolve_chain(
+            task,
+            model,
+            course_id,
+            **owner_kwargs(self._resolve_chain, owner_user_id),
+        )
         started = time.monotonic()
         last_error: ProviderError | None = None
         for resolved in chain:
@@ -781,8 +878,16 @@ class LLMGateway:
         messages: list[Message],
         model: ResolvedModel | None = None,
         course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> Iterator[str]:
-        for chunk in self.stream_events(task, messages, model, course_id):
+        for chunk in self.stream_events(
+            task,
+            messages,
+            model,
+            course_id,
+            **owner_kwargs(self.stream_events, owner_user_id),
+        ):
             if chunk.kind == "text":
                 yield chunk.text
 
@@ -843,6 +948,7 @@ class LLMGateway:
         course_id: str | None = None,
         *,
         bound_tool_keys: frozenset[str] | None = None,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         return self._stream_events(
             task,
@@ -850,6 +956,7 @@ class LLMGateway:
             model,
             course_id,
             bound_tool_keys=bound_tool_keys,
+            **owner_kwargs(self._stream_events, owner_user_id),
         )
 
     def _stream_events(
@@ -861,13 +968,19 @@ class LLMGateway:
         *,
         bound_tool_keys: frozenset[str] | None = None,
         resolved_chain: Sequence[ResolvedModel] | None = None,
+        owner_user_id: str | None = None,
     ) -> Iterator[StreamChunk]:
         selection, effective_messages = self._prepare_language(task, messages)
         self._check_budget(task)
         chain = (
             list(resolved_chain)
             if resolved_chain is not None
-            else self._resolve_chain(task, model, course_id)
+            else self._resolve_chain(
+                task,
+                model,
+                course_id,
+                **owner_kwargs(self._resolve_chain, owner_user_id),
+            )
         )
         if not chain:
             raise TaskUnassigned(task)

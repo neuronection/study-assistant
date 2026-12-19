@@ -595,11 +595,20 @@ class ChatService(ToolsMixin, TurnContextMixin):
         messages.append(Message(role="user", content=current))
         return messages
 
-    def native_tools_enabled(self, course_id: str | None = None) -> bool:
+    def native_tools_enabled(
+        self, course_id: str | None = None, *, owner_user_id: str | None = None
+    ) -> bool:
         try:
             from ....ai.chat_models import use_native_tools
+            from ....ai.gateway import owner_kwargs
 
-            return use_native_tools(self._gateway.resolve(CHAT_TASK, course_id))
+            return use_native_tools(
+                self._gateway.resolve(
+                    CHAT_TASK,
+                    course_id,
+                    **owner_kwargs(self._gateway.resolve, owner_user_id),
+                )
+            )
         except Exception:
             return False
 

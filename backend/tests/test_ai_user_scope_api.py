@@ -1,0 +1,520 @@
+"""Personal /me/ai API, admin isolation and course redaction (plan 243 T3)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from conftest import AnonymousTestClient, mint_session
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.ai.providers import RemoteModel
+from app.core import secrets as app_secrets
+from app.domain.models import AiModel, AuditEvent, Provider, User, UserTaskAssignment
+
+FAKE_MODELS = [
+    RemoteModel(external_id="gpt-6.1-sol", caps=("text", "vision", "tools")),
+    RemoteModel(external_id="text-embedding-3-small", caps=("embeddings",)),
+]
+
+
+@pytest.fixture(autouse=True)
+def fake_remote(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.ai.providers import service as service_module
+    from app.ai.providers import setup as setup_module
+    from app.api import my_ai_settings
+
+    def fake(
+        provider_type: str,
+        base_url: str,
+        api_key: str | None,
+        transport: object = None,
+    ) -> list[RemoteModel]:
+        return list(FAKE_MODELS)
+
+    monkeypatch.setattr(setup_module, "fetch_remote_models", fake)
+    monkeypatch.setattr(service_module, "fetch_remote_models", fake)
+    monkeypatch.setattr(my_ai_settings, "fetch_remote_models", fake)
+
+
+def plain_client(app: FastAPI, email: str, *, is_admin: bool = False) -> TestClient:
+    cookie, csrf, profile = mint_session(app, email=email, is_admin=is_admin)
+    return AnonymousTestClient(
+        app,
+        headers={"Cookie": cookie, "X-CSRF-Token": csrf, "X-Profile-Id": profile},
+    )
+
+
+def create_system_model(client: TestClient, external_id: str = "sys-text") -> dict[str, Any]:
+    provider = client.post(
+        "/api/v1/providers",
+        json={
+            "name": f"System {external_id}",
+            "type": "openai_compatible",
+            "base_url": "http://localhost:1/v1",
+            "api_key": "sys-secret-key",
+        },
+    )
+    assert provider.status_code == 201, provider.text
+    model = client.post(
+        "/api/v1/models",
+        json={
+            "provider_id": provider.json()["id"],
+            "external_id": external_id,
+            "caps": ["text"],
+        },
+    )
+    assert model.status_code == 201, model.text
+    return {"provider": provider.json(), "model": model.json()}
+
+
+def personal_setup(client: TestClient, key: str = "sk-personal-secret") -> dict[str, Any]:
+    response = client.post(
+        "/api/v1/me/ai/providers/openai/setup",
+        json={"api_key": key},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_personal_setup_preset_only_and_scope_flags(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    user = plain_client(app, "personal-setup@study.local")
+    created = personal_setup(user, key="sk-personal-setup-secret")
+    provider = created["provider"]
+    assert provider["scope"] == "user"
+    assert created["assigned_embeddings_model"] is None
+    assert "sk-personal-setup-secret" not in str(created)
+    with app.state.session_factory() as session:
+        row = session.get(Provider, provider["id"])
+        assert row is not None
+        assert row.scope == "user"
+        assert row.user_id is not None
+        assert row.keyring_ref == f"user:{row.user_id}:provider:{row.id}"
+        assert app_secrets.get_secret(row.keyring_ref) == "sk-personal-setup-secret"
+        model_rows = list(session.scalars(select(AiModel).where(AiModel.provider_id == row.id)))
+        assert not any("embeddings" in (model.caps or []) for model in model_rows)
+
+    local = user.post(
+        "/api/v1/me/ai/providers/ollama/setup",
+        json={"api_key": ""},
+    )
+    assert local.status_code == 422
+
+    embeddings = user.post(
+        "/api/v1/me/ai/providers/openai/setup",
+        json={"api_key": "sk-x", "options": {"bind_embeddings": True}},
+    )
+    assert embeddings.status_code == 422
+
+    # Custom/local create/edit is absent or rejected.
+    assert user.post(
+        "/api/v1/me/ai/providers",
+        json={"name": "X", "type": "openai_compatible", "base_url": "http://x"},
+    ).status_code in (404, 405)
+    patched_base = user.patch(
+        f"/api/v1/me/ai/providers/{provider['id']}",
+        json={"base_url": "http://attacker.test/v1"},
+    )
+    assert patched_base.status_code == 422
+    patched_scope = user.patch(
+        f"/api/v1/me/ai/providers/{provider['id']}",
+        json={"scope": "system"},
+    )
+    assert patched_scope.status_code == 422
+    renamed = user.patch(
+        f"/api/v1/me/ai/providers/{provider['id']}",
+        json={"name": "My OpenAI"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "My OpenAI"
+
+
+def test_personal_crud_hides_cross_user_and_system_ids(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    system = create_system_model(client)
+    owner = plain_client(app, "crud-owner@study.local")
+    other = plain_client(app, "crud-other@study.local")
+    admin_client = client
+    owner_setup = personal_setup(owner)
+    other_setup = personal_setup(other)
+    owner_provider = owner_setup["provider"]["id"]
+    other_provider = other_setup["provider"]["id"]
+    with app.state.session_factory() as session:
+        owner_provider_row = session.get(Provider, owner_provider)
+        assert owner_provider_row is not None
+        owner_models = list(
+            session.scalars(select(AiModel).where(AiModel.provider_id == owner_provider))
+        )
+        other_models = list(
+            session.scalars(select(AiModel).where(AiModel.provider_id == other_provider))
+        )
+    owner_model = owner_models[0].id
+    other_model = other_models[0].id
+    system_provider = system["provider"]["id"]
+    system_model = system["model"]["id"]
+
+    # Lists only own rows.
+    assert [p["id"] for p in owner.get("/api/v1/me/ai/providers").json()] == [owner_provider]
+    # Admin's own list is empty (personal scope only), system list excludes personal.
+    assert admin_client.get("/api/v1/me/ai/providers").status_code == 200
+    assert admin_client.get("/api/v1/me/ai/providers").json() == []
+    system_ids = {row["id"] for row in admin_client.get("/api/v1/providers").json()}
+    assert system_provider in system_ids
+    assert owner_provider not in system_ids and other_provider not in system_ids
+
+    # Cross-user ids are hidden-404 on every personal mutation/read path.
+    assert owner.delete(f"/api/v1/me/ai/providers/{other_provider}").status_code == 404
+    assert (
+        owner.patch(
+            f"/api/v1/me/ai/providers/{other_provider}", json={"name": "Hijack"}
+        ).status_code
+        == 404
+    )
+    assert owner.post(f"/api/v1/me/ai/providers/{other_provider}/test").status_code == 404
+    assert owner.post(f"/api/v1/me/ai/providers/{other_provider}/models").status_code == 404
+    assert owner.get(f"/api/v1/me/ai/providers/{other_provider}/remote-models").status_code == 404
+    assert (
+        owner.put(
+            f"/api/v1/me/ai/providers/{other_provider}/set-default",
+            json={"model_name": "gpt-6.1-sol"},
+        ).status_code
+        == 404
+    )
+    assert (
+        owner.patch(f"/api/v1/me/ai/models/{other_model}", json={"enabled": False}).status_code
+        == 404
+    )
+    assert owner.delete(f"/api/v1/me/ai/models/{other_model}").status_code == 404
+    # System-owned ids are also not personal-owned.
+    assert owner.delete(f"/api/v1/me/ai/providers/{system_provider}").status_code == 404
+    assert (
+        owner.patch(f"/api/v1/me/ai/models/{system_model}", json={"enabled": False}).status_code
+        == 404
+    )
+
+    # Personal set-default, model discovery, remote listing and test stay
+    # scoped to the owned provider; embeddings are not offered.
+    set_default = owner.put(
+        f"/api/v1/me/ai/providers/{owner_provider}/set-default",
+        json={"model_name": "gpt-6.1-sol", "task": "chat"},
+    )
+    assert set_default.status_code == 200, set_default.text
+    assert set_default.json()["model_label"] == "gpt-6.1-sol"
+    assert set_default.json()["has_override"] is True
+    remote = owner.get(f"/api/v1/me/ai/providers/{owner_provider}/remote-models")
+    assert remote.status_code == 200
+    assert [item["external_id"] for item in remote.json()] == ["gpt-6.1-sol"]
+    discovered = owner.post(f"/api/v1/me/ai/providers/{owner_provider}/models")
+    assert discovered.status_code == 200, discovered.text
+    assert all("embeddings" not in model["caps"] for model in discovered.json())
+    tested = owner.post(f"/api/v1/me/ai/providers/{owner_provider}/test")
+    assert tested.status_code == 200, tested.text
+    assert tested.json()["status"]["ok"] is True
+
+    # Admin system routes cannot address personal rows (404 before any step-up).
+    assert (
+        admin_client.patch(
+            f"/api/v1/providers/{owner_provider}", json={"name": "System hijack"}
+        ).status_code
+        == 404
+    )
+    assert admin_client.delete(f"/api/v1/providers/{owner_provider}").status_code == 404
+    assert admin_client.post(f"/api/v1/providers/{owner_provider}/test").status_code == 404
+    assert admin_client.get(f"/api/v1/providers/{owner_provider}/remote-models").status_code == 404
+    assert admin_client.post(f"/api/v1/providers/{owner_provider}/models").status_code == 404
+    assert (
+        admin_client.post(
+            "/api/v1/models",
+            json={"provider_id": owner_provider, "external_id": "m"},
+        ).status_code
+        == 404
+    )
+    assert (
+        admin_client.patch(f"/api/v1/models/{owner_model}", json={"label": "hijack"}).status_code
+        == 404
+    )
+    assert admin_client.delete(f"/api/v1/models/{owner_model}").status_code == 404
+    assert admin_client.put("/api/v1/tasks/chat", json={"model_id": owner_model}).status_code == 422
+    assert admin_client.get("/api/v1/models", params={"provider_id": owner_provider}).json() == []
+
+    # Personal model CRUD rejects embeddings and never leaks others.
+    bad_caps = owner.post(
+        "/api/v1/me/ai/models",
+        json={
+            "provider_id": owner_provider,
+            "external_id": "my-embed",
+            "caps": ["embeddings"],
+        },
+    )
+    assert bad_caps.status_code == 422
+    new_model = owner.post(
+        "/api/v1/me/ai/models",
+        json={
+            "provider_id": owner_provider,
+            "external_id": "my-new-model",
+            "caps": ["text"],
+        },
+    )
+    assert new_model.status_code == 201, new_model.text
+    patched = owner.patch(
+        f"/api/v1/me/ai/models/{new_model.json()['id']}",
+        json={"label": "Mine"},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["label"] == "Mine"
+    assert owner.delete(f"/api/v1/me/ai/models/{new_model.json()['id']}").status_code == 204
+
+
+def test_personal_tasks_defaults_overrides_and_audit(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    system = create_system_model(client, "sys-chat")
+    client.put(
+        "/api/v1/tasks/defaults/text",
+        json={"model_id": system["model"]["id"]},
+    )
+    owner = plain_client(app, "tasks-owner@study.local")
+    other = plain_client(app, "tasks-other@study.local")
+    personal_setup(owner, key="sk-tasks-secret-key")
+    other_setup = personal_setup(other, key="sk-other-secret-key")
+    with app.state.session_factory() as session:
+        other_provider = session.get(Provider, other_setup["provider"]["id"])
+        assert other_provider is not None
+        other_model = session.scalars(
+            select(AiModel).where(AiModel.provider_id == other_provider.id)
+        ).first()
+        assert other_model is not None
+        other_model_id = other_model.id
+        owner_user_id = session.scalars(
+            select(User.id).where(User.email == "tasks-owner@study.local")
+        ).one()
+
+    # Non-admin reads personal tasks/defaults; embeddings is omitted.
+    tasks = owner.get("/api/v1/me/ai/tasks")
+    assert tasks.status_code == 200, tasks.text
+    body = tasks.json()
+    assert {item["task"] for item in body} >= {"chat", "ocr", "quizgen"}
+    chat = next(item for item in body if item["task"] == "chat")
+    assert chat["scope"] == "user"
+    defaults = owner.get("/api/v1/me/ai/tasks/defaults")
+    assert defaults.status_code == 200, defaults.text
+    assert "embeddings" not in {item["requires"] for item in defaults.json()}
+
+    # Personal chat override from a system model; then cleared by nulls.
+    put = owner.put(
+        "/api/v1/me/ai/tasks/chat",
+        json={"model_id": system["model"]["id"], "fallback_model_id": None},
+    )
+    assert put.status_code == 200, put.text
+    assert put.json()["model_id"] == system["model"]["id"]
+    assert put.json()["model_label"] == "sys-chat"
+    assert put.json()["has_override"] is True
+    with app.state.session_factory() as session:
+        row = session.get(UserTaskAssignment, (owner_user_id, "chat"))
+        assert row is not None and row.model_id == system["model"]["id"]
+    cleared = owner.put(
+        "/api/v1/me/ai/tasks/chat",
+        json={"model_id": None, "fallback_model_id": None},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["model_id"] is None
+    with app.state.session_factory() as session:
+        assert session.get(UserTaskAssignment, (owner_user_id, "chat")) is None
+
+    # Foreign model hidden-404; embeddings rejected; scope/owner fields denied.
+    foreign = owner.put(
+        "/api/v1/me/ai/tasks/chat",
+        json={"model_id": other_model_id},
+    )
+    assert foreign.status_code == 404
+    emb = owner.put(
+        "/api/v1/me/ai/tasks/embeddings",
+        json={"model_id": system["model"]["id"]},
+    )
+    assert emb.status_code == 422
+    scope_extra = owner.put(
+        "/api/v1/me/ai/tasks/chat",
+        json={"model_id": system["model"]["id"], "scope": "system"},
+    )
+    assert scope_extra.status_code == 422
+
+    # Personal defaults: single slot rejection, clearing, own model accepted.
+    fallback_rejected = owner.put(
+        "/api/v1/me/ai/tasks/defaults/text",
+        json={"model_id": system["model"]["id"], "fallback_model_id": system["model"]["id"]},
+    )
+    assert fallback_rejected.status_code == 422
+    emb_default = owner.put(
+        "/api/v1/me/ai/tasks/defaults/embeddings",
+        json={"model_id": system["model"]["id"]},
+    )
+    assert emb_default.status_code == 422
+    own_model_id = owner.get("/api/v1/me/ai/models").json()[0]["id"]
+    own_default = owner.put(
+        "/api/v1/me/ai/tasks/defaults/text",
+        json={"model_id": own_model_id},
+    )
+    assert own_default.status_code == 200, own_default.text
+    assert own_default.json()["model_id"] == own_model_id
+    assert own_default.json()["has_override"] is True
+    clear_default = owner.put(
+        "/api/v1/me/ai/tasks/defaults/text",
+        json={"model_id": None, "fallback_model_id": None},
+    )
+    assert clear_default.status_code == 200
+    assert clear_default.json()["model_id"] is None
+    assert clear_default.json()["inherited_model_id"] == system["model"]["id"]
+
+    # No budget route in personal surface.
+    no_budget = owner.put("/api/v1/me/ai/tasks/chat/budget", json={"monthly_cap_usd": 1})
+    assert no_budget.status_code in (404, 405)
+
+    # Non-admin system config writes stay 403.
+    assert (
+        owner.post(
+            "/api/v1/providers",
+            json={"name": "x", "type": "openai", "base_url": "https://x"},
+        ).status_code
+        == 403
+    )
+    assert owner.put("/api/v1/tasks/chat", json={"model_id": None}).status_code == 403
+
+    # Personal mutation audit rows are redacted.
+    with app.state.session_factory() as session:
+        rows = list(session.scalars(select(AuditEvent).where(AuditEvent.action.like("ai.user.%"))))
+    assert rows
+    serialized = " ".join(f"{row.actor} {row.action} {row.resource} {row.outcome}" for row in rows)
+    assert "sk-tasks-secret-key" not in serialized
+    assert "gpt-6.1-sol" not in serialized
+    assert "sys-secret-key" not in serialized
+
+
+def test_personal_onboarding_and_admin_personal_scope_isolated(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    create_system_model(client, "onboard-system")
+    owner = plain_client(app, "onboard-personal@study.local")
+    fresh = owner.get("/api/v1/onboarding/state").json()
+    assert fresh["has_provider"] is False
+    assert fresh["has_system_ai"] is True
+    personal_setup(owner, key="sk-onboard-key")
+    after = owner.get("/api/v1/onboarding/state").json()
+    assert after["has_provider"] is True
+    assert after["has_enabled_model"] is True
+    assert "text" in after["defaults_set"]
+    assert "embeddings" not in after["defaults_set"]
+    assert after["has_system_ai"] is True
+
+    # Admin calling /me/ai manages only their own account, never the user's.
+    admin_personal = client.get("/api/v1/me/ai/providers")
+    assert admin_personal.status_code == 200
+    assert admin_personal.json() == []
+    admin_own = create_system_model(client, "admin-personal-base")
+    assert admin_own["provider"]["scope"] == "system"
+    # System admin's /me/ai task override does not touch system assignments.
+    admin_override = client.put(
+        "/api/v1/me/ai/tasks/chat",
+        json={"model_id": admin_own["model"]["id"]},
+    )
+    assert admin_override.status_code == 200
+    system_tasks = client.get("/api/v1/tasks").json()
+    chat = next(item for item in system_tasks if item["task"] == "chat")
+    assert chat["model_id"] is None
+
+
+def test_course_routes_redact_foreign_personal_labels_and_reject_personal_choice(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    owner = plain_client(app, "course-redact-owner@study.local")
+    owner_setup = personal_setup(owner, key="sk-course-owner-key")
+    with app.state.session_factory() as session:
+        owner_provider = session.get(Provider, owner_setup["provider"]["id"])
+        assert owner_provider is not None
+        owner_model = session.scalars(
+            select(AiModel).where(AiModel.provider_id == owner_provider.id)
+        ).first()
+        assert owner_model is not None
+        owner_model_id = owner_model.id
+        owner_model_label = owner_model.label
+    # Create course through owner's profile.
+    created = owner.post("/api/v1/courses", json={"title": "Redaction course"})
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+    saved = owner.put(
+        f"/api/v1/courses/{course_id}/tasks/chat",
+        json={"model_id": owner_model_id},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["model_label"] == owner_model_label
+
+    # Foreign admin sees personal labels redacted, but can still manage course
+    # with system models only.
+    admin_view = client.get(f"/api/v1/courses/{course_id}/tasks")
+    assert admin_view.status_code == 200, admin_view.text
+    chat = next(row for row in admin_view.json() if row["task"] == "chat")
+    assert chat["model_id"] == owner_model_id
+    assert chat["model_label"] is None
+
+    rejected_personal = client.put(
+        f"/api/v1/courses/{course_id}/tasks/chat",
+        json={"model_id": owner_model_id},
+    )
+    assert rejected_personal.status_code == 422
+
+    admin_personal = create_system_model(client, "admin-p-controller")
+    admin_own_setup = personal_setup(client, key="sk-admin-own-key")
+    with app.state.session_factory() as session:
+        admin_provider = session.get(Provider, admin_own_setup["provider"]["id"])
+        assert admin_provider is not None
+        admin_model = session.scalars(
+            select(AiModel).where(AiModel.provider_id == admin_provider.id)
+        ).first()
+        assert admin_model is not None
+        admin_model_id = admin_model.id
+        system_model_id = admin_personal["model"]["id"]
+    # Foreign admin cannot select their own personal model either.
+    assert (
+        client.put(
+            f"/api/v1/courses/{course_id}/tasks/chat",
+            json={"model_id": admin_model_id},
+        ).status_code
+        == 422
+    )
+    # But system models are fine for a foreign admin.
+    system_ok = client.put(
+        f"/api/v1/courses/{course_id}/tasks/defaults/text",
+        json={"model_id": system_model_id},
+    )
+    assert system_ok.status_code == 200, system_ok.text
+    # Owner sees their own personal label in defaults? This is a system default
+    # row now, so visible; owner override remains labeled.
+    owner_view = owner.get(f"/api/v1/courses/{course_id}/tasks")
+    chat_owner = next(row for row in owner_view.json() if row["task"] == "chat")
+    assert chat_owner["model_label"] == owner_model_label
+
+
+def test_admin_route_user_row_404_before_step_up(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    owner = plain_client(app, "before-stepup@study.local")
+    setup = personal_setup(owner)
+    provider_id = setup["provider"]["id"]
+    # Admin session without any proof must still get 404 (not 403) for a
+    # personal provider row.
+    cookie, csrf, profile = mint_session(
+        app, email="proof-less-admin@study.local", is_admin=True, family=False
+    )
+    proof_less = AnonymousTestClient(
+        app, headers={"Cookie": cookie, "X-CSRF-Token": csrf, "X-Profile-Id": profile}
+    )
+    response = proof_less.patch(f"/api/v1/providers/{provider_id}", json={"name": "No"})
+    assert response.status_code == 404, response.text

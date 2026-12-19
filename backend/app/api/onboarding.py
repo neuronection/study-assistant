@@ -2,20 +2,24 @@ from datetime import date, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from nx_auth.deps import get_current_user
+from nx_auth.principal import Principal
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..core.vocab import ProviderScope
 from ..domain.models import (
     Activity,
     AiModel,
     Concept,
     Course,
-    DefaultTaskAssignment,
     FsrsState,
     Material,
     NodeConcept,
     Provider,
     Question,
+    UserDefaultTaskAssignment,
     utcnow,
 )
 from ..pipelines.chunking import chunk_markdown
@@ -86,23 +90,52 @@ class OnboardingStateOut(BaseModel):
     defaults_set: list[str]
     has_course: bool
     has_material: bool
+    has_system_ai: bool = False
 
 
 @router.get("/state", response_model=OnboardingStateOut)
 def get_onboarding_state(
+    actor: Principal = Depends(get_current_user),
     profile_id: str = Depends(get_settings_profile_id),
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
-    has_provider = session.query(Provider.id).first() is not None
-    has_enabled_model = (
-        session.query(AiModel.id).filter(AiModel.enabled.is_(True)).first() is not None
+    user_id = str(actor.user_id)
+    own_providers = select(Provider.id).where(
+        Provider.scope == ProviderScope.USER.value,
+        Provider.user_id == user_id,
     )
+    own_provider_ids = list(session.scalars(own_providers))
+    has_provider = bool(own_provider_ids)
+    has_enabled_model = False
+    if own_provider_ids:
+        has_enabled_model = (
+            session.query(AiModel.id)
+            .filter(
+                AiModel.provider_id.in_(own_provider_ids),
+                AiModel.enabled.is_(True),
+            )
+            .first()
+            is not None
+        )
     defaults_set = [
         row.requires
-        for row in session.query(DefaultTaskAssignment)
-        .filter(DefaultTaskAssignment.model_id.isnot(None))
+        for row in session.query(UserDefaultTaskAssignment)
+        .filter(
+            UserDefaultTaskAssignment.user_id == user_id,
+            UserDefaultTaskAssignment.model_id.isnot(None),
+            UserDefaultTaskAssignment.requires != "embeddings",
+        )
         .all()
     ]
+    has_system_ai = (
+        session.query(Provider.id)
+        .filter(
+            Provider.scope == ProviderScope.SYSTEM.value,
+            Provider.user_id.is_(None),
+        )
+        .first()
+        is not None
+    )
     has_course = (
         session.query(Course.id)
         .filter(Course.profile_id == profile_id, Course.hidden.is_(False))
@@ -122,6 +155,7 @@ def get_onboarding_state(
         "defaults_set": sorted(defaults_set),
         "has_course": has_course,
         "has_material": has_material,
+        "has_system_ai": has_system_ai,
     }
 
 

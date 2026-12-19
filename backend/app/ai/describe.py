@@ -19,10 +19,21 @@ class GatewayDescriber:
         self._gateway = gateway
 
     def describe(
-        self, title: str, markdown: str, course_id: str | None = None
+        self,
+        title: str,
+        markdown: str,
+        course_id: str | None = None,
+        *,
+        owner_user_id: str | None = None,
     ) -> dict[str, Any] | None:
+        from .gateway import owner_kwargs
+
         try:
-            resolved = self._gateway.resolve(DESCRIPTION_TASK, course_id)
+            resolved = self._gateway.resolve(
+                DESCRIPTION_TASK,
+                course_id,
+                **owner_kwargs(self._gateway.resolve, owner_user_id),
+            )
         except TaskUnassigned:
             return None
         text = self._gateway.generate(
@@ -36,6 +47,7 @@ class GatewayDescriber:
             ],
             model=resolved,
             course_id=course_id,
+            **owner_kwargs(self._gateway.generate, owner_user_id),
         )
         match = _JSON_RE.search(text)
         if match is None:

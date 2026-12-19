@@ -225,12 +225,13 @@ def test_price_override_api_and_effective_rate(tmp_path: Path, session_factory: 
             name="OpenAI",
             type="openai_compatible",
             base_url="https://api.openai.com/v1",
-            keyring_ref="provider:test",
+            keyring_ref="pending",
             preset_key="openai",
             enabled=True,
         )
         session.add(provider)
         session.flush()
+        provider.keyring_ref = f"provider:{provider.id}"
         session.add(
             AiModel(
                 provider_id=provider.id,

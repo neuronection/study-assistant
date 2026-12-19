@@ -81,10 +81,12 @@ def decision_provider(
     with_key: bool = True,
     external_id: str = "jev-latest",
 ) -> tuple[Provider, AiModel]:
+    import uuid as _uuid
+
     from app.core import secrets
 
     provider = Provider(
-        name="TypeSafe",
+        name=f"TypeSafe {_uuid.uuid4().hex[:8]}",
         type="decision",
         base_url="https://api.typesafe.ai",
         keyring_ref="pending",
@@ -358,13 +360,14 @@ def test_resolution_keyless_preset_uses_the_sentinel_key(db_session: Session) ->
         name="Ollama (local)",
         type="openai_compatible",
         base_url="http://localhost:11434/v1",
-        keyring_ref="provider:ollama-local",
+        keyring_ref="pending",
         preset_key="ollama",
         enabled=True,
         status=None,
     )
     db_session.add(provider)
     db_session.flush()
+    provider.keyring_ref = f"provider:{provider.id}"
     model = AiModel(
         provider_id=provider.id,
         external_id="nimble",
@@ -394,13 +397,14 @@ def test_resolution_keyed_preset_without_key_still_needs_key(db_session: Session
         name="OpenRouter",
         type="openai_compatible",
         base_url="https://openrouter.ai/api/v1",
-        keyring_ref="provider:or-no-key",
+        keyring_ref="pending",
         preset_key="openrouter",
         enabled=True,
         status=None,
     )
     db_session.add(provider)
     db_session.flush()
+    provider.keyring_ref = f"provider:{provider.id}"
     model = AiModel(
         provider_id=provider.id,
         external_id="typesafe/jev-1.13",
@@ -423,15 +427,16 @@ def test_resolution_keyed_preset_without_key_still_needs_key(db_session: Session
 
 def test_resolution_rejects_non_decision_models_in_slots(db_session: Session) -> None:
     chat_provider = Provider(
-        name="OpenAI",
+        name="OpenAI chat",
         type="openai_compatible",
         base_url="https://api.openai.com/v1",
-        keyring_ref="provider:1",
+        keyring_ref="pending",
         enabled=True,
         status=None,
     )
     db_session.add(chat_provider)
     db_session.flush()
+    chat_provider.keyring_ref = f"provider:{chat_provider.id}"
     chat_model = AiModel(
         provider_id=chat_provider.id,
         external_id="gpt-x",
@@ -519,15 +524,16 @@ def test_resolution_override_never_hops_to_the_default_when_unusable(
     unavailable, it never silently substitutes the default."""
     _default_provider, default_model = decision_provider(db_session, external_id="default-jev")
     chat_provider = Provider(
-        name="OpenAI",
+        name="OpenAI text",
         type="openai_compatible",
         base_url="https://api.openai.com/v1",
-        keyring_ref="provider:text-1",
+        keyring_ref="pending",
         enabled=True,
         status=None,
     )
     db_session.add(chat_provider)
     db_session.flush()
+    chat_provider.keyring_ref = f"provider:{chat_provider.id}"
     text_model = AiModel(
         provider_id=chat_provider.id,
         external_id="gpt-x",

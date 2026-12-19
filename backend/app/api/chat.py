@@ -1335,7 +1335,10 @@ def send_message(
                     settings=request.app.state.settings,
                 )
                 current_digest = resolve_send_provider_digest(
-                    request.app.state.gateway, CHAT_TASK, chat_session.course_id
+                    request.app.state.gateway,
+                    CHAT_TASK,
+                    chat_session.course_id,
+                    owner_user_id=str(profile.user_id),
                 )
                 if current_digest != record.provider_config_digest:
                     raise ApprovalStale("approved provider configuration changed")
@@ -1870,7 +1873,15 @@ def make_chat_turn_handler(
             try:
                 if pending.approved_provider_digest is not None:
                     try:
-                        chain = gateway.resolve_chain(CHAT_TASK, chat_session.course_id)
+                        from ..ai.gateway import owner_kwargs
+                        from ..ai.scope import owner_user_id_for_profile
+
+                        owner_id = owner_user_id_for_profile(session, chat_session.profile_id)
+                        chain = gateway.resolve_chain(
+                            CHAT_TASK,
+                            chat_session.course_id,
+                            **owner_kwargs(gateway.resolve_chain, owner_id),
+                        )
                         current_digest = provider_chain_digest(chain) if chain else None
                     except Exception as error:
                         raise ApprovalStale("approved provider is unavailable") from error

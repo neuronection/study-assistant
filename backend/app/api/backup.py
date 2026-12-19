@@ -1,8 +1,11 @@
 import json
 import os
+import sqlite3
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
@@ -189,6 +192,94 @@ def export_backup(request: Request) -> Response:
     )
 
 
+def _is_local_provider(is_local: Any, base_url: Any) -> bool:
+    if bool(is_local):
+        return True
+    try:
+        host = (urlparse(str(base_url or "")).hostname or "").lower()
+    except ValueError:
+        return False
+    return host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".local")
+
+
+def _validate_provider_records(
+    records: list[tuple[Any, Any, Any, Any, Any, Any]], user_ids: set[str]
+) -> None:
+    from uuid import UUID
+
+    from ..ai.scope import valid_keyring_refs
+    from ..core import secrets
+
+    def _canonical(value: str) -> str:
+        try:
+            return str(UUID(str(value)))
+        except (ValueError, AttributeError):
+            return str(value)
+
+    canonical_users = {_canonical(uid) for uid in user_ids}
+
+    for provider_id, scope, user_id, keyring_ref, is_local, base_url in records:
+        pid = _canonical(str(provider_id))
+        uid = _canonical(str(user_id)) if user_id is not None else None
+        try:
+            allowed_refs = valid_keyring_refs(str(scope), pid, uid)
+        except Exception as error:
+            raise BackupError("backup contains an invalid provider scope") from error
+        if str(scope) == "system":
+            if uid is not None:
+                raise BackupError("backup contains an invalid provider credential reference")
+        elif str(scope) == "user" and (not uid or uid not in canonical_users):
+            raise BackupError("backup contains a foreign provider owner reference")
+        if str(keyring_ref) not in allowed_refs:
+            raise BackupError("backup contains a forged provider credential reference")
+        if (
+            not _is_local_provider(is_local, base_url)
+            and secrets.get_secret(str(keyring_ref)) is None
+        ):
+            raise BackupError("backup provider credential is missing on this host")
+
+
+def _validate_restored_provider_refs_sqlite(database: bytes) -> None:
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as handle:
+        handle.write(database)
+        path = handle.name
+    try:
+        connection = sqlite3.connect(path)
+        try:
+            user_ids = {
+                str(row[0]) for row in connection.execute("SELECT id FROM users").fetchall()
+            }
+            records = connection.execute(
+                "SELECT id, scope, user_id, keyring_ref, is_local, base_url FROM providers"
+            ).fetchall()
+        finally:
+            connection.close()
+    finally:
+        Path(path).unlink(missing_ok=True)
+    _validate_provider_records(records, user_ids)
+
+
+def _validate_restored_provider_refs_session(factory: Any) -> None:
+    from sqlalchemy import select
+
+    from ..domain.models import Provider, User
+
+    with factory() as session:
+        user_ids = {str(uid) for uid in session.scalars(select(User.id))}
+        records = [
+            (
+                row.id,
+                row.scope,
+                row.user_id,
+                row.keyring_ref,
+                row.is_local,
+                row.base_url,
+            )
+            for row in session.scalars(select(Provider))
+        ]
+    _validate_provider_records(records, user_ids)
+
+
 def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
     if len(data) > MAX_UPLOAD:
         raise HTTPException(status_code=422, detail="backup too large")
@@ -217,6 +308,11 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         raise HTTPException(
             status_code=422, detail="backup database schema does not match this release"
         )
+    if database.kind == DB_KIND_SQLITE:
+        try:
+            _validate_restored_provider_refs_sqlite(database.data)
+        except BackupError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     settings = request.app.state.settings
     target_pg = postgres_url(settings.db_url)
@@ -294,6 +390,13 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         seed_default_task_assignments(db)
         db.commit()
         count = db.execute(text("SELECT COUNT(*) FROM materials")).one()
+    if target_pg is not None:
+        try:
+            _validate_restored_provider_refs_session(request.app.state.session_factory)
+        except BackupError as error:
+            request.app.state.mcp_store_ready = False
+            invalidate_restore_marker(settings.data_dir)
+            raise HTTPException(status_code=422, detail=str(error)) from error
     # Plan 258 T3.1: a restore forces an MCP epoch bump/revocation (and auth
     # session/refresh invalidation) before serving continues — old bindings,
     # replay/pairing/receipt/payload artifacts and auth refresh/session

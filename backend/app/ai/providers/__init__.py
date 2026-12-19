@@ -29,6 +29,8 @@ from .service import assign_course_default_task as assign_course_default_task
 from .service import assign_course_task as assign_course_task
 from .service import assign_default_task as assign_default_task
 from .service import assign_task as assign_task
+from .service import assign_user_default_task as assign_user_default_task
+from .service import assign_user_task as assign_user_task
 from .service import detect_local_engines as detect_local_engines
 from .service import fetch_remote_models as fetch_remote_models
 from .service import infer_caps as infer_caps
@@ -36,6 +38,8 @@ from .service import list_assignments as list_assignments
 from .service import list_course_assignments as list_course_assignments
 from .service import list_course_default_assignments as list_course_default_assignments
 from .service import list_default_assignments as list_default_assignments
+from .service import list_user_assignments as list_user_assignments
+from .service import list_user_default_assignments as list_user_default_assignments
 from .service import provider_name_taken as provider_name_taken
 from .service import seed_default_task_assignments as seed_default_task_assignments
 from .setup import CrossProviderModelError as CrossProviderModelError
@@ -76,6 +80,8 @@ __all__ = [
     "assign_course_task",
     "assign_default_task",
     "assign_task",
+    "assign_user_default_task",
+    "assign_user_task",
     "classify_provider_error",
     "decision_probe_model_id",
     "detect_local_engines",
@@ -89,6 +95,8 @@ __all__ = [
     "list_course_assignments",
     "list_course_default_assignments",
     "list_default_assignments",
+    "list_user_assignments",
+    "list_user_default_assignments",
     "provider_name_taken",
     "seed_default_task_assignments",
     "set_default_model",
