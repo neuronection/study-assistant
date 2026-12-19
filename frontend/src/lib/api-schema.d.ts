@@ -9982,10 +9982,18 @@ export interface components {
         CourseDefaultTaskOut: {
             /** Global Model Label */
             global_model_label: string | null;
+            /** Global Model Scope */
+            global_model_scope: string | null;
+            /** Has Override */
+            has_override: boolean;
+            /** Is Owner */
+            is_owner: boolean;
             /** Model Id */
             model_id: string | null;
             /** Model Label */
             model_label: string | null;
+            /** Model Scope */
+            model_scope: string | null;
             /** Requires */
             requires: string;
         };
@@ -10068,14 +10076,26 @@ export interface components {
             fallback_model_id: string | null;
             /** Fallback Model Label */
             fallback_model_label: string | null;
+            /** Fallback Scope */
+            fallback_scope: string | null;
             /** Global Fallback Model Label */
             global_fallback_model_label: string | null;
+            /** Global Fallback Model Scope */
+            global_fallback_model_scope: string | null;
             /** Global Model Label */
             global_model_label: string | null;
+            /** Global Model Scope */
+            global_model_scope: string | null;
+            /** Has Override */
+            has_override: boolean;
+            /** Is Owner */
+            is_owner: boolean;
             /** Model Id */
             model_id: string | null;
             /** Model Label */
             model_label: string | null;
+            /** Model Scope */
+            model_scope: string | null;
             /** Requires */
             requires: string;
             /** Task */

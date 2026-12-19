@@ -164,26 +164,34 @@ def _system_model_labels(session: Session) -> dict[str, str]:
     }
 
 
-def _visible_course_labels(
+def _visible_course_models(
     session: Session, actor: Principal, course_owner_id: str | None
-) -> dict[str, str]:
-    """Labels a course viewer may see: system models always, course-owner
-    personal models only for that owner (foreign admin sees redacted None)."""
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Labels and scopes a course viewer may see.
+
+    System models are always visible; the course owner's personal models are
+    visible only to that owner. A foreign admin sees neither labels nor IDs
+    for the owner's personal models (the callers redact hidden IDs to None).
+    """
     actor_is_owner = course_owner_id is not None and str(actor.user_id) == str(course_owner_id)
-    models = session.scalars(select(AiModel).join(Provider, Provider.id == AiModel.provider_id))
+    rows = session.execute(
+        select(AiModel, Provider).join(Provider, Provider.id == AiModel.provider_id)
+    ).all()
     labels: dict[str, str] = {}
-    for model in models:
-        provider = session.get(Provider, model.provider_id)
-        if provider is None:
-            continue
-        if (provider.scope == ProviderScope.SYSTEM.value and provider.user_id is None) or (
+    scopes: dict[str, str] = {}
+    for model, provider in rows:
+        if provider.scope == ProviderScope.SYSTEM.value and provider.user_id is None:
+            labels[model.id] = model.label
+            scopes[model.id] = "system"
+        elif (
             actor_is_owner
             and provider.scope == ProviderScope.USER.value
             and course_owner_id is not None
             and str(provider.user_id) == str(course_owner_id)
         ):
             labels[model.id] = model.label
-    return labels
+            scopes[model.id] = "user"
+    return labels, scopes
 
 
 class SearchProviderOut(BaseModel):
@@ -1255,17 +1263,18 @@ def _course_owner_id(session: Session, course_id: str) -> str | None:
     return str(profile.user_id) if profile is not None and profile.user_id else None
 
 
-def _course_inherited_labels(
+def _course_inherited_meta(
     session: Session,
     task_def: TaskDef,
     course_id: str,
     actor: Principal,
-) -> tuple[str | None, str | None]:
+) -> tuple[str | None, str | None, str | None, str | None]:
     """What a task uses when the course sets no per-task override.
 
     Chain (low → high): system capability default → system task assignment
     → user capability default → user task override → course capability
-    default. Course-owner personal labels stay redacted for foreign admins.
+    default. Course-owner personal labels/IDs stay hidden for foreign admins;
+    the scope pair only names a visible model ("system" or "user").
     """
     owner = _course_owner_id(session, course_id)
     resolution = resolve_task_models(
@@ -1274,14 +1283,14 @@ def _course_inherited_labels(
         course_id=course_id,
         include_course_task=False,
     )
-    labels = _visible_course_labels(session, actor, owner)
+    labels, scopes = _visible_course_models(session, actor, owner)
+    primary_id = resolution.primary.model_id
+    fallback_id = resolution.fallback.model_id
     return (
-        labels.get(resolution.primary.model_id)
-        if resolution.primary.model_id is not None
-        else None,
-        labels.get(resolution.fallback.model_id)
-        if resolution.fallback.model_id is not None
-        else None,
+        labels.get(primary_id) if primary_id is not None else None,
+        scopes.get(primary_id) if primary_id is not None else None,
+        labels.get(fallback_id) if fallback_id is not None else None,
+        scopes.get(fallback_id) if fallback_id is not None else None,
     )
 
 
@@ -1316,12 +1325,23 @@ def _course_task_out(
     actor: Principal,
 ) -> CourseTaskOut:
     owner = _course_owner_id(session, course_id)
-    labels = _visible_course_labels(session, actor, owner)
-    inherited_model_label, inherited_fallback_label = _course_inherited_labels(
-        session, task_def, course_id, actor
+    is_owner = owner is not None and str(actor.user_id) == str(owner)
+    labels, scopes = _visible_course_models(session, actor, owner)
+    (
+        inherited_model_label,
+        inherited_model_scope,
+        inherited_fallback_label,
+        inherited_fallback_scope,
+    ) = _course_inherited_meta(session, task_def, course_id, actor)
+    raw_model_id = override.model_id if override else None
+    raw_fallback_id = override.fallback_model_id if override else None
+    has_override = override is not None and (
+        raw_model_id is not None or raw_fallback_id is not None
     )
-    model_id = override.model_id if override else None
-    fallback_id = override.fallback_model_id if override else None
+    model_id = raw_model_id if raw_model_id is not None and raw_model_id in scopes else None
+    fallback_id = (
+        raw_fallback_id if raw_fallback_id is not None and raw_fallback_id in scopes else None
+    )
     return CourseTaskOut(
         task=task_def.task,
         description=task_def.description,
@@ -1330,8 +1350,14 @@ def _course_task_out(
         fallback_model_id=fallback_id,
         model_label=labels.get(model_id) if model_id is not None else None,
         fallback_model_label=(labels.get(fallback_id) if fallback_id is not None else None),
+        model_scope=scopes.get(model_id) if model_id is not None else None,
+        fallback_scope=scopes.get(fallback_id) if fallback_id is not None else None,
+        is_owner=is_owner,
+        has_override=has_override,
         global_model_label=inherited_model_label,
         global_fallback_model_label=inherited_fallback_label,
+        global_model_scope=inherited_model_scope,
+        global_fallback_model_scope=inherited_fallback_scope,
     )
 
 
@@ -1343,7 +1369,8 @@ def _course_default_out(
     actor: Principal,
 ) -> CourseDefaultTaskOut:
     owner = _course_owner_id(session, course_id)
-    labels = _visible_course_labels(session, actor, owner)
+    is_owner = owner is not None and str(actor.user_id) == str(owner)
+    labels, scopes = _visible_course_models(session, actor, owner)
     # ADR-0037: course defaults are single-slot; the inherited view is the
     # user default (when set) else the system default primary.
     inherited_id: str | None = None
@@ -1354,12 +1381,25 @@ def _course_default_out(
     if inherited_id is None:
         default = session.get(DefaultTaskAssignment, requires)
         inherited_id = default.model_id if default is not None else None
-    model_id = row.model_id if row else None
+    raw_model_id = row.model_id if row else None
+    has_override = row is not None and raw_model_id is not None
+    model_id = raw_model_id if raw_model_id is not None and raw_model_id in scopes else None
+    inherited_visible_id = (
+        inherited_id if inherited_id is not None and inherited_id in scopes else None
+    )
     return CourseDefaultTaskOut(
         requires=requires,
         model_id=model_id,
         model_label=labels.get(model_id) if model_id is not None else None,
-        global_model_label=(labels.get(inherited_id) if inherited_id is not None else None),
+        model_scope=scopes.get(model_id) if model_id is not None else None,
+        is_owner=is_owner,
+        has_override=has_override,
+        global_model_label=(
+            labels.get(inherited_visible_id) if inherited_visible_id is not None else None
+        ),
+        global_model_scope=(
+            scopes.get(inherited_visible_id) if inherited_visible_id is not None else None
+        ),
     )
 
 

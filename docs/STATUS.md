@@ -52,13 +52,17 @@ best-effort post-commit provider key deletion is an accepted residual); the
 PostgreSQL migration twin is authored and CI-gated only. Frontend splits the AI
 settings UI by scope, hides personal custom/local/embeddings, labels inherited
 personal vs instance models, shows neutral **Owner's personal model (hidden)**
-for non-owner admins in course overrides (course responses lack explicit
-source/owner metadata so the UI resolves via personal labels), makes
+for non-owner admins in course overrides, makes
 onboarding personal-scope/optional when instance AI exists, and ships copy in
-all six locales. Recorded implementation evidence: backend targeted/full
-suites green (3,712 passed / 12 skipped locally on SQLite; PostgreSQL-gated
+all six locales. Course task/default API responses carry `is_owner`,
+`has_override`, `model_scope`/`fallback_scope` and
+`global_model_scope`/`global_fallback_model_scope`; foreign admins see no
+owner personal model IDs/labels/scopes (`has_override` marks a hidden
+override) while an admin course owner may select personal models/defaults.
+Recorded implementation evidence: backend targeted/full
+suites green (3,713 passed / 12 skipped locally on SQLite; PostgreSQL-gated
 tests skipped without `SA_TEST_DATABASE_URL` — CI `postgres-gated` is required
-and a local skip is not a PostgreSQL pass), ruff/format/mypy app,
+and a local skip is not a PostgreSQL pass), ruff/format/mypy `.` (app + tests),
 route/schema extraction and data-model/alignment/changelog checks green;
 frontend `pnpm verify` green (bundle entry 299.0/300 kB). Tests include
 `test_ai_user_scope_{api,migration,resolution,secrets_backup}.py`,

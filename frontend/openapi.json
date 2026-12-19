@@ -4017,6 +4017,25 @@
             ],
             "title": "Global Model Label"
           },
+          "global_model_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Global Model Scope"
+          },
+          "has_override": {
+            "title": "Has Override",
+            "type": "boolean"
+          },
+          "is_owner": {
+            "title": "Is Owner",
+            "type": "boolean"
+          },
           "model_id": {
             "anyOf": [
               {
@@ -4039,6 +4058,17 @@
             ],
             "title": "Model Label"
           },
+          "model_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Scope"
+          },
           "requires": {
             "title": "Requires",
             "type": "string"
@@ -4048,7 +4078,11 @@
           "requires",
           "model_id",
           "model_label",
-          "global_model_label"
+          "model_scope",
+          "is_owner",
+          "has_override",
+          "global_model_label",
+          "global_model_scope"
         ],
         "title": "CourseDefaultTaskOut",
         "type": "object"
@@ -4342,6 +4376,17 @@
             ],
             "title": "Fallback Model Label"
           },
+          "fallback_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Scope"
+          },
           "global_fallback_model_label": {
             "anyOf": [
               {
@@ -4353,6 +4398,17 @@
             ],
             "title": "Global Fallback Model Label"
           },
+          "global_fallback_model_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Global Fallback Model Scope"
+          },
           "global_model_label": {
             "anyOf": [
               {
@@ -4363,6 +4419,25 @@
               }
             ],
             "title": "Global Model Label"
+          },
+          "global_model_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Global Model Scope"
+          },
+          "has_override": {
+            "title": "Has Override",
+            "type": "boolean"
+          },
+          "is_owner": {
+            "title": "Is Owner",
+            "type": "boolean"
           },
           "model_id": {
             "anyOf": [
@@ -4386,6 +4461,17 @@
             ],
             "title": "Model Label"
           },
+          "model_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Scope"
+          },
           "requires": {
             "title": "Requires",
             "type": "string"
@@ -4403,8 +4489,14 @@
           "fallback_model_id",
           "model_label",
           "fallback_model_label",
+          "model_scope",
+          "fallback_scope",
+          "is_owner",
+          "has_override",
           "global_model_label",
-          "global_fallback_model_label"
+          "global_fallback_model_label",
+          "global_model_scope",
+          "global_fallback_model_scope"
         ],
         "title": "CourseTaskOut",
         "type": "object"

@@ -453,24 +453,78 @@ def test_course_routes_redact_foreign_personal_labels_and_reject_personal_choice
         assert owner_model is not None
         owner_model_id = owner_model.id
         owner_model_label = owner_model.label
+        owner_fallback = AiModel(
+            provider_id=owner_provider.id,
+            external_id="owner-fallback",
+            label="Owner fallback model",
+            caps=["text"],
+            enabled=True,
+        )
+        session.add(owner_fallback)
+        session.flush()
+        owner_fallback_id = owner_fallback.id
+        owner_fallback_label = owner_fallback.label
+        session.commit()
     # Create course through owner's profile.
     created = owner.post("/api/v1/courses", json={"title": "Redaction course"})
     assert created.status_code == 201, created.text
     course_id = created.json()["id"]
     saved = owner.put(
         f"/api/v1/courses/{course_id}/tasks/chat",
-        json={"model_id": owner_model_id},
+        json={"model_id": owner_model_id, "fallback_model_id": owner_fallback_id},
     )
     assert saved.status_code == 200, saved.text
-    assert saved.json()["model_label"] == owner_model_label
+    saved_body = saved.json()
+    assert saved_body["is_owner"] is True
+    assert saved_body["has_override"] is True
+    assert saved_body["model_label"] == owner_model_label
+    assert saved_body["model_scope"] == "user"
+    assert saved_body["fallback_model_label"] == owner_fallback_label
+    assert saved_body["fallback_scope"] == "user"
 
-    # Foreign admin sees personal labels redacted, but can still manage course
-    # with system models only.
+    # Foreign admin sees personal labels/IDs redacted, but can still manage
+    # the course with system models only.
+    owner_personal_default = owner.put(
+        "/api/v1/me/ai/tasks/defaults/text",
+        json={"model_id": owner_model_id},
+    )
+    assert owner_personal_default.status_code == 200, owner_personal_default.text
     admin_view = client.get(f"/api/v1/courses/{course_id}/tasks")
     assert admin_view.status_code == 200, admin_view.text
     chat = next(row for row in admin_view.json() if row["task"] == "chat")
-    assert chat["model_id"] == owner_model_id
+    assert chat["is_owner"] is False
+    assert chat["has_override"] is True
+    assert chat["model_id"] is None
+    assert chat["fallback_model_id"] is None
     assert chat["model_label"] is None
+    assert chat["fallback_model_label"] is None
+    assert chat["model_scope"] is None
+    assert chat["fallback_scope"] is None
+    assert chat["global_model_label"] is None
+    assert chat["global_fallback_model_label"] is None
+    assert chat["global_model_scope"] is None
+    assert chat["global_fallback_model_scope"] is None
+    admin_defaults = client.get(f"/api/v1/courses/{course_id}/tasks/defaults")
+    assert admin_defaults.status_code == 200, admin_defaults.text
+    text_default = next(row for row in admin_defaults.json() if row["requires"] == "text")
+    assert text_default["is_owner"] is False
+    assert text_default["has_override"] is False
+    assert text_default["model_id"] is None
+    assert text_default["model_label"] is None
+    assert text_default["model_scope"] is None
+    assert text_default["global_model_label"] is None
+    assert text_default["global_model_scope"] is None
+    for response_text in (admin_view.text, admin_defaults.text):
+        assert owner_model_id not in response_text
+        assert owner_model_label not in response_text
+        assert owner_fallback_id not in response_text
+        assert owner_fallback_label not in response_text
+
+    owner_defaults = owner.get(f"/api/v1/courses/{course_id}/tasks/defaults")
+    owner_text_default = next(row for row in owner_defaults.json() if row["requires"] == "text")
+    assert owner_text_default["is_owner"] is True
+    assert owner_text_default["global_model_label"] == owner_model_label
+    assert owner_text_default["global_model_scope"] == "user"
 
     rejected_personal = client.put(
         f"/api/v1/courses/{course_id}/tasks/chat",
@@ -507,7 +561,140 @@ def test_course_routes_redact_foreign_personal_labels_and_reject_personal_choice
     # row now, so visible; owner override remains labeled.
     owner_view = owner.get(f"/api/v1/courses/{course_id}/tasks")
     chat_owner = next(row for row in owner_view.json() if row["task"] == "chat")
+    assert chat_owner["is_owner"] is True
+    assert chat_owner["model_id"] == owner_model_id
     assert chat_owner["model_label"] == owner_model_label
+    assert chat_owner["model_scope"] == "user"
+    assert chat_owner["fallback_model_id"] == owner_fallback_id
+    assert chat_owner["fallback_model_label"] == owner_fallback_label
+    assert chat_owner["fallback_scope"] == "user"
+    owner_defaults_after = owner.get(f"/api/v1/courses/{course_id}/tasks/defaults")
+    text_after = next(row for row in owner_defaults_after.json() if row["requires"] == "text")
+    assert text_after["is_owner"] is True
+    assert text_after["has_override"] is True
+    assert text_after["model_id"] == system_model_id
+    assert text_after["model_scope"] == "system"
+    assert text_after["global_model_label"] == owner_model_label
+    assert text_after["global_model_scope"] == "user"
+
+
+def test_admin_owner_course_tasks_and_defaults_expose_ownership_and_scopes(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    system = create_system_model(client, "sys-admin-owner-text")
+    fallback = client.post(
+        "/api/v1/models",
+        json={
+            "provider_id": system["provider"]["id"],
+            "external_id": "sys-admin-owner-fallback",
+            "caps": ["text"],
+        },
+    )
+    assert fallback.status_code == 201, fallback.text
+    fallback_id = fallback.json()["id"]
+    fallback_label = fallback.json()["label"]
+    assert (
+        client.put(
+            "/api/v1/tasks/chat",
+            json={"model_id": system["model"]["id"], "fallback_model_id": fallback_id},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.put(
+            "/api/v1/tasks/defaults/text",
+            json={"model_id": system["model"]["id"]},
+        ).status_code
+        == 200
+    )
+    created = client.post("/api/v1/courses", json={"title": "Admin owned course"})
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+
+    # Before any owner personal default/override, inherited labels carry the
+    # system scope for both primary and fallback.
+    inherited = next(
+        row
+        for row in client.get(f"/api/v1/courses/{course_id}/tasks").json()
+        if row["task"] == "chat"
+    )
+    assert inherited["is_owner"] is True
+    assert inherited["has_override"] is False
+    assert inherited["model_id"] is None
+    assert inherited["model_scope"] is None
+    assert inherited["global_model_label"] == system["model"]["label"]
+    assert inherited["global_model_scope"] == "system"
+    assert inherited["global_fallback_model_label"] == fallback_label
+    assert inherited["global_fallback_model_scope"] == "system"
+    defaults = client.get(f"/api/v1/courses/{course_id}/tasks/defaults").json()
+    text_default = next(row for row in defaults if row["requires"] == "text")
+    assert text_default["is_owner"] is True
+    assert text_default["global_model_scope"] == "system"
+
+    personal = personal_setup(client, key="sk-admin-owner-personal")
+    with app.state.session_factory() as session:
+        personal_provider = session.get(Provider, personal["provider"]["id"])
+        assert personal_provider is not None
+        personal_model = session.scalars(
+            select(AiModel).where(AiModel.provider_id == personal_provider.id)
+        ).first()
+        assert personal_model is not None
+        personal_model_id = personal_model.id
+        personal_model_label = personal_model.label
+    personal_default = client.put(
+        "/api/v1/me/ai/tasks/defaults/text",
+        json={"model_id": personal_model_id},
+    )
+    assert personal_default.status_code == 200, personal_default.text
+    defaults = client.get(f"/api/v1/courses/{course_id}/tasks/defaults").json()
+    text_default = next(row for row in defaults if row["requires"] == "text")
+    assert text_default["is_owner"] is True
+    assert text_default["global_model_label"] == personal_model_label
+    assert text_default["global_model_scope"] == "user"
+
+    # An admin who owns the course may select their personal model/default.
+    course_default = client.put(
+        f"/api/v1/courses/{course_id}/tasks/defaults/text",
+        json={"model_id": personal_model_id},
+    )
+    assert course_default.status_code == 200, course_default.text
+    default_body = course_default.json()
+    assert default_body["is_owner"] is True
+    assert default_body["has_override"] is True
+    assert default_body["model_id"] == personal_model_id
+    assert default_body["model_label"] == personal_model_label
+    assert default_body["model_scope"] == "user"
+    assert default_body["global_model_label"] == personal_model_label
+    assert default_body["global_model_scope"] == "user"
+
+    # Mixed scopes: owner-personal primary (and inherited user default) plus a
+    # system fallback label/scope.
+    course_task = client.put(
+        f"/api/v1/courses/{course_id}/tasks/chat",
+        json={"model_id": personal_model_id, "fallback_model_id": fallback_id},
+    )
+    assert course_task.status_code == 200, course_task.text
+    task_body = course_task.json()
+    assert task_body["is_owner"] is True
+    assert task_body["has_override"] is True
+    assert task_body["model_id"] == personal_model_id
+    assert task_body["model_label"] == personal_model_label
+    assert task_body["model_scope"] == "user"
+    assert task_body["fallback_model_id"] == fallback_id
+    assert task_body["fallback_model_label"] == fallback_label
+    assert task_body["fallback_scope"] == "system"
+    assert task_body["global_model_label"] == personal_model_label
+    assert task_body["global_model_scope"] == "user"
+    assert task_body["global_fallback_model_label"] == fallback_label
+    assert task_body["global_fallback_model_scope"] == "system"
+    listed = next(
+        row
+        for row in client.get(f"/api/v1/courses/{course_id}/tasks").json()
+        if row["task"] == "chat"
+    )
+    assert listed == task_body
 
 
 def test_admin_route_user_row_404_before_step_up(client: TestClient) -> None:
