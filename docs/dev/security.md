@@ -836,6 +836,24 @@ Model output is **untrusted input**. The rules:
 - Chat proposals are never applied directly. They are grounded against the
   turn's real context, surfaced as review cards, and applied only after the
   user approves — see the HITL proposal section of [ai.md](ai.md).
+- **External-harness proposals are untrusted Class-B inputs (plan 243 H1A).**
+  A binding with `study.propose` can only create pending note/card proposals
+  against 1–10 owned evidence references (retention snapshotted) with a 7-day
+  TTL and binding-scoped idempotency; propose-only bindings cannot call read
+  tools, and no MCP tool can approve, write, stage, infer or spend budget. MCP
+  proposal results stay plain-dict (`{proposal_id, kind, status, expires_at,
+  approval_path}` / `{proposal_id, kind, status, expires_at, result_kind?,
+  result_id?}` / `{error: code}`), pending closed-envelope contract alignment.
+  Audit/log rows keep only ids/enums/lengths/digests (never title/body/evidence
+  content). Approval is native/session-only under `/api/v1/proposals` (CSRF,
+  machine-bearer 403, anonymous 401, hidden foreign 404, no-store): it
+  atomically creates the native note/card and evidence links, never creates
+  `FsrsState`, marks stale on deleted/retention-changed evidence, invalid
+  target or exact duplicate card, and binding revoke/epoch bump/restore expire
+  pending proposals and block approval. The `/proposals` UI renders safe inert
+  previews (no Mermaid, raw HTML, remote images or clickable links) with the
+  shared evidence inspector; `study.stage` selection remains deferred to H1B
+  and no remote MCP/OAuth/DPoP/Cloudflare/Desktop support is added.
 - Externally fetched content (URL imports, discovery results, RSS/YouTube
   metadata) is untrusted too: HTML is stripped, URLs are http(s)-validated, and
   fetched pages are converted to markdown, never executed.
@@ -1050,8 +1068,9 @@ data (blobs, database rows) is deleted by either change.
   stored fields only: backups, exports, trash snapshots and independent copies
   are not erased. The `operation_ledger` active-store expiry/purge is
   implemented by the plan 116 sweep (see “Operation ledger active-store
-  retention”); remote MCP and H0 external-client work remain deferred behind
-  `B-REMOTE-MCP` and plans 235/240/243.
+  retention”); remote MCP/OAuth/DPoP and Cloudflare edge adoption remain
+  deferred behind `B-REMOTE-MCP` and plans 235/240, Study local MCP H0/H1A
+  proposals are implemented, and H1B stage selection remains deferred.
 
 ## Network surface & access roots
 

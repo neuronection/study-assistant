@@ -589,9 +589,11 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   `study_proposal_evidence` for external-harness note/card proposals with closed
   kind/status/created-via/result/stale vocabularies, binding-scoped
   `(binding_id, client_operation_id)` idempotency, request/evidence digests,
-  7-day expiry, result/stale/decision lifecycle fields, retention-snapshotted
+  7-day expiry, note/card kinds, `pending`/`approved`/`rejected`/`expired`/
+  `stale` statuses, result/stale/decision lifecycle fields, retention-snapshotted
   evidence links with composite profile-scoped FKs and the evidence link-table
-  registry entry. Downgrade drops the link table then proposals; SQLite and
+  registry entry (approval creates the native note/card plus existing evidence
+  links and never creates `FsrsState`). Downgrade drops the link table then proposals; SQLite and
   PostgreSQL-gated round-trips are covered in `test_study_proposals_migration.py`
   and `test_migrations_postgres.py`.
 - **0052_mcp_bindings (plan 258 T3.1):** adds product-owned `mcp_bindings`,

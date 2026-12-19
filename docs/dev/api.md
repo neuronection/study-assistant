@@ -34,6 +34,7 @@ background work.
 | Courses | `courses` | Courses, tree nodes, tree operations |
 | Chat | `chat` | Sessions, turns, proposals, tools |
 | Study | `quiz`, `review`, `exercises`, `notes`, `flashcards`, `study`, `study_sessions` | Quizzes, review, exercises, notes, cards, Study-now, sessions |
+| Client proposals | `proposals` | Native session-only client-proposal list/detail/approve/reject (`/proposals`) |
 | Analytics | `analytics`, `notifications` | Scores, metrics, notification aggregate |
 | Data | `backup`, `trash`, `profiles` | Backups, trash/restore, profiles |
 | Planner | `plan` | Plan items and the upcoming view |
@@ -95,6 +96,28 @@ backup-destination verbs. Scan responses carry provider-specific integer
 stats (`new`, `updated`, `missing`, plus Anki's `merged`/`recomputed`/
 `unmatched`); provider failures are typed `ExtensionError`s projected to
 422 (configuration) or 502 (remote/network), never a 500.
+
+## Client proposal review
+
+`/api/v1/proposals` is session-only (plan 243 H1A): `GET` lists pending or
+decided external-harness note/card proposals for the bound profile with optional
+`status`/`kind`/`course_id`/`node_id`, `limit` (1–100, default 50) and opaque
+`cursor`; `GET /{proposal_id}` returns one proposal; `POST
+/{proposal_id}/approve` and `POST /{proposal_id}/reject` decide it. Responses
+carry safe previews (truncated at 4,000 chars), course/node titles, evidence
+links, client origin/lifecycle and `/proposals?proposal=<id>`, and success and
+error responses are `Cache-Control: no-store` with the structured
+`{code,message,request_id}` envelope. Machine bearer tokens are refused (`403`),
+anonymous requests get `401`, unsafe methods require the session CSRF token,
+foreign profiles/proposals resolve as hidden 404s, and invalid filters/limits
+return 422. Approval atomically creates the native note or card plus existing
+evidence links (never `FsrsState`), is idempotent on repeat, and marks the
+proposal stale (`409 proposal_stale`) on missing/retention-changed evidence,
+invalid target or exact duplicate card (`duplicate_card`); reject is
+idempotent/conflict-checked. Pending proposals expire after 7 days or on
+binding revoke/epoch bump/restore, and `GET /notifications` counts pending
+client proposals alongside chat proposals. Proposal tools remain plain-dict in
+MCP pending family-contract envelope alignment; see [ai.md](ai.md).
 
 ## Profile scoping
 

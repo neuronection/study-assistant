@@ -96,15 +96,23 @@ The Tools tab gathers every web-facing and indexing surface:
   MCP resource server itself is managed in **Connected clients** below; this
   card only links there.
 - **Connected clients** — pair local MCP harnesses or desktop clients for the
-  read-only MCP resource server (`python -m studyassistant mcp`). Each row
-  shows client kind/id, profile, scopes, course/node limits, expiry, last use
-  and active/expired/revoked/stale (or legacy local-only) state. **Connect
-  client** issues a one-time pairing code with a loopback exchange hint (the
-  browser never exchanges it; copy it once), **Rotate token** and **Revoke**
-  require confirmation and reveal a new token once, and the redacted audit
-  shows only tool, outcome, time and client label. H0 is local-only and
-  read-only; remote MCP stays off (`SA_MCP_REMOTE_ENABLED=false`) with no
-  hosted OAuth. See [Chat with your tutor](chat.md).
+  local MCP server (`python -m studyassistant mcp`). Each row shows client
+  kind/id, profile, scopes, course/node limits, expiry, last use and
+  active/expired/revoked/stale (or legacy local-only) state. **Connect client**
+  issues a one-time pairing code with a loopback exchange hint (the browser
+  never exchanges it; copy it once), lets you choose **Read study data**
+  (`study.read`) and/or **Propose notes and cards for approval**
+  (`study.propose`) — at least one scope is required and propose-only is
+  allowed — while **Stage study plan** is shown disabled and is never offered
+  (stage selection is not implemented yet). Proposal-enabled clients can only
+  create pending note/card proposals with evidence references; you review,
+  approve or reject them on the **Client proposals** page (`/proposals`), and
+  nothing is written or scheduled until you approve. **Rotate token** and
+  **Revoke** require confirmation and reveal a new token once, and the redacted
+  audit shows only tool, outcome, time and client label. This path is
+  local-only; remote MCP stays off (`SA_MCP_REMOTE_ENABLED=false`) with no
+  hosted OAuth or Cloudflare/Desktop support. See [Chat with your
+  tutor](chat.md).
 - **Search & OCR** — semantic search on/off, the OCR image-size cap and local
   AI engine detection. Admin accounts also get the **Indexing** controls
   (reindex, embedding spaces, cutover, maintenance and the quality compare)
