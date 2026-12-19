@@ -21,7 +21,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     listPresets: () => listPresets(),
     setupProviderPreset: (presetKey: string, body: unknown, scope: string) =>
       setupMutation(presetKey, body, scope),
-    createProvider: (body: unknown) => createProvider(body),
+    createProvider: (body: unknown, scope: string) => createProvider(body, scope),
     listModels: () => listModels(),
     listTaskDefaults: () => listTaskDefaults(),
     assignTaskDefault: (
@@ -363,14 +363,17 @@ describe('ProviderSetupModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /set up automatically/i }))
 
     await waitFor(() =>
-      expect(createProvider).toHaveBeenCalledWith({
-        name: 'OpenAI relay',
-        type: 'openai_compatible',
-        base_url: 'https://relay.test/v1',
-        api_key: 'sk-test',
-        is_local: false,
-        country: null,
-      })
+      expect(createProvider).toHaveBeenCalledWith(
+        {
+          name: 'OpenAI relay',
+          type: 'openai_compatible',
+          base_url: 'https://relay.test/v1',
+          api_key: 'sk-test',
+          is_local: false,
+          country: null,
+        },
+        'system'
+      )
     )
     expect(setupMutation).not.toHaveBeenCalled()
   })
@@ -424,14 +427,17 @@ describe('ProviderSetupModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
 
     await waitFor(() =>
-      expect(createProvider).toHaveBeenCalledWith({
-        name: 'LM Studio',
-        type: 'openai_compatible',
-        base_url: 'http://localhost:1234/v1',
-        api_key: null,
-        is_local: false,
-        country: null,
-      })
+      expect(createProvider).toHaveBeenCalledWith(
+        {
+          name: 'LM Studio',
+          type: 'openai_compatible',
+          base_url: 'http://localhost:1234/v1',
+          api_key: null,
+          is_local: false,
+          country: null,
+        },
+        'system'
+      )
     )
     expect(setupMutation).not.toHaveBeenCalled()
   })
@@ -502,5 +508,52 @@ describe('ProviderSetupModal personal scope', () => {
     expect(applyBody.options).not.toHaveProperty('bind_embeddings')
     expect(await screen.findByText(/connected/i)).toBeInTheDocument()
     expect(screen.queryByText('Embeddings')).not.toBeInTheDocument()
+    expect(createProvider).not.toHaveBeenCalled()
+  })
+})
+
+describe('ProviderSetupModal personal curated models', () => {
+  test('personal review omits embedding curated models and payload curated_ids', async () => {
+    listPresets.mockResolvedValue({
+      ...PRESETS,
+      openai: {
+        ...(PRESETS.openai as Record<string, unknown>),
+        curated_models: ['gpt-5.6-terra', 'whisper-1', 'text-embedding-3-small'],
+      },
+    })
+    setupMutation.mockResolvedValue({
+      ...SETUP_OK,
+      provider: { ...SETUP_OK.provider, scope: 'user' },
+      catalog_count: 3,
+    })
+    renderModal('user')
+    fireEvent.click(await screen.findByText('OpenAI'))
+    fireEvent.change(await screen.findByLabelText(/api key/i), {
+      target: { value: 'sk-personal' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /set up automatically/i }))
+
+    expect(await screen.findByText('Default assignments')).toBeInTheDocument()
+    expect(screen.queryByText('text-embedding-3-small')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /text-embedding-3-small/i })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /apply/i }))
+    await waitFor(() =>
+      expect(setupMutation).toHaveBeenLastCalledWith(
+        'openai',
+        expect.objectContaining({
+          options: expect.objectContaining({
+            curated_ids: ['gpt-5.6-terra', 'whisper-1'],
+          }),
+        }),
+        'user'
+      )
+    )
+    const body = setupMutation.mock.calls.at(-1)?.[1] as {
+      options: { curated_ids?: string[]; bind_embeddings?: boolean }
+    }
+    expect(body.options.curated_ids).not.toContain('text-embedding-3-small')
+    expect(body.options).not.toHaveProperty('bind_embeddings')
+    expect(createProvider).not.toHaveBeenCalled()
   })
 })

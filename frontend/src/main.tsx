@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { MotionConfig } from 'framer-motion'
 import { StrictMode } from 'react'
@@ -15,6 +15,7 @@ import { SessionGate } from '@/features/auth/SessionGate'
 import { installGlobalErrorSurface } from '@/lib/boot-errors'
 import { initI18n } from '@/lib/i18n'
 import { registerPwa } from '@/lib/pwa'
+import { queryClient } from '@/lib/query-client'
 
 import './index.css'
 import './theme.css'
@@ -23,8 +24,6 @@ installGlobalErrorSurface()
 registerPwa()
 
 void initI18n()
-
-const queryClient = new QueryClient()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

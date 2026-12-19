@@ -43,6 +43,16 @@ export function guessCaps(externalId: string): string[] {
   return caps
 }
 
+export function setupCuratedModels(
+  models: string[] | null | undefined,
+  scope: AiScope
+): string[] {
+  const list = models ?? []
+  return scope === 'user'
+    ? list.filter((modelId) => !guessCaps(modelId).includes('embeddings'))
+    : list
+}
+
 function defaultLabel(entry: DefaultTaskView | undefined): string | null {
   if (!entry) return null
   const personal = entry as {
@@ -75,6 +85,7 @@ export function ReRunSetupDialog({
   })
   const presetKey = provider.preset_key ?? ''
   const preset = presets.data?.[presetKey] ?? null
+  const curatedModels = setupCuratedModels(preset?.curated_models, scope)
 
   const [options, setOptions] = useState<SetupReviewOptions>({
     curatedIds: [],
@@ -87,9 +98,9 @@ export function ReRunSetupDialog({
   useEffect(() => {
     if (!initialized.current && preset?.curated_models) {
       initialized.current = true
-      setOptions((current) => ({ ...current, curatedIds: preset.curated_models ?? [] }))
+      setOptions((current) => ({ ...current, curatedIds: curatedModels }))
     }
-  }, [preset])
+  }, [curatedModels, preset])
 
   const [error, setError] = useState<ProviderSetupErrorDetail | null>(null)
   const [plainError, setPlainError] = useState<string | null>(null)
@@ -143,12 +154,15 @@ export function ReRunSetupDialog({
       : []),
   ]
 
+  const selectedCuratedIds = curatedModels.filter((modelId) =>
+    options.curatedIds.includes(modelId)
+  )
   const buildPayload = () => ({
     api_key: null,
     options:
       scope === 'system'
         ? {
-            curated_ids: preset?.curated_models ? options.curatedIds : undefined,
+            curated_ids: preset?.curated_models ? selectedCuratedIds : undefined,
             bind_chat: options.bindChat,
             bind_vision: options.bindVision,
             bind_stt: options.bindStt,
@@ -156,7 +170,7 @@ export function ReRunSetupDialog({
             bind_decision: bindDecision,
           }
         : {
-            curated_ids: preset?.curated_models ? options.curatedIds : undefined,
+            curated_ids: preset?.curated_models ? selectedCuratedIds : undefined,
             bind_chat: options.bindChat,
             bind_vision: options.bindVision,
             bind_stt: options.bindStt,
@@ -194,7 +208,7 @@ export function ReRunSetupDialog({
             {t('settings.setup.review.keyNote', { name: provider.name })}
           </p>
           <SetupReview
-            models={(preset?.curated_models ?? []).map((modelId) => ({
+            models={curatedModels.map((modelId) => ({
               id: modelId,
               name: modelId,
               caps: guessCaps(modelId),

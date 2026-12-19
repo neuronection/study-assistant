@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -10,6 +11,7 @@ import { NEURONECTION_URL } from '@/config/funding'
 import { setLocale } from '@/lib/i18n'
 import { UI_LOCALE_CODES } from '@/lib/locales'
 import { apiFetch } from '@/lib/api/client'
+import { clearSessionQueryCache } from '@/lib/query-client'
 import { useIdentityMode } from '@/lib/use-identity-mode'
 import packageJson from '../../../package.json'
 
@@ -17,6 +19,7 @@ type Mode = 'login' | 'register'
 
 export function LoginOverlay({ onSignedIn }: { onSignedIn: () => void }) {
   const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
   const { registrationOpen } = useIdentityMode()
   const [mode, setMode] = useState<Mode>('login')
   const [error, setError] = useState<string | null>(null)
@@ -42,6 +45,8 @@ export function LoginOverlay({ onSignedIn }: { onSignedIn: () => void }) {
         body: JSON.stringify({ email, password }),
       })
       if (response.ok) {
+        queryClient.clear()
+        clearSessionQueryCache()
         onSignedIn()
         return
       }

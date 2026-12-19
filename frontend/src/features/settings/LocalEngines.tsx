@@ -74,13 +74,16 @@ export function LocalEngines({
         )
         return result.provider
       }
-      return createProvider({
-        name: hit.name,
-        type: 'openai_compatible',
-        base_url: hit.base_url,
-        api_key: null,
-        is_local: true,
-      })
+      return createProvider(
+        {
+          name: hit.name,
+          type: 'openai_compatible',
+          base_url: hit.base_url,
+          api_key: null,
+          is_local: true,
+        },
+        'system'
+      )
     },
     onSuccess: async (provider) => {
       await queryClient.invalidateQueries({ queryKey: aiKeys.providers('system') })

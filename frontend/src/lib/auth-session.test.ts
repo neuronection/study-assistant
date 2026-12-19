@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { audioCacheName, audioStateKey } from './audio-offline'
 import { bootSession, getCurrentUser, logoutSession, setCurrentUser } from './auth-session'
+import { queryClient } from './query-client'
 import { rememberSessionScope, resetSessionScopeForTests } from './session-scope'
 import { installFakeCaches } from '@/test/caches'
 
@@ -76,6 +77,20 @@ describe('logoutSession', () => {
     expect(
       window.localStorage.getItem('sa-first-event.local.first_review'),
     ).toBeNull()
+  })
+
+  test('clears the shared query cache on logout and on a user switch', async () => {
+    const key = ['providers', 'user']
+    setCurrentUser(USER)
+    queryClient.setQueryData(key, [{ name: 'Old Account Provider', masked_key: '••••old1' }])
+
+    await logoutSession()
+    expect(queryClient.getQueryData(key)).toBeUndefined()
+
+    setCurrentUser(USER)
+    queryClient.setQueryData(key, [{ name: 'First User Provider' }])
+    setCurrentUser({ ...USER, id: 'user-2', email: 'grace@example.com' })
+    expect(queryClient.getQueryData(key)).toBeUndefined()
   })
 })
 

@@ -3,8 +3,24 @@ import { UNAUTHENTICATED_EVENT, apiFetch, tryRefreshSession } from './api/client
 import { requestShellExchangeCode } from './desktop-bridge'
 import { clearPreScopeFirstEventKeys } from './activation-events'
 import { purgeLastSessionScope } from './audio-offline'
+import { clearSessionQueryCache } from './query-client'
 
 let currentUser: PublicUser | null = null
+
+function applyCurrentUser(user: PublicUser | null): void {
+  const previousId = currentUser?.id ?? null
+  const nextId = user?.id ?? null
+  if (previousId !== nextId) {
+    clearSessionQueryCache()
+  }
+  currentUser = user
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(UNAUTHENTICATED_EVENT, () => {
+    clearSessionQueryCache()
+  })
+}
 
 /** The signed-in user (identity-auth §12 `PublicUser`) established by the
  * boot/login flow — `null` while anonymous. Module state on purpose: the
@@ -16,16 +32,16 @@ export function getCurrentUser(): PublicUser | null {
 }
 
 export function setCurrentUser(user: PublicUser | null): void {
-  currentUser = user
+  applyCurrentUser(user)
 }
 
 async function loadUser(): Promise<boolean> {
   const response = await apiFetch('/api/v1/auth/me')
   if (!response.ok) {
-    currentUser = null
+    applyCurrentUser(null)
     return false
   }
-  currentUser = (await response.json()) as PublicUser
+  applyCurrentUser((await response.json()) as PublicUser)
   return true
 }
 
@@ -87,7 +103,7 @@ export async function bootSession(): Promise<boolean> {
     if (await loadUser()) return true
   }
   if (await exchangeDesktopBoot()) return loadUser()
-  currentUser = null
+  applyCurrentUser(null)
   return false
 }
 
@@ -97,6 +113,7 @@ export async function bootSession(): Promise<boolean> {
  * local sign-out — the refresh cookie family dies with the revoke, and a
  * stale cookie still 401s through the normal refresh path. */
 export async function logoutSession(): Promise<void> {
+  clearSessionQueryCache()
   try {
     await apiFetch('/api/v1/auth/logout', { method: 'POST' })
   } catch {
@@ -104,6 +121,6 @@ export async function logoutSession(): Promise<void> {
   }
   await purgeLastSessionScope()
   clearPreScopeFirstEventKeys()
-  currentUser = null
+  applyCurrentUser(null)
   window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT))
 }

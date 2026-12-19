@@ -7,6 +7,7 @@ import {
   assignTask,
   assignTaskDefault,
   createModel,
+  createProvider,
   deleteModel,
   deleteProvider,
   discoverModels,
@@ -114,5 +115,27 @@ describe('AI settings scope client', () => {
     expect(aiKeys.tasks('system')).toEqual(['tasks', 'system'])
     expect(aiKeys.taskDefaults('user')).toEqual(['task-defaults', 'user'])
     expect(aiKeys.remoteModels('user', 'p1')).toEqual(['remote-models', 'user', 'p1'])
+  })
+
+  test('createProvider requires explicit system scope and never writes personal scope', async () => {
+    const mock = fetchMock()
+    vi.stubGlobal('fetch', mock)
+    await expect(
+      createProvider(
+        {
+          name: 'Personal custom',
+          type: 'openai_compatible',
+          base_url: 'http://localhost:1234/v1',
+        },
+        'user'
+      )
+    ).rejects.toThrow('personal providers are created from preset setup only')
+    expect(mock).not.toHaveBeenCalled()
+
+    await createProvider(
+      { name: 'System custom', type: 'openai_compatible', base_url: 'http://localhost:1234/v1' },
+      'system'
+    )
+    expect(String(mock.mock.calls[0]?.[0])).toBe('/api/v1/ai/providers')
   })
 })

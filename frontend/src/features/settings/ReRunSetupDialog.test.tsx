@@ -269,3 +269,53 @@ describe('ReRunSetupDialog personal scope', () => {
     expect(body.options).not.toHaveProperty('bind_embeddings')
   })
 })
+
+describe('ReRunSetupDialog personal curated models', () => {
+  test('personal review omits embedding curated models and payload curated_ids', async () => {
+    listPresets.mockResolvedValue({
+      ...PRESETS,
+      openai: {
+        ...(PRESETS.openai as Record<string, unknown>),
+        curated_models: ['gpt-5.6-terra', 'whisper-1', 'text-embedding-3-small'],
+      },
+    })
+    setupMutation.mockResolvedValue({ ok: true })
+    const personal: Provider = {
+      ...PROVIDER,
+      id: '4',
+      name: 'OpenAI',
+      type: 'openai_compatible',
+      preset_key: 'openai',
+      scope: 'user',
+    }
+    renderDialog(personal, 'user')
+    await screen.findByText(/uses the stored key for/i)
+    expect(await screen.findByRole('button', { name: /gpt-5.6-terra/i })).toBeInTheDocument()
+    expect(screen.queryByText('text-embedding-3-small')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /text-embedding-3-small/i })).not.toBeInTheDocument()
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /gpt-5.6-terra/i })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^apply$/i }))
+    await waitFor(() =>
+      expect(setupMutation).toHaveBeenCalledWith(
+        'openai',
+        expect.objectContaining({
+          options: expect.objectContaining({
+            curated_ids: expect.not.arrayContaining(['text-embedding-3-small']),
+          }),
+        }),
+        'user'
+      )
+    )
+    const body = setupMutation.mock.calls[0][1] as {
+      options: { curated_ids: string[]; bind_embeddings?: boolean }
+    }
+    expect(body.options.curated_ids).not.toContain('text-embedding-3-small')
+    expect(body.options).not.toHaveProperty('bind_embeddings')
+  })
+})

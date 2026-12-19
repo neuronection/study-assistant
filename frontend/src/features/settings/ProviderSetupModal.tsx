@@ -23,7 +23,7 @@ import {
 } from '@/lib/api'
 import { useCloseFloatings } from '@/lib/ui-overlays'
 
-import { CAP_ICONS, guessCaps } from './ReRunSetupDialog'
+import { CAP_ICONS, guessCaps, setupCuratedModels } from './ReRunSetupDialog'
 import { SetupErrorPanel } from './setupErrors'
 import {
   ProviderSetupConnect,
@@ -377,7 +377,7 @@ export function ProviderSetupModal({
           (entry) => entry.id === next.preset?.decision_default
         ) ?? false
       setReviewOptions({
-        curatedIds: next.preset.curated_models ?? [],
+        curatedIds: setupCuratedModels(next.preset.curated_models, scope),
         bindChat: true,
         bindVision: true,
         bindStt: true,
@@ -396,8 +396,11 @@ export function ProviderSetupModal({
       if (outcome?.presetKey == null || outcome.preset == null) {
         throw new Error('no preset selected')
       }
+      const curatedModels = setupCuratedModels(outcome.preset.curated_models, scope)
       const baseOptions = {
-        curated_ids: outcome.preset.curated_models ? reviewOptions.curatedIds : undefined,
+        curated_ids: outcome.preset.curated_models
+          ? curatedModels.filter((modelId) => reviewOptions.curatedIds.includes(modelId))
+          : undefined,
         bind_chat: reviewOptions.bindChat,
         bind_vision: reviewOptions.bindVision,
         bind_stt: reviewOptions.bindStt,
@@ -428,7 +431,8 @@ export function ProviderSetupModal({
   })
 
   if (phase === 'review' && result && preset) {
-    const selectedCurated = (preset.curated_models ?? []).filter((id) =>
+    const curatedModels = setupCuratedModels(preset.curated_models, scope)
+    const selectedCurated = curatedModels.filter((id) =>
       reviewOptions.curatedIds.includes(id)
     )
     const preferredId = preset.preferred_model?.id ?? null
@@ -525,7 +529,7 @@ export function ProviderSetupModal({
           label={t('settings.setup.step.progress')}
         />
 
-        {(preset.curated_models ?? []).length > 0 ? (
+        {curatedModels.length > 0 ? (
           <section className="space-y-2">
             <div>
               <h3 className="text-sm font-semibold">{t('settings.setup.review.modelsTitle')}</h3>
@@ -534,7 +538,7 @@ export function ProviderSetupModal({
               </p>
             </div>
             <SetupReview
-              models={(preset.curated_models ?? []).map((modelId) => ({
+              models={curatedModels.map((modelId) => ({
                 id: modelId,
                 name: modelId,
                 caps: guessCaps(modelId),
@@ -545,7 +549,12 @@ export function ProviderSetupModal({
               modelsLabel={t('settings.setup.review.modelsTitle')}
               footnote={t('settings.setup.review.modelsFootnote')}
               onOptionsChange={(options) =>
-                setReviewOptions((current) => ({ ...current, curatedIds: options.curatedIds }))
+                setReviewOptions((current) => ({
+                  ...current,
+                  curatedIds: options.curatedIds.filter((modelId) =>
+                    curatedModels.includes(modelId)
+                  ),
+                }))
               }
             />
           </section>

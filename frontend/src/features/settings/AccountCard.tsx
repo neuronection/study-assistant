@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -28,6 +28,7 @@ import { clearPreScopeFirstEventKeys } from '@/lib/activation-events'
 import { purgeLastSessionScope } from '@/lib/audio-offline'
 import { setCurrentUser } from '@/lib/auth-session'
 import { formatDateTime } from '@/lib/format'
+import { clearSessionQueryCache } from '@/lib/query-client'
 import { useConfirm } from '@/lib/use-confirm'
 
 const MIN_PASSWORD_LENGTH = 10
@@ -46,6 +47,7 @@ function errorText(
  * sessions with revocation, password change and account deletion. */
 export function AccountCard() {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const [confirm, confirmElement] = useConfirm()
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -78,6 +80,8 @@ export function AccountCard() {
   }))
 
   const dropToLogin = () => {
+    queryClient.clear()
+    clearSessionQueryCache()
     void purgeLastSessionScope()
     clearPreScopeFirstEventKeys()
     setCurrentUser(null)

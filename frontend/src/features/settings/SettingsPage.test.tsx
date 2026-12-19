@@ -84,7 +84,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     listModels: (...args: unknown[]) => listModels(...args),
     listTasks: (...args: unknown[]) => listTasks(...args),
     listTaskDefaults: (...args: unknown[]) => listTaskDefaults(...args),
-    createProvider: (...args: unknown[]) => createProvider(...(args as [object])),
+    createProvider: (...args: unknown[]) => createProvider(...(args as [object, string])),
     setupProviderPreset: (...args: unknown[]) =>
       setupProviderPreset(...(args as [string, object])),
     updateProvider: (...args: unknown[]) =>
@@ -552,14 +552,17 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(submit).toBeEnabled())
     fireEvent.click(submit)
     await waitFor(() =>
-      expect(createProvider).toHaveBeenCalledWith({
-        name: 'LM Studio',
-        type: 'openai_compatible',
-        base_url: 'http://localhost:1234/v1',
-        api_key: null,
-        is_local: false,
-        country: null,
-      })
+      expect(createProvider).toHaveBeenCalledWith(
+        {
+          name: 'LM Studio',
+          type: 'openai_compatible',
+          base_url: 'http://localhost:1234/v1',
+          api_key: null,
+          is_local: false,
+          country: null,
+        },
+        'system'
+      )
     )
   })
 

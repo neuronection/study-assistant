@@ -117,14 +117,20 @@ export async function detectLocalEngines(): Promise<LocalEngineHit[]> {
   return json<LocalEngineHit[]>(response)
 }
 
-export async function createProvider(body: {
-  name: string
-  type: string
-  base_url?: string | null
-  api_key?: string | null
-  is_local?: boolean | null
-  country?: string | null
-}): Promise<Provider> {
+export async function createProvider(
+  body: {
+    name: string
+    type: string
+    base_url?: string | null
+    api_key?: string | null
+    is_local?: boolean | null
+    country?: string | null
+  },
+  scope: AiScope = 'system'
+): Promise<Provider> {
+  if (scope !== 'system') {
+    throw new Error('personal providers are created from preset setup only')
+  }
   const response = await apiFetch('/api/v1/ai/providers', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

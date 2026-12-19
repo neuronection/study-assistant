@@ -687,6 +687,7 @@ function AppShellInner() {
   }, [location.pathname])
 
   const logout = () => {
+    queryClient.clear()
     window.dispatchEvent(new Event(PROFILE_CHANGED_EVENT))
     void logoutSession()
   }

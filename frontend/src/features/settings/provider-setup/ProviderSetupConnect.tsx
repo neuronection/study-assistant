@@ -148,6 +148,7 @@ export function ProviderSetupConnect({
   const preset = presetKey !== null ? presets.data?.[presetKey] ?? null : null
 
   const notifyPhase = (next: ProviderConnectPhase, nextPreset: string | null) => {
+    if (personal && (next === 'manual' || next === 'local')) return
     setPhase(next)
     onPhaseChange?.(next, nextPreset)
   }
@@ -166,6 +167,7 @@ export function ProviderSetupConnect({
   }
 
   const openManual = () => {
+    if (personal) return
     setPresetKey(null)
     setName('')
     setAdvancedBase('')
@@ -178,6 +180,7 @@ export function ProviderSetupConnect({
   }
 
   const openLocal = () => {
+    if (personal) return
     setError(null)
     setPlainError(null)
     notifyPhase('local', null)
@@ -215,14 +218,20 @@ export function ProviderSetupConnect({
       }
       const values = valuesFrom(name, apiKey, advancedBase, isLocal, country)
       if (forcedManual) {
-        const provider = await createProvider({
-          name: values.name || preset.name,
-          type: preset.type,
-          base_url: preset.fixed_base ? null : values.baseUrl || preset.base_url,
-          api_key: values.apiKey || null,
-          is_local: values.isLocal,
-          country: values.country || null,
-        })
+        if (personal) {
+          throw new Error('personal providers are preset-only')
+        }
+        const provider = await createProvider(
+          {
+            name: values.name || preset.name,
+            type: preset.type,
+            base_url: preset.fixed_base ? null : values.baseUrl || preset.base_url,
+            api_key: values.apiKey || null,
+            is_local: values.isLocal,
+            country: values.country || null,
+          },
+          'system'
+        )
         return {
           mode: 'manual',
           presetKey: null,
@@ -269,15 +278,21 @@ export function ProviderSetupConnect({
 
   const connectManual = useMutation({
     mutationFn: async (): Promise<ProviderConnectOutcome> => {
+      if (personal) {
+        throw new Error('personal providers are preset-only')
+      }
       const values = valuesFrom(name, apiKey, advancedBase, isLocal, country)
-      const provider = await createProvider({
-        name: values.name,
-        type: 'openai_compatible',
-        base_url: values.baseUrl || null,
-        api_key: values.apiKey || null,
-        is_local: values.isLocal,
-        country: values.country || null,
-      })
+      const provider = await createProvider(
+        {
+          name: values.name,
+          type: 'openai_compatible',
+          base_url: values.baseUrl || null,
+          api_key: values.apiKey || null,
+          is_local: values.isLocal,
+          country: values.country || null,
+        },
+        'system'
+      )
       return {
         mode: 'manual',
         presetKey: null,
@@ -295,6 +310,7 @@ export function ProviderSetupConnect({
   })
 
   const handleLocalCreated = (provider: Provider) => {
+    if (personal) return
     void invalidate()
     onConnected({
       mode: 'local',

@@ -59,11 +59,12 @@ const SESSIONS = [
 
 function renderCard() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const result = render(
     <QueryClientProvider client={client}>
       <AccountCard />
     </QueryClientProvider>,
   )
+  return { ...result, client }
 }
 
 function sessionRows(): HTMLElement[] {
@@ -291,5 +292,21 @@ describe('AccountCard', () => {
       expect(deleteMyAccount).toHaveBeenCalledWith('hunter2-long-enough'),
     )
     await waitFor(() => expect(setCurrentUser).toHaveBeenCalledWith(null))
+  })
+
+  test('delete account clears cached personal AI settings', async () => {
+    const { client } = renderCard()
+    client.setQueryData(['providers', 'user'], [
+      { id: 'p-old', name: 'Old Account Provider', masked_key: '••••old1' },
+    ])
+    await screen.findByText('Firefox on Linux')
+    fireEvent.change(screen.getByLabelText('Confirm with your password'), {
+      target: { value: 'hunter2-long-enough' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+    await waitFor(() => expect(deleteMyAccount).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(client.getQueryData(['providers', 'user'])).toBeUndefined()
+    )
   })
 })
