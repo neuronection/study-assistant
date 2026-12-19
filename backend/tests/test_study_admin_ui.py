@@ -20,7 +20,10 @@ SETTINGS_MAP = Path(__file__).resolve().parents[2] / "contracts" / "settings-map
 def test_study_ai_tab_is_declared_admin() -> None:
     contract = json.loads(SETTINGS_MAP.read_text(encoding="utf-8"))
     study_tabs = {tab["id"]: tab for tab in contract["products"]["study-assistant"]["tabs"]}
-    assert study_tabs["ai"]["admin"] is True
+    assert study_tabs["ai-admin"]["admin"] is True
+    assert study_tabs["ai-admin"]["scope"] == "system"
+    assert study_tabs["ai"].get("admin") is not True
+    assert study_tabs["ai"]["scope"] == "user"
 
 
 def test_non_admin_ai_config_wire_shape_is_the_existing_403(client: TestClient) -> None:

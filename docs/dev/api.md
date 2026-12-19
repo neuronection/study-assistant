@@ -38,7 +38,8 @@ background work.
 | Analytics | `analytics`, `notifications` | Scores, metrics, notification aggregate |
 | Data | `backup`, `trash`, `profiles` | Backups, trash/restore, profiles |
 | Planner | `plan` | Plan items and the upcoming view |
-| AI | `ai`, `ai_settings`, `skills` | Tools catalog, providers/models/tasks, skills |
+| AI | `ai`, `ai_settings`, `my_ai_settings`, `skills` | Tools catalog, system providers/models/tasks, personal `/me/ai` provider/model/task settings, skills |
+| Onboarding | `onboarding` | First-run state |
 
 The shared resources are served at their family canonical paths:
 `/ai/{providers,models,tasks}` (model access and assignment), `/tools/catalog`,
@@ -49,7 +50,28 @@ The shared resources are served at their family canonical paths:
 `/persona-defaults`, `/admin/persona-defaults`) remain as duplicate routes for
 one compatibility window; they carry `Deprecation`/`Sunset` headers and
 OpenAPI `deprecated: true`. New clients use the canonical paths.
-| Onboarding | `onboarding` | First-run state |
+
+### Personal AI settings (`/api/v1/me/ai`)
+
+Owner-implicit account settings (authenticated session only; **no admin
+requirement and no step-up**): provider presets/list/setup/update/delete, the
+provider test/discover/remote-model operations, own model create/list/update/
+delete, task overrides and capability defaults. Rows are keyed by the
+authenticated `users.id` (shared across that account's profiles) and every
+lookup is scoped to it — foreign/cross-user and system ids are hidden 404s
+(including for an admin calling their own `/me/ai`), and admin system routes
+cannot address personal rows. Setup is preset-only and embeddings are
+system-only: personal model/task writes reject `embeddings`, and `/me/ai/tasks`
+and `/me/ai/tasks/defaults` omit the embeddings task/slot and its system
+labels. `PUT /me/ai/providers/{id}/set-default` is personal and un-gated;
+`PUT /providers/{id}/set-default` is the separate system admin route and asks
+for a fresh `AI_CONFIG` step-up proof after resolving the system row (404
+before proof). Personal `/me/ai` writes also carry a 64 KiB body cap and the
+whole `/api/v1/me/ai` prefix rides the AI rate-limit bucket. System admin
+surfaces (`/api/v1/providers`, `/api/v1/models`, `/api/v1/tasks` admin writes)
+remain admin-only with step-up proof and `system` scope. A foreign or missing
+`X-Profile-Id`-bound course in an AI request is a hidden 404 before model
+resolution; provider error text is sanitized before returning/persisting.
 
 ### Persona media
 

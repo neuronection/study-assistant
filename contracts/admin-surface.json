@@ -550,7 +550,7 @@
           },
           "visibility": {
             "owner_field": "user_id",
-            "scope_predicate": "user_id = actor.id OR actor.system",
+            "scope_predicate": "user_id = actor.id",
             "read_scope": "system/user",
             "write_scope": "system/user",
             "list_test": "backend/tests/test_ai_user_scope_api.py::test_personal_crud_hides_cross_user_and_system_ids"

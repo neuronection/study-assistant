@@ -178,14 +178,18 @@ async def recognize_solve(
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
 ) -> SolveRecognizeOut:
-    ensure_default_profile(session)
+    profile = ensure_default_profile(session)
     data = await file.read()
     if not data or len(data) > 20 * 1024 * 1024:
         raise HTTPException(status_code=422, detail="image must be between 1 byte and 20 MB")
     engine = NotesOcrEngine(request.app.state.gateway)
     try:
         markdown = engine.transcribe(
-            data, file.content_type or "image/png", session=session, preprocess="auto"
+            data,
+            file.content_type or "image/png",
+            session=session,
+            preprocess="auto",
+            owner_user_id=str(profile.user_id) if profile.user_id else None,
         )
     except (TaskUnassigned, ProviderError) as error:
         raise HTTPException(status_code=502, detail=str(error)) from error

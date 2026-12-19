@@ -71,7 +71,7 @@ from ..services.platform.profiles import ensure_default_profile
 from ..services.platform.skills import SkillService
 from ..services.search import fuzzy_text_match
 from .api_errors import raise_api_error
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 from .evidence import EvidenceLinksOut, evidence_link_out
 from .schemas import ViewBox
 
@@ -302,6 +302,7 @@ def create_note(
             digest, version = evidence_service.request_mac_for_payload(canonical)
         except EvidenceUnavailable as error:
             raise_api_error(request, 503, "evidence_unavailable", str(error))
+    owned_course_or_404(session, body.course_id)
     try:
         node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:
@@ -428,6 +429,7 @@ def compose_note(
     session: Session = Depends(get_session),
 ) -> NoteDetail:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     from ..services.knowledge.context import (
         ContextError,
         ContextResolver,

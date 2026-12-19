@@ -58,7 +58,7 @@ from ..services.study.grading import GradeResult, grade
 from ..services.study.inbox import InboxService
 from ..services.study.patterns import ErrorPatternService
 from ..services.study.tutor import TutorError, TutorService
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 
 router = APIRouter(prefix="/quiz", tags=["quiz"])
 
@@ -262,6 +262,7 @@ def generate_quiz(
     session: Session = Depends(get_session),
 ) -> ActivityOut:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     node = None
     try:
         placement_node_id = TreeService(session).placement_node(body.course_id, body.node_id)
@@ -1196,14 +1197,19 @@ def recognize_handwriting(
     request: Request,
     session: Session = Depends(get_session),
 ) -> RecognizeOut:
-    ensure_default_profile(session)
+    profile = ensure_default_profile(session)
     try:
         png = base64.b64decode(body.png_base64, validate=True)
     except (ValueError, TypeError) as error:
         raise HTTPException(status_code=422, detail="invalid png_base64") from error
     engine = NotesOcrEngine(request.app.state.gateway)
     try:
-        markdown = engine.transcribe(png, "image/png", session=session)
+        markdown = engine.transcribe(
+            png,
+            "image/png",
+            session=session,
+            owner_user_id=str(profile.user_id) if profile.user_id else None,
+        )
     except (TaskUnassigned, ProviderError) as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
     from ..math.leak_guard import extract_math

@@ -176,8 +176,33 @@ def downgrade() -> None:
     op.drop_table("user_default_task_assignments")
     op.drop_table("user_task_assignments")
 
-    # Irreversible: personal providers/models and their keyring entries are
-    # discarded; the downgrade schema has no account scope to hold them.
+    # Irreversible: personal providers/models and personal assignments are
+    # removed from the database because the downgrade schema has no account
+    # scope to hold them. Keyring entries are NOT deleted by Alembic (it has
+    # no keyring access): operator runbook in docs/dev/security.md records the
+    # deterministic cleanup before downgrade; any remaining entries stay inert.
+    _user_provider_models = (
+        "SELECT id FROM models WHERE provider_id IN (SELECT id FROM providers WHERE scope = 'user')"
+    )
+    for table, columns in (
+        ("task_assignments", ("model_id", "fallback_model_id")),
+        ("default_task_assignments", ("model_id", "fallback_model_id")),
+        ("course_task_assignments", ("model_id", "fallback_model_id")),
+        ("course_default_task_assignments", ("model_id",)),
+    ):
+        for column in columns:
+            op.execute(
+                sa.text(
+                    f"UPDATE {table} SET {column} = NULL "
+                    f"WHERE {column} IN ({_user_provider_models})"
+                )
+            )
+    op.execute(
+        sa.text(
+            "DELETE FROM models WHERE provider_id IN "
+            "(SELECT id FROM providers WHERE scope = 'user')"
+        )
+    )
     op.execute(sa.text("DELETE FROM providers WHERE scope = 'user'"))
     op.drop_index("ix_providers_scope_user_id", table_name="providers")
     op.drop_index("uq_providers_user_name", table_name="providers")

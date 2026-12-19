@@ -35,6 +35,7 @@ from ..ai.providers import (
     list_course_assignments,
     list_course_default_assignments,
     list_default_assignments,
+    sanitize_provider_error,
     set_default_model,
     setup_provider_from_preset,
 )
@@ -506,6 +507,7 @@ def set_provider_default(
     session: Session = Depends(get_session),
 ) -> TaskOut:
     _system_provider_or_404(session, provider_id)
+    _require_ai_config_proof(request, actor)
     try:
         set_default_model(session, provider_id, body.model_name, body.task)
     except ProviderError as error:
@@ -609,7 +611,10 @@ def create_provider(
     except Exception as error:
         if provider is None:
             session.rollback()
-            raise HTTPException(status_code=422, detail=str(error)) from error
+            raise HTTPException(
+                status_code=422,
+                detail=sanitize_provider_error(error),
+            ) from error
         service.record_status(provider, ok=False, error=str(error)[:300])
     _audit_ai(session, actor, "admin.ai.provider_create", provider.id)
     session.commit()
@@ -714,7 +719,7 @@ def test_provider(
         remote = fetch_remote_models(provider.type, provider.base_url, service.api_key(provider))
         service.record_status(provider, ok=True, error=None, model_count=len(remote))
     except Exception as error:
-        service.record_status(provider, ok=False, error=str(error)[:300])
+        service.record_status(provider, ok=False, error=sanitize_provider_error(error))
     _audit_ai(session, actor, "admin.ai.provider_test", provider_id)
     session.commit()
     return _provider_out(service, provider)
@@ -753,8 +758,9 @@ def _probe_provider(session: Session, provider: Provider) -> DecisionProbeResult
 
 
 def _remote_error_detail(service: ProvidersService, provider: Provider, error: Exception) -> str:
+    api_key = service.api_key(provider)
     if isinstance(error, httpx.HTTPStatusError) and error.response.status_code in (401, 403):
-        if service.api_key(provider) is None:
+        if api_key is None:
             state = "no API key is stored for this provider"
         else:
             state = "the stored API key was rejected by the provider"
@@ -762,7 +768,7 @@ def _remote_error_detail(service: ProvidersService, provider: Provider, error: E
             f"{error.response.status_code} — {state}. Fix the key with the "
             "provider's Edit button, or add the model manually."
         )
-    return str(error)[:300]
+    return sanitize_provider_error(error, api_key=api_key)
 
 
 @providers_router.post(

@@ -255,6 +255,26 @@ def test_migration_backfill_cleanup_constraints_and_round_trip(tmp_path: Path) -
             now,
         ),
     )
+    personal_model_id = uuid.uuid4().hex
+    raw.execute(
+        "INSERT INTO models (id, provider_id, external_id, label, caps, enabled, missing, "
+        "discovered_at, last_seen_at) VALUES (?, ?, 'personal-model', 'personal-model', "
+        "'[\"text\"]', 1, 0, ?, ?)",
+        (personal_model_id, user_provider_id, now, now),
+    )
+    raw.execute(
+        "INSERT INTO user_task_assignments (user_id, task, model_id) VALUES (?, 'chat', ?)",
+        (user_id, personal_model_id),
+    )
+    raw.execute(
+        "INSERT INTO user_default_task_assignments (user_id, requires, model_id) "
+        "VALUES (?, 'text', ?)",
+        (user_id, personal_model_id),
+    )
+    raw.execute(
+        "UPDATE course_task_assignments SET model_id = ? WHERE course_id = ? AND task = 'chat'",
+        (personal_model_id, course_id),
+    )
     raw.commit()
     raw.close()
 
@@ -263,6 +283,13 @@ def test_migration_backfill_cleanup_constraints_and_round_trip(tmp_path: Path) -
     provider_columns = {row[1] for row in raw.execute("PRAGMA table_info(providers)")}
     assert "scope" not in provider_columns and "user_id" not in provider_columns
     assert raw.execute("SELECT count(*) FROM providers").fetchone()[0] == 1
+    # Personal models are deleted explicitly (SQLite FK enforcement is off
+    # during migration) and course assignment refs are cleared before drop.
+    assert raw.execute("SELECT count(*) FROM models").fetchone()[0] == 1
+    assert raw.execute(
+        "SELECT model_id FROM course_task_assignments WHERE course_id = ? AND task = 'chat'",
+        (course_id,),
+    ).fetchone() == (None,)
     assert "task_not_embeddings" not in _table_sql(raw, "course_task_assignments")
     assert "requires_not_embeddings" not in _table_sql(raw, "course_default_task_assignments")
     assert _model_fk(raw) and _model_fk(raw)[0][2] == "providers"

@@ -24,7 +24,11 @@ from ..scope import (
     validate_provider_scope,
 )
 from ..tasks import TASKS_BY_NAME
-from .errors import ClassifiedProviderError, classify_provider_error
+from .errors import (
+    ClassifiedProviderError,
+    classify_provider_error,
+    sanitize_provider_error,
+)
 from .presets import ALL_PRESETS, decision_probe_model_id
 from .service import (
     ProviderConflictError,
@@ -292,6 +296,10 @@ def setup_provider_from_preset(
         owner_user_id=owner_user_id,
     )
     key = "" if (preset["local"] and not decision_only) else (api_key or "").strip()
+    if key:
+        from ..decide.registry import clear_decision_resolution_cache
+
+        clear_decision_resolution_cache()
     if not key and existing is not None:
         try:
             key = read_provider_secret(session, existing) or ""
@@ -348,7 +356,7 @@ def setup_provider_from_preset(
             attempted_preset=preset_key,
         )
         session.rollback()
-        raise SetupError(classified, str(error)[:300]) from error
+        raise SetupError(classified, sanitize_provider_error(error, api_key=key or None)) from error
 
     use_preset_curated = options.curated_ids is None
     curated = preset["curated_models"] if use_preset_curated else options.curated_ids
@@ -378,6 +386,9 @@ def setup_provider_from_preset(
     if key:
         validate_provider_scope(session, provider)
         secrets.set_secret(provider.keyring_ref, key)
+        from ..decide.registry import clear_decision_resolution_cache
+
+        clear_decision_resolution_cache()
     session.flush()
 
     def slot(

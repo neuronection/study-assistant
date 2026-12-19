@@ -163,24 +163,27 @@ _OVERLOADED_STATUSES = {503, 529}
 
 
 def map_transport_error(error: Exception) -> TypeSafeError:
+    from ...providers.errors import sanitize_provider_error
+
     if isinstance(error, TypeSafeError):
         return error
     if isinstance(error, TypeSafeAPIError):
         status = getattr(error, "status", None)
+        message = sanitize_provider_error(error)
         if status in _AUTH_STATUSES:
-            return TypeSafeError(SystemOneErrorKind.AUTH, str(error), status)
+            return TypeSafeError(SystemOneErrorKind.AUTH, message, status)
         if status in _VALIDATION_STATUSES:
-            return TypeSafeError(SystemOneErrorKind.VALIDATION, str(error), status)
+            return TypeSafeError(SystemOneErrorKind.VALIDATION, message, status)
         if status == 429:
-            return TypeSafeError(SystemOneErrorKind.RATE_LIMIT, str(error), status)
+            return TypeSafeError(SystemOneErrorKind.RATE_LIMIT, message, status)
         if status in _OVERLOADED_STATUSES:
-            return TypeSafeError(SystemOneErrorKind.OVERLOADED, str(error), status)
-        return TypeSafeError(SystemOneErrorKind.UNAVAILABLE, str(error), status)
+            return TypeSafeError(SystemOneErrorKind.OVERLOADED, message, status)
+        return TypeSafeError(SystemOneErrorKind.UNAVAILABLE, message, status)
     if isinstance(error, _SdkTimeoutError):
-        return TypeSafeError(SystemOneErrorKind.TIMEOUT, str(error))
+        return TypeSafeError(SystemOneErrorKind.TIMEOUT, sanitize_provider_error(error))
     if isinstance(error, TypeSafeAPIConnectionError):
-        return TypeSafeError(SystemOneErrorKind.UNAVAILABLE, str(error))
-    return TypeSafeError(SystemOneErrorKind.UNAVAILABLE, str(error)[:300])
+        return TypeSafeError(SystemOneErrorKind.UNAVAILABLE, sanitize_provider_error(error))
+    return TypeSafeError(SystemOneErrorKind.UNAVAILABLE, sanitize_provider_error(error))
 
 
 def _is_http_url(value: str) -> bool:

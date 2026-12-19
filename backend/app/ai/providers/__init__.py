@@ -1,6 +1,7 @@
 from .errors import ClassifiedProviderError as ClassifiedProviderError
 from .errors import classify_provider_error as classify_provider_error
 from .errors import extract_error_status as extract_error_status
+from .errors import sanitize_provider_error as sanitize_provider_error
 from .presets import ALL_PRESETS as ALL_PRESETS
 from .presets import KEY_PREFIX_HINTS as KEY_PREFIX_HINTS
 from .presets import PRESET_ORDER as PRESET_ORDER
@@ -98,6 +99,7 @@ __all__ = [
     "list_user_assignments",
     "list_user_default_assignments",
     "provider_name_taken",
+    "sanitize_provider_error",
     "seed_default_task_assignments",
     "set_default_model",
     "setup_provider_from_preset",

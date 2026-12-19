@@ -1,6 +1,8 @@
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from ...core import secrets
@@ -8,12 +10,17 @@ from ...core.vocab import Capability, DecisionCapability, DecisionTransport, Pro
 from ...domain.models import (
     AiModel,
     CourseDefaultTaskAssignment,
+    CourseTaskAssignment,
     DefaultTaskAssignment,
     Provider,
+    TaskAssignment,
+    User,
     UserDefaultTaskAssignment,
+    UserTaskAssignment,
 )
 from ..resolution import (
     DecisionSlotSelection,
+    ScopeMismatchError,
     effective_scope,
     resolve_decision_candidates,
     resolve_decision_default_candidates,
@@ -81,7 +88,6 @@ class SystemOneResolution:
     kind = "systemone"
     provider: Provider
     model: AiModel
-    api_key: str
     base_url: str
 
 
@@ -114,15 +120,25 @@ def _resolve_systemone_candidate(
     if base_url is None:
         return UnavailableResolution(reason="The provider base URL is missing or invalid.")
     api_key = deps.api_key_of(provider)
-    if not api_key:
-        if not preset_is_keyless(provider.preset_key):
-            return UnavailableResolution(
-                reason="No API key is set for the decision provider.",
-                code="needs-key",
-                provider_id=provider.id,
-            )
-        api_key = KEYLESS_SYSTEMONE_API_KEY
-    return SystemOneResolution(provider=provider, model=model, api_key=api_key, base_url=base_url)
+    if not api_key and not preset_is_keyless(provider.preset_key):
+        return UnavailableResolution(
+            reason="No API key is set for the decision provider.",
+            code="needs-key",
+            provider_id=provider.id,
+        )
+    # Never keep the decrypted key in a resolution object: the cache stores
+    # this key-free resolution and the engine resolves the credential again
+    # on every call (rotation/user-deletion/restore stay honest).
+    return SystemOneResolution(provider=provider, model=model, base_url=base_url)
+
+
+def _effective_systemone_api_key(provider: Provider, deps: DecisionEngineDeps) -> str:
+    api_key = deps.api_key_of(provider)
+    if api_key:
+        return api_key
+    if preset_is_keyless(provider.preset_key):
+        return KEYLESS_SYSTEMONE_API_KEY
+    raise ValueError("No API key is set for the decision provider.")
 
 
 def _create_systemone(resolution: DecisionResolution, deps: DecisionEngineDeps) -> DecisionEngine:
@@ -130,7 +146,7 @@ def _create_systemone(resolution: DecisionResolution, deps: DecisionEngineDeps) 
         raise ValueError("systemone registration received a non-systemone resolution")
     return SystemOneDecisionEngine(
         SystemOneEngineParams(
-            api_key=resolution.api_key,
+            api_key=_effective_systemone_api_key(resolution.provider, deps),
             base_url=resolution.base_url,
             model=resolution.model.external_id,
             client=deps.client,
@@ -343,11 +359,57 @@ def default_config_revision(
     return ";".join(parts)
 
 
-_RESOLUTION_CACHE: dict[str, tuple[str, DecisionResolution]] = {}
+_RESOLUTION_CACHE_MAX_ENTRIES = 256
+_RESOLUTION_CACHE: OrderedDict[str, tuple[str, DecisionResolution]] = OrderedDict()
+_INVALIDATING_MODELS = (
+    Provider,
+    AiModel,
+    TaskAssignment,
+    DefaultTaskAssignment,
+    UserTaskAssignment,
+    UserDefaultTaskAssignment,
+    CourseTaskAssignment,
+    CourseDefaultTaskAssignment,
+    User,
+)
 
 
 def clear_decision_resolution_cache() -> None:
     _RESOLUTION_CACHE.clear()
+
+
+@event.listens_for(Session, "after_flush")
+def _invalidate_decision_resolution_cache_on_flush(session: Session, flush_context: object) -> None:
+    del flush_context
+    if any(
+        isinstance(obj, _INVALIDATING_MODELS)
+        for obj in (*session.new, *session.dirty, *session.deleted)
+    ):
+        clear_decision_resolution_cache()
+
+
+def _refresh_cached_resolution(
+    resolution: DecisionResolution, session: Session, deps: DecisionEngineDeps
+) -> DecisionResolution | None:
+    """Rehydrate session-bound rows and re-check credentials per call.
+
+    The cache holds only key-free resolutions; a cached systemone entry is
+    rebound to the caller's session and its provider/model/key availability
+    and base URL are revalidated before reuse (rotation without a DB mutation
+    is observed; a removed key falls back to a fresh candidate resolution).
+    """
+    if not isinstance(resolution, SystemOneResolution):
+        return resolution
+    provider = session.get(Provider, resolution.provider.id)
+    model = session.get(AiModel, resolution.model.id)
+    if provider is None or model is None or model.provider_id != provider.id:
+        return None
+    base_url = resolve_systemone_base_url(provider, model)
+    if base_url is None:
+        return None
+    if not deps.api_key_of(provider) and not preset_is_keyless(provider.preset_key):
+        return None
+    return SystemOneResolution(provider=provider, model=model, base_url=base_url)
 
 
 def _resolve_candidates(
@@ -457,9 +519,15 @@ def _cached_resolution(
     revision = revision_source(session)
     cached = _RESOLUTION_CACHE.get(cache_key)
     if cached is not None and cached[0] == revision:
-        return cached[1]
+        refreshed = _refresh_cached_resolution(cached[1], session, deps)
+        if refreshed is not None:
+            _RESOLUTION_CACHE.move_to_end(cache_key)
+            return refreshed
     resolution = compute()
     _RESOLUTION_CACHE[cache_key] = (revision, resolution)
+    _RESOLUTION_CACHE.move_to_end(cache_key)
+    while len(_RESOLUTION_CACHE) > _RESOLUTION_CACHE_MAX_ENTRIES:
+        _RESOLUTION_CACHE.popitem(last=False)
     return resolution
 
 
@@ -480,12 +548,15 @@ def resolve_decision(
         deps.owner_user_id = owner_user_id
         deps.course_id = course_id
     scope_key = _scope_cache_key(deps)
-    return _cached_resolution(
-        f"{capability.value}:{scope_key}",
-        lambda: _compute_resolution(capability, session, deps),
-        session,
-        deps,
-    )
+    try:
+        return _cached_resolution(
+            f"{capability.value}:{scope_key}",
+            lambda: _compute_resolution(capability, session, deps),
+            session,
+            deps,
+        )
+    except ScopeMismatchError as error:
+        return UnconfiguredResolution(reason=str(error))
 
 
 def resolve_decision_inherit(
@@ -503,11 +574,14 @@ def resolve_decision_inherit(
     if owner_user_id is not None or course_id is not None:
         deps.owner_user_id = owner_user_id
         deps.course_id = course_id
-    effective_owner, effective_course = effective_scope(
-        session,
-        owner_user_id=deps.owner_user_id,
-        course_id=deps.course_id,
-    )
+    try:
+        effective_owner, effective_course = effective_scope(
+            session,
+            owner_user_id=deps.owner_user_id,
+            course_id=deps.course_id,
+        )
+    except ScopeMismatchError as error:
+        return UnconfiguredResolution(reason=str(error))
     candidates = _default_slot_candidates(
         session,
         capability,

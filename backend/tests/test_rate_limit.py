@@ -72,6 +72,8 @@ def test_api_bucket_routing() -> None:
     assert api_bucket_for({"path": "/api/v1/me/password"}) == "AUTH"
     assert api_bucket_for({"path": "/api/v1/ai/models"}) == "AI"
     assert api_bucket_for({"path": "/api/v1/chat/sessions"}) == "AI"
+    assert api_bucket_for({"path": "/api/v1/me/ai/tasks"}) == "AI"
+    assert api_bucket_for({"path": "/api/v1/me/ai/providers/openai/setup"}) == "AI"
     assert api_bucket_for({"path": "/api/v1/materials"}) == "DEFAULT"
     assert api_bucket_for({"path": "/assets/app.js"}) is None
     assert api_bucket_for({"path": "/ws"}) is None
@@ -167,6 +169,31 @@ def test_auth_and_default_buckets_are_independent(burst: TestClient) -> None:
     assert _login(burst).status_code == 429
     # The DEFAULT budget was never spent by the login burst.
     assert burst.get(HEALTH).status_code == 200
+
+
+def test_me_ai_routes_ride_ai_bucket_and_body_validation(tmp_path: Path) -> None:
+    from conftest import AnonymousTestClient
+
+    app = create_app(_make_settings(tmp_path, ratelimit_ai=2))
+    with AnonymousTestClient(app) as client:
+        assert client.get("/api/v1/me/ai/tasks").status_code == 401
+        assert client.get("/api/v1/me/ai/tasks").status_code == 401
+        assert client.get("/api/v1/me/ai/tasks").status_code == 429
+
+
+def test_me_ai_body_cap_and_schema_validation(client: TestClient) -> None:
+    oversized = client.post(
+        "/api/v1/me/ai/providers/openai/setup",
+        content=b"{" + b" " * (65 * 1024) + b"}",
+        headers={"content-type": "application/json"},
+    )
+    assert oversized.status_code == 413, oversized.text
+    assert oversized.json()["detail"]["code"] == "payload_too_large"
+    invalid = client.post(
+        "/api/v1/me/ai/providers/openai/setup",
+        json={"api_key": "sk-x", "scope": "system"},
+    )
+    assert invalid.status_code == 422, invalid.text
 
 
 def test_env_only_ceilings_are_applied(tmp_path: Path) -> None:

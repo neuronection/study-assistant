@@ -280,6 +280,49 @@ def _validate_restored_provider_refs_session(factory: Any) -> None:
     _validate_provider_records(records, user_ids)
 
 
+def _validate_restored_provider_refs_pg(target_url: str, dump: bytes) -> None:
+    """Validate provider refs in a throwaway database before the live swap.
+
+    `pg_restore` cannot be rolled back across the live database atomically;
+    restoring the dump into a scratch database on the same server and running
+    the same validation there makes a missing/forged provider reference fail
+    closed with the live database (and blobs/markers) untouched.
+    """
+    from uuid import uuid4
+
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import NullPool
+
+    from ..services.platform.backup import restore_database_pg
+
+    base = make_url(target_url)
+    scratch = f"sa_restore_check_{uuid4().hex[:16]}"
+    scratch_url = base.set(database=scratch)
+    admin = create_engine(base.set(database="postgres"), poolclass=NullPool)
+    scratch_engine: Any = None
+    created = False
+    try:
+        with admin.connect() as conn:
+            conn.execution_options(isolation_level="AUTOCOMMIT")
+            conn.execute(text(f'CREATE DATABASE "{scratch}"'))
+        created = True
+        try:
+            restore_database_pg(scratch_url.render_as_string(hide_password=False), dump)
+            scratch_engine = create_engine(scratch_url, poolclass=NullPool)
+            _validate_restored_provider_refs_session(lambda: Session(scratch_engine))
+        finally:
+            if scratch_engine is not None:
+                scratch_engine.dispose()
+            if created:
+                with admin.connect() as conn:
+                    conn.execution_options(isolation_level="AUTOCOMMIT")
+                    conn.execute(text(f'DROP DATABASE IF EXISTS "{scratch}" WITH (FORCE)'))
+    finally:
+        admin.dispose()
+
+
 def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
     if len(data) > MAX_UPLOAD:
         raise HTTPException(status_code=422, detail="backup too large")
@@ -321,6 +364,16 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
         raise HTTPException(
             status_code=422, detail="backup database kind does not match this deployment"
         )
+    if target_pg is not None:
+        try:
+            _validate_restored_provider_refs_pg(target_pg, database.data)
+        except BackupError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        except Exception as error:
+            raise HTTPException(
+                status_code=503,
+                detail="backup could not be validated before restore",
+            ) from error
 
     blobs_root = request.app.state.blobs.local_root().resolve()
     destinations: list[tuple[Path, bytes]] = []
@@ -360,6 +413,9 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
             os.replace(tmp_path, settings.db_path)
         finally:
             tmp_path.unlink(missing_ok=True)
+    from ..ai.decide import clear_decision_resolution_cache
+
+    clear_decision_resolution_cache()
     for target, blob_data in destinations:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(blob_data)

@@ -8,6 +8,8 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.ai.decide import (
+    DecisionEngineDeps,
+    OffResolution,
     UnconfiguredResolution,
     clear_decision_resolution_cache,
     resolve_decision,
@@ -181,12 +183,18 @@ def test_course_then_user_then_system_chain_and_fallback(db_session: Session) ->
     assert (r.primary.model_id, r.primary.source) == (ctask.id, COURSE_TASK)
     assert (r.fallback.model_id, r.fallback.source) == (cfb.id, COURSE_TASK)
 
-    # The course owner pins the account layer, never a caller-supplied other
-    # account — user B's model is never selected for user A's course.
-    r_other = resolve_task_models(db_session, "chat", owner_user_id=user_b.id, course_id=course.id)
-    assert r_other.owner_user_id == user_a.id
-    assert r_other.primary.model_id == ctask.id
-    assert r_other.primary.model_id != other_model.id
+    # Defense in depth: an explicit account that differs from the course
+    # owner is rejected, never silently substituted or allowed to pin another
+    # account's provider.
+    from app.ai.resolution import ScopeMismatchError
+
+    with pytest.raises(ScopeMismatchError):
+        resolve_task_models(db_session, "chat", owner_user_id=user_b.id, course_id=course.id)
+    # A course-only lookup still resolves against the course owner's account.
+    r_course_only = resolve_task_models(db_session, "chat", course_id=course.id)
+    assert r_course_only.owner_user_id == user_a.id
+    assert r_course_only.primary.model_id == ctask.id
+    assert r_course_only.primary.model_id != other_model.id
 
     # A second profile of the same account shares the same account scope.
     second_profile = Profile(user_id=user_a.id, name="Second A", is_default=False)
@@ -403,10 +411,20 @@ def test_decision_resolution_scope_chain_and_cache_partition(db_session: Session
     res_course = resolve_decision(
         DecisionCapability.TOOL_DISPATCH,
         db_session,
-        owner_user_id=user_b.id,
+        owner_user_id=user_a.id,
         course_id=course.id,
     )
     assert res_course.model.id == course_model.id
+
+    # Defense in depth: an explicit account owner that differs from the
+    # course's owner is rejected rather than silently retargeted.
+    mismatched = resolve_decision(
+        DecisionCapability.TOOL_DISPATCH,
+        db_session,
+        owner_user_id=user_b.id,
+        course_id=course.id,
+    )
+    assert isinstance(mismatched, UnconfiguredResolution)
 
     # System-only still resolves without an owner.
     res_sys = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session)
@@ -453,3 +471,102 @@ def test_unassigned_gateway_after_clearing_personal_override(tmp_path: object) -
     gateway = LLMGateway(factory)
     with pytest.raises(TaskUnassigned):
         gateway.resolve("chat", owner_user_id=user_id)
+
+
+def test_decision_cache_never_stores_key_and_rotation_uses_new_key_per_call(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.ai.decide import registry as registry_module
+
+    user = _user(db_session, "cache-rotate")
+    provider = _provider(db_session, scope="user", user_id=user.id)
+    model = _model(db_session, provider, "decision-model", caps=["decision"])
+    model.decision_transport = "systemone"
+    db_session.flush()
+    db_session.add(
+        UserDefaultTaskAssignment(
+            user_id=user.id, requires=DECISION_DEFAULT_SLOT, model_id=model.id
+        )
+    )
+    db_session.flush()
+    clear_decision_resolution_cache()
+
+    current = {"key": "old-secret-key"}
+    deps = DecisionEngineDeps(session=db_session, get_api_key=lambda p: current["key"])
+    resolution = resolve_decision(
+        DecisionCapability.TOOL_DISPATCH, db_session, deps, owner_user_id=user.id
+    )
+    assert resolution.kind == "systemone"
+    assert "old-secret-key" not in repr(resolution)
+    assert "old-secret-key" not in repr(registry_module._RESOLUTION_CACHE)
+
+    # Rotate the credential without a DB mutation; the cached resolution is
+    # key-free and the engine resolves the new key on each call.
+    current["key"] = "new-secret-key"
+    captured: list[str] = []
+
+    class _FakeEngine:
+        def __init__(self, params: object) -> None:
+            captured.append(str(params.api_key))  # type: ignore[attr-defined]
+
+        def decide(self, request: object) -> object:
+            raise AssertionError("not called")
+
+    monkeypatch.setattr(registry_module, "SystemOneDecisionEngine", _FakeEngine)
+    refreshed = resolve_decision(
+        DecisionCapability.TOOL_DISPATCH, db_session, deps, owner_user_id=user.id
+    )
+    assert refreshed.kind == "systemone"
+    registration = registry_module.REGISTRATIONS[registry_module.DecisionTransport.SYSTEMONE]
+    registration.create(refreshed, deps)
+    assert captured == ["new-secret-key"]
+    assert "new-secret-key" not in repr(registry_module._RESOLUTION_CACHE)
+
+
+def test_decision_cache_invalidation_on_provider_mutation_user_delete_and_lru(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.ai.decide import registry as registry_module
+
+    user = _user(db_session, "cache-invalidate")
+    provider = _provider(db_session, scope="user", user_id=user.id, key="k")
+    model = _model(db_session, provider, "decision-model", caps=["decision"])
+    model.decision_transport = "systemone"
+    db_session.flush()
+    db_session.add(
+        UserDefaultTaskAssignment(
+            user_id=user.id, requires=DECISION_DEFAULT_SLOT, model_id=model.id
+        )
+    )
+    db_session.flush()
+    clear_decision_resolution_cache()
+    resolution = resolve_decision(
+        DecisionCapability.TOOL_DISPATCH, db_session, owner_user_id=user.id
+    )
+    assert resolution.kind == "systemone"
+    assert registry_module._RESOLUTION_CACHE
+
+    # Provider mutation invalidates immediately (base URL is not part of the
+    # revision string; flush listener evicts the cached resolution).
+    provider.base_url = "http://mutated.local/v1"
+    db_session.flush()
+    assert not registry_module._RESOLUTION_CACHE
+    mutated = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session, owner_user_id=user.id)
+    assert mutated.kind == "systemone"
+    assert mutated.base_url == "http://mutated.local"
+
+    # User deletion invalidates too (the flush listener covers account erase).
+    db_session.delete(user)
+    db_session.flush()
+    assert not registry_module._RESOLUTION_CACHE
+    db_session.rollback()
+
+    # Bounded LRU: inserting a third key evicts the least-recently used one.
+    monkeypatch.setattr(registry_module, "_RESOLUTION_CACHE_MAX_ENTRIES", 2)
+    deps = DecisionEngineDeps(session=db_session, config_revision=lambda s: "fixed")
+    registry_module.clear_decision_resolution_cache()
+    registry_module._cached_resolution("k1", lambda: OffResolution(), db_session, deps)
+    registry_module._cached_resolution("k2", lambda: OffResolution(), db_session, deps)
+    registry_module._cached_resolution("k1", lambda: OffResolution(), db_session, deps)
+    registry_module._cached_resolution("k3", lambda: OffResolution(), db_session, deps)
+    assert list(registry_module._RESOLUTION_CACHE) == ["k1", "k3"]

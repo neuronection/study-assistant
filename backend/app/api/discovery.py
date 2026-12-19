@@ -157,8 +157,12 @@ def discovery_search(
                     resolver=getattr(request.app.state, "search_resolver", None),
                 )
             except Exception as error:
+                from ..ai.providers.errors import sanitize_provider_error
+
                 errors.append(
-                    DiscoveryProviderErrorOut(provider=provider.id, error=str(error)[:300])
+                    DiscoveryProviderErrorOut(
+                        provider=provider.id, error=sanitize_provider_error(error)
+                    )
                 )
                 continue
             for row in found:

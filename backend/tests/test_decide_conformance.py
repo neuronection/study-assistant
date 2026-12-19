@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.decide import (
     DecisionCapability,
+    DecisionEngineDeps,
     DecisionFunnelDeps,
     DecisionQuestion,
     DecisionToolSchema,
@@ -385,9 +386,15 @@ def test_resolution_keyless_preset_uses_the_sentinel_key(db_session: Session) ->
     resolution = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session)
 
     assert isinstance(resolution, SystemOneResolution)
-    assert resolution.api_key == KEYLESS_SYSTEMONE_API_KEY
+    assert not hasattr(resolution, "api_key")
     assert resolution.base_url == "http://localhost:11434"
     assert resolution.model.external_id == "nimble"
+    # The sentinel is supplied by the engine factory per call, not stored on
+    # the cached resolution object.
+    from app.ai.decide.registry import _effective_systemone_api_key
+
+    deps = DecisionEngineDeps(session=db_session)
+    assert _effective_systemone_api_key(resolution.provider, deps) == KEYLESS_SYSTEMONE_API_KEY
 
 
 def test_resolution_keyed_preset_without_key_still_needs_key(db_session: Session) -> None:
@@ -638,13 +645,20 @@ def test_resolution_caches_per_revision(db_session: Session) -> None:
     deps = DecisionFunnelDeps(session=db_session, get_api_key=counting_key)
     first = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session, deps)
     second = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session, deps)
-    assert first is second
-    assert len(key_calls) == 1
+    assert first == second
+    # The cache stores no decrypted key; each call re-validates/resolves the
+    # credential rather than serving a cached secret.
+    assert len(key_calls) == 2
+    from app.ai.decide.registry import _RESOLUTION_CACHE
+
+    assert _RESOLUTION_CACHE
+    for _revision, cached in _RESOLUTION_CACHE.values():
+        assert not hasattr(cached, "api_key")
 
     assign_slot(db_session, "decision:tool-dispatch", None)
     third = resolve_decision(DecisionCapability.TOOL_DISPATCH, db_session, deps)
     assert third.kind == "off"
-    assert len(key_calls) == 1
+    assert len(key_calls) == 2
 
 
 def test_probe_ok_reports_latency_and_resolved_model() -> None:

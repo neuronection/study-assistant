@@ -146,7 +146,7 @@ def test_user_delete_removes_personal_secrets_profile_delete_does_not(
 
 
 def test_backup_excludes_secrets_and_restore_fails_closed_when_missing_or_forged(
-    client: TestClient,
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     app = client.app
     assert isinstance(app, FastAPI)
@@ -174,13 +174,19 @@ def test_backup_excludes_secrets_and_restore_fails_closed_when_missing_or_forged
     with app.state.session_factory() as session:
         assert session.get(Provider, provider_id) is not None
 
-    # Restore is allowed once the credential is present again.
+    # Restore is allowed once the credential is present again, and it
+    # invalidates the decision-resolution cache.
     app_secrets.set_secret(ref, "sk-backup-secret-value")
+    from app.ai import decide as decide_module
+
+    cleared: list[int] = []
+    monkeypatch.setattr(decide_module, "clear_decision_resolution_cache", lambda: cleared.append(1))
     ok = client.post(
         "/api/v1/backup/restore",
         files={"file": ("backup.zip", package, "application/zip")},
     )
     assert ok.status_code == 200, ok.text
+    assert cleared
     # Restore swaps the database; mint a fresh admin session before continuing.
     cookie, csrf, profile = mint_session(app, "session@study.local", is_admin=True)
     client.headers["Cookie"] = cookie

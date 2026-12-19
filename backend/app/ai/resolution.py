@@ -98,6 +98,10 @@ class DecisionSlotSelection:
         ]
 
 
+class ScopeMismatchError(ValueError):
+    """An explicit account owner conflicts with the course's owner account."""
+
+
 def effective_scope(
     session: Session,
     *,
@@ -107,11 +111,16 @@ def effective_scope(
     """Resolve the effective user/course scope.
 
     A real course pins the account to the course owner; the caller-supplied
-    account is only used when no course exists.
+    account is only used when no course exists. Defense in depth: when both
+    an explicit account and a course are present, they must agree — a
+    mismatched pair is rejected instead of silently substituting one for the
+    other.
     """
     if course_id:
         owner = owner_user_id_for_course(session, course_id)
         if owner is not None:
+            if owner_user_id is not None and str(owner_user_id) != str(owner):
+                raise ScopeMismatchError("course owner does not match the account scope")
             return owner, course_id
     return owner_user_id, course_id
 
@@ -378,6 +387,7 @@ __all__ = [
     "USER_DEFAULT",
     "USER_TASK",
     "DecisionSlotSelection",
+    "ScopeMismatchError",
     "SlotRef",
     "TaskResolution",
     "effective_scope",

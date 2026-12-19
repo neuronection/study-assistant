@@ -113,7 +113,7 @@ from ..services.platform.quizme import (
 )
 from ..services.source.errors import SourceError
 from .api_errors import raise_api_error
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 from .evidence import EvidenceInput, EvidenceLinkOut, evidence_link_out
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -517,6 +517,8 @@ def create_session(
     body: SessionCreate, request: Request, session: Session = Depends(get_session)
 ) -> SessionOut:
     profile = ensure_default_profile(session)
+    if body.course_id is not None:
+        owned_course_or_404(session, body.course_id)
     try:
         node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:

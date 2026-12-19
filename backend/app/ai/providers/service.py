@@ -32,6 +32,7 @@ from ..scope import (
     read_provider_secret,
     validate_provider_scope,
 )
+from .errors import sanitize_provider_error
 
 PROVIDER_TYPES = ("google", "openai_compatible", "anthropic", "decision")
 
@@ -226,9 +227,11 @@ def fetch_remote_models(
 ) -> list[RemoteModel]:
     with httpx.Client(timeout=30, transport=transport) as client:
         if provider_type == "google":
+            headers = {"x-goog-api-key": api_key} if api_key else {}
             response = client.get(
                 f"{base_url}/v1beta/models",
-                params={"key": api_key, "pageSize": 200},
+                params={"pageSize": 200},
+                headers=headers,
             )
             response.raise_for_status()
             items: list[dict[str, Any]] = response.json().get("models", [])
@@ -333,6 +336,9 @@ class ProvidersService:
         if api_key:
             validate_provider_scope(self._session, provider)
             secrets.set_secret(provider.keyring_ref, api_key)
+            from ..decide.registry import clear_decision_resolution_cache
+
+            clear_decision_resolution_cache()
         self._session.flush()
         return provider
 
@@ -377,6 +383,9 @@ class ProvidersService:
             except InvalidProviderScope as error:
                 raise ProviderError("provider credential reference is invalid") from error
             secrets.set_secret(provider.keyring_ref, api_key)
+            from ..decide.registry import clear_decision_resolution_cache
+
+            clear_decision_resolution_cache()
         self._session.flush()
         return provider
 
@@ -446,6 +455,9 @@ class ProvidersService:
             scope=validated_scope,
             user_id=owner_id,
         )
+        from ..decide.registry import clear_decision_resolution_cache
+
+        clear_decision_resolution_cache()
         return True
 
     def purge_deleted_secrets(self) -> None:
@@ -475,12 +487,17 @@ class ProvidersService:
     def record_status(
         self, provider: Provider, *, ok: bool, error: str | None, model_count: int | None = None
     ) -> None:
+        safe_error = (
+            sanitize_provider_error(error, api_key=self.api_key(provider))
+            if error is not None
+            else None
+        )
         provider.status = cast(
             ProviderStatus,
             {
                 "last_tested_at": utcnow().isoformat(),
                 "ok": ok,
-                "error": error,
+                "error": safe_error,
                 "model_count": model_count,
             },
         )

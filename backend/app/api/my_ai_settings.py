@@ -24,7 +24,7 @@ from ..ai.decide import (
     resolve_decision_inherit,
 )
 from ..ai.decide.systemone.probe import DecisionProbeInput, DecisionProbeResult
-from ..ai.decide.types import DECISION_SLOT_PREFIX, decision_slot_capability, is_decision_slot
+from ..ai.decide.types import decision_slot_capability, is_decision_slot
 from ..ai.providers import (
     DEFAULT_REQUIRES,
     CrossProviderModelError,
@@ -37,10 +37,11 @@ from ..ai.providers import (
     assign_user_default_task,
     assign_user_task,
     fetch_remote_models,
+    sanitize_provider_error,
     set_default_model,
     setup_provider_from_preset,
 )
-from ..ai.resolution import resolve_task_models
+from ..ai.resolution import resolve_decision_candidates, resolve_task_models
 from ..core.vocab import DecisionTransport, ProviderScope
 from ..domain.models import (
     AiModel,
@@ -297,43 +298,53 @@ def _personal_default_out(
     system_row = session.get(DefaultTaskAssignment, requires)
     system_model_id = system_row.model_id if system_row is not None else None
 
-    # Effective chain under this capability: user default else system default.
-    effective_id = model_id if model_id is not None else system_model_id
+    capability = decision_slot_capability(requires) if is_decision_slot(requires) else None
+    effective_id: str | None = None
     effective_fallback: str | None = None
-    if fallback_id is not None:
-        effective_fallback = fallback_id
-    elif model_id is None and is_decision_slot(requires) and system_row is not None:
-        effective_fallback = system_row.fallback_model_id
-    resolved_source = (
-        "user_default"
-        if model_id is not None
-        else ("system_default" if system_model_id is not None else None)
-    )
-    if requires.startswith(DECISION_SLOT_PREFIX) and model_id is None:
-        capability = decision_slot_capability(requires)
-        if capability is not None:
-            inherited = resolve_decision_inherit(capability, session, owner_user_id=actor.user_id)
-            if hasattr(inherited, "model"):
-                inherited_id = inherited.model.id
-                if effective_id is None:
-                    effective_id = inherited_id
-                    resolved_source = "decision_default"
-
-    all_labels = actor_labels or labels
+    resolved_source: str | None = None
     inherited_row_id: str | None = None
     inherited_scope: str | None = None
-    if (row is None or model_id is None) and system_model_id is not None:
-        inherited_row_id = system_model_id
-        inherited_scope = "system"
-    if requires.startswith(DECISION_SLOT_PREFIX) and (inherited_scope is None and model_id is None):
-        # A decision kind inherits the scoped decision default chain.
-        capability = decision_slot_capability(requires)
-        if capability is not None:
-            inherited = resolve_decision_inherit(capability, session, owner_user_id=actor.user_id)
-            if hasattr(inherited, "model"):
-                inherited_row_id = inherited.model.id
-                inherited_scope = "user" if inherited.model.id != system_model_id else "system"
 
+    if capability is not None:
+        # A decision-kind row inherits the actual next selected layer in the
+        # owner chain (user decision default → system kind override → system
+        # decision default), never a mislabelled system default.
+        effective_fallback = fallback_id
+        if model_id is not None:
+            effective_id = model_id
+            resolved_source = "user_default"
+        else:
+            selection = resolve_decision_candidates(
+                session, capability, owner_user_id=actor.user_id
+            )
+            if selection.primary.model_id is not None and selection.source:
+                effective_id = selection.primary.model_id
+                inherited_row_id = effective_id
+                resolved_source = "decision_default"
+                inherited_scope = (
+                    "user"
+                    if selection.source.startswith("user_")
+                    else "course"
+                    if selection.source.startswith("course_")
+                    else "system"
+                )
+            if fallback_id is None and selection.fallback.model_id is not None:
+                effective_fallback = selection.fallback.model_id
+    else:
+        effective_id = model_id if model_id is not None else system_model_id
+        effective_fallback = fallback_id
+        if fallback_id is None and model_id is None and system_row is not None:
+            effective_fallback = system_row.fallback_model_id
+        resolved_source = (
+            "user_default"
+            if model_id is not None
+            else ("system_default" if system_model_id is not None else None)
+        )
+        if (row is None or model_id is None) and system_model_id is not None:
+            inherited_row_id = system_model_id
+            inherited_scope = "system"
+
+    all_labels = actor_labels or labels
     return PersonalDefaultTaskOut(
         requires=requires,
         model_id=model_id,
@@ -565,7 +576,11 @@ def personal_test_provider(
         remote = fetch_remote_models(provider.type, provider.base_url, service.api_key(provider))
         service.record_status(provider, ok=True, error=None, model_count=len(remote))
     except Exception as error:
-        service.record_status(provider, ok=False, error=str(error)[:300])
+        service.record_status(
+            provider,
+            ok=False,
+            error=sanitize_provider_error(error, api_key=service.api_key(provider)),
+        )
     _audit_user(session, actor, "ai.user.provider_test", provider_id)
     session.commit()
     return _provider_out(service, provider)
@@ -613,7 +628,7 @@ def personal_discover_models(
         models = service.discover(provider)
         service.record_status(provider, ok=True, error=None, model_count=len(models))
     except Exception as error:
-        detail = str(error)[:300]
+        detail = sanitize_provider_error(error, api_key=service.api_key(provider))
         service.record_status(provider, ok=False, error=detail)
         raise HTTPException(status_code=502, detail=detail) from error
     _audit_user(session, actor, "ai.user.provider_models_discover", provider_id)
@@ -632,7 +647,10 @@ def personal_remote_models(
     try:
         remote = fetch_remote_models(provider.type, provider.base_url, service.api_key(provider))
     except Exception as error:
-        raise HTTPException(status_code=502, detail=str(error)[:300]) from error
+        raise HTTPException(
+            status_code=502,
+            detail=sanitize_provider_error(error, api_key=service.api_key(provider)),
+        ) from error
     return [
         RemoteModelOut(external_id=item.external_id, caps=list(item.caps))
         for item in remote
@@ -871,7 +889,11 @@ def personal_list_tasks(
     from ..ai.tasks import TASK_DEFS
 
     labels = _personal_labels(session, actor)
-    return [_personal_task_out(session, actor, task_def, labels) for task_def in TASK_DEFS]
+    return [
+        _personal_task_out(session, actor, task_def, labels)
+        for task_def in TASK_DEFS
+        if task_def.task != "embeddings" and task_def.requires != "embeddings"
+    ]
 
 
 @router.get("/tasks/defaults", response_model=list[PersonalDefaultTaskOut])

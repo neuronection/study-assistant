@@ -46,7 +46,7 @@ from ..services.study.exercise_structs import (
 )
 from ..services.study.patterns import ErrorPatternService, PatternError
 from ..services.study.tutor import TutorError, TutorService
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 
 router = APIRouter(prefix="/exercises", tags=["exercises"])
 
@@ -353,6 +353,7 @@ def generate_exercise(
     session: Session = Depends(get_session),
 ) -> ExerciseOut:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     try:
         placement_node_id = TreeService(session).placement_node(body.course_id, body.node_id)
     except TreeError as error:
@@ -469,6 +470,7 @@ def propose_patterns(
     session: Session = Depends(get_session),
 ) -> list[PatternProposalOut]:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     service = ErrorPatternService(session)
     mistakes = _recent_wrong_answers(session, body.course_id, profile.id)
     if not mistakes:
@@ -493,6 +495,7 @@ def start_drill(
     session: Session = Depends(get_session),
 ) -> ExerciseOut:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     service = ErrorPatternService(session)
     pattern = service.get(body.pattern)
     resolved = {entry.key for entry in service.resolve(body.course_id)}

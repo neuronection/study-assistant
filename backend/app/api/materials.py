@@ -68,7 +68,7 @@ from ..services.source.revisions import ensure_current_revision
 from ..storage.object_storage import ObjectNotFound, StorageError
 from .api_errors import raise_api_error
 from .courses_schemas import ViaFolderOut
-from .deps import content_disposition, get_session, storage_http_exception
+from .deps import content_disposition, get_session, owned_course_or_404, storage_http_exception
 from .schemas import (
     CitationAuthorOut,
     DrawingIn,
@@ -379,6 +379,7 @@ def compose_material(
     session: Session = Depends(get_session),
 ) -> MaterialUploadOut:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     from ..pipelines.compose import ComposeError, ComposeService
     from ..services.knowledge.context import (
         ContextError,
@@ -482,6 +483,7 @@ def compose_material_async(
     session: Session = Depends(get_session),
 ) -> ComposeQueuedOut:
     profile = ensure_default_profile(session)
+    owned_course_or_404(session, body.course_id)
     from ..jobs.payloads import ComposePayload
     from ..pipelines.compose import find_live_artifact
     from ..services.knowledge.context import (

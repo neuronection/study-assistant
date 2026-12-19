@@ -29,7 +29,7 @@ from ..services.platform.editor_ai import (
 )
 from ..services.platform.skills import SkillService
 from .deprecations import deprecation_headers
-from .deps import get_session
+from .deps import get_session, owned_course_or_404
 from .mcp_server import McpDescriptorOut, build_descriptor
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -117,6 +117,8 @@ def editor_transform(
         raise HTTPException(status_code=422, detail="text is required in transform mode")
     if body.ground_in_material and body.course_id is None:
         raise HTTPException(status_code=422, detail="ground_in_material requires course_id")
+    if body.course_id is not None:
+        owned_course_or_404(session, body.course_id)
     context_material: str | None = None
     if body.ground_in_material:
         try:
@@ -264,6 +266,7 @@ def preview_context(
     request: Request,
     session: Session = Depends(get_session),
 ) -> PreviewOut:
+    owned_course_or_404(session, body.course_id)
     try:
         bundle = ContextResolver(session, request.app.state.embedder.embed).resolve(
             body.to_spec(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from typing import Any
 
 import pytest
@@ -12,7 +13,14 @@ from sqlalchemy import select
 
 from app.ai.providers import RemoteModel
 from app.core import secrets as app_secrets
-from app.domain.models import AiModel, AuditEvent, Provider, User, UserTaskAssignment
+from app.domain.models import (
+    AiModel,
+    AuditEvent,
+    Provider,
+    TaskAssignment,
+    User,
+    UserTaskAssignment,
+)
 
 FAKE_MODELS = [
     RemoteModel(external_id="gpt-6.1-sol", caps=("text", "vision", "tools")),
@@ -511,10 +519,291 @@ def test_admin_route_user_row_404_before_step_up(client: TestClient) -> None:
     # Admin session without any proof must still get 404 (not 403) for a
     # personal provider row.
     cookie, csrf, profile = mint_session(
-        app, email="proof-less-admin@study.local", is_admin=True, family=False
+        app, email="proof-less-admin@study.local", is_admin=True, family=True
     )
     proof_less = AnonymousTestClient(
         app, headers={"Cookie": cookie, "X-CSRF-Token": csrf, "X-Profile-Id": profile}
     )
     response = proof_less.patch(f"/api/v1/providers/{provider_id}", json={"name": "No"})
     assert response.status_code == 404, response.text
+
+    # set-default likewise resolves the row (404) before asking for proof,
+    # and a proof-less admin is refused without mutating any assignment.
+    created = client.post(
+        "/api/v1/providers",
+        json={
+            "name": "Set-default system",
+            "type": "openai_compatible",
+            "base_url": "http://localhost:1/v1",
+            "api_key": "sys-key",
+        },
+    )
+    assert created.status_code == 201, created.text
+    system_provider = created.json()["id"]
+    model = client.post(
+        "/api/v1/models",
+        json={"provider_id": system_provider, "external_id": "sys-set-default"},
+    )
+    assert model.status_code == 201, model.text
+    missing = proof_less.put(
+        f"/api/v1/providers/{provider_id}/set-default",
+        json={"model_name": "anything"},
+    )
+    assert missing.status_code == 404, missing.text
+    denied = proof_less.put(
+        f"/api/v1/providers/{system_provider}/set-default",
+        json={"model_name": "sys-set-default", "task": "chat"},
+    )
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["detail"] == {"code": "step_up_required", "action": "ai_config"}
+    with app.state.session_factory() as session:
+        row = session.get(TaskAssignment, "chat")
+        assert row is None or row.model_id is None
+
+
+def test_personal_tasks_never_expose_embeddings_or_system_embedding_labels(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    system = create_system_model(client, "base-text")
+    embedding = client.post(
+        "/api/v1/models",
+        json={
+            "provider_id": system["provider"]["id"],
+            "external_id": "system-embedding-model",
+            "caps": ["embeddings"],
+        },
+    )
+    assert embedding.status_code == 201, embedding.text
+    assigned = client.put(
+        "/api/v1/tasks/defaults/embeddings",
+        json={"model_id": embedding.json()["id"]},
+    )
+    assert assigned.status_code == 200, assigned.text
+    owner = plain_client(app, "embeddings-hidden@study.local")
+    personal_setup(owner)
+    tasks = owner.get("/api/v1/me/ai/tasks")
+    assert tasks.status_code == 200, tasks.text
+    rows = tasks.json()
+    assert all(row["task"] != "embeddings" for row in rows)
+    assert all(row["requires"] != "embeddings" for row in rows)
+    assert "system-embedding-model" not in tasks.text
+    defaults = owner.get("/api/v1/me/ai/tasks/defaults")
+    assert defaults.status_code == 200, defaults.text
+    assert all(row["requires"] != "embeddings" for row in defaults.json())
+    assert "system-embedding-model" not in defaults.text
+
+
+def test_ocr_endpoints_use_personal_notes_ocr_override(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    owner = plain_client(app, "ocr-owner@study.local")
+    personal_setup(owner, key="sk-ocr-owner-key")
+    personal_model = owner.get("/api/v1/me/ai/models").json()[0]
+    assigned = owner.put(
+        "/api/v1/me/ai/tasks/notes_ocr",
+        json={"model_id": personal_model["id"]},
+    )
+    assert assigned.status_code == 200, assigned.text
+    # There is no system notes_ocr assignment, so only the bound owner's
+    # personal override can serve the OCR endpoints.
+    captured: list[str | None] = []
+    from app.ai.gateway import LLMGateway
+
+    def fake_generate(
+        self: LLMGateway,
+        task: str,
+        messages: list[Any],
+        model: Any = None,
+        course_id: str | None = None,
+        **kwargs: Any,
+    ) -> str:
+        del task, messages, model, course_id
+        captured.append(kwargs.get("owner_user_id"))
+        return "$x^2$"
+
+    monkeypatch.setattr(LLMGateway, "generate", fake_generate)
+    png = base64.b64encode(b"fakepng").decode()
+    quiz = owner.post("/api/v1/quiz/recognize", json={"png_base64": png})
+    assert quiz.status_code == 200, quiz.text
+    assert quiz.json()["markdown"] == "$x^2$"
+    solve = owner.post(
+        "/api/v1/solve/recognize",
+        files={"file": ("work.png", b"fakepng", "image/png")},
+    )
+    assert solve.status_code == 200, solve.text
+    assert solve.json()["text"] == "$x^2$"
+    assert len(captured) == 2
+    assert captured[0] is not None and captured[0] == captured[1]
+    with app.state.session_factory() as session:
+        user_id = session.scalars(
+            select(User.id).where(User.email == "ocr-owner@study.local")
+        ).one()
+        from app.ai.resolution import resolve_task_models
+
+        resolved = resolve_task_models(session, "notes_ocr", owner_user_id=user_id)
+        assert resolved.primary.model_id == personal_model["id"]
+        system_only = resolve_task_models(session, "notes_ocr")
+        assert system_only.primary.model_id is None
+    assert captured == [user_id, user_id]
+
+
+def test_personal_decision_kind_inherited_scope_follows_actual_selected_row(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    provider = client.post(
+        "/api/v1/providers",
+        json={
+            "name": "System decision",
+            "type": "decision",
+            "base_url": "https://api.typesafe.ai",
+            "api_key": "sys-decision-key",
+        },
+    )
+    assert provider.status_code == 201, provider.text
+    provider_id = provider.json()["id"]
+    system_default = client.post(
+        "/api/v1/models",
+        json={
+            "provider_id": provider_id,
+            "external_id": "typesafe/system-default",
+            "caps": ["decision"],
+            "decision_transport": "systemone",
+        },
+    )
+    assert system_default.status_code == 201, system_default.text
+    system_kind = client.post(
+        "/api/v1/models",
+        json={
+            "provider_id": provider_id,
+            "external_id": "typesafe/system-kind",
+            "caps": ["decision"],
+            "decision_transport": "systemone",
+        },
+    )
+    assert system_kind.status_code == 201, system_kind.text
+    set_default = client.put(
+        "/api/v1/tasks/defaults/decision",
+        json={"model_id": system_default.json()["id"]},
+    )
+    assert set_default.status_code == 200, set_default.text
+
+    owner = plain_client(app, "decision-scope@study.local")
+    setup = personal_setup(owner, key="sk-decision-owner-key")
+    personal_provider = setup["provider"]["id"]
+    personal_model = owner.post(
+        "/api/v1/me/ai/models",
+        json={
+            "provider_id": personal_provider,
+            "external_id": "owner-decision",
+            "caps": ["decision"],
+            "decision_transport": "systemone",
+        },
+    )
+    assert personal_model.status_code == 201, personal_model.text
+
+    def kind_row() -> dict[str, Any]:
+        response = owner.get("/api/v1/me/ai/tasks/defaults")
+        assert response.status_code == 200, response.text
+        return next(row for row in response.json() if row["requires"] == "decision:tool-dispatch")
+
+    # System decision default only: inherited scope is honestly system.
+    row = kind_row()
+    assert row["inherited_scope"] == "system"
+    assert row["effective_model_id"] == system_default.json()["id"]
+    assert row["inherited_model_id"] == system_default.json()["id"]
+
+    # A system kind override wins for the empty personal kind row.
+    kind_assigned = client.put(
+        "/api/v1/tasks/defaults/decision:tool-dispatch",
+        json={"model_id": system_kind.json()["id"]},
+    )
+    assert kind_assigned.status_code == 200, kind_assigned.text
+    row = kind_row()
+    assert row["inherited_scope"] == "system"
+    assert row["effective_model_id"] == system_kind.json()["id"]
+
+    # The owner's own decision default shadows both system rows.
+    user_default = owner.put(
+        "/api/v1/me/ai/tasks/defaults/decision",
+        json={"model_id": personal_model.json()["id"]},
+    )
+    assert user_default.status_code == 200, user_default.text
+    row = kind_row()
+    assert row["inherited_scope"] == "user"
+    assert row["effective_model_id"] == personal_model.json()["id"]
+    assert row["inherited_model_id"] == personal_model.json()["id"]
+
+
+def test_foreign_course_ids_rejected_before_ai_resolution(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    owner = plain_client(app, "foreign-course-owner@study.local")
+    setup = personal_setup(owner, key="sk-foreign-owner-key")
+    provider_id = setup["provider"]["id"]
+    with app.state.session_factory() as session:
+        provider = session.get(Provider, provider_id)
+        assert provider is not None
+        model = session.scalars(select(AiModel).where(AiModel.provider_id == provider_id)).first()
+        assert model is not None
+        owner_user_id = str(provider.user_id)
+        model_id = model.id
+    course = owner.post("/api/v1/courses", json={"title": "Owned by A"})
+    assert course.status_code == 201, course.text
+    course_id = course.json()["id"]
+    # A's personal default/task override pins A's provider credential.
+    assigned = owner.put(
+        f"/api/v1/courses/{course_id}/tasks/chat",
+        json={"model_id": model_id},
+    )
+    assert assigned.status_code == 200, assigned.text
+
+    intruder = plain_client(app, "foreign-course-intruder@study.local")
+    with app.state.session_factory() as session:
+        from app.ai.resolution import ScopeMismatchError, resolve_task_models
+
+        intruder_user_id = _intruder_user_id(session, "foreign-course-intruder@study.local")
+        assert intruder_user_id != owner_user_id
+        with pytest.raises(ScopeMismatchError):
+            resolve_task_models(
+                session,
+                "chat",
+                owner_user_id=intruder_user_id,
+                course_id=course_id,
+            )
+    checked = [
+        (
+            "/api/v1/ai/editor/transform",
+            {"text": "Rewrite", "course_id": course_id},
+        ),
+        ("/api/v1/quiz/generate", {"course_id": course_id, "count": 1}),
+        ("/api/v1/flashcards/generate", {"course_id": course_id, "count": 1}),
+        ("/api/v1/notes/compose", {"course_id": course_id}),
+        ("/api/v1/exercises/generate", {"course_id": course_id, "kind": "multi_step"}),
+        ("/api/v1/chat/sessions", {"course_id": course_id}),
+    ]
+    for path, body in checked:
+        response = intruder.post(path, json=body)
+        assert response.status_code in (404, 422), (path, response.status_code, response.text)
+        assert response.status_code == 404, (path, response.text)
+    foreign_editor = intruder.post(
+        "/api/v1/ai/editor/transform",
+        json={"text": "Rewrite", "course_id": course_id},
+    )
+    assert foreign_editor.status_code == 404
+    assert model_id
+    # A's credential was not mutated or deleted by the refused attempts.
+    with app.state.session_factory() as session:
+        assert app_secrets.get_secret(f"user:{owner_user_id}:provider:{provider_id}") == (
+            "sk-foreign-owner-key"
+        )
+        assert session.get(Provider, provider_id) is not None
+
+
+def _intruder_user_id(session: Any, email: str) -> str:
+    return str(session.scalars(select(User.id).where(User.email == email)).one())
