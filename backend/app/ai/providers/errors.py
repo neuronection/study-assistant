@@ -61,7 +61,7 @@ def _scrub_url(match: re.Match[str]) -> str:
 def sanitize_provider_error(error: object, *, api_key: str | None = None) -> str:
     """Bounded provider error text with credentials/URL query stripped.
 
-    Raw transport exceptions can echo request URLs (including legacy query
+    Raw transport exceptions can echo request URLs (including query-string API
     keys), userinfo or headers. Never persist or return that text directly:
     strip URL credentials/query/fragment and common credential shapes, remove
     the exact live key when known, and cap the result.
