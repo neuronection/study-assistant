@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from conftest import AnonymousTestClient, mint_binding_token, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.domain.models import McpBinding
 from app.services.mcp import service as mcp_service
 
 
@@ -241,3 +243,64 @@ def test_native_approve_reject_conflict_payloads_are_structured_no_store(
     assert missing.json()["detail"]["code"] == "proposal_not_found"
     assert "token" not in missing.text.lower()
     assert "audit" not in approved.text.lower()
+
+
+def test_proposal_detail_returns_full_content_while_list_preview_is_bounded(
+    client: TestClient,
+) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = _profile_id(client)
+    course_id, evidence_id = _setup_commerce(client)
+    token, _binding_id = mint_binding_token(app, profile_id=profile_id, scopes=["study.propose"])
+    tail = "FULL_DETAIL_SENTINEL_END"
+    body = ("A" * 6000) + tail
+    args = _note_args(course_id, evidence_id, "op-full-detail")
+    args["body_md"] = body
+    proposed = _propose(app, token, "study_propose_note", args)
+    proposal_id = str(proposed["proposal_id"])
+
+    listed = client.get("/api/v1/proposals", params={"limit": "10"})
+    assert listed.status_code == 200
+    item = listed.json()["items"][0]
+    assert len(item["preview"]["body_md"]) == 4000
+    assert item["preview"]["body_truncated"] is True
+    assert tail not in listed.text
+
+    detail = client.get(f"/api/v1/proposals/{proposal_id}")
+    assert detail.status_code == 200
+    assert detail.headers["cache-control"] == "no-store"
+    preview = detail.json()["preview"]
+    assert preview["body_md"] == body
+    assert preview["body_truncated"] is False
+    assert preview["body_md"].endswith(tail)
+    assert len(preview["body_md"]) == len(body)
+
+    approved = client.post(f"/api/v1/proposals/{proposal_id}/approve")
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["preview"]["body_md"] == body
+    assert approved.json()["preview"]["body_truncated"] is False
+
+
+def test_notifications_expire_pending_proposals_before_counting(client: TestClient) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = _profile_id(client)
+    course_id, evidence_id = _setup_commerce(client)
+    token, binding_id = mint_binding_token(
+        app, profile_id=profile_id, scopes=["study.propose"], client_id="notify-expiry"
+    )
+    proposed = _propose(
+        app, token, "study_propose_note", _note_args(course_id, evidence_id, "op-notify-exp")
+    )
+    proposal_id = str(proposed["proposal_id"])
+    assert client.get("/api/v1/notifications").json()["pending_proposals"] == 1
+    with app.state.session_factory() as session:
+        binding = session.get(McpBinding, binding_id)
+        assert binding is not None
+        binding.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        session.commit()
+    after = client.get("/api/v1/notifications")
+    assert after.status_code == 200
+    assert after.json()["pending_proposals"] == 0
+    detail = client.get(f"/api/v1/proposals/{proposal_id}").json()
+    assert detail["status"] == "expired"
+    assert detail["stale_reason"] == "binding_expired"

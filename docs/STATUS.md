@@ -29,15 +29,27 @@ link-table registry entry so orphan-evidence sweeps protect referenced rows.
 Native session-only `/api/v1/proposals` routes (list with filters/cursor/limit,
 detail, approve, reject; explicit session route rule; machine bearer 403,
 anonymous 401, CSRF enforced, hidden 404 for foreign proposals/profiles,
-structured no-store errors) show safe previews, course/node titles, evidence
-links, client origin/status/lifecycle and `/proposals?proposal=<id>`. Approval
-atomically creates the native note or card through the existing create semantics
-and evidence links, never creates `FsrsState`, returns the existing result on
+structured no-store errors, fail-closed 503 while MCP restore recovery is unready)
+show safe previews, course/node titles, evidence links, client origin/status/
+lifecycle and `/proposals?proposal=<id>`; list responses keep the bounded
+4,000-char preview with truncation flags while detail/decision responses return
+the complete note body or card front/back. Approval locks/claims the proposal
+atomically (PostgreSQL row locks; SQLite write-lock serialization; conditional
+`pending` update checks), serializes duplicate-card checks per profile/course,
+creates the native note or card through the existing create semantics and
+evidence links, never creates `FsrsState`, returns the existing result on
 repeated approval, and marks the proposal stale (409 `proposal_stale`) when
-evidence was deleted or retention changed, the target node/course is invalid, or
-an exact normalized duplicate card exists (`duplicate_card`, no duplicate write);
-reject is idempotent, binding revoke/epoch bump/restore expire pending proposals
-and block approval, and `/notifications` includes pending client proposals. The
+evidence was deleted or retention changed, the target node/course is invalid, a
+propose grant/scope is revoked or expired, or an exact normalized duplicate
+card exists in the same profile/course/node/kind (`duplicate_card`, no duplicate
+write); reject is idempotent/conflict-checked, binding/grant revoke, expiry and
+epoch bump/restore expire pending proposals and block approval, proposal note
+tags are rejected (not truncated) over 60 chars/control characters, note bodies
+with embedded `sa-drawing://`/`sa-image://` references are rejected, and
+`/notifications` lazily expires proposals before counting pending client
+proposals. Terminal proposal payloads and evidence links remain retained until
+evidence/profile deletion or backup replacement (accepted residual; no terminal
+purge is claimed). The
 native `/proposals` page adds pending/all-status filters, `?proposal=<id>`
 deep-link, safe inert markdown preview plus evidence chips/inspector and origin
 metadata, focus-trapped approve/reject confirmations, result links
@@ -52,9 +64,10 @@ result_kind?, result_id?}` / `{error: code}`), audit rows store only
 ids/enums/lengths/digests (no title/body/token/content), no approve/write/stage/
 inference/budget tool or remote MCP/OAuth/DPoP/Cloudflare/Desktop support
 exists, and all flags remain unchanged/default-off.
-Implementation evidence recorded before this docs closeout: 542 targeted backend
-tests and 74 contract tests passed, mypy across 842 files, ruff clean, route/
-schema extraction, and frontend `pnpm verify` green. Tests:
+Implementation evidence: 555 targeted backend tests and 74 contract tests passed
+after the concurrency/readiness/full-content/validation hardening follow-up,
+mypy across 842 files, ruff clean, route/schema extraction, and frontend
+`pnpm verify` green. Tests:
 `test_study_proposals.py`, `test_proposals_api.py`, `test_mcp_proposals.py`,
 `test_study_proposals_migration.py`, `ProposalsPage.test.tsx`,
 `ConnectedClientsSection.test.tsx`, `NotificationBell.test.tsx`,

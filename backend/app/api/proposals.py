@@ -6,8 +6,11 @@ evidence) or reject. Machine/device bearer credentials are refused by the
 route-class middleware (403), anonymous requests get 401, unsafe methods need
 the session CSRF token, and foreign proposals/profiles resolve as hidden 404s.
 
-Every response (success and error) is ``Cache-Control: no-store`` and carries
-safe previews only; proposal credentials/tokens never appear in the payload.
+Every response (success and error) is ``Cache-Control: no-store``. List responses
+carry a bounded preview (``StudyProposalPreviewOut`` truncated at 4,000 chars
+with ``*_truncated`` flags); single-proposal detail and decision responses carry
+the complete stored body/front/back for review with truncation flags false.
+Proposal credentials/tokens never appear in the payload.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from ..core.vocab import (
     StudyProposalStatus,
 )
 from ..domain.models import Course, StudyProposal, TreeNode
+from ..services.mcp.bindings import McpStoreUnavailable
 from ..services.platform.profiles import ensure_default_profile
 from ..services.study import proposals as proposal_service
 from .api_errors import raise_api_error
@@ -34,6 +38,11 @@ from .deps import get_session
 from .evidence import EVIDENCE_LINK_PREVIEW_MAX_BYTES, EvidenceOut, evidence_out
 
 router = APIRouter(prefix="/proposals", tags=["proposals"])
+
+
+def _require_store_ready(request: Request) -> None:
+    if not getattr(request.app.state, "mcp_store_ready", False):
+        raise McpStoreUnavailable("mcp proposal store not ready")
 
 
 class StudyProposalPreviewOut(BaseModel):
@@ -106,11 +115,17 @@ def _node_title(session: Session, row: StudyProposal, course_title: str | None) 
     return node.title
 
 
-def _proposal_out(session: Session, row: StudyProposal) -> StudyProposalOut:
+def _proposal_out(
+    session: Session, row: StudyProposal, *, full_content: bool = False
+) -> StudyProposalOut:
     course_title = _course_title(session, row)
     node_title = _node_title(session, row, course_title)
     links = proposal_service.proposal_evidence_links(session, row)
-    preview = StudyProposalPreviewOut(**proposal_service.proposal_preview(row))
+    preview = StudyProposalPreviewOut(
+        **proposal_service.proposal_preview(
+            row, max_chars=None if full_content else proposal_service.PREVIEW_MAX_CHARS
+        )
+    )
     evidence_links = [
         StudyProposalEvidenceLinkOut(
             handle=link.handle,
@@ -170,6 +185,8 @@ def list_proposals(
     cursor: str | None = Query(default=None, max_length=proposal_service.CURSOR_MAX_CHARS),
     session: Session = Depends(get_session),
 ) -> StudyProposalListOut:
+    _require_store_ready(request)
+    proposal_service.acquire_store_write_lock(session)
     profile = ensure_default_profile(session)
     try:
         parsed_limit = _parse_limit(limit)
@@ -201,6 +218,8 @@ def get_proposal(
     response: Response,
     session: Session = Depends(get_session),
 ) -> StudyProposalOut:
+    _require_store_ready(request)
+    proposal_service.acquire_store_write_lock(session)
     profile = ensure_default_profile(session)
     try:
         row = proposal_service.get_proposal(session, profile_id=profile.id, proposal_id=proposal_id)
@@ -209,7 +228,7 @@ def get_proposal(
     session.commit()
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
-    return _proposal_out(session, row)
+    return _proposal_out(session, row, full_content=True)
 
 
 @router.post("/{proposal_id}/approve", response_model=StudyProposalOut)
@@ -219,6 +238,8 @@ def approve_proposal(
     response: Response,
     session: Session = Depends(get_session),
 ) -> StudyProposalOut:
+    _require_store_ready(request)
+    proposal_service.acquire_store_write_lock(session)
     profile = ensure_default_profile(session)
     try:
         row = proposal_service.approve_proposal(
@@ -233,7 +254,7 @@ def approve_proposal(
     session.commit()
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
-    return _proposal_out(session, row)
+    return _proposal_out(session, row, full_content=True)
 
 
 @router.post("/{proposal_id}/reject", response_model=StudyProposalOut)
@@ -243,6 +264,8 @@ def reject_proposal(
     response: Response,
     session: Session = Depends(get_session),
 ) -> StudyProposalOut:
+    _require_store_ready(request)
+    proposal_service.acquire_store_write_lock(session)
     profile = ensure_default_profile(session)
     try:
         row = proposal_service.reject_proposal(
@@ -257,7 +280,7 @@ def reject_proposal(
     session.commit()
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
-    return _proposal_out(session, row)
+    return _proposal_out(session, row, full_content=True)
 
 
 __all__ = [

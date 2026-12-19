@@ -107,16 +107,28 @@ decided external-harness note/card proposals for the bound profile with optional
 carry safe previews (truncated at 4,000 chars), course/node titles, evidence
 links, client origin/lifecycle and `/proposals?proposal=<id>`, and success and
 error responses are `Cache-Control: no-store` with the structured
-`{code,message,request_id}` envelope. Machine bearer tokens are refused (`403`),
-anonymous requests get `401`, unsafe methods require the session CSRF token,
-foreign profiles/proposals resolve as hidden 404s, and invalid filters/limits
-return 422. Approval atomically creates the native note or card plus existing
+`{code,message,request_id}` envelope. List items carry a bounded 4,000-char
+preview with `body_truncated`/`front_truncated`/`back_truncated` flags; detail
+and decision responses return the complete stored body/front/back with those
+flags false. Machine bearer tokens are refused (`403`), anonymous requests get
+`401`, unsafe methods require the session CSRF token, foreign
+profiles/proposals resolve as hidden 404s, and invalid filters/limits return
+422; routes fail closed `503` while an MCP restore recovery is not ready.
+Approval atomically claims the proposal and serializes duplicate-card checks
+per profile/course before creating the native note or card plus existing
 evidence links (never `FsrsState`), is idempotent on repeat, and marks the
 proposal stale (`409 proposal_stale`) on missing/retention-changed evidence,
-invalid target or exact duplicate card (`duplicate_card`); reject is
-idempotent/conflict-checked. Pending proposals expire after 7 days or on
-binding revoke/epoch bump/restore, and `GET /notifications` counts pending
-client proposals alongside chat proposals. Proposal tools remain plain-dict in
+invalid target, rejected/revoked propose grant or an exact normalized duplicate
+card in the same profile/course/node/kind (`duplicate_card`); reject is
+idempotent/conflict-checked. Proposal note tags are rejected (not truncated)
+over 60 chars/control characters, and notes containing internal
+`sa-drawing://`/`sa-image://` embedded image references are rejected. Pending
+proposals expire after 7 days or on binding/grant revoke, expiry, epoch
+bump/restore, and `GET /notifications` lazily expires them before counting
+pending client proposals alongside chat proposals. Terminal proposal payloads
+and evidence links are retained (not purged) with the proposal/evidence rows;
+existing delete/profile-cascade and backup behavior remains the only erasure
+path (accepted residual). Proposal tools remain plain-dict in
 MCP pending family-contract envelope alignment; see [ai.md](ai.md).
 
 ## Profile scoping

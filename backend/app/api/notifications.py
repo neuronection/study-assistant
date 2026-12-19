@@ -23,6 +23,7 @@ from ..domain.models import (
 )
 from ..services.platform import metrics
 from ..services.platform.profiles import ensure_default_profile
+from ..services.study import proposals as proposal_service
 from ..services.study.exercise_kinds import CARD_KINDS
 from .deps import get_session
 
@@ -117,6 +118,8 @@ def notifications(
     profile = ensure_default_profile(session)
     now = utcnow()
     today = now.date()
+    if proposal_service.expire_proposals_for_profile(session, profile_id=profile.id, now=now):
+        session.commit()
 
     due_statement = (
         select(Exercise, FsrsState, Course)

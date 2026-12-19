@@ -846,11 +846,17 @@ Model output is **untrusted input**. The rules:
   result_id?}` / `{error: code}`), pending closed-envelope contract alignment.
   Audit/log rows keep only ids/enums/lengths/digests (never title/body/evidence
   content). Approval is native/session-only under `/api/v1/proposals` (CSRF,
-  machine-bearer 403, anonymous 401, hidden foreign 404, no-store): it
-  atomically creates the native note/card and evidence links, never creates
-  `FsrsState`, marks stale on deleted/retention-changed evidence, invalid
-  target or exact duplicate card, and binding revoke/epoch bump/restore expire
-  pending proposals and block approval. The `/proposals` UI renders safe inert
+  machine-bearer 403, anonymous 401, hidden foreign 404, no-store, fail-closed
+  `503` while MCP restore recovery is not ready): it atomically claims/locks
+  the proposal, serializes duplicate-card checks per profile/course and
+  conditionally transitions pending before creating the native note/card and
+  evidence links, never creates `FsrsState`, marks stale on
+  deleted/retention-changed evidence, invalid target, revoked/expired
+  `study.propose` grant or an exact normalized duplicate card in the same
+  profile/course/node/kind, and binding/grant revoke, expiry, epoch bump/restore
+  expire pending proposals and block approval. List responses cap previews at
+  4,000 chars with truncation flags; detail/decision responses return the full
+  body/front/back. The `/proposals` UI renders safe inert
   previews (no Mermaid, raw HTML, remote images or clickable links) with the
   shared evidence inspector; `study.stage` selection remains deferred to H1B
   and no remote MCP/OAuth/DPoP/Cloudflare/Desktop support is added.

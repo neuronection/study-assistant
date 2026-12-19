@@ -593,9 +593,12 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   `stale` statuses, result/stale/decision lifecycle fields, retention-snapshotted
   evidence links with composite profile-scoped FKs and the evidence link-table
   registry entry (approval creates the native note/card plus existing evidence
-  links and never creates `FsrsState`). Downgrade drops the link table then proposals; SQLite and
-  PostgreSQL-gated round-trips are covered in `test_study_proposals_migration.py`
-  and `test_migrations_postgres.py`.
+  links and never creates `FsrsState`). Duplicate-card suppression is scoped to
+  the same profile/course/node/kind. Terminal proposal payloads and evidence
+  links are retained indefinitely until evidence/profile deletion or backup
+  replacement (no terminal purge; accepted residual). Downgrade drops the link
+  table then proposals; SQLite and PostgreSQL-gated round-trips are covered in
+  `test_study_proposals_migration.py` and `test_migrations_postgres.py`.
 - **0052_mcp_bindings (plan 258 T3.1):** adds product-owned `mcp_bindings`,
   `mcp_grants`, `mcp_pairing_codes`, `mcp_epochs`, `mcp_replay`,
   `mcp_revocations`, `mcp_receipts`, `mcp_payloads` and `mcp_audit` with

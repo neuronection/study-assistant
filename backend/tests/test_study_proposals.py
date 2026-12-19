@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
@@ -15,6 +16,7 @@ from app.domain.models import (
     Exercise,
     FsrsState,
     McpBinding,
+    McpGrant,
     Note,
     NoteEvidence,
     StudyEvidence,
@@ -25,6 +27,7 @@ from app.domain.models import (
 from app.services.mcp import bindings as binding_service
 from app.services.mcp import service as mcp_service
 from app.services.platform import evidence as evidence_service
+from app.services.study import proposals as proposal_service
 from app.services.study.cards import card_parts
 
 NOW = datetime(2026, 12, 19, 12, 0, 0, tzinfo=UTC)
@@ -697,3 +700,424 @@ def test_audit_rows_redact_proposal_content(client: TestClient, caplog: Any) -> 
         assert sentinel in str(proposal.payload)
     assert sentinel not in caplog.text
     assert token not in caplog.text
+
+
+def _action_worker(
+    app: FastAPI,
+    *,
+    profile_id: str,
+    proposal_id: str,
+    action: str,
+    barrier: threading.Barrier,
+    outcomes: list[tuple[str, str, tuple[Any, ...]]],
+    lock: threading.Lock,
+) -> None:
+    barrier.wait()
+    fn = (
+        proposal_service.approve_proposal
+        if action == "approve"
+        else proposal_service.reject_proposal
+    )
+    with app.state.session_factory() as session:
+        try:
+            row = fn(session, profile_id=profile_id, proposal_id=proposal_id)
+            session.commit()
+            payload: tuple[Any, ...] = ("ok", row.status, row.result_kind, row.result_id)
+        except proposal_service.ProposalActionError as error:
+            if error.persist:
+                session.commit()
+            else:
+                session.rollback()
+            payload = ("error", error.code, error.status)
+        except Exception as error:
+            session.rollback()
+            payload = ("exception", type(error).__name__, str(error))
+        with lock:
+            outcomes.append((proposal_id, action, payload))
+
+
+def _run_action_threads(
+    app: FastAPI,
+    *,
+    profile_id: str,
+    jobs: list[tuple[str, str]],
+) -> list[tuple[str, str, tuple[Any, ...]]]:
+    barrier = threading.Barrier(len(jobs))
+    outcomes: list[tuple[str, str, tuple[Any, ...]]] = []
+    lock = threading.Lock()
+    threads = [
+        threading.Thread(
+            target=_action_worker,
+            args=(app,),
+            kwargs={
+                "profile_id": profile_id,
+                "proposal_id": proposal_id,
+                "action": action,
+                "barrier": barrier,
+                "outcomes": outcomes,
+                "lock": lock,
+            },
+        )
+        for proposal_id, action in jobs
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+        assert not thread.is_alive()
+    return outcomes
+
+
+def test_concurrent_approve_same_proposal_creates_one_note(client: TestClient) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = _profile_id(client)
+    course_id, _root_id = _course(client)
+    evidence_id = _evidence(client)
+    token, _binding_id = mint_binding_token(app, profile_id=profile_id, scopes=["study.propose"])
+    proposal = _mcp_call(
+        app, token, "study_propose_note", _note_args(course_id, evidence_id, op="op-race-note")
+    )
+    proposal_id = str(proposal["proposal_id"])
+    outcomes = _run_action_threads(
+        app,
+        profile_id=profile_id,
+        jobs=[(proposal_id, "approve"), (proposal_id, "approve")],
+    )
+    assert len(outcomes) == 2
+    assert all(payload[0] == "ok" for _pid, _action, payload in outcomes), outcomes
+    result_ids = {payload[3] for _pid, _action, payload in outcomes}
+    assert len(result_ids) == 1
+    assert all(payload[1] == "approved" for _pid, _action, payload in outcomes)
+    with app.state.session_factory() as session:
+        notes = list(session.scalars(select(Note).where(Note.profile_id == profile_id)))
+        assert len(notes) == 1
+        assert str(notes[0].id) in result_ids
+        links = list(session.scalars(select(NoteEvidence)))
+        assert len(links) == 1
+        row = session.get(StudyProposal, proposal_id)
+        assert row is not None and row.status == "approved"
+        assert row.result_id == notes[0].id
+        assert list(session.scalars(select(FsrsState))) == []
+
+
+def test_concurrent_approve_vs_reject_is_atomic(client: TestClient) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = _profile_id(client)
+    course_id, _root_id = _course(client)
+    evidence_id = _evidence(client)
+    token, _binding_id = mint_binding_token(app, profile_id=profile_id, scopes=["study.propose"])
+    proposal = _mcp_call(
+        app,
+        token,
+        "study_propose_note",
+        _note_args(course_id, evidence_id, op="op-approve-reject"),
+    )
+    proposal_id = str(proposal["proposal_id"])
+    outcomes = _run_action_threads(
+        app,
+        profile_id=profile_id,
+        jobs=[(proposal_id, "approve"), (proposal_id, "reject")],
+    )
+    approved = next(payload for _pid, action, payload in outcomes if action == "approve")
+    rejected = next(payload for _pid, action, payload in outcomes if action == "reject")
+    if approved[0] == "ok":
+        assert approved[1] == "approved", outcomes
+        assert rejected[0] == "error" and rejected[1] == "proposal_conflict", outcomes
+        expected_status = "approved"
+    else:
+        assert rejected[0] == "ok" and rejected[1] == "rejected", outcomes
+        assert approved[0] == "error" and approved[1] == "proposal_rejected", outcomes
+        expected_status = "rejected"
+    with app.state.session_factory() as session:
+        row = session.get(StudyProposal, proposal_id)
+        assert row is not None and row.status == expected_status
+        notes = list(session.scalars(select(Note).where(Note.profile_id == profile_id)))
+        if expected_status == "approved":
+            assert row.result_kind == "note" and row.result_id == notes[0].id
+            assert len(notes) == 1
+        else:
+            assert len(notes) == 0
+            assert row.result_kind is None and row.result_id is None
+        assert list(session.scalars(select(FsrsState))) == []
+
+
+def test_concurrent_duplicate_card_proposals_create_one_card(client: TestClient) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = _profile_id(client)
+    course_id, root_id = _course(client)
+    node_id = _node(client, course_id, root_id)
+    evidence_id = _evidence(client)
+    token, _binding_id = mint_binding_token(app, profile_id=profile_id, scopes=["study.propose"])
+    first = _mcp_call(
+        app,
+        token,
+        "study_propose_card",
+        _card_args(course_id, evidence_id, node_id=node_id, op="op-dup-race-1"),
+    )
+    second = _mcp_call(
+        app,
+        token,
+        "study_propose_card",
+        _card_args(course_id, evidence_id, node_id=node_id, op="op-dup-race-2"),
+    )
+    first_id = str(first["proposal_id"])
+    second_id = str(second["proposal_id"])
+    assert first_id != second_id
+    outcomes = _run_action_threads(
+        app,
+        profile_id=profile_id,
+        jobs=[(first_id, "approve"), (second_id, "approve")],
+    )
+    ok = [payload for _pid, _action, payload in outcomes if payload[0] == "ok"]
+    errors = [payload for _pid, _action, payload in outcomes if payload[0] == "error"]
+    assert len(ok) == 1 and len(errors) == 1, outcomes
+    assert ok[0][1] == "approved" and ok[0][2] == "card"
+    assert errors[0][1] == "proposal_stale"
+    with app.state.session_factory() as session:
+        cards = list(
+            session.scalars(
+                select(Exercise).where(
+                    Exercise.profile_id == profile_id,
+                    Exercise.kind == "card_basic",
+                )
+            )
+        )
+        assert len(cards) == 1
+        rows = list(session.scalars(select(StudyProposal)))
+        by_status = {row.status: row for row in rows}
+        assert set(by_status) == {"approved", "stale"}
+        assert by_status["stale"].stale_reason == "duplicate_card"
+        assert by_status["stale"].result_id is None
+        assert by_status["approved"].result_id == cards[0].id
+        assert list(session.scalars(select(FsrsState))) == []
+
+
+def test_duplicate_card_scope_is_profile_course_node_kind(client: TestClient) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = _profile_id(client)
+    course_id, root_id = _course(client)
+    node_a = _node(client, course_id, root_id, "Node A")
+    node_b = _node(client, course_id, root_id, "Node B")
+    evidence_id = _evidence(client)
+    token, _binding_id = mint_binding_token(app, profile_id=profile_id, scopes=["study.propose"])
+    cases = (
+        ("op-scope-base", node_a, "card_basic"),
+        ("op-scope-node", node_b, "card_basic"),
+        ("op-scope-kind", node_a, "card_reverse"),
+    )
+    proposal_ids: list[str] = []
+    for op, node_id, kind in cases:
+        result = _mcp_call(
+            app,
+            token,
+            "study_propose_card",
+            _card_args(
+                course_id,
+                evidence_id,
+                node_id=node_id,
+                op=op,
+                kind=kind,
+                front_md="What is the derivative of x?",
+                back_md="1",
+            ),
+        )
+        assert "error" not in result, result
+        proposal_id = str(result["proposal_id"])
+        proposal_ids.append(proposal_id)
+        approved = client.post(f"/api/v1/proposals/{proposal_id}/approve")
+        assert approved.status_code == 200, approved.text
+        assert approved.json()["status"] == "approved"
+    duplicate = _mcp_call(
+        app,
+        token,
+        "study_propose_card",
+        _card_args(
+            course_id,
+            evidence_id,
+            node_id=node_a,
+            op="op-scope-dup",
+            kind="card_basic",
+            front_md="What is the derivative of x?",
+            back_md="1",
+        ),
+    )
+    duplicate_id = str(duplicate["proposal_id"])
+    duplicate_approve = client.post(f"/api/v1/proposals/{duplicate_id}/approve")
+    assert duplicate_approve.status_code == 409
+    duplicate_detail = client.get(f"/api/v1/proposals/{duplicate_id}").json()
+    assert duplicate_detail["status"] == "stale"
+    assert duplicate_detail["stale_reason"] == "duplicate_card"
+    with app.state.session_factory() as session:
+        cards = list(session.scalars(select(Exercise).where(Exercise.profile_id == profile_id)))
+        assert len(cards) == 3
+        assert {(card.node_id, card.kind) for card in cards} == {
+            (node_a, "card_basic"),
+            (node_b, "card_basic"),
+            (node_a, "card_reverse"),
+        }
+        assert list(session.scalars(select(FsrsState))) == []
+
+
+def test_tag_validation_boundaries_and_control_characters(client: TestClient) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = _profile_id(client)
+    course_id, _root_id = _course(client)
+    evidence_id = _evidence(client)
+    token, _binding_id = mint_binding_token(app, profile_id=profile_id, scopes=["study.propose"])
+    long_tag = "a" * 60
+    ok = _mcp_call(
+        app,
+        token,
+        "study_propose_note",
+        _note_args(course_id, evidence_id, op="op-tag-60", tags=[long_tag]),
+    )
+    assert "error" not in ok
+    with app.state.session_factory() as session:
+        row = session.get(StudyProposal, ok["proposal_id"])
+        assert row is not None
+        assert row.payload["tags"] == [long_tag]
+    assert _mcp_call(
+        app,
+        token,
+        "study_propose_note",
+        _note_args(course_id, evidence_id, op="op-tag-61", tags=["b" * 61]),
+    ) == {"error": "invalid_request"}
+    assert _mcp_call(
+        app,
+        token,
+        "study_propose_note",
+        _note_args(course_id, evidence_id, op="op-tag-21", tags=[f"t{i}" for i in range(21)]),
+    ) == {"error": "invalid_request"}
+    for index, bad_tag in enumerate(
+        ("ctrl\x00tag", "bidi\u202etag", "line\ntag", "surrogate\ud800tag")
+    ):
+        assert _mcp_call(
+            app,
+            token,
+            "study_propose_note",
+            _note_args(course_id, evidence_id, op=f"op-tag-bad-{index}", tags=[bad_tag]),
+        ) == {"error": "invalid_request"}
+    mixed = _mcp_call(
+        app,
+        token,
+        "study_propose_note",
+        _note_args(course_id, evidence_id, op="op-tag-raw", tags=["  MiXeD  "]),
+    )
+    assert "error" not in mixed
+    changed = _mcp_call(
+        app,
+        token,
+        "study_propose_note",
+        _note_args(course_id, evidence_id, op="op-tag-raw", tags=["mixed"]),
+    )
+    assert changed == {"error": "operation_conflict"}
+    with app.state.session_factory() as session:
+        row = session.get(StudyProposal, mixed["proposal_id"])
+        assert row is not None
+        assert row.payload["tags"] == ["mixed"]
+        assert len(list(session.scalars(select(StudyProposal)))) == 2
+
+
+def test_drawing_and_image_reference_notes_are_rejected_or_stale(client: TestClient) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = _profile_id(client)
+    course_id, _root_id = _course(client)
+    evidence_id = _evidence(client)
+    token, _binding_id = mint_binding_token(app, profile_id=profile_id, scopes=["study.propose"])
+    for index, body in enumerate(
+        (
+            "Drawing ![d](sa-drawing://abc123)",
+            "Image ![i](sa-image://img999)",
+        )
+    ):
+        result = _mcp_call(
+            app,
+            token,
+            "study_propose_note",
+            _note_args(course_id, evidence_id, op=f"op-embed-{index}", body_md=body),
+        )
+        assert result == {"error": "invalid_request"}
+    with app.state.session_factory() as session:
+        assert list(session.scalars(select(StudyProposal))) == []
+    proposed = _mcp_call(
+        app,
+        token,
+        "study_propose_note",
+        _note_args(course_id, evidence_id, op="op-tampered-drawing"),
+    )
+    proposal_id = str(proposed["proposal_id"])
+    with app.state.session_factory() as session:
+        row = session.get(StudyProposal, proposal_id)
+        assert row is not None
+        payload = dict(row.payload)
+        payload["body_md"] = "Tampered ![d](sa-drawing://abc123)"
+        row.payload = payload
+        session.commit()
+    approve = client.post(f"/api/v1/proposals/{proposal_id}/approve")
+    assert approve.status_code == 409
+    detail = client.get(f"/api/v1/proposals/{proposal_id}").json()
+    assert detail["status"] == "stale"
+    assert detail["stale_reason"] == "target_invalid"
+    with app.state.session_factory() as session:
+        assert list(session.scalars(select(Note))) == []
+
+
+def test_revoked_or_expired_propose_grant_blocks_pending_approval(client: TestClient) -> None:
+    app = cast(FastAPI, client.app)
+    profile_id = _profile_id(client)
+    course_id, _root_id = _course(client)
+    evidence_id = _evidence(client)
+    token, binding_id = mint_binding_token(
+        app, profile_id=profile_id, scopes=["study.propose"], client_id="grant-recheck"
+    )
+    proposal = _mcp_call(
+        app,
+        token,
+        "study_propose_note",
+        _note_args(course_id, evidence_id, op="op-grant-revoked"),
+    )
+    proposal_id = str(proposal["proposal_id"])
+    with app.state.session_factory() as session:
+        grant = session.scalar(
+            select(McpGrant).where(
+                McpGrant.binding_id == binding_id,
+                McpGrant.scope == "study.propose",
+            )
+        )
+        assert grant is not None
+        grant.revoked_at = datetime.now(UTC)
+        session.commit()
+    detail = client.get(f"/api/v1/proposals/{proposal_id}")
+    assert detail.status_code == 200
+    assert detail.json()["status"] == "expired"
+    assert detail.json()["stale_reason"] == "binding_revoked"
+    approve = client.post(f"/api/v1/proposals/{proposal_id}/approve")
+    assert approve.status_code == 409
+    assert approve.json()["detail"]["code"] == "proposal_expired"
+    with app.state.session_factory() as session:
+        assert list(session.scalars(select(Note))) == []
+
+    token2, binding2 = mint_binding_token(
+        app, profile_id=profile_id, scopes=["study.propose"], client_id="grant-expired"
+    )
+    proposal2 = _mcp_call(
+        app,
+        token2,
+        "study_propose_note",
+        _note_args(course_id, evidence_id, op="op-grant-expired"),
+    )
+    proposal2_id = str(proposal2["proposal_id"])
+    with app.state.session_factory() as session:
+        grant = session.scalar(
+            select(McpGrant).where(
+                McpGrant.binding_id == binding2,
+                McpGrant.scope == "study.propose",
+            )
+        )
+        assert grant is not None
+        grant.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        session.commit()
+    detail2 = client.get(f"/api/v1/proposals/{proposal2_id}").json()
+    assert detail2["status"] == "expired"
+    assert detail2["stale_reason"] == "binding_expired"
+    assert client.post(f"/api/v1/proposals/{proposal2_id}/approve").status_code == 409

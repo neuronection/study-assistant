@@ -170,7 +170,7 @@ def _as_utc(value: datetime) -> datetime:
 
 
 def sha256_hex(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+    return hashlib.sha256(value.encode("utf-8", errors="surrogatepass")).hexdigest()
 
 
 def marker_path(data_dir: Path) -> Path:

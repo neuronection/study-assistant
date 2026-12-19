@@ -1118,14 +1118,24 @@ recovery raises after the DB swap.
 External proposal output is untrusted input: approval is native and
 session-only under `/api/v1/proposals` (list with filters/cursor/limit, detail,
 approve, reject; machine bearer 403, anonymous 401, CSRF, hidden foreign 404,
-no-store). Approval atomically creates the native note or card with the
-existing evidence links, never creates `FsrsState`, is idempotent on repeat,
-and marks stale (`409 proposal_stale`) on missing/retention-changed evidence,
-invalid target or exact duplicate card; reject is idempotent and binding
-revoke/epoch bump/restore expire pending proposals. The `/proposals` UI page
+no-store, `503` while MCP restore recovery is not ready). List previews are
+bounded (4,000 chars with truncation flags) while detail/decision responses
+carry the complete note body or card front/back. Approval atomically claims the
+proposal and serializes duplicate-card checks per profile/course before
+creating the native note or card with the existing evidence links, never
+creates `FsrsState`, is idempotent on repeat, and marks stale (`409
+proposal_stale`) on missing/retention-changed evidence, invalid target,
+rejected/revoked propose grant or an exact normalized duplicate card in the
+same profile/course/node/kind; reject is idempotent and binding
+revoke/expiry/epoch bump/restore expire pending proposals. Terminal payloads
+and evidence links remain retained until evidence/profile deletion or backup
+replacement (no terminal purge; accepted residual). Proposal note tags are
+rejected over 60 chars/control characters and internal embedded drawing/image
+references are rejected at parsing. The `/proposals` UI page
 shows pending/all filters, `?proposal=<id>` deep links, safe inert previews,
 evidence chips/inspector, confirmation dialogs and result links;
-`/notifications` counts pending client proposals. The stdio adapter keeps the
+`/notifications` lazily expires proposals before counting pending client
+proposals. The stdio adapter keeps the
 plain-dict H0 proposal result/error shape (`{proposal_id, kind, status,
 expires_at, approval_path}` / `{proposal_id, kind, status, expires_at,
 result_kind?, result_id?}` / `{error: code}`); alignment with the closed family

@@ -17,18 +17,20 @@ import base64
 import binascii
 import hashlib
 import json
+import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, false, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...ai.parsing import blocks_to_md
 from ...core.vocab import (
     McpRevocationKind,
+    McpScope,
     OperationResultKind,
     StudyProposalKind,
     StudyProposalStaleReason,
@@ -40,6 +42,7 @@ from ...domain.models import (
     ExerciseStep,
     McpBinding,
     McpEpoch,
+    McpGrant,
     Note,
     StudyEvidence,
     StudyProposal,
@@ -48,8 +51,12 @@ from ...domain.models import (
 )
 from ...domain.payloads import StudyProposalPayload
 from ...pipelines.flashcards import validate_card
-from ..content.drawings import md_to_blocks, note_search_text
-from ..content.notes import normalize_tags
+from ..content.drawings import EMBEDDED_MD, md_to_blocks, note_search_text
+from ..content.notes import (
+    NoteBodyError,
+    normalize_tags,
+    validate_note_drawing_blocks,
+)
 from ..mcp.bindings import (
     McpConflict,
     McpError,
@@ -81,6 +88,11 @@ CURSOR_MAX_CHARS = 512
 DEFAULT_LIST_LIMIT = 50
 MAX_LIST_LIMIT = 100
 MAX_CLIENT_OPERATION_ID_CHARS = 120
+TAG_MAX_CHARS = 60
+_BIDI_CONTROLS = frozenset(
+    "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e"
+    "\u2066\u2067\u2068\u2069\u206a\u206b\u206c\u206d\u206e\u206f"
+)
 
 PROPOSE_NOTE_TOOL = "study_propose_note"
 PROPOSE_CARD_TOOL = "study_propose_card"
@@ -212,6 +224,15 @@ def _validate_evidence_ids(raw: Any) -> list[str]:
     return cleaned
 
 
+def _validate_tag(tag: Any) -> str:
+    if not isinstance(tag, str) or len(tag) > TAG_MAX_CHARS:
+        raise _invalid("tags invalid")
+    for char in tag:
+        if char in _BIDI_CONTROLS or unicodedata.category(char) in {"Cc", "Cs"}:
+            raise _invalid("tags invalid")
+    return tag
+
+
 def _validate_client_operation_id(args: Mapping[str, Any]) -> str:
     value = _require_text(args, "client_operation_id", max_chars=MAX_CLIENT_OPERATION_ID_CHARS)
     assert value is not None
@@ -242,6 +263,8 @@ def _parse_note_args(
         default="",
     )
     assert course_id is not None and title is not None and body_md is not None
+    if EMBEDDED_MD.search(body_md):
+        raise _invalid("drawing or image references are not allowed")
     node_raw = args.get("node_id")
     if node_raw is not None and (not isinstance(node_raw, str) or len(node_raw) > 64):
         raise _invalid("node_id invalid")
@@ -250,11 +273,7 @@ def _parse_note_args(
     if tags_raw is None:
         tags_list: list[str] = []
     elif isinstance(tags_raw, list) and len(tags_raw) <= MAX_TAGS:
-        tags_list = []
-        for tag in tags_raw:
-            if not isinstance(tag, str):
-                raise _invalid("tags invalid")
-            tags_list.append(tag)
+        tags_list = [_validate_tag(tag) for tag in tags_raw]
     else:
         raise _invalid("tags invalid")
     evidence_ids = _validate_evidence_ids(args.get("evidence_ids"))
@@ -408,6 +427,72 @@ def _find_by_operation(
     )
 
 
+def acquire_store_write_lock(session: Session) -> None:
+    """Start a SQLite write transaction before reads (no-op on PostgreSQL)."""
+    if session.get_bind().dialect.name == "sqlite":
+        session.execute(update(StudyProposal).where(false()).values(id=StudyProposal.id))
+
+
+def _conditional_decide(
+    session: Session,
+    row: StudyProposal,
+    *,
+    values: Mapping[str, Any],
+) -> bool:
+    result = session.execute(
+        update(StudyProposal)
+        .where(
+            StudyProposal.id == row.id,
+            StudyProposal.profile_id == row.profile_id,
+            StudyProposal.status == StudyProposalStatus.PENDING.value,
+        )
+        .values(**dict(values))
+    )
+    changed = int(getattr(result, "rowcount", 0) or 0) == 1
+    session.refresh(row)
+    return changed
+
+
+def _lock_owned_proposal(session: Session, *, profile_id: str, proposal_id: str) -> StudyProposal:
+    pid = _canonical_uuid(proposal_id)
+    if pid is None:
+        raise ProposalActionError("proposal_not_found", 404, "proposal not found")
+    acquire_store_write_lock(session)
+    statement = select(StudyProposal).where(
+        StudyProposal.id == pid,
+        StudyProposal.profile_id == profile_id,
+    )
+    if session.get_bind().dialect.name == "postgresql":
+        statement = statement.with_for_update()
+    row = session.scalar(statement.execution_options(populate_existing=True))
+    if row is None:
+        raise ProposalActionError("proposal_not_found", 404, "proposal not found")
+    return row
+
+
+def _claim_pending_proposal(session: Session, row: StudyProposal, *, now: datetime) -> bool:
+    result = session.execute(
+        update(StudyProposal)
+        .where(
+            StudyProposal.id == row.id,
+            StudyProposal.profile_id == row.profile_id,
+            StudyProposal.status == StudyProposalStatus.PENDING.value,
+        )
+        .values(updated_at=now)
+    )
+    claimed = int(getattr(result, "rowcount", 0) or 0) == 1
+    session.refresh(row)
+    return claimed
+
+
+def _lock_course_for_approval(session: Session, course_id: str) -> None:
+    if session.get_bind().dialect.name != "postgresql":
+        return
+    session.execute(
+        select(Course.id).where(Course.id == course_id).with_for_update()
+    ).scalar_one_or_none()
+
+
 def _create_proposal(
     session: Session,
     *,
@@ -503,6 +588,22 @@ def _binding_invalid_reason(
         or is_epoch_revoked(session, binding.epoch)
     ):
         return StudyProposalStaleReason.BINDING_EPOCH_CHANGED
+    if McpScope.PROPOSE.value not in (binding.scopes or []):
+        return StudyProposalStaleReason.BINDING_REVOKED
+    grant = session.scalar(
+        select(McpGrant)
+        .where(
+            McpGrant.binding_id == binding.id,
+            McpGrant.scope == McpScope.PROPOSE.value,
+        )
+        .limit(1)
+    )
+    if grant is None or grant.revoked_at is not None or grant.profile_id != row.profile_id:
+        return StudyProposalStaleReason.BINDING_REVOKED
+    if grant.expires_at is not None and _as_utc(grant.expires_at) <= now:
+        return StudyProposalStaleReason.BINDING_EXPIRED
+    if is_revoked(session, McpRevocationKind.TOKEN.value, binding.token_hash):
+        return StudyProposalStaleReason.BINDING_REVOKED
     return None
 
 
@@ -516,12 +617,16 @@ def _expire_pending_row(session: Session, row: StudyProposal, *, now: datetime) 
         reason = _binding_invalid_reason(session, row, now=now)
     if reason is None:
         return False
-    row.status = StudyProposalStatus.EXPIRED.value
-    row.stale_reason = reason.value
-    row.decided_at = now
-    row.updated_at = now
-    session.flush()
-    return True
+    return _conditional_decide(
+        session,
+        row,
+        values={
+            "status": StudyProposalStatus.EXPIRED.value,
+            "stale_reason": reason.value,
+            "decided_at": now,
+            "updated_at": now,
+        },
+    )
 
 
 def expire_proposals_for_profile(
@@ -907,14 +1012,19 @@ def _card_duplicate_exists(
 
 def _mark_stale(
     session: Session, row: StudyProposal, reason: StudyProposalStaleReason, *, now: datetime
-) -> None:
-    row.status = StudyProposalStatus.STALE.value
-    row.stale_reason = reason.value
-    row.result_kind = None
-    row.result_id = None
-    row.decided_at = now
-    row.updated_at = now
-    session.flush()
+) -> bool:
+    return _conditional_decide(
+        session,
+        row,
+        values={
+            "status": StudyProposalStatus.STALE.value,
+            "stale_reason": reason.value,
+            "result_kind": None,
+            "result_id": None,
+            "decided_at": now,
+            "updated_at": now,
+        },
+    )
 
 
 def _create_note_for_proposal(
@@ -924,8 +1034,7 @@ def _create_note_for_proposal(
     course: Course,
     node: TreeNode,
     evidence: list[StudyEvidence],
-    now: datetime,
-) -> tuple[str, str]:
+) -> str:
     payload = row.payload or {}
     title = str(payload.get("title", "")).strip()[:NOTE_TITLE_MAX_CHARS]
     body_md = str(payload.get("body_md", ""))
@@ -941,6 +1050,9 @@ def _create_note_for_proposal(
         body=md_to_blocks(body_md),
         tags=tags,
     )
+    if any(block.get("type") == "image_ref" for block in note.body or []):
+        raise NoteBodyError("image reference is not allowed")
+    validate_note_drawing_blocks(session, note)
     note.search_text = note_search_text(note)
     session.add(note)
     session.flush()
@@ -950,13 +1062,7 @@ def _create_note_for_proposal(
         note_id=note.id,
         evidence_ids=[item.id for item in evidence],
     )
-    row.status = StudyProposalStatus.APPROVED.value
-    row.result_kind = OperationResultKind.NOTE.value
-    row.result_id = note.id
-    row.stale_reason = None
-    row.decided_at = now
-    row.updated_at = now
-    return OperationResultKind.NOTE.value, note.id
+    return str(note.id)
 
 
 def _create_card_for_proposal(
@@ -966,8 +1072,7 @@ def _create_card_for_proposal(
     course: Course,
     node: TreeNode,
     evidence: list[StudyEvidence],
-    now: datetime,
-) -> tuple[str, str]:
+) -> str:
     payload = row.payload or {}
     card_kind = str(payload.get("card_kind", ""))
     front_md = str(payload.get("front_md", ""))
@@ -989,48 +1094,85 @@ def _create_card_for_proposal(
         card_id=card.id,
         evidence_ids=[item.id for item in evidence],
     )
-    row.status = StudyProposalStatus.APPROVED.value
-    row.result_kind = OperationResultKind.CARD.value
-    row.result_id = card.id
-    row.stale_reason = None
-    row.decided_at = now
-    row.updated_at = now
-    return OperationResultKind.CARD.value, card.id
+    return str(card.id)
+
+
+class _ClaimLost(Exception):
+    pass
+
+
+def _approve_resolution(
+    session: Session, row: StudyProposal, *, persist: bool = False
+) -> StudyProposal:
+    session.refresh(row)
+    if row.status == StudyProposalStatus.APPROVED.value:
+        return row
+    if row.status == StudyProposalStatus.REJECTED.value:
+        raise ProposalActionError(
+            "proposal_rejected", 409, "proposal was rejected", persist=persist
+        )
+    if row.status == StudyProposalStatus.EXPIRED.value:
+        raise ProposalActionError("proposal_expired", 409, "proposal expired", persist=persist)
+    if row.status == StudyProposalStatus.STALE.value:
+        raise ProposalActionError("proposal_stale", 409, "proposal is stale", persist=persist)
+    raise ProposalActionError("proposal_conflict", 409, "proposal state changed", persist=persist)
+
+
+def _reject_resolution(
+    session: Session, row: StudyProposal, *, persist: bool = False
+) -> StudyProposal:
+    session.refresh(row)
+    if row.status == StudyProposalStatus.REJECTED.value:
+        return row
+    if row.status == StudyProposalStatus.APPROVED.value:
+        raise ProposalActionError(
+            "proposal_conflict", 409, "proposal is already approved", persist=persist
+        )
+    if row.status == StudyProposalStatus.EXPIRED.value:
+        raise ProposalActionError("proposal_expired", 409, "proposal expired", persist=persist)
+    if row.status == StudyProposalStatus.STALE.value:
+        raise ProposalActionError("proposal_stale", 409, "proposal is stale", persist=persist)
+    raise ProposalActionError("proposal_conflict", 409, "proposal state changed", persist=persist)
 
 
 def approve_proposal(
     session: Session, *, profile_id: str, proposal_id: str, now: datetime | None = None
 ) -> StudyProposal:
     current = _now(now)
-    row = _fetch_owned_proposal(
-        session, profile_id=profile_id, proposal_id=proposal_id, now=current
-    )
-    changed = _expire_pending_row(session, row, now=current)
+    row = _lock_owned_proposal(session, profile_id=profile_id, proposal_id=proposal_id)
+    expired_changed = _expire_pending_row(session, row, now=current)
     if row.status == StudyProposalStatus.APPROVED.value:
         return row
     if row.status == StudyProposalStatus.REJECTED.value:
         raise ProposalActionError(
-            "proposal_rejected", 409, "proposal was rejected", persist=changed
+            "proposal_rejected", 409, "proposal was rejected", persist=expired_changed
         )
     if row.status == StudyProposalStatus.EXPIRED.value:
-        raise ProposalActionError("proposal_expired", 409, "proposal expired", persist=changed)
+        raise ProposalActionError(
+            "proposal_expired", 409, "proposal expired", persist=expired_changed
+        )
     if row.status == StudyProposalStatus.STALE.value:
-        raise ProposalActionError("proposal_stale", 409, "proposal is stale", persist=changed)
+        raise ProposalActionError(
+            "proposal_stale", 409, "proposal is stale", persist=expired_changed
+        )
     target = _target_for_approval(session, row)
     if target is None:
-        _mark_stale(session, row, StudyProposalStaleReason.TARGET_INVALID, now=current)
+        if not _mark_stale(session, row, StudyProposalStaleReason.TARGET_INVALID, now=current):
+            return _approve_resolution(session, row)
         raise ProposalActionError("proposal_stale", 409, "proposal is stale", persist=True)
     course, node = target
     evidence, stale_reason = _evidence_links_for_approval(session, row, now=current)
     if stale_reason is not None or evidence is None:
-        _mark_stale(
+        if not _mark_stale(
             session,
             row,
             stale_reason or StudyProposalStaleReason.EVIDENCE_MISSING,
             now=current,
-        )
+        ):
+            return _approve_resolution(session, row)
         raise ProposalActionError("proposal_stale", 409, "proposal is stale", persist=True)
     if row.kind == StudyProposalKind.CARD.value:
+        _lock_course_for_approval(session, str(course.id))
         payload = row.payload or {}
         card_kind = str(payload.get("card_kind", ""))
         front_md = str(payload.get("front_md", ""))
@@ -1044,42 +1186,67 @@ def approve_proposal(
             front_md=front_md,
             back_md=back_md,
         ):
-            _mark_stale(session, row, StudyProposalStaleReason.DUPLICATE_CARD, now=current)
+            if not _mark_stale(session, row, StudyProposalStaleReason.DUPLICATE_CARD, now=current):
+                return _approve_resolution(session, row)
             raise ProposalActionError("proposal_stale", 409, "proposal is stale", persist=True)
+    if not _claim_pending_proposal(session, row, now=current):
+        return _approve_resolution(session, row)
     try:
         with session.begin_nested():
             if row.kind == StudyProposalKind.NOTE.value:
-                _create_note_for_proposal(
+                result_kind = OperationResultKind.NOTE.value
+                result_id = _create_note_for_proposal(
                     session,
                     row,
                     course=course,
                     node=node,
                     evidence=evidence,
-                    now=current,
                 )
             elif row.kind == StudyProposalKind.CARD.value:
-                _create_card_for_proposal(
+                result_kind = OperationResultKind.CARD.value
+                result_id = _create_card_for_proposal(
                     session,
                     row,
                     course=course,
                     node=node,
                     evidence=evidence,
-                    now=current,
                 )
             else:
-                _mark_stale(session, row, StudyProposalStaleReason.TARGET_INVALID, now=current)
-                raise ProposalActionError("proposal_stale", 409, "proposal is stale", persist=True)
-            session.flush()
-    except EvidenceNotFound as error:
-        _mark_stale(session, row, StudyProposalStaleReason.EVIDENCE_MISSING, now=current)
+                raise _ClaimLost
+            claimed = _conditional_decide(
+                session,
+                row,
+                values={
+                    "status": StudyProposalStatus.APPROVED.value,
+                    "result_kind": result_kind,
+                    "result_id": result_id,
+                    "stale_reason": None,
+                    "decided_at": current,
+                    "updated_at": current,
+                },
+            )
+            if not claimed:
+                raise _ClaimLost
+    except _ClaimLost:
+        return _approve_resolution(session, row)
+    except NoteBodyError:
+        if not _mark_stale(session, row, StudyProposalStaleReason.TARGET_INVALID, now=current):
+            return _approve_resolution(session, row)
         raise ProposalActionError(
             "proposal_stale", 409, "proposal is stale", persist=True
-        ) from error
-    except EvidenceError as error:
-        _mark_stale(session, row, StudyProposalStaleReason.EVIDENCE_MISSING, now=current)
+        ) from None
+    except EvidenceNotFound:
+        if not _mark_stale(session, row, StudyProposalStaleReason.EVIDENCE_MISSING, now=current):
+            return _approve_resolution(session, row)
         raise ProposalActionError(
             "proposal_stale", 409, "proposal is stale", persist=True
-        ) from error
+        ) from None
+    except EvidenceError:
+        if not _mark_stale(session, row, StudyProposalStaleReason.EVIDENCE_MISSING, now=current):
+            return _approve_resolution(session, row)
+        raise ProposalActionError(
+            "proposal_stale", 409, "proposal is stale", persist=True
+        ) from None
     return row
 
 
@@ -1087,37 +1254,49 @@ def reject_proposal(
     session: Session, *, profile_id: str, proposal_id: str, now: datetime | None = None
 ) -> StudyProposal:
     current = _now(now)
-    row = _fetch_owned_proposal(
-        session, profile_id=profile_id, proposal_id=proposal_id, now=current
-    )
-    changed = _expire_pending_row(session, row, now=current)
+    row = _lock_owned_proposal(session, profile_id=profile_id, proposal_id=proposal_id)
+    expired_changed = _expire_pending_row(session, row, now=current)
     if row.status == StudyProposalStatus.REJECTED.value:
         return row
     if row.status == StudyProposalStatus.APPROVED.value:
         raise ProposalActionError(
-            "proposal_conflict", 409, "proposal is already approved", persist=changed
+            "proposal_conflict", 409, "proposal is already approved", persist=expired_changed
         )
     if row.status == StudyProposalStatus.EXPIRED.value:
-        raise ProposalActionError("proposal_expired", 409, "proposal expired", persist=changed)
+        raise ProposalActionError(
+            "proposal_expired", 409, "proposal expired", persist=expired_changed
+        )
     if row.status == StudyProposalStatus.STALE.value:
-        raise ProposalActionError("proposal_stale", 409, "proposal is stale", persist=changed)
-    row.status = StudyProposalStatus.REJECTED.value
-    row.decided_at = current
-    row.updated_at = current
-    session.flush()
+        raise ProposalActionError(
+            "proposal_stale", 409, "proposal is stale", persist=expired_changed
+        )
+    claimed = _conditional_decide(
+        session,
+        row,
+        values={
+            "status": StudyProposalStatus.REJECTED.value,
+            "decided_at": current,
+            "updated_at": current,
+        },
+    )
+    if not claimed:
+        return _reject_resolution(session, row)
     return row
 
 
-def proposal_preview(row: StudyProposal) -> dict[str, Any]:
+def proposal_preview(
+    row: StudyProposal, *, max_chars: int | None = PREVIEW_MAX_CHARS
+) -> dict[str, Any]:
     payload = row.payload or {}
     if row.kind == StudyProposalKind.NOTE.value:
         body_md = str(payload.get("body_md", ""))
-        truncated = len(body_md) > PREVIEW_MAX_CHARS
+        body = body_md if max_chars is None else body_md[:max_chars]
+        truncated = max_chars is not None and len(body_md) > max_chars
         tags = payload.get("tags") or []
         return {
             "kind": StudyProposalKind.NOTE.value,
             "title": str(payload.get("title", "")),
-            "body_md": body_md[:PREVIEW_MAX_CHARS],
+            "body_md": body,
             "body_truncated": truncated,
             "tags": list(tags) if isinstance(tags, list) else [],
             "card_kind": None,
@@ -1128,6 +1307,8 @@ def proposal_preview(row: StudyProposal) -> dict[str, Any]:
         }
     front_md = str(payload.get("front_md", ""))
     back_md = str(payload.get("back_md", ""))
+    front = front_md if max_chars is None else front_md[:max_chars]
+    back = back_md if max_chars is None else back_md[:max_chars]
     return {
         "kind": StudyProposalKind.CARD.value,
         "title": None,
@@ -1135,10 +1316,10 @@ def proposal_preview(row: StudyProposal) -> dict[str, Any]:
         "body_truncated": False,
         "tags": [],
         "card_kind": str(payload.get("card_kind", "")),
-        "front_md": front_md[:PREVIEW_MAX_CHARS],
-        "back_md": back_md[:PREVIEW_MAX_CHARS],
-        "front_truncated": len(front_md) > PREVIEW_MAX_CHARS,
-        "back_truncated": len(back_md) > PREVIEW_MAX_CHARS,
+        "front_md": front,
+        "back_md": back,
+        "front_truncated": max_chars is not None and len(front_md) > max_chars,
+        "back_truncated": max_chars is not None and len(back_md) > max_chars,
     }
 
 
@@ -1194,7 +1375,9 @@ __all__ = [
     "PROPOSE_CARD_TOOL",
     "PROPOSE_NOTE_TOOL",
     "PROPOSE_TOOL_NAMES",
+    "TAG_MAX_CHARS",
     "ProposalActionError",
+    "acquire_store_write_lock",
     "approval_path",
     "approve_proposal",
     "canonical_operation_bytes",
