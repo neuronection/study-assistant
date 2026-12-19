@@ -610,7 +610,8 @@ contract daily cap, and carry structured ids/counts/scores/reasons only.
 Tools → Indexing controls: `/settings?tab=tools&section=indexing` (run alerts
 add `&detail=<run_id>`, which now opens the observation run drawer);
 the embeddings-assignment/budget kinds point at
-`/settings?tab=ai&section=tasks`. There is no separate Audit → Retrieval
+`/settings?tab=ai-admin&section=tasks` (instance AI configuration; embeddings
+and budgets are system-only). There is no separate Audit → Retrieval
 route in study; the read-only observation sits on the same Tools → Indexing
 page.
 

@@ -1,11 +1,13 @@
 # AI layer
 
 Nothing is hardcoded to a vendor. Providers, models, and per-task assignment are
-user-configured in **Settings**; Gemini is just one example. **Everything can run
+configured in **Settings**; Gemini is just one example. **Everything can run
 fully local** — llama.cpp, LM Studio, Ollama and whisper-class servers are
-presets, the wizard auto-detects running local engines, and API keys are optional
-for local engines (no in-process ML models, ever). See
-`../user/local-ai.md`.
+presets, the instance admin wizard/settings auto-detects running local engines,
+and API keys are optional for local engines (no in-process ML models, ever).
+Personal account settings are preset-only (no custom/local endpoints in v1);
+local engines, custom endpoints and shared embeddings are managed in Instance
+AI Configuration. See `../user/local-ai.md`.
 
 ## Concepts
 
@@ -1183,11 +1185,15 @@ unchanged/default-off.
 ## Setup workflow and advanced overrides
 
 `ProviderSetupModal` is ordered connect → choose defaults → task
-assignments. The connect step binds nothing; the review step selects curated
-models and fills capability defaults (text, vision, stt, embeddings,
-decision default only — no per-kind binding). When no model/default is
+assignments, scoped to either the personal `/me/ai` user scope or the admin
+system scope. The connect step binds nothing; the review step selects curated
+models and fills capability defaults (text, vision, stt, decision default
+only — no per-kind binding; the system scope also fills embeddings, while the
+personal scope never offers embeddings). When no model/default is
 available the finish panel asks for a chat model and links to **Models**;
-`Continue to task assignments` closes the modal and opens
-`?tab=ai&section=tasks`. The Tasks surface keeps **Default models** visible
-and places decision kinds plus specialist task overrides under a collapsed
-**Advanced** disclosure.
+`Continue to task assignments` closes the modal and opens the scope's Tasks
+section (`?tab=ai&section=tasks` personal, `?tab=ai-admin&section=tasks`
+instance). The Tasks surface keeps **Default models** visible and places
+decision kinds plus specialist task overrides under a collapsed **Advanced**
+disclosure; the personal Tasks view hides the embeddings task/slot as well as
+personal budgets and cost views.

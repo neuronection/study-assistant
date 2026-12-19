@@ -1,11 +1,14 @@
 # Settings reference
 
-Settings has six user-facing top-level tabs — **General**, **AI**, **Tools**,
-**Data**, **Users** and **Developer** — plus the admin-only **Instance
-personas** tab. Every tab is URL-addressable, so you can bookmark or share a
-deep link (for example `/settings?tab=tools&section=web-search`). This page
-explains what each tab does. For the study features themselves, see the [user
-guide overview](README.md).
+Settings has top-level tabs — **General**, **Account**, **AI**, **Tools**,
+**Data**, **Developer** and, for admins only, **Instance AI**, **Users** and
+**Instance personas**. Every tab is URL-addressable, so you can bookmark or
+share a deep link (for example `/settings?tab=tools&section=web-search`). The
+personal **AI** tab (`/settings?tab=ai`) is available to every signed-in
+account; admin tabs hidden from non-admins cannot be opened by direct URL
+(`/settings?tab=ai-admin`, `/settings?tab=users`,
+`/settings?tab=personas-admin`). This page explains what each tab does. For the
+study features themselves, see the [user guide overview](README.md).
 
 ## General
 
@@ -19,58 +22,84 @@ guide overview](README.md).
   **Jump back in** strip, and the resume meta on course cards. These are
   per-machine display preferences and apply immediately.
 
-## AI
+## AI (personal account settings)
 
-The AI tab has three sections: **Providers**, **Models** and **Tasks**.
+The **AI** tab applies to your account across all of your study profiles and
+has three sections: **Providers**, **Models** and **Tasks**. Tasks without a
+personal override use the instance configuration. Admins also have the separate
+**Instance AI** tab (`/settings?tab=ai-admin`) for instance-wide defaults;
+shared embeddings are always managed there.
 
 ### Providers
 
-Where you connect AI providers. **Add provider** opens a guided setup:
+Where you connect AI providers for your account. **Add provider** opens a
+guided setup:
 
-- Pick a preset tile (OpenAI, Google Gemini, OpenRouter, Anthropic, Groq,
-  Mistral, DeepSeek, Ollama) or **Custom** for any OpenAI-compatible endpoint.
+- Pick a provider preset tile (OpenAI, Google Gemini, OpenRouter, Anthropic,
+  Groq, Mistral, DeepSeek); custom and local endpoints are not offered in the
+  personal tab in this release and belong to **Instance AI**.
 - Paste the API key — it goes straight into your **operating system's
-  keyring**, never the database or a file. **Set up automatically** validates
-  the key against the provider's real catalog, then asks you to choose
-  **defaults** (the curated models and the chat/vision/speech-to-text/
-  embeddings/decision slots they fill) without overwriting anything you
-  already set. Finish with **Continue to task assignments**, which opens the
-  Tasks section for the same scope. If no default could be set, the step asks
-  for a chat model and can be finished later. A rejected or wrong-vendor key
-  stores nothing and tells you why.
+  keyring** under an account-scoped entry, never the database or a file. **Set
+  up automatically** validates the key against the provider's real catalog,
+  then asks you to choose **defaults** (the curated model capabilities they
+  fill) without overwriting anything you already set. Finish with **Continue
+  to task assignments**, which opens the Tasks section for your account. If no
+  default could be set, the step asks for a chat model and can be finished
+  later. A rejected or wrong-vendor key stores nothing, and error messages are
+  sanitized so URLs and key material are not echoed.
 - Providers added from a preset keep a **Set up automatically** button so you
   can re-run setup later with the stored key.
-- Existing providers can be renamed or re-keyed from their edit button.
+- Existing personal providers can be renamed, enabled/disabled or re-keyed
+  from their edit button; the endpoint stays fixed by the preset.
 
 Keys are shown masked (for example `••••1234`). See
-[Local AI](local-ai.md) for a fully offline setup and
-[Privacy and security](privacy-and-security.md) for where keys live.
+[Local AI](local-ai.md) for a fully offline setup (managed in **Instance AI**)
+and [Privacy and security](privacy-and-security.md) for where keys live.
 
 ### Models
 
-Lists the models you have enabled per provider. **Add model** opens the
-provider's live catalog inline: searchable, with capability filters (text,
-vision, tools, embeddings, audio) and **Add all N**. Each catalog row shows
-*guessed* capabilities that you can correct before adding. Use a model's edit
-button to rename it, fix its capabilities or set reasoning effort; the trash
-button removes it.
+Lists your account's models per provider. **Add model** opens the provider's
+live catalog inline: searchable, with capability filters and **Add all N**.
+Each catalog row shows *guessed* capabilities that you can correct before
+adding. Use a model's edit button to rename it, fix its capabilities or set
+reasoning effort; the trash button removes it. Only your own models are
+listed; **embeddings** are shared and managed in **Instance AI** (the personal
+Models section does not offer the embeddings capability).
 
 ### Tasks
 
-Set one **default model per capability** (text, vision, embeddings,
+Set one **personal default model per capability** (text, vision,
 speech-to-text, text-to-speech) at the top; every task without a custom model
-inherits its capability default. Per-task overrides — specialist tasks and the
-decision kinds — live under **Advanced — per-task overrides**, collapsed by
-default; open it only when a task must use a different model than its
-default. Notes:
+inherits its capability default, and empty rows fall back to Instance AI
+Configuration. Per-task overrides — specialist tasks and the decision kinds —
+live under **Advanced — per-task overrides**, collapsed by default; open it
+only when a task must use a different model than its default. Notes:
 
 - **OCR** and **notes OCR** require a vision-capable model — the dropdown only
   offers those.
 - **Transcribe** requires a speech-to-text model.
-- **Embeddings** enables semantic search; without it, search falls back to
-  keyword-only and still works.
-- A cost summary and per-task assignment info help you see what is inherited
-  and what is overridden.
+- **Embeddings** is system-only: the personal Tasks section hides the
+  embeddings task and slot and shows **Shared embeddings are managed in
+  Instance AI Configuration**; without an instance embeddings model, search
+  falls back to keyword-only and still works.
+- Inherited rows say whether the shown model comes from **Instance AI
+  Configuration** or your personal settings.
+- Personal overrides affect model selection only; spending budgets, cost views
+  and interaction totals remain instance-wide (see
+  [Usage and cost](usage-and-cost.md)).
+
+## Instance AI (admin)
+
+Admin-only tab (`/settings?tab=ai-admin`): configure instance-wide AI
+providers, models, task assignments/defaults and budgets for every account
+that has not overridden them personally. Its three sections are **Providers**
+(including **Custom** OpenAI-compatible endpoints and **Local engines**
+detection for Ollama, llama.cpp and LM Studio), **Models** (including
+embeddings models) and **Tasks** (capability defaults, task overrides,
+decision slots, embedding defaults and budgets). API keys are stored in the
+system keyring; system admin changes ask for a fresh password step-up. Shared
+embeddings are always managed here, even when a user has a personal
+configuration. The tab also links back to your personal **AI** settings.
 
 ## Tools
 

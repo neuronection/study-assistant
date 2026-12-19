@@ -297,13 +297,19 @@ are set. At the course root the Title/Description edit the course itself.
   - *General* — edit the course **title** and **description**; Save syncs the
     root node so breadcrumbs and lists follow.
   - *Tasks* — per-course **AI model overrides**. The *Default models* card sets
-    the course-wide default per capability (text / image / embeddings): every
-    task in this course without its own model uses it. The list below assigns
-    specific models (and fallbacks) to single tasks for this course only, each
-    select showing what it inherits when left empty.
-  Resolution order per slot: global capability default → global per-task
-  assignment → course capability default → course task assignment. Chapter
-  nodes don't show this tab — overrides are a property of the whole course.
+    the course-wide default per capability (text / vision / speech-to-text /
+    text-to-speech; embeddings are shared and remain with Instance AI
+    Configuration): every task in this course without its own model uses it.
+    The list below assigns specific models (and fallbacks) to single tasks for
+    this course only, each select showing what it inherits when left empty.
+  Resolution order per slot: system capability default → system task
+  assignment → your account's capability default → your account's task
+  assignment → course capability default → course task assignment.
+  Inherited labels say whether the shown model comes from your personal AI
+  settings or Instance AI Configuration. A non-owner admin sees a neutral
+  **Owner's personal model (hidden)** label when the course inherits another
+  owner's personal model; the name stays hidden. Chapter nodes don't show this
+  tab — overrides are a property of the whole course.
 
 ## Concepts (knowledge graph)
 

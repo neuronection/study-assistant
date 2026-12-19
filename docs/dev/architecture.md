@@ -50,7 +50,7 @@ without touching app code.
 | `main.py` | App factory: runs Alembic migrations on startup, seeds default profile + task registry, wires gateway/OCR/embedder/describer/jobs |
 | `shell.py` | Entrypoint `python -m studyassistant [app\|web]`: `app` sanitizes snap-polluted env (VS Code terminals), starts uvicorn thread + pywebview window with localStorage enabled; `web` runs uvicorn in the foreground (`SA_PORT`, default 8200) and opens the default browser. Launch scripts: `scripts/{webapp,dev,app}.sh` / `pnpm {webapp,dev,app}` |
 | `ai/mcp_resources.py` | **MCP stdio adapter + shared resource-tool registry (plan 258 T3.1; plan 243 H1A proposals)**: `python -m studyassistant mcp` runs a binding-bound **stdio** server over `services/mcp/{bindings,service,tool_registry}.py`, requiring `SA_MCP_BINDING_TOKEN` (verified on every call; no `profile_id`/user args, no oldest-profile fallback, no per-call SQLite) and exposing the explicit fifteen-tool allowlist: the twelve read tools (`list_courses`, `get_node_overview/materials/concepts/exercises/quizzes/notes/flashcards`, `get_course_mistakes/plan/due`, `get_node_context`) requiring `study.read`, plus `study_propose_note`, `study_propose_card` and `study_get_proposal` requiring `study.propose` (Class-B `hitl_card` proposals; no direct write/approve tool; `study_stage_selection` remains deferred to H1B). Pair via session management `POST /api/v1/me/mcp-clients/pair` + exact loopback bootstrap `POST /api/v1/me/mcp-clients/exchange`, manage list/rotate/revoke/audit under `/api/v1/me/mcp-clients`, and read the canonical exact-session descriptor at `GET /api/v1/mcp-server/descriptor` (`GET /api/v1/ai/mcp` is its deprecated alias). Pair/exchange accepts `study.read` + `study.propose` (including propose-only) and still rejects `study.stage`; native session-only `/api/v1/proposals` list/detail/approve/reject creates the note or card only after learner approval (no `FsrsState`), expires pending proposals on binding revoke/epoch/restore and keeps the plain-dict MCP proposal result/error shapes pending family-contract alignment. `get_node_context` runs the shared `ContextResolver` (FTS-only, no embeddings) filtered to the verified binding's allowed node subtree when node-limited (`scope='course'` rejected); every call writes redacted audit rows and is subject to epoch/restore fail-closed recovery. Remote MCP/OAuth stays off (`SA_MCP_REMOTE_ENABLED=false`); logs forced to stderr (stdio purity); the mcp launch path never imports `app.main`. Lives under `ai/` per (fastmcp/mcp imports are AI-layer — alignment gate R2) |
-| `api/` | Routers (health, materials, blobs, search, folders, courses, **plan/genesis/nodes — domain routers**, chat, quiz, exercises, ai-settings, ai context preview, extensions), `/ws` endpoint, Pydantic DTOs |
+| `api/` | Routers (health, materials, blobs, search, folders, courses, **plan/genesis/nodes — domain routers**, chat, quiz, exercises, ai-settings, my_ai_settings personal `/me/ai` settings, ai context preview, extensions), `/ws` endpoint, Pydantic DTOs |
 | `core/` | `Settings` (pydantic-settings, `SA_*` env), structlog logging, keyring secrets, in-process EventBus with threadsafe publish, `jsonpatch.py` (RFC-6902 apply-patch for widget state) |
 | `domain/` | SQLAlchemy 2 models in a package (54-C): `models/core.py` (profiles/courses/tree), `models/content.py`, `models/study.py`, `models/chat.py`, `models/ops.py` (jobs/analytics/trash/skills) — `models/__init__` re-exports everything; single source of truth for Alembic autogen |
 | `services/` | Business logic over the models, grouped by domain (54-D): `content/`, `study/`, `knowledge/`, `platform/`, `search/` (see ai.md / features.md for behavior) |
@@ -131,8 +131,24 @@ without touching app code.
   desktop/tests — web mode runs PostgreSQL; `blobs/`, `cache/`,
   `thumbnails/`, `backups/`, `backup-settings.json`, `last-recovery.json`). Config
   via `SA_*` env vars; API keys only in the OS keyring
-  (`StudyAssistant/provider:{id}`), each value sealed under
-  `SA_DATA_KEY` with the family cipher (`nx_auth.atrest`).
+  (`StudyAssistant` service; system providers use `provider:<id>`, personal
+  account providers use `user:<user-id>:provider:<id>`), each value sealed under
+  `SA_DATA_KEY` with the family cipher (`nx_auth.atrest`). Provider rows carry
+  `scope` (`system`/`user`) and a deterministic `keyring_ref` that
+  `app/ai/scope.py` validates before every secret read/write; keyring deletion
+  is best-effort after commit.
+- **AI configuration scopes**: Study has two AI config scopes. Personal
+  `/api/v1/me/ai/*` settings are owner-implicit account settings keyed by
+  `users.id` (shared across the account's profiles; preset-only, no custom/
+  local endpoint, no embeddings, no personal budget). System `/api/v1/ai/*`
+  administration is admin-only with `AI_CONFIG` step-up and owns shared
+  embeddings plus instance defaults. Model resolution order is system
+  capability default → system task → user capability default → user task →
+  course capability default → course task; embeddings stay system-only.
+  Course requests resolve the owner through `courses.profile_id →
+  profiles.user_id`, validate supplied course ids against the bound profile
+  (hidden 404) and reject explicit owner/course mismatches. See
+  [ai.md](ai.md), [api.md](api.md) and [security.md](security.md).
 
 ## Security posture
 

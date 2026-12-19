@@ -569,6 +569,30 @@
         "web",
         "desktop"
       ]
+    },
+    {
+      "id": "personal-ai-overrides",
+      "verb": "Override AI providers and models for your account",
+      "summary": "Each signed-in account can connect preset providers and set personal model/task overrides shared across its profiles, while admins manage instance-wide providers, shared embeddings and budgets separately.",
+      "category": "ai",
+      "status": "shipped",
+      "order": 46,
+      "proofs": [
+        "Personal AI settings are keyed by account and shared across its study profiles",
+        "Admins manage instance-wide providers, custom/local endpoints, shared embeddings and task budgets",
+        "System defaults and task assignments fall back through personal and per-course overrides",
+        "API keys stay in the OS keyring under owner-scoped references; backups never restore secrets"
+      ],
+      "links": [
+        {
+          "kind": "guide",
+          "href": "docs/study/user/settings"
+        }
+      ],
+      "platforms": [
+        "web",
+        "desktop"
+      ]
     }
   ],
   "useCases": [

@@ -91,7 +91,8 @@ ciphertext loss** — nothing recovers it):
    keeps reading.
 3. Census — the bare `enc::` strings carry no `_kid` tags, so the proof
    is a **decrypt probe per secret surface**: every provider key
-   (Settings → AI Configuration must still show its `••••` mask), the
+   (Settings → Instance AI or your personal AI settings must still show
+   their `••••` masks), the
    web-search key, and each MCP server token/env must still resolve. A
    secret that suddenly reads empty where one was stored is a stale
    entry — the old key is missing from the ring.
@@ -453,16 +454,21 @@ a configuration rollback.
   intentionally not admin routes.
 - `frontend/src/features/settings/adminSurface.test.ts` proves route ↔ resource
   coverage, rejects an undeclared admin resource, and records the query-grammar
-  homes (`/settings?tab=users`, `/settings?tab=ai`) exactly — a bare
-  `/settings` would lose the tab. The test also pins the Users and AI tabs as
-  admin-only in `SettingsPage.tsx`.
+  homes (`/settings?tab=users`, `/settings?tab=ai-admin` for the system
+  `ai.tasks` surface, `/settings?tab=ai` for personal account overrides)
+  exactly — a bare `/settings` would lose the tab. The test also pins Users,
+  Instance AI (`ai-admin`) and Instance personas as admin-only in
+  `SettingsPage.tsx`, while the personal AI tab stays available to every
+  authenticated account.
 - `ai.tasks` visibility predicate for Study is owner-only for personal rows
   (`user_id = actor.id`), never `OR actor.system`: a system admin manages
   system rows through the admin routes but cannot read or mutate another
   account's personal provider/model/assignment rows (hidden-404). System reads
   remain admin-only; personal `/api/v1/me/ai` reads/writes are authenticated
-  self-service. The same predicate change belongs in the canonical dev
-  contract (`contracts/admin-surface.json` product_configs study-assistant).
+  self-service. Study's vendored `contracts/admin-surface.json` carries the
+  owner-only `study-assistant` predicate and the `ai-admin`/`ai` UI routes;
+  the dev ADR-0069 amendment is recorded, while a Property/shared-family audit
+  of the contract predicate remains pending (no dev edits here).
 - Regenerate and gate with the family dev tooling (canonical contract, this
   checkout as `--repo-root`):
 

@@ -11,6 +11,14 @@ model, input/output tokens when the provider reports them, and the estimated
 cost. Prompts and replies are not stored in this ledger. A call with missing
 token counts is counted but shown as **unpriced**.
 
+## Scope and budgets
+
+Usage and cost are instance-wide: the ledger has no per-user cost attribution
+and personal AI settings do not have personal budgets. Task spending budgets
+are system-global and managed by an instance admin in **Settings → Instance AI
+→ Tasks**; personal overrides change which model a task uses, not the budget
+or who it applies to.
+
 ## Reading the page
 
 - **Overview** shows the month total, calls and tokens per task.

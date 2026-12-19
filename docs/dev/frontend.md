@@ -69,7 +69,7 @@ an `AppShell` root. The main areas:
 | `/note/$noteId` | Note editor focus page |
 | `/scores` | Scores and analytics |
 | `/jobs` | Background activity |
-| `/settings` | Settings (providers, models, tasks, data, interface) |
+| `/settings` | Settings: personal AI (providers/models/tasks), admin Instance AI, Tools, Data, Users, Developer, Instance personas; URL-addressable tabs/sections |
 | `/about` | About |
 
 Legacy deep links (`/quiz`, `/exercises`, `/notes`, `/flashcards`,
@@ -93,7 +93,27 @@ server data in Query.
 split by domain (`materials.ts`, `courses.ts`, `chat.ts`, `quiz.ts`,
 `exercises.ts`, `notes.ts`, `flashcards.ts`, `analytics.ts`, `jobs.ts`,
 `settings.ts`, `system.ts`, `ai.ts`, `sources.ts`, `folders.ts`) over a shared
-client core that handles base URL, errors and the profile header.
+client core that handles base URL, errors and the profile header. `ai.ts`
+exports `AiScope` (`user`|`system`) helpers and `aiKeys(scope, …)` query keys
+so personal `/api/v1/me/ai/*` and system `/api/v1/ai/*` caches never collide;
+the same call sites select the scope passed by the active Settings tab.
+
+**AI settings scopes in the UI.** `/settings?tab=ai` is the personal account
+AI tab (Providers · Models · Tasks) for every authenticated user;
+`/settings?tab=ai-admin` is the admin-only **Instance AI** tab (direct URL
+refused for non-admins). Personal setup offers preset providers only (local
+presets and Custom/Local tiles hidden, fixed base URL), personal Models/Tasks
+omit embeddings and show **Shared embeddings are managed in Instance AI
+Configuration**, inherited labels distinguish your personal settings from
+Instance AI Configuration, and personal Tasks hides costs/budgets. Course
+settings hide embeddings and label inherited personal vs instance models; a
+non-owner admin sees the neutral **Owner's personal model (hidden)** label
+when the course inherits another owner's personal model (course responses do
+not yet carry explicit source/owner metadata, so the UI resolves personal
+labels against the caller's own model list). Onboarding is available to every
+account and writes only the personal scope; system AI configured for the
+instance makes network/keys optional. All new copy ships in en/de/el/es/fr/
+zh-Hans.
 
 Request and response types come from the generated schema:
 

@@ -285,7 +285,8 @@ recording away without transcribing. The first time, your browser asks for
 microphone permission.
 
 Transcription runs through the **speech-to-text model** assigned to the
-*Transcribe* task (Settings → AI → Tasks) — any Whisper-class model works,
+*Transcribe* task (Settings → AI → Tasks for your account or Instance AI →
+Tasks for instance-wide defaults) — any Whisper-class model works,
 including local whisper servers (see [getting-started.md](getting-started.md)
 for provider setup). Without an assigned model, the strip tells you what to
 configure. Dictation is available everywhere the rich editor appears: notes,

@@ -1067,9 +1067,16 @@ P0/P1/P2 refer to the product plan (vision tiers). "—" means not started; see
   mode — I1
 - ✅ Providers/models/tasks Settings with keyring keys, discovery, vision gating,
   presets incl. Ollama, and per-capability **default models** with per-task override
-  (inherit-or-custom) — I3/I7 (wizard polish pending); **per-course task-model
-  overrides** via the workspace root's Settings tab → Tasks subtab (course title +
-  description in the General subtab); **decision models**:
+  (inherit-or-custom) — I3/I7 (wizard polish pending); **account-scoped personal
+  AI overrides** keyed by `users.id` across a user's profiles in **Settings →
+  AI** (Providers · Models · Tasks; preset-only, no personal embeddings) with
+  admin-only **Settings → Instance AI** (`/settings?tab=ai-admin`) for
+  instance-wide defaults, custom/local endpoints, shared embeddings and budgets;
+  resolution order system default → system task → user default → user task →
+  course default → course task, with embeddings system-only; **per-course
+  task-model overrides** via the workspace root's Settings tab → Tasks subtab
+  (course title + description in the General subtab; embeddings hidden and
+  personal-vs-instance inherited labels shown); **decision models**:
   a *Decision models* group with four `decision:*` slots (primary + fallback)
   in the same Tasks subtab, decision-capable models marked in Providers, and
   one-click setup that can fill the decision slots alongside chat/vision/stt
@@ -1077,10 +1084,9 @@ P0/P1/P2 refer to the product plan (vision tiers). "—" means not started; see
   cloud)
 - ✅ **Settings in a two-pane shell** (family-uniform, 2026-09-20): the assistant-ui
   `SettingsShell` renders a sticky rail (icon + label + description per entry,
-  collapsing to a chip row on narrow windows) over five sections — General ·
-  **AI** (Providers · Models · Tasks · Skills · Integrations via a segmented
-  sub-tab switcher) · Search & OCR · Data · Developer; URLs address both levels
-  (`/settings?tab=ai&section=models`)
+  collapsing to a chip row on narrow windows); URLs address both levels
+  (`/settings?tab=ai&section=models` personal, `/settings?tab=ai-admin&section=models`
+  instance AI; admin tabs are hidden and direct URLs refused for non-admins)
 - ✅ Light/dark/system theme; **UI languages en/el/de/es** — Settings → General switcher,
   instant apply, locale-aware date/number formatting, completeness-gated picker
   (`docs/user/language.md`) — I4/I8
