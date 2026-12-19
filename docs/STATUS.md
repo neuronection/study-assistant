@@ -58,13 +58,17 @@ all six locales. Course task/default API responses carry `is_owner`,
 `has_override`, `model_scope`/`fallback_scope` and
 `global_model_scope`/`global_fallback_model_scope`; foreign admins see no
 owner personal model IDs/labels/scopes (`has_override` marks a hidden
-override) while an admin course owner may select personal models/defaults.
-Recorded implementation evidence: backend targeted/full
+override), and the course settings UI uses these fields authoritatively rather
+than an `is_admin`/label-matching heuristic: an admin course owner can select
+personal models/defaults and see personal inherited labels, while foreign-admin
+primary, mixed and fallback-only hidden overrides show a disabled neutral
+**Owner's personal model (hidden)** option plus the hidden-model hint. Recorded
+implementation evidence: backend targeted/full
 suites green (3,713 passed / 12 skipped locally on SQLite; PostgreSQL-gated
 tests skipped without `SA_TEST_DATABASE_URL` — CI `postgres-gated` is required
 and a local skip is not a PostgreSQL pass), ruff/format/mypy `.` (app + tests),
 route/schema extraction and data-model/alignment/changelog checks green;
-frontend `pnpm verify` green (bundle entry 299.0/300 kB). Tests include
+frontend `pnpm verify` green (bundle entry 299.2/300 kB). Tests include
 `test_ai_user_scope_{api,migration,resolution,secrets_backup}.py`,
 `test_ai_provider_error_redaction.py`, `test_google_provider_error_redaction.py`, `test_rate_limit.py`,
 `test_backup_postgres.py`, `test_decide_conformance.py` and the Settings/

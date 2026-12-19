@@ -305,11 +305,15 @@ are set. At the course root the Title/Description edit the course itself.
   Resolution order per slot: system capability default → system task
   assignment → your account's capability default → your account's task
   assignment → course capability default → course task assignment.
-  Inherited labels say whether the shown model comes from your personal AI
-  settings or Instance AI Configuration. A non-owner admin sees a neutral
-  **Owner's personal model (hidden)** label when the course inherits another
-  owner's personal model; the name stays hidden. Chapter nodes don't show this
-  tab — overrides are a property of the whole course.
+  The course owner (including an admin who owns the course) can select both
+  instance models and their own personal models/defaults here, and inherited
+  labels say whether the shown model comes from your personal AI settings or
+  Instance AI Configuration. A non-owner admin sees only instance models and no
+  owner personal model IDs, names or scopes; when the course has a hidden
+  owner-personal override (primary, fallback or fallback-only), the select
+  shows the disabled neutral **Owner's personal model (hidden)** option with
+  the hint that the name is hidden from other administrators. Chapter nodes
+  don't show this tab — overrides are a property of the whole course.
 
 ## Concepts (knowledge graph)
 

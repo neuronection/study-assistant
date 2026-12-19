@@ -73,6 +73,15 @@ remain admin-only with step-up proof and `system` scope. A foreign or missing
 `X-Profile-Id`-bound course in an AI request is a hidden 404 before model
 resolution; provider error text is sanitized before returning/persisting.
 
+Course task/default responses (`GET/PUT /courses/{id}/tasks[/{task}]` and
+`/courses/{id}/tasks/defaults[/{requires}]`) carry `is_owner`, `has_override`,
+own-slot scopes (`model_scope`, `fallback_scope`) and inherited-resolution
+scopes (`global_model_scope`, `global_fallback_model_scope`). For a foreign
+admin, owner-personal model IDs, labels and scopes are nulled in both override
+and global fields while `has_override` still marks a hidden override; the course
+owner (including an admin owner) sees their personal metadata and may select
+personal models/defaults, while a foreign admin can only select system models.
+
 ### Persona media
 
 `POST /api/v1/personas/media` accepts `multipart/form-data` with a `file` part

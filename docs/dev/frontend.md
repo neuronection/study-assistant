@@ -106,11 +106,17 @@ presets and Custom/Local tiles hidden, fixed base URL), personal Models/Tasks
 omit embeddings and show **Shared embeddings are managed in Instance AI
 Configuration**, inherited labels distinguish your personal settings from
 Instance AI Configuration, and personal Tasks hides costs/budgets. Course
-settings hide embeddings and label inherited personal vs instance models; a
-non-owner admin sees the neutral **Owner's personal model (hidden)** label
-when the course inherits another owner's personal model (course responses do
-not yet carry explicit source/owner metadata, so the UI resolves personal
-labels against the caller's own model list). Onboarding is available to every
+settings consume the backend's `is_owner`/`has_override` and
+`model_scope`/`fallback_scope`/`global_model_scope`/`global_fallback_model_scope`
+fields authoritatively — never an `is_admin` or label-matching heuristic — so a
+course owner (including an admin who owns the course) fetches personal models
+alongside system models, can select personal course overrides/defaults and sees
+personal inherited labels; the owner check is read from the returned rows.
+Foreign admins receive only system models and nulled owner-personal model
+IDs/labels/scopes; hidden primary, mixed and fallback-only overrides render the
+disabled neutral **Owner's personal model (hidden)** option plus the
+hidden-model hint from null metadata + `has_override`. Course settings hide
+embeddings and explain shared embeddings. Onboarding is available to every
 account and writes only the personal scope; system AI configured for the
 instance makes network/keys optional. All new copy ships in en/de/el/es/fr/
 zh-Hans.

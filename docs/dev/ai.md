@@ -63,7 +63,12 @@ are bounded and sanitized (URL query/userinfo, bearer/API-key shapes and the
 live key stripped); Google outbound requests carry the key in
 `x-goog-api-key` rather than a query parameter. The decision resolver cache
 holds key-free resolutions only (resolved per call, bounded LRU, invalidated on
-provider/model/task/user mutations and restore).
+provider/model/task/user mutations and restore). Course task/default DTOs
+expose `is_owner`, `has_override`, override and global scope fields so the
+course settings UI can label inherited personal vs instance models and redact
+foreign-admin owner-personal overrides; a course owner (including an admin
+owner) may select personal models/defaults, while a foreign admin sees only
+system models and null owner-personal metadata except `has_override`.
 
 ## Context engine (`app/services/context.py` — Phase 10A)
 

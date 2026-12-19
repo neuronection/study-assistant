@@ -60,19 +60,21 @@ page's sections below in sync with it when security behavior changes.
   header (never a query parameter). Provider errors returned, persisted or
   logged (provider status, setup/test/discovery/remote responses, transcribe/
   speak/API details, `jobs.error`, `lecture.error`, streaming/editor failures,
-  `ai_interactions` metadata and retrieval/background logs) are bounded and
-  sanitized (`app/ai/providers/errors.py` + the shared job/chat scrubber):
-  URL userinfo/query/fragment, bearer/API-key headers, query credentials and
-  known key shapes are stripped, and the live key is redacted; raw exception
-  text is never persisted or returned. Pinned by
+  `ai_interactions` metadata, backup exports and retrieval/background logs) are
+  bounded and sanitized (`app/ai/providers/errors.py` + the shared job/chat
+  scrubber): URL userinfo/query/fragment, bearer/API-key headers, query
+  credentials and known key shapes are stripped, and the live key is redacted;
+  raw exception text is never persisted or returned. Pinned by
   `tests/test_ai_provider_error_redaction.py` and
   `tests/test_google_provider_error_redaction.py`.
 - **Decision resolutions never cache decrypted keys.** The decision resolver
   cache is key-free, bounded LRU (256 entries), rehydrates session-bound rows
-  and resolves/validates credentials per call, and invalidates on
-  provider/model/task/user flush mutations plus backup restore. Provider key
-  rotation through the settings API invalidates explicitly; restore clears
-  the cache after the swap before serving resumes. Pinned by
+  and resolves/validates credentials per call, resolves the effective scope
+  before revision checks so an explicit owner/course mismatch returns
+  `UnconfiguredResolution` instead of leaking `ScopeMismatchError`, and
+  invalidates on provider/model/task/user flush mutations plus backup restore.
+  Provider key rotation through the settings API invalidates explicitly;
+  restore clears the cache after the swap before serving resumes. Pinned by
   `tests/test_ai_user_scope_resolution.py`, `tests/test_decide_conformance.py`
   and the restore test in `tests/test_ai_user_scope_secrets_backup.py`.
 - **Tests must never touch the real keyring.** `backend/tests/conftest.py`
@@ -474,6 +476,18 @@ a configuration rollback.
   owner-only `study-assistant` predicate and the `ai-admin`/`ai` UI routes;
   the dev ADR-0069 amendment is recorded, while a Property/shared-family audit
   of the contract predicate remains pending (no dev edits here).
+- **Course AI override metadata and foreign-admin redaction.** Course
+  task/default reads and writes expose `is_owner`, `has_override`, the own-slot
+  scopes `model_scope`/`fallback_scope`, and the inherited scopes
+  `global_model_scope`/`global_fallback_model_scope`. A foreign admin gets only
+  system model IDs/labels/scopes: owner-personal override and global fields are
+  nulled while `has_override` still marks a hidden override (foreign admins
+  cannot assign owner or own personal model ids — 422), and the course settings
+  UI shows a disabled neutral hidden-model option/hint for primary, mixed and
+  fallback-only hidden overrides. A course owner (including an admin who owns
+  the course) can select personal models/defaults and sees personal inherited
+  labels/scopes; pinned by `test_ai_user_scope_api.py` and
+  `CourseSettingsTab.test.tsx`.
 - Regenerate and gate with the family dev tooling (canonical contract, this
   checkout as `--repo-root`):
 
