@@ -7,8 +7,12 @@ share a deep link (for example `/settings?tab=tools&section=web-search`). The
 personal **AI** tab (`/settings?tab=ai`) is available to every signed-in
 account; admin tabs hidden from non-admins cannot be opened by direct URL
 (`/settings?tab=ai-admin`, `/settings?tab=users`,
-`/settings?tab=personas-admin`). This page explains what each tab does. For the
-study features themselves, see the [user guide overview](README.md).
+`/settings?tab=personas-admin`). In the desktop app the implicit local owner is
+an administrator and sees both the personal **AI** tab and **Instance AI**; the
+web-only admin tabs (**Users**, **Instance personas**) and the Developer
+storage section stay hidden and cannot be opened by direct URL. This page
+explains what each tab does. For the study features themselves, see the
+[user guide overview](README.md).
 
 ## General
 
@@ -92,7 +96,8 @@ only when a task must use a different model than its default. Notes:
 
 ## Instance AI (admin)
 
-Admin-only tab (`/settings?tab=ai-admin`): configure instance-wide AI
+Admin-only tab (`/settings?tab=ai-admin`; the desktop implicit local owner
+also sees it alongside personal **AI**): configure instance-wide AI
 providers, models, task assignments/defaults and budgets for every account
 that has not overridden them personally. Its three sections are **Providers**
 (including **Custom** OpenAI-compatible endpoints and **Local engines**
@@ -203,7 +208,8 @@ The Tools tab gathers every web-facing and indexing surface:
 
 ## Instance personas (admin)
 
-Admin-only tab (`/settings?tab=personas-admin`): a card grid of instance
+Admin-only web tab (`/settings?tab=personas-admin`; hidden and URL-blocked in
+the desktop app): a card grid of instance
 personas where you can create, edit, duplicate (as a new draft), publish,
 archive, delete (typed confirmation), set the default, and open version
 history/diff to compare or restore a version. Draft updates stay staged and
@@ -235,8 +241,8 @@ view. Sessions you have already signed out stay in the list with a
 
 ## Users
 
-Admin-only (appears for admin accounts): manage the instance's users,
-sessions and admin rights.
+Admin-only web tab (appears for admin accounts; hidden and URL-blocked in the
+desktop app): manage the instance's users, sessions and admin rights.
 
 ## Data
 
@@ -257,5 +263,6 @@ sessions and admin rights.
 ## Developer
 
 Diagnostics and developer tools, including the WebKitGTK/rendering check used
-to confirm the desktop shell's web engine works on this machine. Most people
-never need this tab.
+to confirm the desktop shell's web engine works on this machine. The
+admin-only **Storage** section is a web surface and is hidden (including
+direct URLs) in the desktop app. Most people never need this tab.

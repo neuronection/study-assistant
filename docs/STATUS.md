@@ -36,6 +36,16 @@ registry-enforced); embeddings vector spaces and behavior are unchanged.
 Tests: new `tests/test_ai_task_scope.py`, persona-localize dual-context test,
 plus existing personal-scope/course/provider/onboarding/MCP suites.
 
+**AI settings desktop admin visibility (plan 260 / ADR-0069, 2026-12-20, frontend):**
+`SettingsPage` now gates tabs through `allowedSettingsTabs(isAdmin, isDesktop)`:
+the class-D desktop implicit local owner/admin keeps both personal `ai` and
+system `ai-admin` visible and reachable via direct `?tab=` URLs, while the
+web-only admin tabs `users` and `personas-admin` are hidden and direct URLs
+fall back safely to General (alongside the existing Developer `storage`
+desktop hiding). Web admins still see every tab and non-admins remain blocked
+from `ai-admin`, `users` and `personas-admin`. Tests:
+`SettingsPage.test.tsx`, `adminSurface.test.ts`.
+
 **Account-scoped AI overrides and personal `/api/v1/me/ai` settings (plan 243 T1–T3/T5 + review fixes, 2026-12-19, backend + contracts + frontend):**
 Study now has two AI config scopes. Every authenticated account has a personal
 **AI** tab (`/settings?tab=ai`) backed by owner-implicit

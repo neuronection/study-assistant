@@ -101,7 +101,12 @@ the same call sites select the scope passed by the active Settings tab.
 **AI settings scopes in the UI.** `/settings?tab=ai` is the personal account
 AI tab (Providers · Models · Tasks) for every authenticated user;
 `/settings?tab=ai-admin` is the admin-only **Instance AI** tab (direct URL
-refused for non-admins). Personal setup offers preset providers only (local
+refused for non-admins). In desktop mode the class-D implicit local
+owner/admin (ADR-0069) keeps both `ai` and `ai-admin` visible and reachable,
+including direct `?tab=` URLs, while the web-only admin tabs `users` and
+`personas-admin` are filtered out of the nav and URL resolution (falling back
+to General) along with the Developer `storage` section; non-admins never see
+`ai-admin`, `users` or `personas-admin`. Personal setup offers preset providers only (local
 presets and Custom/Local tiles hidden, fixed base URL), personal Models/Tasks
 omit embeddings and show **Shared embeddings are managed in Instance AI
 Configuration**, inherited labels distinguish your personal settings from

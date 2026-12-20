@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 
-import { SETTINGS_TABS } from './SettingsPage'
+import { SETTINGS_TABS, allowedSettingsTabs } from './SettingsPage'
 
 // Family admin-surface conformance wall (ADR-0082 / plan 88c): the vendored
 // contract and the generated route manifest must agree, every manifest route
@@ -452,19 +452,34 @@ describe('study admin surface (plan 88c)', () => {
     expect(authMode?.manual_review?.reason).toContain('auth-mode')
   })
 
-  test('settings nav ships personal ai and admin Users/Instance AI/personas tabs, hiding admin tabs from non-admins', () => {
+  test('settings nav ships personal ai and admin Users/Instance AI/personas tabs, gating web-only admin tabs on desktop and non-admins', () => {
     expect([...SETTINGS_TABS]).toEqual(
       expect.arrayContaining(['users', 'ai', 'ai-admin', 'personas-admin']),
     )
     const sourceText = readFileSync(join(__dirname, 'SettingsPage.tsx'), 'utf8')
-    expect(sourceText).toContain(
-      "key !== 'users' && key !== 'ai-admin' && key !== 'personas-admin'",
-    )
     expect(sourceText).toContain("activeTab === 'users'")
     expect(sourceText).toContain("activeTab === 'ai'")
     expect(sourceText).toContain("activeTab === 'ai-admin'")
     expect(sourceText).toContain("activeTab === 'personas-admin'")
     expect(sourceText).toContain('getCurrentUser()?.is_admin')
+    // Web admin keeps every tab, including both AI scopes and the web-only
+    // admin surfaces.
+    expect(allowedSettingsTabs(true, false)).toEqual([...SETTINGS_TABS])
+    // Desktop implicit owner/admin keeps both AI scopes and the local tabs,
+    // hides web-only admin tabs (users, instance personas).
+    expect(allowedSettingsTabs(true, true)).toEqual(
+      expect.arrayContaining(['general', 'account', 'ai', 'ai-admin', 'tools', 'data', 'developer']),
+    )
+    expect(allowedSettingsTabs(true, true)).not.toContain('users')
+    expect(allowedSettingsTabs(true, true)).not.toContain('personas-admin')
+    // Non-admin never sees Instance AI or the web-only admin tabs, web or desktop.
+    for (const isDesktop of [false, true]) {
+      const tabs = allowedSettingsTabs(false, isDesktop)
+      expect(tabs).toContain('ai')
+      expect(tabs).not.toContain('ai-admin')
+      expect(tabs).not.toContain('users')
+      expect(tabs).not.toContain('personas-admin')
+    }
   })
 
   test('the guard refuses an undeclared resource route', () => {
