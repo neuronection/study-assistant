@@ -335,6 +335,7 @@ def mint_binding_token(
     scopes: list[str] | None = None,
     allowed_course_ids: list[str] | None = None,
     allowed_node_ids: list[str] | None = None,
+    stage_enabled: bool = False,
 ) -> tuple[str, str]:
     """Create a paired local binding via the service and return ``(token, id)``."""
     from app.domain.models import Profile
@@ -352,12 +353,14 @@ def mint_binding_token(
             scopes=scopes or ["study.read"],
             allowed_course_ids=allowed_course_ids,
             allowed_node_ids=allowed_node_ids,
+            stage_enabled=stage_enabled,
         )
         binding, token = binding_service.exchange_pairing_code(
             session,
             code=code,
             client_id=client_id,
             client_kind=client_kind,
+            stage_enabled=stage_enabled,
         )
         session.commit()
         return token, str(binding.id)

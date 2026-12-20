@@ -5,7 +5,7 @@ accept each real member on a raw SQL path (no ORM validation involved).
 """
 
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -54,6 +54,87 @@ def _placeholder(column: Column[Any]) -> Any:
 def _row_values(table_name: str, column: str, value: str) -> dict[str, Any]:
     table = Base.metadata.tables[table_name]
     values: dict[str, Any] = {}
+    if table_name == "context_receipts":
+        now = datetime.now(UTC)
+        expires = now + timedelta(minutes=10)
+        status = "staged"
+        expire_reason: str | None = None
+        retention: str | None = None
+        result_evidence_id: str | None = None
+        decided_at: datetime | None = None
+        claimed_at: datetime | None = None
+        claim_nonce_hash: str | None = None
+        claim_session_hash: str | None = None
+        claim_mac_version: str | None = None
+        if column == "status":
+            status = value
+            if status == "claimed":
+                claimed_at = now
+                claim_nonce_hash = "a" * 64
+                claim_session_hash = "b" * 64
+                claim_mac_version = "v1"
+            elif status == "consumed":
+                claimed_at = now
+                claim_nonce_hash = "a" * 64
+                claim_session_hash = "b" * 64
+                claim_mac_version = "v1"
+                decided_at = now
+                retention = "excerpt"
+                result_evidence_id = uuid4().hex
+            elif status in {"discarded"}:
+                decided_at = now
+            elif status == "expired":
+                decided_at = now
+                expire_reason = "ttl_expired"
+            elif status == "revoked":
+                decided_at = now
+                expire_reason = "binding_revoked"
+        elif column == "expire_reason":
+            status = "expired"
+            decided_at = now
+            expire_reason = value
+        elif column == "retention":
+            status = "consumed"
+            claimed_at = now
+            claim_nonce_hash = "a" * 64
+            claim_session_hash = "b" * 64
+            claim_mac_version = "v1"
+            decided_at = now
+            retention = value
+            result_evidence_id = uuid4().hex
+        values.update(
+            {
+                "id": uuid4().hex,
+                "profile_id": uuid4().hex,
+                "binding_id": uuid4().hex,
+                "client_kind": "harness",
+                "operation_id": str(uuid4()),
+                "binding_epoch": 1,
+                "client_id": "harness-client",
+                "created_via": "external_harness",
+                "request_mac": "a" * 64,
+                "request_mac_version": "v1",
+                "intent": "explain",
+                "selection_kind": "text",
+                "has_question": False,
+                "byte_size": 10,
+                "created_at": now,
+                "updated_at": now,
+                "expires_at": expires,
+                "purge_after": expires + timedelta(hours=24),
+                "status": status,
+                "expire_reason": expire_reason,
+                "retention": retention,
+                "result_evidence_id": result_evidence_id,
+                "decided_at": decided_at,
+                "claimed_at": claimed_at,
+                "claim_nonce_hash": claim_nonce_hash,
+                "claim_session_hash": claim_session_hash,
+                "claim_mac_version": claim_mac_version,
+            }
+        )
+        values[column] = value
+        return values
     for table_column in table.columns:
         if table_column.primary_key and table_column.autoincrement is True:
             continue

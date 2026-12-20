@@ -102,6 +102,7 @@ UNREAD_BY_DESIGN = (
     "SA_REQUIRE_SHELL_SECRET",
     "SA_NO_ENV_PROBE",
     "STUDYASSISTANT_NO_ENV_PROBE",
+    "XDG_RUNTIME_DIR",
 )
 
 # (c) the §16/§8 security-relevant field pins — a rename fails loudly

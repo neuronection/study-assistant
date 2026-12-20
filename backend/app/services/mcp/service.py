@@ -47,7 +47,7 @@ from .bindings import (
     redact_tool_args,
     verify_binding_token,
 )
-from .tool_registry import TOOL_SPEC_BY_NAME, is_allowed_tool
+from .tool_registry import STAGE_TOOL_NAME_SET, TOOL_SPEC_BY_NAME, is_allowed_tool
 
 logger = logging.getLogger(__name__)
 
@@ -736,6 +736,8 @@ def execute_tool(
 ) -> dict[str, Any]:
     """Execute one allowlisted read tool with binding bounds and audit."""
     current = now if now is not None else datetime.now(UTC)
+    if tool_name in STAGE_TOOL_NAME_SET:
+        return {"error": "stage_unavailable"}
     redacted = redact_tool_args(tool_name, args if isinstance(args, dict) else {})
     audit_tool = tool_name if is_allowed_tool(tool_name) else "mcp.unknown"
     try:
@@ -820,6 +822,8 @@ def execute_bound_tool(
     args: dict[str, Any],
 ) -> dict[str, Any]:
     """Verify the binding token, execute one allowlisted tool, audit + commit."""
+    if tool_name in STAGE_TOOL_NAME_SET:
+        return {"error": "stage_unavailable"}
     with session_factory() as session:
         try:
             spec = TOOL_SPEC_BY_NAME.get(tool_name)

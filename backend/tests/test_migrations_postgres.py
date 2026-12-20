@@ -886,29 +886,29 @@ def test_study_evidence_locator_json_null_migration_and_retention() -> None:
             profile = Profile(user_id=user.id, name="Legacy locator", is_default=True)
             session.add(profile)
             session.flush()
-            reference = StudyEvidence(
-                profile_id=profile.id,
-                evidence_kind="paste",
-                safe_label="Legacy JSON null reference",
-                retention="excerpt",
-                quote="kept",
-                locator_schema_version=1,
-                created_via="study_ui",
-            )
-            redacted = StudyEvidence(
-                profile_id=profile.id,
-                evidence_kind="paste",
-                safe_label="Legacy JSON null redacted",
-                retention="excerpt",
-                quote="kept",
-                locator_schema_version=1,
-                created_via="study_ui",
-            )
-            session.add_all([reference, redacted])
-            session.commit()
             profile_id = profile.id
-            reference_id = reference.id
-            redacted_id = redacted.id
+            reference_id = str(uuid.uuid4())
+            redacted_id = str(uuid.uuid4())
+            insert_legacy = text(
+                "INSERT INTO study_evidence "
+                "(id, profile_id, evidence_kind, safe_label, retention, quote, "
+                " locator_schema_version, created_via, created_at) "
+                "VALUES (:id, :profile_id, 'paste', :safe_label, 'excerpt', 'kept', "
+                " 1, 'study_ui', now())"
+            )
+            for evidence_id, label in (
+                (reference_id, "Legacy JSON null reference"),
+                (redacted_id, "Legacy JSON null redacted"),
+            ):
+                session.execute(
+                    insert_legacy,
+                    {
+                        "id": uuid.UUID(evidence_id),
+                        "profile_id": uuid.UUID(profile_id),
+                        "safe_label": label,
+                    },
+                )
+            session.commit()
         with engine.begin() as conn:
             for evidence_id in (reference_id, redacted_id):
                 conn.execute(

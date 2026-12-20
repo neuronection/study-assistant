@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import sqlite3
 import subprocess
@@ -88,6 +89,63 @@ class RestoreOut(BaseModel):
 def _settings_dir(request: Request) -> Path:
     settings = request.app.state.settings
     return Path(settings.data_dir)
+
+
+def _clear_stage_selections(state: Any) -> None:
+    store = getattr(state, "stage_selections", None)
+    if store is None:
+        return
+    for name in ("clear_all", "clear", "reset"):
+        method = getattr(store, name, None)
+        if callable(method):
+            method()
+            return
+
+
+def _safe_clear_stage_selections(state: Any) -> None:
+    try:
+        _clear_stage_selections(state)
+    except Exception:
+        state.mcp_stage_flag_snapshot = None
+        logging.getLogger(__name__).warning("stage_store_clear_failed")
+
+
+def _reset_stage_after_restore(
+    request: Request,
+    *,
+    preserve_error: BaseException | None = None,
+) -> None:
+    from ..services.mcp.stage_flag import force_stage_flag_off
+
+    state = request.app.state
+    store = getattr(state, "stage_selections", None)
+
+    def _set_snapshot(snapshot: Any) -> None:
+        state.mcp_stage_flag_snapshot = snapshot
+
+    try:
+        with state.session_factory() as session:
+            force_stage_flag_off(
+                session,
+                reason="restore",
+                audit_mode="commit_then_audit",
+                stage_store=store,
+                snapshot_setter=_set_snapshot,
+            )
+    except Exception:
+        state.mcp_stage_flag_snapshot = None
+        logging.getLogger(__name__).warning("stage_flag_reset_failed")
+        if preserve_error is None:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "stage_flag_reset_failed",
+                    "message": "stage flag reset failed; restart required",
+                },
+                headers={"Cache-Control": "no-store"},
+            ) from None
+    finally:
+        _safe_clear_stage_selections(state)
 
 
 def _defaults_from_settings(request: Request) -> EffectiveBackupSettings:
@@ -523,12 +581,20 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
     approvals = getattr(request.app.state, "evidence_approvals", None)
     if approvals is not None:
         approvals.clear()
+    _clear_stage_selections(request.app.state)
     # Fail closed for MCP serving for the whole swap/recovery window; only a
     # completed recovery re-enables machine verification/pairing/exchange.
     # Durably invalidate the on-disk restore marker before touching the DB so
     # a failed recovery (or crash/restart before recovery) forces the next
     # ensure_epoch_ready() to bump/revoke even if the restored row matches.
     from ..services.mcp.bindings import invalidate_restore_marker
+
+    def _post_swap_failure_reset(preserve_error: BaseException) -> None:
+        request.app.state.mcp_store_ready = False
+        invalidate_restore_marker(settings.data_dir)
+        if approvals is not None:
+            approvals.clear()
+        _reset_stage_after_restore(request, preserve_error=preserve_error)
 
     request.app.state.mcp_store_ready = False
     invalidate_restore_marker(settings.data_dir)
@@ -552,17 +618,54 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
             tmp_path.unlink(missing_ok=True)
     from ..ai.decide import clear_decision_resolution_cache
 
-    clear_decision_resolution_cache()
-    for target, blob_data in destinations:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(blob_data)
+    try:
+        clear_decision_resolution_cache()
+        for target, blob_data in destinations:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob_data)
+    except Exception as error:
+        _post_swap_failure_reset(error)
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "mcp_restore_unavailable",
+                "message": "restore preparation failed; restart required",
+            },
+            headers={"Cache-Control": "no-store"},
+        ) from error
 
     # Restore is the declared D6 exception (reference-architecture §4):
     # an ops action that migrates — the swapped-in DB comes to head before
     # the instance serves it again. The C3 gate allows exactly this site.
     from ..local import run_migrations  # gate-allow: run_migrations (F12 restore)
 
-    run_migrations(request.app.state.engine)  # gate-allow: run_migrations (F12 restore)
+    try:
+        run_migrations(request.app.state.engine)  # gate-allow: run_migrations (F12 restore)
+    except Exception as error:
+        _post_swap_failure_reset(error)
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "mcp_restore_unavailable",
+                "message": "restore migration failed; restart required",
+            },
+            headers={"Cache-Control": "no-store"},
+        ) from error
+    try:
+        _reset_stage_after_restore(request)
+    except HTTPException:
+        _post_swap_failure_reset(RuntimeError("stage flag reset failed"))
+        raise
+    except Exception as error:
+        _post_swap_failure_reset(error)
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "stage_flag_reset_failed",
+                "message": "stage flag reset failed; restart required",
+            },
+            headers={"Cache-Control": "no-store"},
+        ) from error
 
     from sqlalchemy import select, text
 
@@ -570,44 +673,74 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
     from ..ai.tasks import TASK_DEFS
     from ..domain.models import TaskAssignment
 
-    with request.app.state.session_factory() as db:
-        # identity-auth §6: every restored user keeps a profile — the
-        # requester's own identity may not exist in the restored database
-        from ..domain.models import User
+    try:
+        with request.app.state.session_factory() as db:
+            # identity-auth §6: every restored user keeps a profile — the
+            # requester's own identity may not exist in the restored database
+            from ..domain.models import User
 
-        for user_id in db.scalars(select(User.id)):
-            get_or_create_default(db, user_id)
-        for task_def in TASK_DEFS:
-            if db.get(TaskAssignment, task_def.task) is None:
-                db.add(TaskAssignment(task=task_def.task, model_id=None, fallback_model_id=None))
-        seed_default_task_assignments(db)
-        db.commit()
-        count = db.execute(text("SELECT COUNT(*) FROM materials")).one()
-    if target_pg is not None:
-        try:
-            _validate_restored_provider_refs_session(request.app.state.session_factory)
-        except BackupError as error:
-            request.app.state.mcp_store_ready = False
-            invalidate_restore_marker(settings.data_dir)
-            raise HTTPException(status_code=422, detail=str(error)) from error
+            for user_id in db.scalars(select(User.id)):
+                get_or_create_default(db, user_id)
+            for task_def in TASK_DEFS:
+                if db.get(TaskAssignment, task_def.task) is None:
+                    db.add(
+                        TaskAssignment(task=task_def.task, model_id=None, fallback_model_id=None)
+                    )
+            seed_default_task_assignments(db)
+            db.commit()
+            count = db.execute(text("SELECT COUNT(*) FROM materials")).one()
+        if target_pg is not None:
+            try:
+                _validate_restored_provider_refs_session(request.app.state.session_factory)
+            except BackupError as error:
+                _post_swap_failure_reset(error)
+                raise HTTPException(status_code=422, detail=str(error)) from error
+    except HTTPException:
+        raise
+    except Exception as error:
+        _post_swap_failure_reset(error)
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "mcp_restore_unavailable",
+                "message": "restore validation failed; restart required",
+            },
+            headers={"Cache-Control": "no-store"},
+        ) from error
 
-    # Plan 258 T3.1: a restore forces an MCP epoch bump/revocation (and auth
-    # session/refresh invalidation) before serving continues — old bindings,
-    # replay/pairing/receipt/payload artifacts and auth refresh/session
-    # families are rejected.
-    from ..services.mcp.bindings import invalidate_restore_marker, recover_after_restore
+    # Plan 258 T3.1 / plan 243 H1B: a restore forces an MCP epoch bump/
+    # revocation (and auth session/refresh invalidation) before serving
+    # continues — old bindings, replay/pairing/receipt/payload artifacts and
+    # auth refresh/session families are rejected, and the shared stage flag
+    # is reset off through the owner callback.
+    from ..services.mcp.bindings import recover_after_restore
+    from ..services.mcp.stage_flag import force_stage_flag_off
+
+    def _stage_snapshot_setter(snapshot: Any) -> None:
+        request.app.state.mcp_stage_flag_snapshot = snapshot
+
+    def _stage_flag_callback(session: Any, reason: str) -> bool:
+        return force_stage_flag_off(
+            session,
+            reason=reason,
+            audit_mode="savepoint",
+            stage_store=getattr(request.app.state, "stage_selections", None),
+            snapshot_setter=None,
+        )
 
     try:
         recover_after_restore(
             request.app.state.session_factory,
             data_dir=settings.data_dir,
+            manage_stage_flag=True,
+            stage_flag_callback=_stage_flag_callback,
+            snapshot_setter=_stage_snapshot_setter,
         )
     except Exception as error:
         # Recovery failure after the DB swap must stay fail-closed: MCP
         # verifier/pairing/exchange remain disabled until a successful boot,
         # and the missing marker forces the next boot to bump/revoke.
-        request.app.state.mcp_store_ready = False
-        invalidate_restore_marker(settings.data_dir)
+        _post_swap_failure_reset(error)
         raise HTTPException(
             status_code=503,
             detail={

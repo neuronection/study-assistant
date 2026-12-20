@@ -60,6 +60,7 @@ concept_links :: record
 concept_skill_ratings :: record
 concept_skill_stats :: record
 concepts :: record
+context_receipts :: operational  # transient payload never stored; bounded metadata tombstoned/purged
 course_default_task_assignments :: record
 course_task_assignments :: record
 course_types :: record

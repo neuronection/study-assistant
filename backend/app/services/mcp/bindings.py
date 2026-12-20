@@ -39,6 +39,7 @@ from ...core.vocab import (
 )
 from ...domain.models import (
     AuthSession,
+    ContextReceipt,
     McpAudit,
     McpBinding,
     McpEpoch,
@@ -53,10 +54,16 @@ from ...domain.models import (
     User,
 )
 from ...domain.payloads import McpAuditDetails
+from .stage_flag import (
+    StageSnapshot,
+    effective_stage_flag,
+    read_live_stage_flag_snapshot,
+)
 from .tool_registry import STUDY_TOOL_ALLOWLIST
 
 SESSION = sessionmaker[Session]
 EPOCH_KEY = "current"
+LOCAL_STAGE_PATH = "/api/v1/local/mcp-stage"
 EPOCH_MARKER_FILENAME = "mcp_epoch_marker.json"
 EXCHANGE_DENIAL_RETENTION_SECONDS = 3600
 EXCHANGE_DENIAL_COALESCE_SECONDS = 60
@@ -82,6 +89,9 @@ _AUDIT_TOOLS = frozenset(STUDY_TOOL_ALLOWLIST) | frozenset(
 _SAFE_REF_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _SAFE_THUMBPRINT_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 _CONTEXT_SCOPES = frozenset({"subtree", "node", "course"})
+_STAGE_INTENTS = frozenset({"explain", "quiz", "quote", "theory"})
+_STAGE_SELECTION_KINDS = frozenset({"text", "code", "cell"})
+_UUIDV4_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 
 class McpError(Exception):
@@ -289,6 +299,7 @@ def _revoke_all_artifacts(
     session.execute(delete(McpPairingCode))
     session.execute(delete(McpReceipt))
     session.execute(delete(McpPayload))
+    session.execute(delete(ContextReceipt))
     _expire_pending_proposals(
         session,
         reason=StudyProposalStaleReason.BINDING_EPOCH_CHANGED,
@@ -329,6 +340,9 @@ def ensure_epoch_ready(
     force_restore_bump: bool = False,
     also_revoke: Callable[[Session], None] | None = None,
     now: datetime | None = None,
+    manage_stage_flag: bool = False,
+    stage_flag_callback: Callable[[Session, str], bool] | None = None,
+    snapshot_setter: Callable[[StageSnapshot | None], None] | None = None,
 ) -> EpochReady:
     """Fail-closed epoch/restore-marker readiness before serving MCP.
 
@@ -338,8 +352,22 @@ def ensure_epoch_ready(
       restored backup) -> increment epoch, revoke old bindings/grants, clear
       replay/pairing artifacts and record family/receipt/payload revocations
       before serving.
+
+    The stdio child and other non-owner callers leave ``manage_stage_flag``
+    false (or omit the callback): mismatch/row-none-with-artifacts raises
+    ``McpEpochNotReady`` before any DB/marker/flag/receipt mutation so app
+    boot owns the reset. Owner boot/restore passes true + callback + setter.
     """
     current = _now(now)
+    owner_reset_ready = bool(manage_stage_flag and stage_flag_callback is not None)
+
+    def _notify_snapshot(session: Session) -> None:
+        if snapshot_setter is None:
+            return
+        session.flush()
+        session.expire_all()
+        snapshot_setter(read_live_stage_flag_snapshot(session))
+
     try:
         with session_factory() as session:
             row = session.get(McpEpoch, EPOCH_KEY)
@@ -347,11 +375,6 @@ def ensure_epoch_ready(
             if row is None:
                 if not initialize_if_missing:
                     raise McpEpochNotReady("mcp epoch store is not initialized")
-                # Missing epoch row is treated as an unknown/restored store
-                # whenever any MCP artifact or deployment marker survives:
-                # revoke every pre-existing artifact and bump beyond any
-                # surviving binding/marker epoch before serving. A truly fresh
-                # install (no artifacts/marker) initializes epoch 1.
                 has_artifacts = any(
                     session.scalars(select(model.id).limit(1)).first() is not None
                     for model in (
@@ -361,6 +384,7 @@ def ensure_epoch_ready(
                         McpReceipt,
                         McpPayload,
                         StudyProposal,
+                        ContextReceipt,
                     )
                 )
                 existing_epochs = [
@@ -370,7 +394,9 @@ def ensure_epoch_ready(
                 ]
                 file_epoch = file_marker[1] if file_marker is not None else 0
                 prior_epoch = max([0, *existing_epochs, file_epoch])
-                needs_revoke = prior_epoch >= 1 or has_artifacts
+                needs_revoke = prior_epoch >= 1 or has_artifacts or force_restore_bump
+                if needs_revoke and not owner_reset_ready:
+                    raise McpEpochNotReady("mcp epoch store needs owner reset")
                 initial_epoch = prior_epoch + 1 if needs_revoke else 1
                 initial_marker = _new_marker()
                 row = McpEpoch(
@@ -384,6 +410,11 @@ def ensure_epoch_ready(
                 session.add(row)
                 session.flush()
                 if needs_revoke:
+                    assert stage_flag_callback is not None
+                    stage_flag_callback(
+                        session,
+                        "restore" if force_restore_bump else "boot_marker_mismatch",
+                    )
                     _revoke_all_artifacts(
                         session,
                         prior_epoch=prior_epoch,
@@ -395,34 +426,52 @@ def ensure_epoch_ready(
                         also_revoke(session)
                 if data_dir is not None:
                     _write_marker_file(data_dir, marker=initial_marker, epoch=initial_epoch)
+                if needs_revoke:
+                    _notify_snapshot(session)
                 session.commit()
-                return EpochReady(epoch=initial_epoch, initialized=True)
+                return EpochReady(
+                    epoch=initial_epoch,
+                    initialized=True,
+                    bumped=needs_revoke,
+                )
 
             marker_mismatch = False
             if restore_marker is not None and row.restore_marker != restore_marker:
                 marker_mismatch = True
             if expected_epoch is not None and row.epoch != expected_epoch:
                 marker_mismatch = True
-            if data_dir is not None:
-                if file_marker is None:
-                    # Missing deployment restore marker alongside an
-                    # initialized store fails closed with a restoration bump.
-                    marker_mismatch = True
-                elif file_marker[0] != row.restore_marker or file_marker[1] != row.epoch:
-                    marker_mismatch = True
+            if data_dir is not None and (
+                file_marker is None
+                or file_marker[0] != row.restore_marker
+                or file_marker[1] != row.epoch
+            ):
+                marker_mismatch = True
             if force_restore_bump:
                 marker_mismatch = True
             if not marker_mismatch:
                 return EpochReady(epoch=row.epoch)
+            if not owner_reset_ready:
+                raise McpEpochNotReady("mcp epoch store needs owner reset")
 
             prior_epoch = row.epoch
             new_epoch = prior_epoch + 1
             new_marker = _new_marker()
+            reason = (
+                "restore"
+                if force_restore_bump
+                else (
+                    "epoch_bump"
+                    if expected_epoch is not None and row.epoch != expected_epoch
+                    else "boot_marker_mismatch"
+                )
+            )
             row.epoch = new_epoch
             row.restore_marker = new_marker
             row.last_reason = "restore_marker_mismatch"
             row.updated_at = current
             session.flush()
+            assert stage_flag_callback is not None
+            stage_flag_callback(session, reason)
             _revoke_all_artifacts(
                 session,
                 prior_epoch=prior_epoch,
@@ -434,6 +483,7 @@ def ensure_epoch_ready(
                 also_revoke(session)
             if data_dir is not None:
                 _write_marker_file(data_dir, marker=new_marker, epoch=new_epoch)
+            _notify_snapshot(session)
             session.commit()
             return EpochReady(epoch=new_epoch, bumped=True)
     except McpError:
@@ -443,7 +493,13 @@ def ensure_epoch_ready(
 
 
 def recover_after_restore(
-    session_factory: SESSION, *, data_dir: Path, now: datetime | None = None
+    session_factory: SESSION,
+    *,
+    data_dir: Path,
+    now: datetime | None = None,
+    manage_stage_flag: bool = False,
+    stage_flag_callback: Callable[[Session, str], bool] | None = None,
+    snapshot_setter: Callable[[StageSnapshot | None], None] | None = None,
 ) -> EpochReady:
     """Force the restoration epoch bump after a database restore."""
     return ensure_epoch_ready(
@@ -452,6 +508,9 @@ def recover_after_restore(
         initialize_if_missing=True,
         force_restore_bump=True,
         now=now,
+        manage_stage_flag=manage_stage_flag,
+        stage_flag_callback=stage_flag_callback,
+        snapshot_setter=snapshot_setter,
     )
 
 
@@ -462,14 +521,17 @@ def _current_epoch(session: Session) -> McpEpoch:
     return row
 
 
-def _validate_scope_list(scopes: list[str]) -> list[str]:
+def _validate_scope_list(scopes: list[str], *, stage_enabled: bool = False) -> list[str]:
     if not isinstance(scopes, list) or not scopes or len(scopes) > MAX_SCOPES:
         raise McpInvalidRequest("scopes must be a non-empty bounded list")
+    enabled = set(ENABLED_SCOPES)
+    if stage_enabled:
+        enabled.add(McpScope.STAGE.value)
     cleaned: list[str] = []
     for scope in scopes:
         if scope not in CLOSED_SCOPES:
             raise McpInvalidRequest("unknown scope")
-        if scope not in ENABLED_SCOPES:
+        if scope not in enabled:
             raise McpInvalidRequest("scope is not enabled")
         if scope in cleaned:
             raise McpInvalidRequest("duplicate scope")
@@ -540,6 +602,64 @@ def _safe_ref_or_digest(value: object) -> tuple[str | None, str | None]:
 
 def redact_tool_args(tool: str, args: dict[str, Any]) -> McpAuditDetails:
     """Strictly redact tool args: ids/refs/enums/counts/digests only."""
+    if tool == "study_stage_selection":
+        stage_details: McpAuditDetails = {}
+        intent = args.get("intent")
+        if isinstance(intent, str) and intent in _STAGE_INTENTS:
+            stage_details["intent"] = intent
+        selection = args.get("selection")
+        if isinstance(selection, dict):
+            kind = selection.get("kind")
+            if isinstance(kind, str) and kind in _STAGE_SELECTION_KINDS:
+                stage_details["selection_kind"] = kind
+            redacted = selection.get("redacted")
+            if isinstance(redacted, bool):
+                stage_details["redacted"] = redacted
+            label = selection.get("label")
+            if isinstance(label, str):
+                stage_details["label_length"] = len(label)
+            stage_details["locator_present"] = bool(isinstance(selection.get("locator"), dict))
+            text = selection.get("text")
+            if isinstance(text, str):
+                try:
+                    stage_details["byte_size"] = len(text.encode("utf-8"))
+                except UnicodeEncodeError:
+                    stage_details["byte_size"] = len(text.encode("utf-8", errors="surrogatepass"))
+            else:
+                stage_details["byte_size"] = 0
+        else:
+            stage_details["byte_size"] = 0
+            stage_details["locator_present"] = False
+        question = args.get("question")
+        if isinstance(question, str):
+            stage_details["has_question"] = True
+            stage_details["question_length"] = len(question)
+        else:
+            stage_details["has_question"] = False
+        operation_id = args.get("client_operation_id")
+        if isinstance(operation_id, str) and _UUIDV4_RE.fullmatch(operation_id):
+            stage_details["client_operation_id_sha256"] = sha256_hex(operation_id)
+        for arg_name, field_name in (
+            ("course_id", "suggested_course_id"),
+            ("node_id", "suggested_node_id"),
+        ):
+            if arg_name not in args:
+                continue
+            raw_ref = args.get(arg_name)
+            if not isinstance(raw_ref, str) or not raw_ref:
+                continue
+            safe, digest = _safe_ref_or_digest(raw_ref)
+            if safe is not None:
+                if field_name == "suggested_course_id":
+                    stage_details["suggested_course_id"] = safe
+                else:
+                    stage_details["suggested_node_id"] = safe
+            elif digest is not None:
+                if field_name == "suggested_course_id":
+                    stage_details["suggested_course_id_sha256"] = digest
+                else:
+                    stage_details["suggested_node_id_sha256"] = digest
+        return stage_details
     details: McpAuditDetails = {}
     for key, digest_key in (
         ("node_id", "node_id_sha256"),
@@ -706,6 +826,7 @@ def pair_client(
     allowed_node_ids: list[str] | None = None,
     ttl_seconds: int = PAIRING_TTL_SECONDS,
     now: datetime | None = None,
+    stage_enabled: bool = False,
 ) -> tuple[McpPairingCode, str]:
     """Issue a one-time, hashed, <=5 min pairing code bound to profile/client."""
     current = _now(now)
@@ -717,7 +838,7 @@ def pair_client(
         raise McpForbidden("user not active")
     clean_client = _validate_client_id(client_id)
     clean_kind = _validate_client_kind(client_kind)
-    clean_scopes = _validate_scope_list(scopes)
+    clean_scopes = _validate_scope_list(scopes, stage_enabled=stage_enabled)
     clean_label = _validate_label(client_label)
     courses = _validate_allowlist(allowed_course_ids, "allowed_course_ids")
     nodes = _validate_allowlist(allowed_node_ids, "allowed_node_ids")
@@ -784,6 +905,7 @@ def exchange_pairing_code(
     client_kind: str,
     client_key_thumbprint: str | None = None,
     now: datetime | None = None,
+    stage_enabled: bool = False,
 ) -> tuple[McpBinding, str]:
     """Exchange a one-time pairing code for a per-binding opaque token."""
     current = _now(now)
@@ -804,6 +926,10 @@ def exchange_pairing_code(
         raise McpAuthError("pairing code already used")
     if _as_utc(row.expires_at) <= current:
         raise McpAuthError("pairing code expired")
+    try:
+        _validate_scope_list(list(row.scopes or []), stage_enabled=stage_enabled)
+    except McpInvalidRequest as error:
+        raise McpForbidden("forbidden_scope") from error
     consumed = session.execute(
         update(McpPairingCode)
         .where(McpPairingCode.id == row.id, McpPairingCode.consumed_at.is_(None))
@@ -882,6 +1008,7 @@ def verify_binding_token(
     required_scope: str | None = McpScope.READ.value,
     touch: bool = False,
     now: datetime | None = None,
+    stage_snapshot: StageSnapshot | None = None,
 ) -> ResolvedBinding:
     """Resolve and verify an opaque local binding token; fail closed."""
     current = _now(now)
@@ -913,6 +1040,10 @@ def verify_binding_token(
     courses: tuple[str, ...] | None = None
     nodes: tuple[str, ...] | None = None
     if required_scope is not None:
+        if required_scope == McpScope.STAGE.value and not effective_stage_flag(
+            session, stage_snapshot
+        ):
+            raise McpForbidden("forbidden_scope")
         if required_scope not in (binding.scopes or []):
             raise McpForbidden("forbidden_scope")
         grant = session.scalars(
@@ -956,6 +1087,7 @@ def recheck_binding_for_use(
     *,
     required_scope: str,
     now: datetime | None = None,
+    stage_snapshot: StageSnapshot | None = None,
 ) -> ResolvedBinding:
     """Defence-in-depth recheck of the binding/grant/profile at tool use."""
     current = _now(now)
@@ -981,6 +1113,8 @@ def recheck_binding_for_use(
         raise McpAuthError("binding revoked")
     if is_revoked(session, McpRevocationKind.TOKEN.value, row.token_hash):
         raise McpAuthError("binding token revoked")
+    if required_scope == McpScope.STAGE.value and not effective_stage_flag(session, stage_snapshot):
+        raise McpForbidden("forbidden_scope")
     if required_scope not in (row.scopes or []) or required_scope not in binding.scopes:
         raise McpForbidden("forbidden_scope")
     grant = session.scalars(
@@ -1283,7 +1417,9 @@ def make_machine_verifier(
     """Auth-kit machine-route verifier seam: fail-closed on any error."""
 
     def verifier(*args: Any) -> dict[str, Any] | None:
-        if readiness is not None and not readiness():
+        scope = args[0] if args else None
+        local_stage = isinstance(scope, dict) and scope.get("path") == LOCAL_STAGE_PATH
+        if readiness is not None and not local_stage and not readiness():
             return None
         token: str | None = None
         for arg in reversed(args):

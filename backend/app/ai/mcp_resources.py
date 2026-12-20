@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
@@ -21,6 +22,7 @@ from ..services.mcp.bindings import (
     ensure_epoch_ready,
     verify_binding_token,
 )
+from ..services.mcp.local_stage_client import forward_stage_selection
 from ..services.mcp.service import (
     ResourceError,
     execute_bound_tool,
@@ -37,6 +39,7 @@ from ..services.mcp.service import (
     get_node_quizzes,
     list_courses,
 )
+from ..services.mcp.stage_flag import stage_flag_live_enabled
 from ..services.mcp.tool_registry import (
     GET_COURSE_DUE_DESC,
     GET_COURSE_MISTAKES_DESC,
@@ -55,6 +58,8 @@ from ..services.mcp.tool_registry import (
     MCP_SERVER_NAME,
     PROPOSE_CARD_DESC,
     PROPOSE_NOTE_DESC,
+    STAGE_SELECTION_DESC,
+    STAGE_TOOL_NAME,
     STUDY_READ_TOOL_SPECS,
     STUDY_TOOL_SPECS,
     TOOL_SPEC_BY_KEYWORD,
@@ -107,6 +112,7 @@ DESCRIPTION_BY_NAME = {
     "study_propose_note": PROPOSE_NOTE_DESC,
     "study_propose_card": PROPOSE_CARD_DESC,
     "study_get_proposal": GET_PROPOSAL_DESC,
+    "study_stage_selection": STAGE_SELECTION_DESC,
 }
 
 
@@ -206,21 +212,49 @@ def build_resource_tool_doc(
     return "\n\n".join(sections)
 
 
+def _child_stage_enabled(session_factory: sessionmaker[Session]) -> bool:
+    try:
+        with session_factory() as session:
+            return stage_flag_live_enabled(session)
+    except Exception:
+        return False
+
+
 def create_resource_server(
     session_factory: sessionmaker[Session],
     binding_token: str,
+    *,
+    data_dir: Path | None = None,
 ) -> MCPServer:
-    """Build the stdio MCPServer exposing exactly the read allowlist.
+    """Build the stdio MCPServer exposing the read/propose/stage allowlists.
 
     The subject/profile comes only from the verified binding token; no tool
-    accepts a profile/user/tenant argument.
+    accepts a profile/user/tenant argument. ``study_stage_selection`` is
+    exposed only while the DB flag row is enabled at child startup and is
+    forwarded to the running Study app over the authenticated local IPC route.
     """
     if not isinstance(binding_token, str) or not binding_token:
         raise ValueError("binding_token is required")
     server = MCPServer(name=MCP_SERVER_NAME, instructions=MCP_INSTRUCTIONS)
+    stage_enabled = _child_stage_enabled(session_factory)
 
     def run(tool_name: str, args: dict[str, Any]) -> Any:
         return execute_bound_tool(session_factory, binding_token, tool_name, args)
+
+    def forward_stage(arguments: dict[str, Any]) -> Any:
+        if not _child_stage_enabled(session_factory):
+            return {"error": "forbidden_scope"}
+        if data_dir is not None:
+            resolved_data_dir = data_dir
+        else:
+            from ..core.config import get_settings
+
+            resolved_data_dir = get_settings().data_dir
+        return forward_stage_selection(
+            binding_token,
+            arguments,
+            data_dir=resolved_data_dir,
+        )
 
     @server.tool(name="list_courses", description=LIST_COURSES_DESC)
     def list_courses_tool() -> Any:
@@ -347,13 +381,43 @@ def create_resource_server(
     def study_get_proposal_tool(proposal_id: str) -> Any:
         return run("study_get_proposal", {"proposal_id": proposal_id})
 
+    if stage_enabled:
+
+        @server.tool(name="study_stage_selection", description=STAGE_SELECTION_DESC)
+        def study_stage_selection_tool(
+            client_operation_id: str,
+            approved_until: str,
+            intent: str,
+            selection: dict[str, Any],
+            question: str | None = None,
+            course_id: str | None = None,
+            node_id: str | None = None,
+        ) -> Any:
+            arguments: dict[str, Any] = {
+                "client_operation_id": client_operation_id,
+                "approved_until": approved_until,
+                "intent": intent,
+                "selection": selection,
+            }
+            if question is not None:
+                arguments["question"] = question
+            if course_id is not None:
+                arguments["course_id"] = course_id
+            if node_id is not None:
+                arguments["node_id"] = node_id
+            return forward_stage(arguments)
+
     # Bind the live tools/list JSON schema to the product capability registry
     # so MCP clients, the descriptor and the registry cannot drift.
     registered = server._tool_manager._tools
-    if set(registered) != {spec.name for spec in STUDY_TOOL_SPECS}:
+    expected_registered = {
+        spec.name for spec in STUDY_TOOL_SPECS if spec.name != STAGE_TOOL_NAME or stage_enabled
+    }
+    if set(registered) != expected_registered:
         raise AssertionError("registered MCP tools do not match the Study tool allowlist")
     for spec in STUDY_TOOL_SPECS:
-        registered[spec.name].parameters = tool_parameters(spec)
+        if spec.name in registered:
+            registered[spec.name].parameters = tool_parameters(spec)
     return server
 
 
@@ -374,6 +438,7 @@ def run_mcp_stdio() -> None:
                 session_factory,
                 data_dir=settings.data_dir,
                 initialize_if_missing=True,
+                manage_stage_flag=False,
             )
         except McpError as error:
             raise SystemExit(f"mcp unavailable: {error.code}") from error
@@ -385,7 +450,7 @@ def run_mcp_stdio() -> None:
                 verify_binding_token(session, token, required_scope=None)
         except McpError as error:
             raise SystemExit(f"mcp binding rejected: {error.code}") from error
-        server = create_resource_server(session_factory, token)
+        server = create_resource_server(session_factory, token, data_dir=settings.data_dir)
         server.run(transport="stdio")
     finally:
         engine.dispose()

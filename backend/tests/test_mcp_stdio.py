@@ -109,7 +109,7 @@ def test_stdio_requires_binding_allowlists_tools_and_audits_redacted(
             await session.initialize()
             tools = await session.list_tools()
             names = {tool.name for tool in tools.tools}
-            assert names == set(STUDY_TOOL_ALLOWLIST)
+            assert names == set(STUDY_TOOL_ALLOWLIST) - {"study_stage_selection"}
             for tool in tools.tools:
                 properties = (tool.input_schema or {}).get("properties") or {}
                 assert "profile_id" not in properties

@@ -18,6 +18,7 @@ from app.domain import (
     payloads,
     schema_contract,
 )
+from app.domain.payloads import AuditDetails, McpAuditDetails
 from app.domain.schema_inventory import render
 from app.storage.db import Base
 
@@ -199,3 +200,34 @@ def test_every_foreign_key_declares_its_delete_behaviour() -> None:
         if constraint.ondelete is None
     ]
     assert not missing, f"foreign keys without explicit ON DELETE: {sorted(missing)}"
+
+
+def test_stage_receipts_contract_closed_sets_and_audit_details() -> None:
+    expected = {
+        "context_receipts.client_kind",
+        "context_receipts.created_via",
+        "context_receipts.expire_reason",
+        "context_receipts.intent",
+        "context_receipts.retention",
+        "context_receipts.selection_kind",
+        "context_receipts.status",
+    }
+    assert expected <= set(schema_contract.CLOSED_SETS)
+    assert "context_receipts" in schema_contract.PROFILE_SCOPE
+    audit_keys = set(get_type_hints(AuditDetails))
+    assert {"reason", "receipts_deleted", "payloads_cleared"} <= audit_keys
+    mcp_audit_keys = set(get_type_hints(McpAuditDetails))
+    assert {
+        "intent",
+        "selection_kind",
+        "byte_size",
+        "has_question",
+        "question_length",
+        "label_length",
+        "locator_present",
+        "redacted",
+        "suggested_course_id",
+        "suggested_node_id",
+        "suggested_course_id_sha256",
+        "suggested_node_id_sha256",
+    } <= mcp_audit_keys

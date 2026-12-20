@@ -139,6 +139,11 @@ PROPOSE_CARD_DESC = (
 GET_PROPOSAL_DESC = (
     "Read the status and approved result reference of a proposal created by this client binding."
 )
+STAGE_SELECTION_DESC = (
+    "Stage one bounded selection/locator/question for the learner to claim in Study "
+    "within 10 minutes. Creates a receipt only: no model call, no note/card/evidence "
+    "write and no course content read; the learner claims or discards it natively in Study."
+)
 
 
 def _object_schema(
@@ -224,6 +229,93 @@ _PROPOSE_CARD_SCHEMA = _object_schema(
 _GET_PROPOSAL_SCHEMA = _object_schema(
     {"proposal_id": {"type": "string", "maxLength": 64}},
     ["proposal_id"],
+)
+_STAGE_SELECTION_SCHEMA = _object_schema(
+    {
+        "client_operation_id": {
+            "type": "string",
+            "pattern": ("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"),
+        },
+        "approved_until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$",
+        },
+        "intent": {"enum": ["explain", "quiz", "quote", "theory"]},
+        "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "pattern": (
+                "^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f"
+                "\u200e\u200f\u202a-\u202e\u2066-\u2069]+$"
+            ),
+        },
+        "course_id": {"type": "string", "maxLength": 64},
+        "node_id": {"type": "string", "maxLength": 64},
+        "selection": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["kind", "text", "redacted"],
+            "properties": {
+                "kind": {"enum": ["text", "code", "cell"]},
+                "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": ("^[^/\\\\\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"),
+                },
+                "language": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32,
+                    "pattern": "^[a-zA-Z0-9_+#.-]+$",
+                },
+                "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 65536,
+                    "pattern": "^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$",
+                },
+                "redacted": {"type": "boolean"},
+                "locator": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["start", "end", "revision"],
+                    "properties": {
+                        "start": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483647,
+                            },
+                        },
+                        "end": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483647,
+                            },
+                        },
+                        "revision": {"enum": ["snapshot", "unsaved"]},
+                        "unit_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[A-Za-z0-9_-]+$",
+                        },
+                    },
+                },
+            },
+        },
+    },
+    ["client_operation_id", "approved_until", "intent", "selection"],
 )
 
 
@@ -405,6 +497,19 @@ STUDY_PUBLISHED_CAPABILITIES: tuple[CapabilityDefinition, ...] = (
         exposed_name="study_get_proposal",
         call_name="get_proposal",
     ),
+    CapabilityDefinition(
+        id="study.stage_selection",
+        kind=CapabilityKind.TOOL,
+        title="study_stage_selection",
+        description=STAGE_SELECTION_DESC,
+        input_schema=_STAGE_SELECTION_SCHEMA,
+        audiences=PUBLISHED_AUDIENCES,
+        risk_class=CapabilityRiskClass.STAGE,
+        required_scope=McpScope.STAGE.value,
+        approval=CapabilityApproval.NONE,
+        exposed_name="study_stage_selection",
+        call_name="stage_selection",
+    ),
 )
 
 
@@ -514,6 +619,7 @@ __all__ = [
     "PROPOSE_CARD_DESC",
     "PROPOSE_NOTE_DESC",
     "PUBLISHED_AUDIENCES",
+    "STAGE_SELECTION_DESC",
     "STUDY_CAPABILITY_REGISTRY",
     "STUDY_INTERNAL_CAPABILITIES",
     "STUDY_PUBLISHED_CAPABILITIES",

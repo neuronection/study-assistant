@@ -44,7 +44,16 @@ from app.services.mcp.bindings import (
     marker_path,
     recover_after_restore,
 )
+from app.services.mcp.stage_flag import force_stage_flag_off
 from app.services.platform.backup import build_backup
+
+
+def _stage_callback(session: Any, reason: str) -> bool:
+    return force_stage_flag_off(
+        session,
+        reason=reason,
+        audit_mode="savepoint",
+    )
 
 
 def _settings(tmp_path: Path) -> Settings:
@@ -142,6 +151,8 @@ def test_initialize_bump_revokes_bindings_clears_replay_pairs_and_marks_artifact
         app.state.session_factory,
         data_dir=settings.data_dir,
         expected_epoch=old_epoch + 5,
+        manage_stage_flag=True,
+        stage_flag_callback=_stage_callback,
     )
     assert result.bumped is True
     assert result.epoch == old_epoch + 1
@@ -361,7 +372,7 @@ def test_restore_marker_mismatch_at_lifespan_and_stdio_open(tmp_path: Path) -> N
         timeout=60,
     )
     assert result.returncode != 0
-    assert "binding rejected" in result.stderr
+    assert "epoch_unavailable" in result.stderr
     assert token not in result.stderr
 
     new_app = create_app(_settings(tmp_path))
@@ -534,7 +545,12 @@ def test_recover_after_restore_force_bumps(tmp_path: Path) -> None:
     with TestClient(app) as client:
         profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
         token, _binding_id = mint_binding_token(app, profile_id=profile_id)
-        result = recover_after_restore(app.state.session_factory, data_dir=tmp_path)
+        result = recover_after_restore(
+            app.state.session_factory,
+            data_dir=tmp_path,
+            manage_stage_flag=True,
+            stage_flag_callback=_stage_callback,
+        )
         assert result.bumped is True
         with app.state.session_factory() as session:
             try:

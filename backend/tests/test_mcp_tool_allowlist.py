@@ -34,18 +34,22 @@ EXPECTED_ALLOWLIST = {
     "study_propose_note",
     "study_propose_card",
     "study_get_proposal",
+    "study_stage_selection",
 }
+
+BASE_ALLOWLIST = EXPECTED_ALLOWLIST - {"study_stage_selection"}
 
 READ_ALLOWLIST = EXPECTED_ALLOWLIST - {
     "study_propose_note",
     "study_propose_card",
     "study_get_proposal",
+    "study_stage_selection",
 }
 
 EXCLUDED_NAMES = {
-    "study_stage_selection",
     "study_propose_exercise",
     "study_propose_quiz",
+    "study_propose_note_approved",
     "write_note",
     "create_note",
     "update_note",
@@ -65,11 +69,16 @@ def test_registry_equals_closed_read_only_allowlist() -> None:
         if spec.name in READ_ALLOWLIST:
             assert spec.scope == "study.read"
             assert spec.read_only is True
+        elif spec.name == "study_stage_selection":
+            assert spec.scope == "study.stage"
+            assert spec.read_only is False
         else:
             assert spec.scope == "study.propose"
             assert spec.read_only is (spec.name == "study_get_proposal")
         lowered = spec.name.lower()
         for forbidden in ("stage", "approve", "write", "infer", "budget", "delete"):
+            if spec.name == "study_stage_selection" and forbidden == "stage":
+                continue
             assert forbidden not in lowered
         for token in ("profile_id", "user_id", "tenant_id"):
             assert token not in tool_registry.tool_parameters(spec).get("properties", {})
@@ -92,7 +101,7 @@ def test_mcp_server_tools_list_equals_allowlist(tmp_path: Any) -> None:
         tools = anyio.run(server.list_tools)
     finally:
         engine.dispose()
-    assert {tool.name for tool in tools} == EXPECTED_ALLOWLIST
+    assert {tool.name for tool in tools} == BASE_ALLOWLIST
     for tool in tools:
         properties = (tool.input_schema or {}).get("properties") or {}
         assert "profile_id" not in properties

@@ -46,6 +46,7 @@ class McpBinding(Base):
 
     __tablename__ = "mcp_bindings"
     __table_args__ = (
+        Index("uq_mcp_bindings_id_profile", "id", "profile_id", unique=True),
         Index("uq_mcp_bindings_token_hash", "token_hash", unique=True),
         Index("ix_mcp_bindings_user_profile", "user_id", "profile_id"),
         Index("ix_mcp_bindings_profile", "profile_id"),
