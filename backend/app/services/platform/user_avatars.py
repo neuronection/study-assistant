@@ -153,7 +153,14 @@ def normalize_avatar(data: bytes) -> tuple[bytes, str]:
             output = _encode(prepared, mime)
     except AvatarError:
         raise
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as error:
+    except (
+        UnidentifiedImageError,
+        OSError,
+        SyntaxError,
+        ValueError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ) as error:
         raise InvalidAvatar("image could not be decoded") from error
 
     if not output:

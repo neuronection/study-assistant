@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import hashlib
 import io
+import struct
+import zlib
 from datetime import datetime
 from typing import Any
 
@@ -23,7 +25,7 @@ from sqlalchemy import select, text
 
 from app.auth.stores import StudyUserStore
 from app.domain.models import AuditEvent, Blob, UserProfile
-from app.services.platform.user_avatars import normalize_avatar
+from app.services.platform.user_avatars import InvalidAvatar, normalize_avatar
 
 SECOND_EMAIL = "second-profile@study.local"
 
@@ -353,6 +355,20 @@ def _image_bytes(
     return buffer.getvalue()
 
 
+def _bomb_png_header(width: int = 20000, height: int = 20000) -> bytes:
+    """A PNG whose IHDR declares a decompression-bomb size."""
+    buffer = io.BytesIO()
+    Image.new("RGB", (1, 1)).save(buffer, format="PNG")
+    data = bytearray(buffer.getvalue())
+    # Signature (8) + IHDR length/type (8); width/height are the first 8 bytes
+    # of IHDR data, followed by bit depth/colour/compression/filter/interlace.
+    data[16:20] = struct.pack(">I", width)
+    data[20:24] = struct.pack(">I", height)
+    crc = zlib.crc32(bytes(data[12:29])) & 0xFFFFFFFF
+    data[29:33] = struct.pack(">I", crc)
+    return bytes(data)
+
+
 def _put_avatar(
     client: TestClient, data: bytes, content_type: str = "application/octet-stream"
 ) -> Response:
@@ -413,6 +429,26 @@ def test_body_over_2mb_is_413(client: TestClient) -> None:
 def test_undecodable_image_is_422(client: TestClient) -> None:
     response = _put_avatar(client, b"\x89PNG\r\n\x1a\n" + b"\x00" * 128)
     assert response.status_code == 422, response.text
+
+
+def test_decompression_bomb_image_is_422_not_500(client: TestClient) -> None:
+    bomb = _bomb_png_header()
+    try:
+        with Image.open(io.BytesIO(bomb)):
+            pass
+    except Image.DecompressionBombError:
+        pass
+    else:  # pragma: no cover - defensive: Pillow must raise the bomb error
+        raise AssertionError("bomb header did not trigger Pillow's bomb guard")
+    try:
+        normalize_avatar(bomb)
+    except InvalidAvatar as error:
+        assert "decoded" in str(error)
+    else:  # pragma: no cover - defensive: Pillow must raise the bomb error
+        raise AssertionError("decompression-bomb image was accepted")
+    response = _put_avatar(client, bomb)
+    assert response.status_code == 422, response.text
+    assert _profile(client)["avatarUrl"] is None
 
 
 def test_oversized_dimension_is_422(client: TestClient) -> None:

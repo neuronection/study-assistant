@@ -106,7 +106,8 @@ product-owned with a schema cap of 16 top-level keys (Study emits
 `{schemaVersion, product}`).
 
 `GET/PUT/DELETE /api/v1/me/profile/avatar` manage the caller's avatar (2 MiB
-cap, sniffed PNG/JPEG/WebP, EXIF/GPS stripped, 1024 px long edge). `GET` serves
+cap, sniffed PNG/JPEG/WebP, EXIF/GPS stripped, 1024 px long edge; Pillow
+decompression-bomb errors map to a typed 422). `GET` serves
 bytes with `Content-Type` derived from the stored image bytes (never the shared
 `Blob.mime`), `inline`, `nosniff`, ETag and `private, max-age=300` + `Vary:
 Cookie`; `404` when unset/missing. `PUT` and `DELETE` require CSRF for cookie
