@@ -702,6 +702,52 @@ describe('SettingsPage', () => {
     expect(screen.queryByText('Storage status')).not.toBeInTheDocument()
   })
 
+  test('desktop owner sees personal AI and Instance AI tabs and both direct URLs work', async () => {
+    desktopEnv.desktop = true
+    listProviders.mockClear()
+    listProviders.mockResolvedValue([PROVIDER])
+    listModels.mockResolvedValue([])
+    const personal = await renderSettings('/settings?tab=ai&section=providers')
+    expect(screen.getByRole('button', { name: /^AI/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Instance AI/ })).toBeInTheDocument()
+    expect(await screen.findByTestId('ai-personal-scope-note')).toBeInTheDocument()
+    expect(await screen.findByText('Google Gemini')).toBeInTheDocument()
+    expect(listProviders).toHaveBeenCalledWith('user')
+    personal.unmount()
+
+    listProviders.mockClear()
+    await renderSettings('/settings?tab=ai-admin&section=providers')
+    expect(screen.getByRole('button', { name: /^AI/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Instance AI/ })).toBeInTheDocument()
+    expect(await screen.findByTestId('ai-admin-scope-note')).toBeInTheDocument()
+    expect(await screen.findByText('Google Gemini')).toBeInTheDocument()
+    expect(listProviders).toHaveBeenCalledWith('system')
+  })
+
+  test('desktop owner hides web-only admin tabs and direct URLs fall back safely', async () => {
+    desktopEnv.desktop = true
+    const users = await renderSettings('/settings?tab=users')
+    expect(screen.queryByRole('button', { name: /^Users/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Instance personas/ })).not.toBeInTheDocument()
+    expect(screen.queryAllByText('User management')).toHaveLength(0)
+    expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
+    users.unmount()
+
+    await renderSettings('/settings?tab=personas-admin')
+    expect(screen.queryByRole('button', { name: /^Users/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Instance personas/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Instance personas')).not.toBeInTheDocument()
+    expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
+  })
+
+  test('web admin keeps every settings tab including Users and Instance personas', async () => {
+    await renderSettings()
+    expect(screen.getByRole('button', { name: /^AI/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Instance AI/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Users/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Instance personas/ })).toBeInTheDocument()
+  })
+
   test('edit provider dialog patches without touching the key when blank', async () => {
     listProviders.mockResolvedValue([PROVIDER])
     await await renderSettings('/settings?tab=ai&section=providers')
@@ -1133,6 +1179,21 @@ describe('SettingsPage', () => {
     await renderSettings('/settings?tab=users')
     expect(screen.queryAllByText('User management')).toHaveLength(0)
     // deep-linking `?tab=users` falls back to the general tab
+    expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
+  })
+
+  test('instance personas tab is hidden and unreachable for non-admins, including direct URLs', async () => {
+    getCurrentUser.mockReturnValue({
+      id: 'u-plain',
+      email: 'grace@example.com',
+      full_name: '',
+      is_admin: false,
+      is_active: true,
+    })
+    await renderSettings('/settings?tab=personas-admin')
+    expect(screen.queryByRole('button', { name: /^Instance personas/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Instance personas')).not.toBeInTheDocument()
+    // deep-linking `?tab=personas-admin` falls back to the general tab
     expect(await screen.findByRole('combobox', { name: 'English' })).toBeInTheDocument()
   })
 

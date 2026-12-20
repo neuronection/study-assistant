@@ -43,9 +43,9 @@ from ..ai.providers import (
     detect_local_engines as probe_local_engines,
 )
 from ..ai.resolution import resolve_task_models
-from ..ai.tasks import TASK_DEFS, TaskDef
+from ..ai.tasks import TASK_DEFS, TaskDef, default_scope_policy
 from ..core.secrets import get_secret
-from ..core.vocab import DecisionTransport, ProviderScope
+from ..core.vocab import DecisionTransport, ProviderScope, TaskScopePolicy
 from ..domain.models import (
     AiModel,
     AuditEvent,
@@ -1374,7 +1374,7 @@ def _course_default_out(
     # ADR-0037: course defaults are single-slot; the inherited view is the
     # user default (when set) else the system default primary.
     inherited_id: str | None = None
-    if owner is not None and requires != "embeddings":
+    if owner is not None and default_scope_policy(requires) is TaskScopePolicy.USER_OVERRIDABLE:
         user_default = session.get(UserDefaultTaskAssignment, (owner, requires))
         if user_default is not None and user_default.model_id is not None:
             inherited_id = user_default.model_id
@@ -1430,6 +1430,7 @@ def list_course_tasks(
     return [
         _course_task_out(session, task_def, overrides.get(task_def.task), course_id, actor)
         for task_def in TASK_DEFS
+        if task_def.scope_policy is TaskScopePolicy.USER_OVERRIDABLE
     ]
 
 
@@ -1447,6 +1448,7 @@ def list_course_task_defaults(
     return [
         _course_default_out(session, requires, rows.get(requires), course_id, actor)
         for requires in DEFAULT_REQUIRES
+        if default_scope_policy(requires) is TaskScopePolicy.USER_OVERRIDABLE
     ]
 
 

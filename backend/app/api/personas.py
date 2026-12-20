@@ -231,13 +231,20 @@ def run_persona_localize(
     session: Session,
     actor: Principal,
     body: PersonaLocalizeIn,
+    owner_user_id: str | None,
 ) -> PersonaLocalizeOut:
-    """Shared user/admin localize flow: availability, rate, audit, typed errors."""
+    """Shared user/admin localize flow: availability, rate, audit, typed errors.
+
+    User persona localization passes the account id (personal override may
+    apply); admin/system persona localization passes ``None`` so it resolves
+    the system layer only and personal overrides can never affect system
+    persona metadata.
+    """
     request_id = uuid4().hex
     target_locales = list(body.target_locales)
     persona_id = body.persona_id
     try:
-        available, reason = localize_availability(session)
+        available, reason = localize_availability(session, owner_user_id=owner_user_id)
         if not available:
             code = "localize_disabled" if reason == "disabled" else "localize_unassigned"
             raise PersonaLocalizeError(
@@ -255,6 +262,7 @@ def run_persona_localize(
             session,
             request.app.state.gateway,
             actor_id=actor.user_id,
+            owner_user_id=owner_user_id,
             request_id=request_id,
             source_locale=body.source_locale,
             source=body.source.model_dump(),
@@ -722,7 +730,9 @@ def bootstrap(
     # A per-session entitlement preview; without a session the catalog is
     # still selectable and only "configure one" rows are marked unavailable.
     unavailable = [entry for entry in catalog if not entry.available]
-    localize_available, localize_disabled_reason = localize_availability(session)
+    localize_available, localize_disabled_reason = localize_availability(
+        session, owner_user_id=user_id
+    )
     return PersonaBootstrapOut(
         enabled=True,
         personas=[
@@ -1030,6 +1040,7 @@ def localize_persona_route(
         session=session,
         actor=actor,
         body=body,
+        owner_user_id=str(actor.user_id),
     )
 
 

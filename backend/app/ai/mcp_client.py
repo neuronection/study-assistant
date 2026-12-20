@@ -24,6 +24,7 @@ import structlog
 
 from ..core.vocab import McpTransport
 from ..domain.models import AiInteraction
+from .tasks import MCP_TOOL_CALL_TASK
 
 logger = structlog.get_logger(__name__)
 
@@ -250,14 +251,18 @@ def audit_mcp_invocation(
     ok: bool,
     error: str | None = None,
 ) -> None:
-    """Ledger one deterministic MCP tool invocation (task `mcp_tool_call`)."""
+    """Ledger one deterministic MCP tool invocation (task `mcp_tool_call`).
+
+    ``mcp_tool_call`` is a registered system-only ledger task in ``tasks.py``
+    (no gateway model resolution).
+    """
     if error:
         logger.warning("mcp_tool_call_error", tool=tool_ref, error=error[:200])
     try:
         session.add(
             AiInteraction(
                 context_type="mcp",
-                task="mcp_tool_call",
+                task=MCP_TOOL_CALL_TASK,
                 model=tool_ref,
                 input_tokens=0,
                 output_tokens=0,

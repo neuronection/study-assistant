@@ -230,6 +230,7 @@ def admin_localize_persona(
         session=session,
         actor=actor,
         body=body,
+        owner_user_id=None,
     )
 
 

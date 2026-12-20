@@ -92,6 +92,22 @@ const DESKTOP_HIDDEN_SECTIONS: Partial<Record<Tab, readonly string[]>> = {
   developer: ['storage'],
 }
 
+// Web-only admin surfaces: multi-user account management and instance
+// personas are hosted for the browser deployment. A class-D desktop app runs
+// with an implicit local owner/admin (ADR-0069), so desktop keeps both the
+// personal `ai` and system `ai-admin` tabs reachable for the owner while
+// these web-only admin tabs — like the developer storage section — stay
+// hidden and unreachable through direct URLs.
+const WEB_ONLY_ADMIN_TABS: readonly Tab[] = ['users', 'personas-admin']
+
+export function allowedSettingsTabs(isAdmin: boolean, isDesktop: boolean): Tab[] {
+  return SETTINGS_TABS.filter((key) => {
+    if (key === 'ai-admin') return isAdmin
+    if (WEB_ONLY_ADMIN_TABS.includes(key)) return isAdmin && !isDesktop
+    return true
+  })
+}
+
 // Legacy deep links keep working (INV-6): the former top-level `search` tab
 // (embeddings + OCR) folded into tools → indexing, and the AI tab's former
 // skills / mcp sections moved to tools (plan 27 Phase 2).
@@ -142,15 +158,13 @@ export function SettingsPage() {
 
   // Users, Instance personas and Instance AI configuration are admin
   // surfaces: hidden — and unreachable via direct URLs such as
-  // `?tab=users` / `?tab=ai-admin` — for everyone else. The personal `ai`
-  // tab is available to every authenticated account.
+  // `?tab=users` / `?tab=ai-admin` — for everyone else. In desktop the
+  // class-D implicit owner keeps both personal `ai` and system `ai-admin`
+  // while the web-only admin tabs stay hidden. The personal `ai` tab is
+  // available to every authenticated account.
   const isAdmin = getCurrentUser()?.is_admin ?? false
   const isDesktop = desktopBridge() !== undefined
-  const allowedTabs: Tab[] = isAdmin
-    ? [...SETTINGS_TABS]
-    : SETTINGS_TABS.filter(
-        (key) => key !== 'users' && key !== 'ai-admin' && key !== 'personas-admin',
-      )
+  const allowedTabs: Tab[] = allowedSettingsTabs(isAdmin, isDesktop)
 
   const redirect = LEGACY_TAB_REDIRECTS[search.tab ?? '']
   const sectionRedirect =

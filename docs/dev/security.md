@@ -466,7 +466,11 @@ a configuration rollback.
   exactly — a bare `/settings` would lose the tab. The test also pins Users,
   Instance AI (`ai-admin`) and Instance personas as admin-only in
   `SettingsPage.tsx`, while the personal AI tab stays available to every
-  authenticated account.
+  authenticated account. In desktop mode the class-D implicit local
+  owner/admin keeps both `ai` and `ai-admin` (hidden and URL-filtered only for
+  non-admins) while the web-only `users`/`personas-admin` tabs and the
+  Developer storage section stay hidden and fall back to General on direct
+  URLs.
 - `ai.tasks` visibility predicate for Study is owner-only for personal rows
   (`user_id = actor.id`), never `OR actor.system`: a system admin manages
   system rows through the admin routes but cannot read or mutate another

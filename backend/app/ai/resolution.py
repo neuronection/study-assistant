@@ -8,13 +8,14 @@ default > unassigned``.
 
 Course-scoped work always resolves the user layer against the course
 owner's account (``courses.profile_id -> profiles.user_id``), never an
-ambient actor. ``embeddings`` is system-only and short-circuits every
-personal/course layer. ADR-0036/0037 slot rules are preserved: capability
-defaults are single-slot primary-only, and only specialist task/decision
-kind rows carry a fallback.
+ambient actor. Tasks declared ``system_only`` by ``TaskDef.scope_policy``
+(currently ``embeddings`` and the MCP client ledger task) short-circuit every
+personal/course layer and ignore stray personal/course rows. ADR-0036/0037
+slot rules are preserved: capability defaults are single-slot primary-only,
+and only specialist task/decision kind rows carry a fallback.
 
 Decision capabilities use the same owner/course scope chain over decision
-kind rows and the ``decision`` default slot:
+kind rows and the ``decision`` default slot (both user_overridable):
 
 ``course decision:<kind>/decision > user decision:<kind>/decision >
 system decision:<kind>/decision``.
@@ -26,7 +27,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from ..core.vocab import Capability, DecisionCapability
+from ..core.vocab import Capability, DecisionCapability, TaskScopePolicy
 from ..domain.models import (
     AiModel,
     CourseDefaultTaskAssignment,
@@ -37,7 +38,7 @@ from ..domain.models import (
     UserTaskAssignment,
 )
 from .scope import owner_user_id_for_course
-from .tasks import TASKS_BY_NAME
+from .tasks import TASKS_BY_NAME, default_scope_policy
 
 COURSE_TASK = "course_task"
 COURSE_DEFAULT = "course_default"
@@ -149,18 +150,14 @@ def resolve_task_models(
     if task_def is None:
         raise ValueError(f"unknown task '{task}'")
     requires = task_def.requires
-    embeddings = (
-        task == "embeddings"
-        or requires == Capability.EMBEDDINGS.value
-        or task.startswith("embeddings")
-    )
+    system_only = task_def.scope_policy is TaskScopePolicy.SYSTEM_ONLY
 
     system_task = session.get(TaskAssignment, task)
     system_default = session.get(DefaultTaskAssignment, requires)
 
     effective_course = None
     effective_owner = None
-    if not embeddings:
+    if not system_only:
         effective_owner, effective_course = effective_scope(
             session, owner_user_id=owner_user_id, course_id=course_id
         )
@@ -190,7 +187,7 @@ def resolve_task_models(
         # Only specialist task assignments carry a fallback leg.
         apply_fallback(system_task.fallback_model_id, SYSTEM_TASK)
 
-    if not embeddings:
+    if not system_only:
         if effective_owner is not None:
             user_default = session.get(UserDefaultTaskAssignment, (effective_owner, requires))
             if user_default is not None:
@@ -220,7 +217,7 @@ def resolve_task_models(
         fallback=SlotRef(fallback_id, fallback_source),
         owner_user_id=effective_owner,
         course_id=effective_course,
-        system_only=embeddings,
+        system_only=system_only,
     )
 
 
@@ -235,50 +232,59 @@ def _decision_selection_from_rows(
 ) -> DecisionSlotSelection:
     from .decide.types import DECISION_DEFAULT_SLOT, decision_slot
 
-    effective_owner, effective_course = effective_scope(
-        session, owner_user_id=owner_user_id, course_id=course_id
-    )
     kind_slot = decision_slot(capability)
     default_slot = DECISION_DEFAULT_SLOT
+    kind_overridable = default_scope_policy(kind_slot) is TaskScopePolicy.USER_OVERRIDABLE
+    default_overridable = default_scope_policy(default_slot) is TaskScopePolicy.USER_OVERRIDABLE
+    effective_owner: str | None = None
+    effective_course: str | None = None
+    if kind_overridable or default_overridable:
+        effective_owner, effective_course = effective_scope(
+            session, owner_user_id=owner_user_id, course_id=course_id
+        )
 
     layers: list[tuple[str, str, object | None, bool]] = []
 
     # Ordered highest to lowest. A present non-empty layer shadows every
     # lower layer (ADR-0036 §2 kind override shadows its scope default; the
     # account/course scope chain extends that same rule across accounts).
-    if effective_course is not None:
-        if include_kind and not only_default:
-            layers.append(
-                (
-                    COURSE_DECISION_KIND,
-                    kind_slot,
-                    session.get(CourseDefaultTaskAssignment, (effective_course, kind_slot)),
-                    False,
-                )
+    scope_for_kind = effective_course if kind_overridable else None
+    scope_for_default = effective_course if default_overridable else None
+    if scope_for_kind is not None and include_kind and not only_default:
+        layers.append(
+            (
+                COURSE_DECISION_KIND,
+                kind_slot,
+                session.get(CourseDefaultTaskAssignment, (scope_for_kind, kind_slot)),
+                False,
             )
+        )
+    if scope_for_default is not None:
         layers.append(
             (
                 COURSE_DECISION_DEFAULT,
                 default_slot,
-                session.get(CourseDefaultTaskAssignment, (effective_course, default_slot)),
+                session.get(CourseDefaultTaskAssignment, (scope_for_default, default_slot)),
                 False,
             )
         )
-    if effective_owner is not None:
-        if include_kind and not only_default:
-            layers.append(
-                (
-                    USER_DECISION_KIND,
-                    kind_slot,
-                    session.get(UserDefaultTaskAssignment, (effective_owner, kind_slot)),
-                    True,
-                )
+    owner_for_kind = effective_owner if kind_overridable else None
+    owner_for_default = effective_owner if default_overridable else None
+    if owner_for_kind is not None and include_kind and not only_default:
+        layers.append(
+            (
+                USER_DECISION_KIND,
+                kind_slot,
+                session.get(UserDefaultTaskAssignment, (owner_for_kind, kind_slot)),
+                True,
             )
+        )
+    if owner_for_default is not None:
         layers.append(
             (
                 USER_DECISION_DEFAULT,
                 default_slot,
-                session.get(UserDefaultTaskAssignment, (effective_owner, default_slot)),
+                session.get(UserDefaultTaskAssignment, (owner_for_default, default_slot)),
                 False,
             )
         )
