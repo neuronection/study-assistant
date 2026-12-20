@@ -9,6 +9,7 @@ Default profile in the same transaction (identity-auth §6).
 
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 from collections.abc import Callable, Sequence
@@ -43,6 +44,8 @@ from app.domain.models import User as UserRow
 from app.domain.models import UserProfile as UserProfileRow
 from app.domain.models.user_profile import default_profile_details
 from app.services.platform.user_profiles import is_missing_table_error
+
+logger = logging.getLogger(__name__)
 
 _EPOCH: datetime = datetime(1970, 1, 1, tzinfo=UTC)
 # One row claimed atomically by the first bootstrap create. The unique PK
@@ -406,6 +409,19 @@ class StudyUserStore:
                     asset_ids.add(asset.asset_id)
                     blob_shas.add(asset.blob_sha)
                     blob_shas.add(asset.thumb_blob_sha)
+                # The account profile (and its avatar reference) cascades with
+                # the user row; reclaim the avatar's bytes too when no other
+                # profile/document still references the shared blob. Keep this
+                # lookup missing-table safe for an app-first deploy.
+                profile: UserProfileRow | None = None
+                try:
+                    with session.begin_nested():
+                        profile = session.get(UserProfileRow, user_id)
+                except (OperationalError, ProgrammingError) as error:
+                    if not is_missing_table_error(error):
+                        raise
+                if profile is not None and profile.avatar_sha:
+                    blob_shas.add(profile.avatar_sha)
                 provider_ids = [
                     str(pid)
                     for pid in session.scalars(
@@ -423,7 +439,12 @@ class StudyUserStore:
 
         delete_user_provider_secrets_after_commit(user_id, provider_ids)
         if self._on_media_erased is not None and (asset_ids or blob_shas):
-            self._on_media_erased(asset_ids, blob_shas)
+            try:
+                self._on_media_erased(asset_ids, blob_shas)
+            except Exception:
+                # Account deletion has already committed. A failed reclaim
+                # leaves the Blob row discoverable for the sweep/retry.
+                logger.warning("account_media_reclaim_failed")
         self._notify_invalidated(user_id)
 
     def activity_counts(self) -> dict[str, int]:

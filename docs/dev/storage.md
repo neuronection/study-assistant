@@ -61,13 +61,33 @@ byte count and content type. Public reads go through
 owner-or-referenced-persona scope, immutable private cache headers and ETag;
 no public URL or bucket leak is minted. Replacing/deleting/archiving media,
 discarding/publishing drafts, profile deletion and account erasure call the
-reference-aware reclaim helper, which removes an unreferenced asset row and
-then deletes each blob only when no other row/foreign key still references it.
-Blob bytes and rows live in the local blob tree/database snapshot, so existing
+reference-aware reclaim helper, which deletes an unreferenced asset's blob bytes
+and row only when no other row/foreign key still references the shared
+content. Blob bytes and rows live in the local blob tree/database snapshot, so existing
 backup/export/restore paths include them. `ai.personas_media_upload_enabled`
 (default true) is the operator rollback switch: when false uploads and new
 asset refs fail typed `media_upload_disabled`, while existing asset reads and
 inline `data_url` writes continue to work.
+
+## Account profile avatars
+
+`PUT /api/v1/me/profile/avatar` caps the upload at 2 MiB, sniffs PNG/JPEG/WebP
+from magic bytes (the client `Content-Type` is ignored), strips EXIF/GPS and
+re-encodes to at most 1024 px before storing the canonical bytes in the same
+content-addressed blob store. `user_profiles.avatar_sha` is a RESTRICT foreign
+key to `blobs.sha256`; `GET /api/v1/me/profile/avatar` serves the caller's own
+row only, derives `Content-Type` by sniffing the stored bytes rather than
+trusting `Blob.mime` (a shared row may have been created by another upload),
+and keeps `inline`, `nosniff`, ETag and `private, max-age=300` plus
+`Vary: Cookie`. `DELETE` requires the same CSRF header as `PUT`.
+
+Replace, remove and account deletion are reference-aware: a blob shared with
+another profile or material keeps its bytes. `reclaim_blob` deletes the object
+bytes before committing the `Blob` row deletion, treats a missing object as
+already deleted, keeps the row discoverable for retry/the orphan sweep when
+storage fails, and leaves no undiscoverable orphan bytes if the DB commit
+fails. Account deletion calls the same reclaim helper for the profile's
+`avatar_sha` after the user/profile cascade commits.
 
 ## Storage status card
 

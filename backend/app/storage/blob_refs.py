@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from ..domain.models import Blob
 from ..storage.db import Base
 from .blobs import BlobStore
+from .object_storage import ObjectNotFound, StorageError
 
 __all__ = [
     "OrphanBlob",
@@ -61,30 +62,34 @@ def blob_is_referenced(session: Session, sha256: str) -> bool:
     return False
 
 
-def _delete_blob_row(session: Session, sha256: str) -> bool:
-    """Delete the ``Blob`` row under a savepoint; False when a reference wins."""
-    row = session.get(Blob, sha256)
-    if row is None:
-        return True
+def _delete_blob_bytes(store: BlobStore, sha256: str) -> bool:
+    """Delete object bytes; missing object counts as already deleted.
+
+    Returns False only on a storage failure, so the caller keeps the ``Blob``
+    row discoverable for a retry or the orphan sweep.
+    """
     try:
-        with session.begin_nested():
-            session.delete(row)
-            session.flush()
-    except IntegrityError:
-        # A reference was inserted between the check and the delete (or the
-        # FK rejected a stale identity-map row). Roll the savepoint back and
-        # let the caller re-check.
-        session.expire_all()
+        store.delete(sha256)
+    except ObjectNotFound:
+        return True
+    except (StorageError, OSError):
         return False
-    session.commit()
     return True
 
 
 def reclaim_blob(session: Session, store: BlobStore, sha256: str | None) -> bool:
     """Delete ``sha256``'s row and bytes when nothing references it.
 
-    Returns True when the bytes were reclaimed. A still-referenced blob (a
-    second user's identical avatar, a material preview) is left untouched.
+    Returns True when the bytes were reclaimed (or were already absent with the
+    row cleaned up). A still-referenced blob (a second user's identical avatar,
+    a material preview) is left untouched.
+
+    Ordering: the row deletion is staged uncommitted (so an FK RESTRICT
+    reference race is rejected before bytes are touched), then the object bytes
+    are deleted, and only then is the row deletion committed. A storage failure
+    rolls the row back, leaving it for retry/sweep; a failed DB commit after
+    bytes are deleted rolls the row back but never leaves undiscoverable orphan
+    bytes.
     """
     if not sha256:
         return False
@@ -92,9 +97,34 @@ def reclaim_blob(session: Session, store: BlobStore, sha256: str | None) -> bool
         for _ in range(3):
             if blob_is_referenced(session, sha256):
                 return False
-            if not _delete_blob_row(session, sha256):
+            row = session.get(Blob, sha256)
+            if row is None:
+                # No DB row: bytes are unreachable from the DB-seeded sweep.
+                return _delete_blob_bytes(store, sha256)
+            # Stage the row deletion uncommitted so an FK RESTRICT reference
+            # race is rejected before bytes are touched. The bytes are removed
+            # before the row deletion commits; a storage failure rolls the row
+            # back so it stays discoverable for retry/the sweep. The caller's
+            # prior work is committed before reclaim is invoked.
+            try:
+                session.delete(row)
+                session.flush()
+            except IntegrityError:
+                session.rollback()
+                session.expire_all()
                 continue
-            store.delete(sha256)
+            except Exception:
+                session.rollback()
+                return False
+            if not _delete_blob_bytes(store, sha256):
+                session.rollback()
+                session.expire_all()
+                return False
+            try:
+                session.commit()
+            except Exception:
+                session.rollback()
+                return False
             return True
     return False
 
@@ -112,7 +142,9 @@ def find_orphan_blobs(
     """Blobs the database knows but no row references.
 
     Seeded from ``BlobStore.known_shas(session)``; with ``dry_run=False`` the
-    row and bytes are reclaimed through :func:`reclaim_blob`.
+    row and bytes are reclaimed through :func:`reclaim_blob`. A storage failure
+    during reclaim keeps the row in place, so the next sweep reports and
+    retries it instead of losing track of the bytes.
     """
     orphans: list[OrphanBlob] = []
     for sha256 in sorted(store.known_shas(session)):

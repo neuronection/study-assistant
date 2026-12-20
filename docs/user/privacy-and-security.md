@@ -23,6 +23,11 @@ data root is configured by the operator, not by a signed-in user:
 Deleting that folder resets the app; deleted materials and topics go to the
 in-app **trash** first. See [Backups, trash & restore](backup.md).
 
+Account-profile avatar images also live in `blobs/` (content-addressed) and are
+served only to the signed-in account. Replacing or removing your avatar, or
+deleting your account, removes your reference and reclaims the image bytes when
+no other profile or document references the same content.
+
 ## What leaves your machine
 
 Only the AI calls you configure. When the app runs OCR, generates a quiz, or

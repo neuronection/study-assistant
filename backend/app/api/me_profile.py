@@ -16,7 +16,6 @@ from datetime import UTC, datetime
 from time import monotonic
 from typing import Any, Literal
 from urllib.parse import urlparse
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from nx_auth.deps import get_current_user
@@ -39,12 +38,15 @@ from ..services.platform.user_avatars import (
     clear_user_avatar,
     normalize_avatar,
     reclaim_avatar,
+    sniff_mime,
     store_user_avatar,
 )
 from ..services.platform.user_profiles import (
     ProfileLinkValue,
     ProfileStorageUnavailable,
+    contract_timezone_value,
     ensure_user_profile,
+    is_contract_timezone,
     list_user_profile_links,
     patch_user_profile,
 )
@@ -108,10 +110,8 @@ class UserProfilePatch(BaseModel):
         candidate = value.strip()
         if not candidate:
             return None
-        try:
-            ZoneInfo(candidate)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise ValueError("timezone must be a valid IANA zone name") from None
+        if not is_contract_timezone(candidate):
+            raise ValueError("timezone must be UTC or a valid IANA Area/City zone")
         return candidate
 
     @model_validator(mode="after")
@@ -191,7 +191,7 @@ def _serialize(
         email=user.email,
         avatar_url=_avatar_url(profile),
         bio=(profile.bio if profile is not None else "") or "",
-        timezone=profile.timezone if profile is not None else None,
+        timezone=contract_timezone_value(profile.timezone if profile is not None else None),
         links=[ProfileLinkOut(kind=link.kind, url=link.url, label=link.label) for link in links],
         details=_details(profile),
         updated_at=_iso_utc(updated_at),
@@ -393,7 +393,6 @@ def get_my_avatar(
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
 
-    mime = blob.mime or "application/octet-stream"
     iterator = request.app.state.blobs.stream(sha256)
     try:
         first = next(iterator)
@@ -403,6 +402,16 @@ def get_my_avatar(
         raise HTTPException(status_code=404, detail="avatar content missing") from error
     except StorageError as error:
         raise storage_http_exception(error) from error
+
+    # Derive the served type from the avatar's own bytes: the shared
+    # content-addressed Blob row may have been created by another upload with
+    # a different MIME. Only the three avatar image types are acceptable.
+    mime = sniff_mime(first)
+    if mime is None:
+        close = getattr(iterator, "close", None)
+        if close is not None:
+            close()
+        raise HTTPException(status_code=404, detail="avatar content invalid")
 
     def body() -> Iterator[bytes]:
         if first:

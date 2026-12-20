@@ -11,6 +11,28 @@ remains the CI-enforced release log.
 **Current phase: public beta** (v0.18.0-rc.4; prepared and tagged locally — published
 stable remains v0.13.0 until the push/CI gate).
 
+**Plan 85/86 account-profile correction wave (2026-12-20, backend + docs):**
+`PATCH /api/v1/me/profile` now validates timezones against the family
+`UTC`/`Area/City` pattern plus `zoneinfo` (fixed aliases `GMT`/`EST`/`CET` and
+offsets return 422) and serialization maps legacy stored invalid/alias values
+to `null` so envelopes stay schema-valid. Avatar `GET` derives `Content-Type`
+from the stored image's sniffed magic bytes instead of the shared
+content-addressed `Blob.mime` (keeping `inline`, `nosniff`, ETag and
+`private, max-age=300`/`Vary: Cookie`); `DELETE /api/v1/me/profile/avatar`
+requires CSRF in addition to `PUT`. Account deletion now collects
+`user_profiles.avatar_sha` and reclaims the blob reference-aware after the
+user/profile cascade; `reclaim_blob` deletes bytes before committing the
+`Blob` row deletion, treats a missing object as already deleted, keeps the row
+discoverable for retry/sweep on storage failure, and leaves no undiscoverable
+orphan bytes on a failed DB commit while preserving blobs shared with another
+profile/material. `/me/profile` and `/me/ai/*` ignore `X-Profile-Id`; deleting a
+study workspace leaves `user_profiles` and account-scoped personal AI intact;
+default `details` stay within the 16-key schema cap. Docs
+(`docs/dev/api.md`, `docs/dev/storage.md`, `docs/user/sources-and-profiles.md`,
+`docs/user/privacy-and-security.md`) updated. Tests added/updated:
+`test_user_profile_api.py`, `test_user_profile_contract.py`, `test_blobs.py`,
+`test_ai_user_scope_api.py`.
+
 **Task scope policy audit (plan 260 T5, 2026-12-20, backend + docs):**
 Every Study `TaskDef` now declares a required `scope_policy`
 (`TaskScopePolicy`: `system_only` | `user_overridable`). `embeddings` and the

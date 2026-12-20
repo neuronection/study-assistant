@@ -19,6 +19,7 @@ from app.domain.models import (
     Provider,
     TaskAssignment,
     User,
+    UserProfile,
     UserTaskAssignment,
 )
 
@@ -695,6 +696,75 @@ def test_admin_owner_course_tasks_and_defaults_expose_ownership_and_scopes(
         if row["task"] == "chat"
     )
     assert listed == task_body
+
+
+def test_personal_ai_ignores_profile_header_and_is_shared_across_profiles(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    owner = plain_client(app, "header-ai-owner@study.local")
+    setup = personal_setup(owner, key="sk-header-ignore-key")
+    owner_profile = owner.headers["X-Profile-Id"]
+    extra = owner.post("/api/v1/profiles", json={"name": "Second study space"})
+    assert extra.status_code == 201, extra.text
+    extra_profile = str(extra.json()["id"])
+    _cookie, _csrf, foreign_profile = mint_session(
+        app, email="header-ai-foreign@study.local", is_admin=False
+    )
+    expected = [setup["provider"]["id"]]
+
+    try:
+        for header in (None, owner_profile, extra_profile, foreign_profile):
+            if header is None:
+                owner.headers.pop("X-Profile-Id", None)
+            else:
+                owner.headers["X-Profile-Id"] = header
+            providers = owner.get("/api/v1/me/ai/providers")
+            assert providers.status_code == 200, (header, providers.text)
+            assert [row["id"] for row in providers.json()] == expected
+            tasks = owner.get("/api/v1/me/ai/tasks")
+            assert tasks.status_code == 200, (header, tasks.text)
+            assert "chat" in {row["task"] for row in tasks.json()}
+    finally:
+        owner.headers["X-Profile-Id"] = owner_profile
+
+
+def test_deleting_study_profile_keeps_account_profile_and_personal_ai(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    owner = plain_client(app, "profile-delete-keeps-account@study.local")
+    setup = personal_setup(owner, key="sk-profile-delete-keeps-key")
+    patched = owner.patch(
+        "/api/v1/me/profile",
+        json={"fullName": "Kept Name", "bio": "Kept bio", "timezone": "Europe/Athens"},
+    )
+    assert patched.status_code == 200, patched.text
+    before = owner.get("/api/v1/me/profile")
+    assert before.status_code == 200, before.text
+    user_id = before.json()["userId"]
+
+    extra = owner.post("/api/v1/profiles", json={"name": "Disposable workspace"})
+    assert extra.status_code == 201, extra.text
+    deleted = owner.delete(f"/api/v1/profiles/{extra.json()['id']}")
+    assert deleted.status_code == 204, deleted.text
+
+    after = owner.get("/api/v1/me/profile")
+    assert after.status_code == 200, after.text
+    assert after.json() == before.json()
+    providers = owner.get("/api/v1/me/ai/providers")
+    assert providers.status_code == 200, providers.text
+    assert [row["id"] for row in providers.json()] == [setup["provider"]["id"]]
+    with app.state.session_factory() as session:
+        profile = session.get(UserProfile, user_id)
+        assert profile is not None
+        assert profile.bio == "Kept bio"
+        assert profile.timezone == "Europe/Athens"
+        user_row = session.get(User, user_id)
+        assert user_row is not None
+        assert user_row.full_name == "Kept Name"
 
 
 def test_admin_route_user_row_404_before_step_up(client: TestClient) -> None:
