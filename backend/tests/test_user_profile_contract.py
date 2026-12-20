@@ -13,9 +13,12 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
 from PIL import Image
+
+from app.domain.models import UserProfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "contracts" / "user-profile.schema.json"
@@ -86,3 +89,31 @@ def test_summary_schema_is_closed_for_the_projection() -> None:
     }
     validator.validate(summary)
     assert validator.is_valid({**summary, "email": "leak@example.com"}) is False
+
+
+def test_timezone_round_trip_and_legacy_alias_validate_the_schema(
+    client: TestClient,
+) -> None:
+    validator = _validator(SCHEMA)
+    for zone in ("UTC", "America/New_York"):
+        response = client.patch("/api/v1/me/profile", json={"timezone": zone})
+        assert response.status_code == 200, (zone, response.text)
+        document = response.json()
+        assert document["timezone"] == zone
+        validator.validate(document)
+
+    app = client.app
+    assert isinstance(app, FastAPI)
+    user_id = client.get("/api/v1/me/profile").json()["userId"]
+    with app.state.session_factory() as session:
+        profile = session.get(UserProfile, user_id)
+        assert profile is not None
+        profile.timezone = "GMT"
+        session.commit()
+
+    legacy = client.get("/api/v1/me/profile")
+    assert legacy.status_code == 200, legacy.text
+    document = legacy.json()
+    assert document["timezone"] is None
+    validator.validate(document)
+    assert len(document["details"]) <= 16

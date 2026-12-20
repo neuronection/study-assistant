@@ -91,6 +91,32 @@ Course task/default lists only include `user_overridable` tasks/slots and reject
 `POST /admin/personas/localize` resolves system assignments only (personal
 overrides cannot affect system persona metadata).
 
+### Account profile, avatar and scope headers (`/api/v1/me/profile`)
+
+`GET/PATCH /api/v1/me/profile` are user-scoped from the authenticated principal
+(`users.id`) and ignore `X-Profile-Id` (no header, own header, another profile,
+or a foreign header all return the caller's own envelope). `PATCH` accepts
+`displayName`, `fullName` (0–200, writes `users.full_name`), `bio`, `timezone`
+and `links`; identity/envelope fields (`userId`, `email`, `schemaVersion`,
+`details`, `updatedAt`, `avatarUrl`) are rejected with 422. `timezone` must be
+`UTC` or a schema-valid IANA `Area/City` zone — fixed abbreviations/aliases
+(`GMT`, `EST`, `CET`) and UTC offsets return 422; legacy stored invalid values
+serialize as `null` so the envelope stays schema-valid. `details` is
+product-owned with a schema cap of 16 top-level keys (Study emits
+`{schemaVersion, product}`).
+
+`GET/PUT/DELETE /api/v1/me/profile/avatar` manage the caller's avatar (2 MiB
+cap, sniffed PNG/JPEG/WebP, EXIF/GPS stripped, 1024 px long edge). `GET` serves
+bytes with `Content-Type` derived from the stored image bytes (never the shared
+`Blob.mime`), `inline`, `nosniff`, ETag and `private, max-age=300` + `Vary:
+Cookie`; `404` when unset/missing. `PUT` and `DELETE` require CSRF for cookie
+sessions. Replacing/removing or deleting the account reclaims the avatar blob
+only when no other profile/material references the shared sha; see
+[storage.md](storage.md). Deleting a study workspace
+(`DELETE /api/v1/profiles/{id}`) leaves `user_profiles` and account-scoped
+personal AI settings (`/api/v1/me/ai/*`) intact; those routes also ignore
+`X-Profile-Id` and are shared across the account's profiles.
+
 ### Persona media
 
 `POST /api/v1/personas/media` accepts `multipart/form-data` with a `file` part

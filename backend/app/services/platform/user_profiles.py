@@ -7,7 +7,9 @@ runs app code before migration `0037` still registers and reads users.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
@@ -17,14 +19,46 @@ from ...domain.models import User, UserProfile, UserProfileLink, utcnow
 from ...domain.models.user_profile import default_profile_details
 
 __all__ = [
+    "TIMEZONE_PATTERN",
     "ProfileLinkValue",
     "ProfilePatchResult",
     "ProfileStorageUnavailable",
+    "contract_timezone_value",
     "ensure_user_profile",
+    "is_contract_timezone",
     "is_missing_table_error",
     "list_user_profile_links",
     "patch_user_profile",
 ]
+
+# Mirrors contracts/user-profile.schema.json: UTC or Area/City (one or more
+# slash-separated IANA segments). Fixed abbreviations/aliases and offsets fail
+# the pattern before zoneinfo is consulted.
+TIMEZONE_PATTERN = re.compile(r"^(?:UTC|[A-Za-z0-9_+\-]+(?:/[A-Za-z0-9_+\-]+)+)$")
+TIMEZONE_MAX_LENGTH = 64
+
+
+def is_contract_timezone(value: str) -> bool:
+    """True for a schema-valid IANA zone: ``UTC`` or ``Area/City``."""
+    if not value or len(value) > TIMEZONE_MAX_LENGTH:
+        return False
+    if TIMEZONE_PATTERN.fullmatch(value) is None:
+        return False
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+    return True
+
+
+def contract_timezone_value(value: str | None) -> str | None:
+    """Serialize only schema-valid zones; stored invalid/alias values -> null."""
+    if value is None:
+        return None
+    candidate = value.strip()
+    if not candidate or not is_contract_timezone(candidate):
+        return None
+    return candidate
 
 
 class ProfileStorageUnavailable(RuntimeError):

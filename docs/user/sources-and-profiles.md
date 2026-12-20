@@ -23,7 +23,8 @@ Then **scan** whenever you want (or before each study session):
 The account menu's **Manage study profiles** entry opens the study-profile
 overlay. Each study profile is a completely separate study space — its own
 courses, library, notes, cards, and scores. Your **account profile** (`/profile`)
-is separate: it holds your name, bio, timezone and links.
+is separate: it holds your avatar, display name, full name, bio, timezone and
+links.
 
 - Click any row in the overlay to switch; the current one is highlighted and the
   choice is remembered per device.
@@ -37,9 +38,13 @@ is separate: it holds your name, bio, timezone and links.
 ## Account profile
 
 **Profile** in the account menu (or `/profile`) is your account profile, not a
-study space. Edit your display name, bio, timezone and up to eight links there.
-Your full name and email are read-only identity fields; sessions, password and
-account deletion live under **Settings → Account**.
+study space. Edit your display name, full name, bio, timezone, up to eight links
+and your avatar (PNG, JPEG or WebP) there; leave the full name blank to fall
+back to your display name in the app chrome. Email is read-only. Timezones must
+be `UTC` or an IANA `Area/City` zone (such as `Europe/Athens`) or left unset;
+fixed abbreviations and offsets are rejected. Sessions, password and account
+deletion live under **Settings → Account**; deleting a study profile does not
+delete your account profile or personal AI settings.
 
 ## Sample course
 

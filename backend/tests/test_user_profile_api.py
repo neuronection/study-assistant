@@ -9,11 +9,12 @@ envelope.
 
 from __future__ import annotations
 
+import hashlib
 import io
 from datetime import datetime
 from typing import Any
 
-from conftest import mint_session
+from conftest import AnonymousTestClient, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
@@ -22,6 +23,7 @@ from sqlalchemy import select, text
 
 from app.auth.stores import StudyUserStore
 from app.domain.models import AuditEvent, Blob, UserProfile
+from app.services.platform.user_avatars import normalize_avatar
 
 SECOND_EMAIL = "second-profile@study.local"
 
@@ -103,6 +105,9 @@ def test_invalid_values_return_422(client: TestClient) -> None:
     cases: list[dict[str, Any]] = [
         {"timezone": "Mars/Olympus"},
         {"timezone": "UTC+03:00"},
+        {"timezone": "GMT"},
+        {"timezone": "EST"},
+        {"timezone": "CET"},
         {"links": [{"kind": "github", "url": "ftp://github.com/alex", "label": ""}]},
         {"links": [{"kind": "github", "url": "not-a-url", "label": ""}]},
         {"links": [{"kind": "myspace", "url": "https://example.com", "label": ""}]},
@@ -116,6 +121,25 @@ def test_invalid_values_return_422(client: TestClient) -> None:
     for payload in cases:
         response = client.patch("/api/v1/me/profile", json=payload)
         assert response.status_code == 422, (payload, response.text)
+
+
+def test_timezone_round_trip_and_legacy_alias_serializes_null(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    for zone in ("UTC", "America/New_York"):
+        response = client.patch("/api/v1/me/profile", json={"timezone": zone})
+        assert response.status_code == 200, (zone, response.text)
+        assert response.json()["timezone"] == zone
+        assert _profile(client)["timezone"] == zone
+
+    user_id = _profile(client)["userId"]
+    for legacy in ("GMT", "EST", "CET", "UTC+03:00", "Mars/Olympus"):
+        with app.state.session_factory() as session:
+            profile = session.get(UserProfile, user_id)
+            assert profile is not None
+            profile.timezone = legacy
+            session.commit()
+        assert _profile(client)["timezone"] is None
 
 
 def test_omitted_fields_stay_and_null_clears(client: TestClient) -> None:
@@ -194,6 +218,10 @@ def test_header_matrix_returns_the_callers_own_envelope(client: TestClient) -> N
     client.headers["X-Profile-Id"] = foreign_profile
     try:
         assert _profile(client)["userId"] == own["userId"]
+        patched = client.patch("/api/v1/me/profile", json={"bio": "foreign header ignored"})
+        assert patched.status_code == 200, patched.text
+        assert patched.json()["userId"] == own["userId"]
+        assert patched.json()["bio"] == "foreign header ignored"
     finally:
         _restore_header(client, "X-Profile-Id", own_header)
 
@@ -234,6 +262,8 @@ def test_missing_table_read_fallback_and_registration(client: TestClient) -> Non
 
     user = StudyUserStore(factory).create(email="post-migration@study.local", password_hash=None)
     assert user.id
+    StudyUserStore(factory).delete(user.id)
+    assert StudyUserStore(factory).get(user.id) is None
 
 
 # --- Full name (plan 86 Phase 2 / H6) ---------------------------------------
@@ -490,9 +520,128 @@ def test_avatar_csrf_is_required(client: TestClient) -> None:
     client.headers.pop("X-CSRF-Token", None)
     try:
         response = _put_avatar(client, _image_bytes("PNG"))
+        assert response.status_code == 403, response.text
+        assert client.delete("/api/v1/me/profile/avatar").status_code == 403
+    finally:
+        _restore_header(client, "X-CSRF-Token", token)
+
+
+def test_avatar_delete_csrf_is_required_and_keeps_avatar(client: TestClient) -> None:
+    uploaded = _put_avatar(client, _image_bytes("PNG"))
+    assert uploaded.status_code == 200, uploaded.text
+    token = _saved_header(client, "X-CSRF-Token")
+    client.headers.pop("X-CSRF-Token", None)
+    try:
+        response = client.delete("/api/v1/me/profile/avatar")
     finally:
         _restore_header(client, "X-CSRF-Token", token)
     assert response.status_code == 403, response.text
+    assert _profile(client)["avatarUrl"] is not None
+    assert client.get(_profile(client)["avatarUrl"]).status_code == 200
+
+
+def test_avatar_serves_sniffed_mime_not_shared_blob_mime(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    raw = _image_bytes("PNG")
+    normalized, actual_mime = normalize_avatar(raw)
+    assert actual_mime == "image/png"
+    sha = hashlib.sha256(normalized).hexdigest()
+    with app.state.session_factory() as session:
+        stored = app.state.blobs.put(normalized, mime="image/jpeg", session=session)
+        session.commit()
+        assert stored.sha256 == sha
+        row = session.get(Blob, sha)
+        assert row is not None
+        assert row.mime == "image/jpeg"
+
+    # Uploading the same image resolves to the shared blob row whose stored
+    # MIME was pre-seeded differently; GET still serves the sniffed bytes type.
+    response = _put_avatar(client, raw)
+    assert response.status_code == 200, response.text
+    assert response.json()["avatarUrl"] == f"/api/v1/me/profile/avatar?v={sha[:8]}"
+    served = client.get(response.json()["avatarUrl"])
+    assert served.status_code == 200, served.text
+    assert served.headers["content-type"] == "image/png"
+    assert served.headers["content-disposition"] == "inline"
+    assert served.headers["x-content-type-options"] == "nosniff"
+    assert served.headers["cache-control"] == "private, max-age=300"
+    assert "cookie" in served.headers["vary"].lower()
+    assert served.headers["etag"]
+
+
+def _plain_user(app: FastAPI, email: str) -> TestClient:
+    cookie, csrf, profile = mint_session(app, email=email, is_admin=False)
+    return AnonymousTestClient(
+        app, headers={"Cookie": cookie, "X-CSRF-Token": csrf, "X-Profile-Id": profile}
+    )
+
+
+def _delete_account(client: TestClient) -> Response:
+    return client.request(
+        "DELETE",
+        "/api/v1/me",
+        json={"password": "fixture-password-study"},
+    )
+
+
+def test_account_deletion_reclaims_avatar_blob(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    owner = _plain_user(app, "avatar-erase-account@study.local")
+    uploaded = _put_avatar(owner, _image_bytes("PNG"))
+    assert uploaded.status_code == 200, uploaded.text
+    user_id = owner.get("/api/v1/me/profile").json()["userId"]
+    with app.state.session_factory() as session:
+        profile = session.get(UserProfile, user_id)
+        assert profile is not None
+        sha = profile.avatar_sha
+        assert sha is not None
+        assert session.get(Blob, sha) is not None
+    assert app.state.blobs.has(sha)
+
+    deleted = _delete_account(owner)
+    assert deleted.status_code == 204, deleted.text
+    with app.state.session_factory() as session:
+        assert session.get(UserProfile, user_id) is None
+        assert session.get(Blob, sha) is None
+    assert not app.state.blobs.has(sha)
+
+
+def test_account_deletion_keeps_shared_avatar_bytes_for_other_user(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    first = _plain_user(app, "avatar-shared-first@study.local")
+    second = _plain_user(app, "avatar-shared-second@study.local")
+    image = _image_bytes("PNG")
+    assert _put_avatar(first, image).status_code == 200
+    assert _put_avatar(second, image).status_code == 200
+    first_id = first.get("/api/v1/me/profile").json()["userId"]
+    second_id = second.get("/api/v1/me/profile").json()["userId"]
+    with app.state.session_factory() as session:
+        first_profile = session.get(UserProfile, first_id)
+        second_profile = session.get(UserProfile, second_id)
+        assert first_profile is not None and second_profile is not None
+        sha = first_profile.avatar_sha
+        assert sha is not None
+        assert second_profile.avatar_sha == sha
+
+    deleted_first = _delete_account(first)
+    assert deleted_first.status_code == 204, deleted_first.text
+    with app.state.session_factory() as session:
+        assert session.get(UserProfile, first_id) is None
+        second_profile = session.get(UserProfile, second_id)
+        assert second_profile is not None and second_profile.avatar_sha == sha
+        assert session.get(Blob, sha) is not None
+    assert app.state.blobs.has(sha)
+
+    deleted_second = _delete_account(second)
+    assert deleted_second.status_code == 204, deleted_second.text
+    with app.state.session_factory() as session:
+        assert session.get(Blob, sha) is None
+    assert not app.state.blobs.has(sha)
 
 
 def test_avatar_get_is_404_when_unset_and_401_when_anonymous(
