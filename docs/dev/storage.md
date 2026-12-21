@@ -87,7 +87,13 @@ bytes before committing the `Blob` row deletion, treats a missing object as
 already deleted, keeps the row discoverable for retry/the orphan sweep when
 storage fails, and leaves no undiscoverable orphan bytes if the DB commit
 fails. Account deletion calls the same reclaim helper for the profile's
-`avatar_sha` after the user/profile cascade commits.
+`avatar_sha` after the user/profile cascade commits. That hook stays
+product-owned: `StudyUserStore.delete` captures `user_profiles.avatar_sha`
+alongside persona media before the cascade and invokes the post-commit
+media-erasure path once; the auth-kit delete emits no callback, so no
+kit-side `on_user_delete` hook is required. A reclaim failure is logged and
+leaves the `Blob` row discoverable for retry/the orphan sweep without
+reopening the committed deletion.
 
 ## Storage status card
 

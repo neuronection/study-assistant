@@ -16,6 +16,7 @@ import zlib
 from datetime import datetime
 from typing import Any
 
+import pytest
 from conftest import AnonymousTestClient, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -24,8 +25,10 @@ from PIL import Image
 from sqlalchemy import select, text
 
 from app.auth.stores import StudyUserStore
-from app.domain.models import AuditEvent, Blob, UserProfile
+from app.domain.models import AuditEvent, Blob, Course, Material, Profile, User, UserProfile
 from app.services.platform.user_avatars import InvalidAvatar, normalize_avatar
+from app.storage.blob_refs import find_orphan_blobs
+from app.storage.object_storage import StorageError
 
 SECOND_EMAIL = "second-profile@study.local"
 
@@ -678,6 +681,160 @@ def test_account_deletion_keeps_shared_avatar_bytes_for_other_user(
     with app.state.session_factory() as session:
         assert session.get(Blob, sha) is None
     assert not app.state.blobs.has(sha)
+
+
+def test_account_deletion_keeps_avatar_bytes_referenced_by_material(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    owner = _plain_user(app, "avatar-material-owner@study.local")
+    keeper = _plain_user(app, "avatar-material-keeper@study.local")
+    uploaded = _put_avatar(owner, _image_bytes("PNG"))
+    assert uploaded.status_code == 200, uploaded.text
+    owner_id = owner.get("/api/v1/me/profile").json()["userId"]
+    keeper_profile_id = str(keeper.headers["X-Profile-Id"])
+    with app.state.session_factory() as session:
+        owner_profile = session.get(UserProfile, owner_id)
+        assert owner_profile is not None and owner_profile.avatar_sha is not None
+        sha = owner_profile.avatar_sha
+        course = Course(profile_id=keeper_profile_id, title="Shared avatar material")
+        session.add(course)
+        session.flush()
+        session.add(
+            Material(
+                profile_id=keeper_profile_id,
+                course_id=course.id,
+                kind="image",
+                title="Shared avatar image",
+                filename="avatar.png",
+                mime="image/png",
+                status="ready",
+                blob_sha=sha,
+            )
+        )
+        session.commit()
+
+    deleted = _delete_account(owner)
+    assert deleted.status_code == 204, deleted.text
+    with app.state.session_factory() as session:
+        assert session.get(UserProfile, owner_id) is None
+        assert session.get(Blob, sha) is not None
+        shared = session.scalars(select(Material).where(Material.blob_sha == sha)).all()
+        assert len(shared) == 1
+    assert app.state.blobs.has(sha)
+
+
+def test_account_deletion_reclaim_failure_keeps_blob_discoverable_for_sweep(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    owner = _plain_user(app, "avatar-reclaim-failure@study.local")
+    uploaded = _put_avatar(owner, _image_bytes("PNG"))
+    assert uploaded.status_code == 200, uploaded.text
+    user_id = owner.get("/api/v1/me/profile").json()["userId"]
+    with app.state.session_factory() as session:
+        profile = session.get(UserProfile, user_id)
+        assert profile is not None and profile.avatar_sha is not None
+        sha = profile.avatar_sha
+    real_delete = app.state.blobs.delete
+
+    def failing_delete(sha256: str) -> bool:
+        raise StorageError("backend unavailable")
+
+    monkeypatch.setattr(app.state.blobs, "delete", failing_delete)
+    deleted = _delete_account(owner)
+    assert deleted.status_code == 204, deleted.text
+    with app.state.session_factory() as session:
+        assert session.get(User, user_id) is None
+        assert session.get(UserProfile, user_id) is None
+        assert session.get(Blob, sha) is not None
+    assert app.state.blobs.has(sha)
+
+    monkeypatch.setattr(app.state.blobs, "delete", real_delete)
+    with app.state.session_factory() as session:
+        orphans = find_orphan_blobs(session, app.state.blobs, dry_run=False)
+        assert sha in {orphan.sha256 for orphan in orphans}
+        assert session.get(Blob, sha) is None
+    assert not app.state.blobs.has(sha)
+
+
+def _user_with_avatar_blob(app: FastAPI, email: str) -> tuple[str, str]:
+    factory = app.state.session_factory
+    users = StudyUserStore(factory)
+    owner = users.create(email=email, password_hash=None)
+    with factory() as session:
+        stored = app.state.blobs.put(_image_bytes("PNG"), mime="image/png", session=session)
+        profile = session.get(UserProfile, owner.id)
+        assert profile is not None
+        profile.avatar_sha = stored.sha256
+        session.commit()
+    return owner.id, stored.sha256
+
+
+def test_study_user_store_delete_collects_avatar_and_calls_media_hook_once(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    user_id, sha = _user_with_avatar_blob(app, "avatar-store-delete@study.local")
+    with app.state.session_factory() as session:
+        session.add(Profile(user_id=user_id, name="Second workspace", is_default=False))
+        session.commit()
+    calls: list[tuple[set[str], set[str]]] = []
+
+    def hook(asset_ids: set[str], blob_shas: set[str]) -> None:
+        calls.append((set(asset_ids), set(blob_shas)))
+
+    StudyUserStore(app.state.session_factory, on_media_erased=hook).delete(user_id)
+    assert calls == [(set(), {sha})]
+    with app.state.session_factory() as session:
+        assert session.get(User, user_id) is None
+        assert session.get(UserProfile, user_id) is None
+        assert session.scalars(select(Profile).where(Profile.user_id == user_id)).all() == []
+        assert session.get(Blob, sha) is not None
+
+
+def test_study_user_store_delete_without_avatar_skips_media_hook(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    factory = app.state.session_factory
+    owner = StudyUserStore(factory).create(
+        email="avatar-store-absent@study.local", password_hash=None
+    )
+    calls: list[tuple[set[str], set[str]]] = []
+
+    def hook(asset_ids: set[str], blob_shas: set[str]) -> None:
+        calls.append((set(asset_ids), set(blob_shas)))
+
+    StudyUserStore(factory, on_media_erased=hook).delete(owner.id)
+    assert calls == []
+    with factory() as session:
+        assert session.get(User, owner.id) is None
+        assert session.get(UserProfile, owner.id) is None
+
+
+def test_study_user_store_delete_hook_failure_keeps_deletion_committed(
+    client: TestClient,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    user_id, sha = _user_with_avatar_blob(app, "avatar-store-hook-fail@study.local")
+    calls: list[set[str]] = []
+
+    def failing_hook(asset_ids: set[str], blob_shas: set[str]) -> None:
+        calls.append(set(blob_shas))
+        raise RuntimeError("reclaim exploded")
+
+    StudyUserStore(app.state.session_factory, on_media_erased=failing_hook).delete(user_id)
+    assert calls == [{sha}]
+    with app.state.session_factory() as session:
+        assert session.get(User, user_id) is None
+        assert session.get(UserProfile, user_id) is None
+        assert session.get(Blob, sha) is not None
 
 
 def test_avatar_get_is_404_when_unset_and_401_when_anonymous(

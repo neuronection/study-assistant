@@ -33,6 +33,18 @@ default `details` stay within the 16-key schema cap. Docs
 `test_user_profile_api.py`, `test_user_profile_contract.py`, `test_blobs.py`,
 `test_ai_user_scope_api.py`.
 
+**Plan 86d account-deletion avatar erasure (2026-12-21, backend tests + docs):**
+Account deletion keeps the product-owned post-commit media-erasure path rather
+than adding an auth-kit `on_user_delete` callback: `StudyUserStore.delete`
+captures `user_profiles.avatar_sha` beside persona media before the cascade,
+invokes the hook once after commit, logs a reclaim failure without reopening
+the committed deletion (the `Blob` row stays discoverable for the sweep), and
+preserves shared avatar bytes referenced by another profile or material.
+Coverage adds direct hook-once/missing-avatar/hook-failure store cases, a
+material-shared account deletion case, and a storage-failure sweep-recovery
+case in `test_user_profile_api.py`; `docs/dev/storage.md` records the
+no-kit-callback design.
+
 **Task scope policy audit (plan 260 T5, 2026-12-20, backend + docs):**
 Every Study `TaskDef` now declares a required `scope_policy`
 (`TaskScopePolicy`: `system_only` | `user_overridable`). `embeddings` and the
