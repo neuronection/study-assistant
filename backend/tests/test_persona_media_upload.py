@@ -619,7 +619,7 @@ def test_account_erasure_keeps_other_owners_shared_asset_references(
             },
         )
         assert response.status_code == 201, response.text
-        return response.json()
+        return cast(dict[str, Any], response.json())
 
     persona_a = create_owned(
         owner_a,
@@ -658,7 +658,7 @@ def test_account_erasure_keeps_other_owners_shared_asset_references(
         session.commit()
         system_persona_id = str(system_persona.id)
 
-    app.state.auth.users.delete(user_a_id)  # type: ignore[attr-defined]
+    app.state.auth.users.delete(user_a_id)
 
     detail = owner_b.get(f"/api/v1/personas/{persona_b['id']}")
     assert detail.status_code == 200, detail.text
