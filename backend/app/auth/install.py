@@ -196,7 +196,9 @@ def install_identity(
         public_origin=resolved_public_origin,
     )
 
-    def _reclaim_erased_persona_media(asset_ids: set[str], blob_shas: set[str]) -> None:
+    def _reclaim_erased_persona_media(
+        asset_ids: set[str], blob_shas: set[str], owner_user_id: str
+    ) -> None:
         blobs = getattr(application.state, "blobs", None)
         if blobs is None:
             return
@@ -206,7 +208,7 @@ def install_identity(
         )
 
         with session_factory() as session:
-            strip_persona_asset_references(session, asset_ids)
+            strip_persona_asset_references(session, asset_ids, owner_user_id)
             reclaim_blob_shas(session, blobs, blob_shas)
 
     install_auth_kit(

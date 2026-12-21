@@ -782,13 +782,13 @@ def test_study_user_store_delete_collects_avatar_and_calls_media_hook_once(
     with app.state.session_factory() as session:
         session.add(Profile(user_id=user_id, name="Second workspace", is_default=False))
         session.commit()
-    calls: list[tuple[set[str], set[str]]] = []
+    calls: list[tuple[set[str], set[str], str]] = []
 
-    def hook(asset_ids: set[str], blob_shas: set[str]) -> None:
-        calls.append((set(asset_ids), set(blob_shas)))
+    def hook(asset_ids: set[str], blob_shas: set[str], owner_user_id: str) -> None:
+        calls.append((set(asset_ids), set(blob_shas), owner_user_id))
 
     StudyUserStore(app.state.session_factory, on_media_erased=hook).delete(user_id)
-    assert calls == [(set(), {sha})]
+    assert calls == [(set(), {sha}, user_id)]
     with app.state.session_factory() as session:
         assert session.get(User, user_id) is None
         assert session.get(UserProfile, user_id) is None
@@ -805,10 +805,10 @@ def test_study_user_store_delete_without_avatar_skips_media_hook(
     owner = StudyUserStore(factory).create(
         email="avatar-store-absent@study.local", password_hash=None
     )
-    calls: list[tuple[set[str], set[str]]] = []
+    calls: list[tuple[set[str], set[str], str]] = []
 
-    def hook(asset_ids: set[str], blob_shas: set[str]) -> None:
-        calls.append((set(asset_ids), set(blob_shas)))
+    def hook(asset_ids: set[str], blob_shas: set[str], owner_user_id: str) -> None:
+        calls.append((set(asset_ids), set(blob_shas), owner_user_id))
 
     StudyUserStore(factory, on_media_erased=hook).delete(owner.id)
     assert calls == []
@@ -825,7 +825,7 @@ def test_study_user_store_delete_hook_failure_keeps_deletion_committed(
     user_id, sha = _user_with_avatar_blob(app, "avatar-store-hook-fail@study.local")
     calls: list[set[str]] = []
 
-    def failing_hook(asset_ids: set[str], blob_shas: set[str]) -> None:
+    def failing_hook(asset_ids: set[str], blob_shas: set[str], owner_user_id: str) -> None:
         calls.append(set(blob_shas))
         raise RuntimeError("reclaim exploded")
 

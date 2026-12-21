@@ -60,7 +60,9 @@ class AuthSession(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     client_label: Mapped[str] = mapped_column(String(200), default="")
     # Device facts (§5/§12, plan 86d.1 personal data): captured at issuance,
-    # cleared on revoke; `last_seen_at` is the throttled activity stamp.
+    # cleared on revoke (ip/user_agent) and on natural expiry when listed
+    # (ip/user_agent/last_seen_at); a revoked row keeps last_seen_at until
+    # purge. `last_seen_at` is the throttled activity stamp.
     # Nullable — rows predating migration 0039 read NULL (never a default).
     ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
     user_agent: Mapped[str | None] = mapped_column(String(512), nullable=True)

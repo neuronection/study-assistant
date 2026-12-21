@@ -183,3 +183,66 @@ def test_revoke_all_clears_device_facts(client: TestClient) -> None:
     assert len(rows) == 2
     assert all(row.revoked_at is not None for row in rows)
     assert all(row.ip is None and row.user_agent is None for row in rows)
+
+
+def test_list_for_user_clears_expired_unrevoked_device_facts(client: TestClient) -> None:
+    store, users = _store(client)
+    user = users.create(email="store-expiry-clear@study.local", password_hash=None)
+    now = datetime.now(UTC)
+    expired_relative = store.create(
+        user_id=user.id,
+        refresh_jti_hash="e" * 64,
+        expires_at=now - timedelta(minutes=1),
+        absolute_expires_at=now + timedelta(days=1),
+        ip="203.0.113.20",
+        user_agent="ExpiredRelative/1.0",
+    )
+    expired_absolute = store.create(
+        user_id=user.id,
+        refresh_jti_hash="f" * 64,
+        expires_at=now + timedelta(hours=1),
+        absolute_expires_at=now - timedelta(minutes=1),
+        ip="203.0.113.21",
+        user_agent="ExpiredAbsolute/1.0",
+    )
+    active = store.create(
+        user_id=user.id,
+        refresh_jti_hash="a" * 64,
+        expires_at=now + timedelta(hours=1),
+        absolute_expires_at=now + timedelta(days=1),
+        ip="203.0.113.22",
+        user_agent="Active/1.0",
+    )
+    active_before = store.get(active)
+    assert active_before is not None and active_before.last_seen_at is not None
+    revoked = store.create(
+        user_id=user.id,
+        refresh_jti_hash="b" * 64,
+        expires_at=now - timedelta(minutes=1),
+        absolute_expires_at=now + timedelta(days=1),
+        ip="203.0.113.23",
+        user_agent="Revoked/1.0",
+    )
+    store.revoke(revoked)
+    revoked_before = store.get(revoked)
+    assert revoked_before is not None
+    assert revoked_before.ip is None and revoked_before.user_agent is None
+    assert revoked_before.last_seen_at is not None
+
+    rows = {row.id: row for row in store.list_for_user(user.id)}
+    for expired in (expired_relative, expired_absolute):
+        record = rows[expired]
+        assert record.ip is None
+        assert record.user_agent is None
+        assert record.last_seen_at is None
+        persisted = store.get(expired)
+        assert persisted is not None
+        assert persisted.ip is None
+        assert persisted.user_agent is None
+        assert persisted.last_seen_at is None
+    assert rows[active].ip == "203.0.113.22"
+    assert rows[active].user_agent == "Active/1.0"
+    assert rows[active].last_seen_at == active_before.last_seen_at
+    assert rows[revoked].ip is None
+    assert rows[revoked].user_agent is None
+    assert rows[revoked].last_seen_at == revoked_before.last_seen_at
