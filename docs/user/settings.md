@@ -269,17 +269,21 @@ times; the device you are using is marked as the current session. **Sign out**
 asks for confirmation and signs that one device out; signing out the current
 session signs you out here. **Sign out other sessions** asks for confirmation
 and ends every other active session (not revoked or expired) while keeping the
-current device signed in and refetching the list; it is disabled with a hint
-when there are no other active sessions. **Sign out everywhere** is the admin
-view and ends all sessions, including the current one. Sessions you have already
+current device signed in and refetching the list; it is only available when
+there is at least one other active (unrevoked, unexpired) session, and is
+disabled with a hint otherwise. Admins manage users and their sessions from the
+admin **Users** tab rather than from this card. Sessions you have already
 signed out stay in the list with a **Signed out** badge and offer no **Sign out**
 button.
 
 Session device facts are personal data: the IP address and user-agent are
-captured at sign-in and cleared when the session is revoked or expires; the
-last-seen time is updated at most every few minutes and stays on the
-revoked-family record until that transient session row is purged. See
-[Privacy and security](privacy-and-security.md) for where keys live.
+captured at sign-in and cleared when the session is revoked. For an expired
+session that was not revoked, the IP address, user-agent and last-seen time are
+cleared the next time the session list is loaded (lazy expiry). The last-seen
+time is updated at most every few minutes and stays on the revoked-family
+record until that transient session row is purged. Session list responses are
+sent with private no-store caching headers so browsers and proxies do not cache
+them. See [Privacy and security](privacy-and-security.md) for where keys live.
 
 ## Users
 

@@ -44,8 +44,16 @@ honestly), and passes localized Cancel labels through `useConfirm`.
 `useConfirm` restores focus to the opening control after cancel/close and
 falls back to the main region when the opener is gone. `/profile` renders
 stored UTC as UTC while unset stays “Not set”/saves `null` without silently
-writing UTC. Copy ships in en/de/el/es/fr/zh-Hans; `docs/user/settings.md`
-documents session facts and retention.
+writing UTC. Study pins the merged auth-kit PR #18 commit `b9c5c777` (after
+v0.9.0 on main and also carrying the H0 commits; device facts were introduced
+in auth-kit 0.8.0; no release/tag bump). Adopted PR #18 behavior:
+`GET /api/v1/me/sessions` responses carry `Cache-Control: private, no-store`
+and `Pragma: no-cache`, and expired-unrevoked session device facts (`ip`,
+`user_agent`, `last_seen_at`) are lazily cleared and persisted when the session
+list is read while active rows keep their facts and revoked rows retain the
+documented `last_seen_at` semantics. Copy ships in en/de/el/es/fr/zh-Hans;
+`docs/user/settings.md` documents session facts and retention, and the admin
+**Users** tab owns user/session administration.
 
 **Plan 86d account-deletion avatar erasure (2026-12-21, backend tests + docs):**
 Account deletion keeps the product-owned post-commit media-erasure path rather
@@ -53,11 +61,17 @@ than adding an auth-kit `on_user_delete` callback: `StudyUserStore.delete`
 captures `user_profiles.avatar_sha` beside persona media before the cascade,
 invokes the hook once after commit, logs a reclaim failure without reopening
 the committed deletion (the `Blob` row stays discoverable for the sweep), and
-preserves shared avatar bytes referenced by another profile or material.
-Coverage adds direct hook-once/missing-avatar/hook-failure store cases, a
-material-shared account deletion case, and a storage-failure sweep-recovery
-case in `test_user_profile_api.py`; `docs/dev/storage.md` records the
-no-kit-callback design.
+preserves shared avatar/tag bytes referenced by another owner's persona, draft,
+system persona, profile or material. Reference stripping is owner-scoped:
+`strip_persona_asset_references` filters personas and their drafts by the
+erased user so only that user's own references are removed. No auth-kit
+`on_user_delete` callback or kit release/tag bump is required (the pin bump to
+merged PR #18 `b9c5c777` is recorded above for PR #18 session behavior).
+Coverage adds direct hook-once/missing-avatar/hook-failure store cases,
+material-shared account deletion, two-user shared-bytes/system-persona
+preservation, and a storage-failure sweep-recovery case in
+`test_user_profile_api.py`/`test_persona_media_upload.py`; `docs/dev/storage.md`
+records the no-kit-callback design.
 
 **Task scope policy audit (plan 260 T5, 2026-12-20, backend + docs):**
 Every Study `TaskDef` now declares a required `scope_policy`
