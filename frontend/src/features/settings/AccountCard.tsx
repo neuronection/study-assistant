@@ -22,6 +22,7 @@ import {
   deleteMyAccount,
   listMySessions,
   revokeMySession,
+  revokeOtherSessions,
 } from '@/lib/api'
 import { UNAUTHENTICATED_EVENT } from '@/lib/api/client'
 import { clearPreScopeFirstEventKeys } from '@/lib/activation-events'
@@ -32,6 +33,32 @@ import { clearSessionQueryCache } from '@/lib/query-client'
 import { useConfirm } from '@/lib/use-confirm'
 
 const MIN_PASSWORD_LENGTH = 10
+const MISSING_SESSION_VALUE = '—'
+
+function sessionDetailText(value: string | null | undefined, maxLength = 160): string {
+  if (!value) return MISSING_SESSION_VALUE
+  const cleaned = value
+    .replace(/\p{Cc}+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleaned) return MISSING_SESSION_VALUE
+  return cleaned.length > maxLength
+    ? `${cleaned.slice(0, maxLength - 1)}…`
+    : cleaned
+}
+
+function sessionDateTime(value: string | null | undefined): string {
+  if (!value) return MISSING_SESSION_VALUE
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return MISSING_SESSION_VALUE
+  return formatDateTime(parsed)
+}
+
+function sessionIsExpired(value: string | null | undefined, now: number): boolean {
+  if (!value) return false
+  const expires = Date.parse(value)
+  return Number.isFinite(expires) && expires <= now
+}
 
 function errorText(
   err: unknown,
@@ -52,6 +79,7 @@ export function AccountCard() {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [revokingId, setRevokingId] = useState<string | null>(null)
+  const [revokingOthers, setRevokingOthers] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [deletePassword, setDeletePassword] = useState('')
@@ -62,18 +90,36 @@ export function AccountCard() {
     queryFn: listMySessions,
   })
 
+  const now = Date.now()
+  const hasActiveOtherSessions = (sessions.data ?? []).some(
+    (session) =>
+      !session.current &&
+      !session.revoked_at &&
+      !sessionIsExpired(session.expires_at, now),
+  )
+  const revokeOthersHintId = 'account-revoke-others-hint'
+
   const sessionRows: AccountSessionRow[] = (sessions.data ?? []).map((session) => ({
     id: session.id,
     current: session.current,
-    label: session.client_label || '—',
+    label: sessionDetailText(session.client_label),
     details: [
       session.created_at
         ? t('settings.account.sessionCreated', {
-            when: formatDateTime(session.created_at),
+            when: sessionDateTime(session.created_at),
           })
-        : '—',
+        : MISSING_SESSION_VALUE,
+      t('settings.account.sessionLastSeen', {
+        when: sessionDateTime(session.last_seen_at),
+      }),
+      t('settings.account.sessionIp', {
+        address: sessionDetailText(session.ip, 64),
+      }),
+      t('settings.account.sessionDevice', {
+        device: sessionDetailText(session.user_agent),
+      }),
       t('settings.account.sessionExpires', {
-        when: formatDateTime(session.expires_at),
+        when: sessionDateTime(session.expires_at),
       }),
     ],
     revoked: Boolean(session.revoked_at),
@@ -97,6 +143,7 @@ export function AccountCard() {
         ? t('settings.account.revokeCurrentBody')
         : t('settings.account.revokeConfirmBody'),
       confirmLabel: t('settings.account.revoke'),
+      cancelLabel: t('common.cancel'),
     })
     if (!ok) return
     setRevokingId(session.id)
@@ -120,6 +167,36 @@ export function AccountCard() {
       )
     } finally {
       setRevokingId(null)
+    }
+  }
+
+  const revokeOthers = async () => {
+    if (!hasActiveOtherSessions) return
+    const ok = await confirm({
+      title: t('settings.account.revokeOthersConfirmTitle'),
+      description: t('settings.account.revokeOthersConfirmBody'),
+      confirmLabel: t('settings.account.revokeOthers'),
+      cancelLabel: t('common.cancel'),
+    })
+    if (!ok) return
+    setRevokingOthers(true)
+    try {
+      const result = await revokeOtherSessions()
+      const revoked = typeof result?.revoked === 'number' ? result.revoked : 0
+      setError(null)
+      setMessage(
+        revoked > 0
+          ? t('settings.account.revokedOthers')
+          : t('settings.account.revokedOthersNone'),
+      )
+      await sessions.refetch()
+      sessionsHeadingRef.current?.focus()
+    } catch {
+      setMessage(null)
+      setError(t('settings.account.revokeOthersError'))
+      sessionsHeadingRef.current?.focus()
+    } finally {
+      setRevokingOthers(false)
     }
   }
 
@@ -207,6 +284,33 @@ export function AccountCard() {
                 revoked: t('settings.account.sessionRevoked'),
                 empty: t('settings.account.sessionsEmpty'),
               }}
+              headerAction={
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={revokingOthers || !hasActiveOtherSessions}
+                    aria-busy={revokingOthers || undefined}
+                    aria-describedby={
+                      hasActiveOtherSessions ? undefined : revokeOthersHintId
+                    }
+                    onClick={() => void revokeOthers()}
+                  >
+                    {revokingOthers
+                      ? t('settings.account.revokingOthers')
+                      : t('settings.account.revokeOthers')}
+                  </Button>
+                  {!hasActiveOtherSessions ? (
+                    <span
+                      id={revokeOthersHintId}
+                      className="text-muted-foreground text-xs"
+                    >
+                      {t('settings.account.revokeOthersUnavailable')}
+                    </span>
+                  ) : null}
+                </>
+              }
             />
           )}
         </section>

@@ -117,7 +117,7 @@ class StudyUserStore:
         factory: sessionmaker[Session],
         *,
         language_seed: str | None = None,
-        on_media_erased: Callable[[set[str], set[str]], None] | None = None,
+        on_media_erased: Callable[[set[str], set[str], str], None] | None = None,
         on_user_invalidated: Any | None = None,
     ) -> None:
         self._factory = factory
@@ -440,7 +440,7 @@ class StudyUserStore:
         delete_user_provider_secrets_after_commit(user_id, provider_ids)
         if self._on_media_erased is not None and (asset_ids or blob_shas):
             try:
-                self._on_media_erased(asset_ids, blob_shas)
+                self._on_media_erased(asset_ids, blob_shas, user_id)
             except Exception:
                 # Account deletion has already committed. A failed reclaim
                 # leaves the Blob row discoverable for the sweep/retry.
@@ -657,6 +657,30 @@ class StudySessionStore:
                 .where(AuthSessionRow.user_id == user_id)
                 .order_by(AuthSessionRow.created_at.desc(), AuthSessionRow.id.desc())
             ).all()
+            # Natural expiry drops the session's device facts lazily on
+            # read: an expired, unrevoked family is no longer usable, so
+            # IP/UA/last_seen retention ends with its lifetime. Revoked
+            # records keep last_seen_at (and already cleared IP/UA) until
+            # purge/account deletion.
+            now = datetime.now(UTC)
+            changed = False
+            for row in rows:
+                if row.revoked_at is not None:
+                    continue
+                expires_at = ensure_aware(row.expires_at)
+                absolute_expires_at = ensure_aware(row.absolute_expires_at)
+                expired = (expires_at is not None and expires_at <= now) or (
+                    absolute_expires_at is not None and absolute_expires_at <= now
+                )
+                if not expired:
+                    continue
+                if row.ip is not None or row.user_agent is not None or row.last_seen_at is not None:
+                    row.ip = None
+                    row.user_agent = None
+                    row.last_seen_at = None
+                    changed = True
+            if changed:
+                session.commit()
             return [_session(row) for row in rows]
 
 

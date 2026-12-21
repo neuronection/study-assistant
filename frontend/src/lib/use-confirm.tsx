@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ConfirmationModal } from '@neuronection/assistant-ui'
 
@@ -12,12 +12,30 @@ export interface ConfirmOptions {
 
 type Pending = { options: ConfirmOptions; resolve: (ok: boolean) => void } | null
 
+function focusFallback(): void {
+  if (typeof document === 'undefined') return
+  const main = document.querySelector<HTMLElement>('main, [role="main"]')
+  if (main) {
+    if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1')
+    main.focus()
+    return
+  }
+  document.body.focus()
+}
+
 export function useConfirm() {
   const [pending, setPending] = useState<Pending>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+  const closedRef = useRef(false)
 
   const confirm = useCallback(
     (options: ConfirmOptions) =>
-      new Promise<boolean>((resolve) => setPending({ options, resolve })),
+      new Promise<boolean>((resolve) => {
+        const active = document.activeElement
+        openerRef.current = active instanceof HTMLElement ? active : null
+        closedRef.current = true
+        setPending({ options, resolve })
+      }),
     [],
   )
 
@@ -27,6 +45,22 @@ export function useConfirm() {
       setPending(null)
     }
   }
+
+  useEffect(() => {
+    if (pending !== null || !closedRef.current) return
+    closedRef.current = false
+    const opener = openerRef.current
+    openerRef.current = null
+    if (
+      opener &&
+      opener.isConnected &&
+      !opener.hasAttribute('disabled')
+    ) {
+      opener.focus()
+      if (document.activeElement === opener) return
+    }
+    focusFallback()
+  }, [pending])
 
   const element =
     pending === null ? null : (

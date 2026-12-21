@@ -283,11 +283,13 @@ authorization — see [security.md](security.md).
 
 `/api/v1/auth/*` (register — first user becomes admin —, login, refresh
 with rotation + reuse detection, logout/-all, me, desktop exchange in
-`open` desktop mode), `GET|DELETE /me/sessions`, `PATCH /me/password`,
-`DELETE /me`, `/api/v1/profiles` CRUD (1:N per user, Default
-auto-provisioned), `GET|PATCH /api/v1/admin/users*` (guard rails), and
-`GET /api/v1/instance/config`. MFA (TOTP) is available via the kit's
-extension point; see [security.md](security.md) for the threat model.
+`open` desktop mode), `GET|DELETE /me/sessions` (private `no-store` list),
+`POST /me/sessions/revoke-others` (revokes other sessions and keeps the
+current one), `PATCH /me/password`, `DELETE /me`, `/api/v1/profiles` CRUD
+(1:N per user, Default auto-provisioned), `GET|PATCH /api/v1/admin/users*`
+(guard rails), and `GET /api/v1/instance/config`. MFA (TOTP) is available
+via the kit's extension point; see [security.md](security.md) for the threat
+model.
 
 ## Errors
 

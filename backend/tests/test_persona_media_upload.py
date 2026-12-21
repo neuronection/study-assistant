@@ -13,12 +13,19 @@ import pytest
 from conftest import AnonymousTestClient, grant_step_up, mint_session
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from persona_helpers import enable_personas
+from persona_helpers import create_persona, enable_personas
 from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domain.models import AiPersonaMediaAsset, Blob, InstanceSetting, Profile
+from app.domain.models import (
+    AiPersona,
+    AiPersonaDraft,
+    AiPersonaMediaAsset,
+    Blob,
+    InstanceSetting,
+    Profile,
+)
 from app.services.platform.backup import read_archive
 from app.services.platform.persona_media import (
     reclaim_persona_assets,
@@ -574,6 +581,124 @@ def test_account_erasure_reclaims_persona_media(client: TestClient) -> None:
     assert not app.state.blobs.has(uploaded["asset_id"])
     with app.state.session_factory() as session:
         assert session.get(Blob, uploaded["asset_id"]) is None
+
+
+def test_account_erasure_keeps_other_owners_shared_asset_references(
+    client: TestClient,
+) -> None:
+    _enable(client)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    avatar_bytes = _image("png", color=(22, 33, 44))
+    tag_bytes = _image("png", color=(55, 66, 77))
+    owner_a, profile_a = _peer(client, email=f"shared-media-a-{uuid4().hex[:8]}@study.local")
+    owner_b, profile_b = _peer(client, email=f"shared-media-b-{uuid4().hex[:8]}@study.local")
+    avatar_a = _upload(owner_a, avatar_bytes).json()
+    tag_a = _upload(owner_a, tag_bytes, kind="tag").json()
+    avatar_b = _upload(owner_b, avatar_bytes).json()
+    tag_b = _upload(owner_b, tag_bytes, kind="tag").json()
+    assert avatar_a["asset_id"] == avatar_b["asset_id"]
+    assert tag_a["asset_id"] == tag_b["asset_id"]
+
+    def create_owned(
+        owner: TestClient, *, name: str, avatar_id: str, tag_id: str, tag_url: str
+    ) -> dict[str, Any]:
+        response = owner.post(
+            "/api/v1/personas",
+            json={
+                "name": name,
+                "prompt_template": "Hi",
+                "avatar": {"asset_id": avatar_id},
+                "tags": [
+                    {
+                        "label": "Study",
+                        "asset_id": tag_id,
+                        "url": tag_url,
+                    }
+                ],
+            },
+        )
+        assert response.status_code == 201, response.text
+        return cast(dict[str, Any], response.json())
+
+    persona_a = create_owned(
+        owner_a,
+        name="Shared erasure A",
+        avatar_id=avatar_a["asset_id"],
+        tag_id=tag_a["asset_id"],
+        tag_url=tag_a["url"],
+    )
+    persona_b = create_owned(
+        owner_b,
+        name="Shared erasure B",
+        avatar_id=avatar_b["asset_id"],
+        tag_id=tag_b["asset_id"],
+        tag_url=tag_b["url"],
+    )
+    with app.state.session_factory() as session:
+        profile_a_row = session.get(Profile, profile_a)
+        profile_b_row = session.get(Profile, profile_b)
+        assert profile_a_row is not None and profile_b_row is not None
+        user_a_id = str(profile_a_row.user_id)
+        user_b_id = str(profile_b_row.user_id)
+        session.add(
+            AiPersonaDraft(
+                persona_id=persona_b["id"],
+                name="Shared draft B",
+                name_normalized="shared draft b",
+                avatar={"asset_id": avatar_b["asset_id"]},
+                tags=[{"label": "Study", "asset_id": tag_b["asset_id"]}],
+            )
+        )
+        system_persona, _version = create_persona(
+            session, scope="system", name="Shared system media"
+        )
+        system_persona.avatar = {"asset_id": avatar_b["asset_id"]}
+        system_persona.tags = [{"label": "Study", "asset_id": tag_b["asset_id"]}]
+        session.commit()
+        system_persona_id = str(system_persona.id)
+
+    app.state.auth.users.delete(user_a_id)
+
+    detail = owner_b.get(f"/api/v1/personas/{persona_b['id']}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["avatar"]["asset_id"] == avatar_b["asset_id"]
+    assert detail.json()["tags"][0]["asset_id"] == tag_b["asset_id"]
+    assert owner_b.get(avatar_b["url"]).status_code == 200
+    assert owner_b.get(tag_b["url"]).status_code == 200
+    with app.state.session_factory() as session:
+        assert session.scalars(select(AiPersona).where(AiPersona.user_id == user_a_id)).all() == []
+        assert (
+            session.scalars(
+                select(AiPersonaMediaAsset).where(AiPersonaMediaAsset.owner_user_id == user_a_id)
+            ).all()
+            == []
+        )
+        b_assets = session.scalars(
+            select(AiPersonaMediaAsset).where(AiPersonaMediaAsset.owner_user_id == user_b_id)
+        ).all()
+        assert sorted(row.asset_id for row in b_assets) == sorted(
+            [avatar_b["asset_id"], tag_b["asset_id"]]
+        )
+        b_persona = session.get(AiPersona, persona_b["id"])
+        assert b_persona is not None
+        assert b_persona.avatar is not None
+        assert b_persona.avatar["asset_id"] == avatar_b["asset_id"]
+        assert b_persona.tags[0]["asset_id"] == tag_b["asset_id"]
+        draft_b = session.scalar(
+            select(AiPersonaDraft).where(AiPersonaDraft.persona_id == persona_b["id"])
+        )
+        assert draft_b is not None
+        assert draft_b.avatar == {"asset_id": avatar_b["asset_id"]}
+        assert draft_b.tags == [{"label": "Study", "asset_id": tag_b["asset_id"]}]
+        system = session.get(AiPersona, system_persona_id)
+        assert system is not None
+        assert system.avatar == {"asset_id": avatar_b["asset_id"]}
+        assert system.tags == [{"label": "Study", "asset_id": tag_b["asset_id"]}]
+        for asset_id in (avatar_b["asset_id"], tag_b["asset_id"]):
+            assert session.get(Blob, asset_id) is not None
+            assert app.state.blobs.has(asset_id)
+    assert persona_a["id"] != persona_b["id"]
 
 
 def test_media_get_skips_profile_header_but_writes_stay_profile_bound(

@@ -414,8 +414,15 @@ def sweep_unreferenced_persona_assets(
     return len(victims)
 
 
-def strip_persona_asset_references(session: Session, asset_ids: set[str]) -> bool:
-    """Remove erased asset ids from any persona/draft still naming them."""
+def strip_persona_asset_references(
+    session: Session, asset_ids: set[str], owner_user_id: str
+) -> bool:
+    """Remove erased asset ids from personas/drafts owned by the erased user.
+
+    Asset ids are content hashes shared across owners, so an erasure sweep
+    must never strip another user's (or a system persona's) reference to
+    the same bytes.
+    """
     if not asset_ids:
         return False
     changed = False
@@ -440,13 +447,22 @@ def strip_persona_asset_references(session: Session, asset_ids: set[str]) -> boo
                 new_tags.append(dict(tag))
         return new_avatar, new_tags
 
-    for persona in session.scalars(select(AiPersona).where(AiPersona.deleted_at.is_(None))):
+    for persona in session.scalars(
+        select(AiPersona).where(
+            AiPersona.deleted_at.is_(None),
+            AiPersona.user_id == owner_user_id,
+        )
+    ):
         avatar, tags = clean(persona.avatar, list(persona.tags or []))
         if avatar != persona.avatar or tags != (persona.tags or []):
             persona.avatar = avatar  # type: ignore[assignment]
             persona.tags = tags  # type: ignore[assignment]
             changed = True
-    for draft in session.scalars(select(AiPersonaDraft)):
+    for draft in session.scalars(
+        select(AiPersonaDraft)
+        .join(AiPersona, AiPersonaDraft.persona_id == AiPersona.id)
+        .where(AiPersona.user_id == owner_user_id)
+    ):
         avatar, tags = clean(draft.avatar, list(draft.tags or []))
         if avatar != draft.avatar or tags != (draft.tags or []):
             draft.avatar = avatar  # type: ignore[assignment]

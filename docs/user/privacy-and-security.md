@@ -28,6 +28,14 @@ served only to the signed-in account. Replacing or removing your avatar, or
 deleting your account, removes your reference and reclaims the image bytes when
 no other profile or document references the same content.
 
+Signed-in account sessions are stored in the same database and can include the
+device/client label, IP address, device/user-agent and last-seen time as
+personal data. The IP address and user-agent are cleared when a session is
+revoked, and for an expired session that was not revoked the IP address,
+user-agent and last-seen time are cleared the next time the session list is
+loaded. A revoked session keeps its last-seen time until the transient session
+row is purged.
+
 ## What leaves your machine
 
 Only the AI calls you configure. When the app runs OCR, generates a quiz, or
