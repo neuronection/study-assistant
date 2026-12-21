@@ -247,6 +247,7 @@ export {
   patchAdminUser,
   resetAdminUserPassword,
   revokeMySession,
+  revokeOtherSessions,
   updateInstanceMode,
 } from './admin'
 

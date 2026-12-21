@@ -329,6 +329,40 @@ describe('ProfilePage', () => {
     expect(await screen.findByText('No links yet')).toBeInTheDocument()
   })
 
+  test('renders an unset timezone as not set and never writes UTC silently', async () => {
+    getMyProfile.mockResolvedValue({ ...PROFILE, timezone: null })
+    renderPage()
+    const timezone = await screen.findByRole('combobox', { name: 'Timezone' })
+    expect(timezone).toHaveTextContent('Not set')
+    expect(
+      screen.getByText(
+        'Choose your IANA timezone. Leave empty to keep it unset.',
+      ),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(patchMyProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ timezone: null }),
+      ),
+    )
+    expect(patchMyProfile).not.toHaveBeenCalledWith(
+      expect.objectContaining({ timezone: 'UTC' }),
+    )
+  })
+
+  test('renders a stored UTC timezone as UTC and preserves it', async () => {
+    getMyProfile.mockResolvedValue({ ...PROFILE, timezone: 'UTC' })
+    renderPage()
+    const timezone = await screen.findByRole('combobox', { name: 'Timezone' })
+    expect(timezone).toHaveTextContent('UTC')
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(patchMyProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ timezone: 'UTC' }),
+      ),
+    )
+  })
+
   test('adds and removes links', async () => {
     renderPage()
     await screen.findByLabelText('Display name')

@@ -9,6 +9,7 @@ import { installFakeCaches } from '@/test/caches'
 
 const listMySessions = vi.fn()
 const revokeMySession = vi.fn()
+const revokeOtherSessions = vi.fn()
 const changeMyPassword = vi.fn()
 const deleteMyAccount = vi.fn()
 const setCurrentUser = vi.fn()
@@ -19,6 +20,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...actual,
     listMySessions: () => listMySessions(),
     revokeMySession: (...args: unknown[]) => revokeMySession(...(args as [string])),
+    revokeOtherSessions: () => revokeOtherSessions(),
     changeMyPassword: (...args: unknown[]) =>
       changeMyPassword(...(args as [string, string])),
     deleteMyAccount: (...args: unknown[]) => deleteMyAccount(...(args as [string])),
@@ -34,6 +36,9 @@ const SESSIONS = [
   {
     id: 'fam-1',
     client_label: 'Firefox on Linux',
+    ip: '203.0.113.10',
+    user_agent: 'Mozilla/5.0 Firefox/128.0 on Linux',
+    last_seen_at: '2026-09-01T12:00:00Z',
     created_at: '2026-09-01T10:00:00Z',
     expires_at: '2026-10-01T10:00:00Z',
     revoked_at: null,
@@ -42,6 +47,9 @@ const SESSIONS = [
   {
     id: 'fam-2',
     client_label: 'Phone',
+    ip: null,
+    user_agent: null,
+    last_seen_at: null,
     created_at: null,
     expires_at: '2026-10-01T10:00:00Z',
     revoked_at: null,
@@ -50,6 +58,9 @@ const SESSIONS = [
   {
     id: 'fam-3',
     client_label: 'Old laptop',
+    ip: null,
+    user_agent: null,
+    last_seen_at: '2026-08-15T10:00:00Z',
     created_at: '2026-08-01T10:00:00Z',
     expires_at: '2026-09-01T10:00:00Z',
     revoked_at: '2026-08-15T10:00:00Z',
@@ -78,11 +89,13 @@ describe('AccountCard', () => {
     resetSessionScopeForTests()
     listMySessions.mockReset()
     revokeMySession.mockReset()
+    revokeOtherSessions.mockReset()
     changeMyPassword.mockReset()
     deleteMyAccount.mockReset()
     setCurrentUser.mockReset()
     listMySessions.mockResolvedValue(SESSIONS)
     revokeMySession.mockResolvedValue(undefined)
+    revokeOtherSessions.mockResolvedValue({ revoked: 1 })
     changeMyPassword.mockResolvedValue({
       id: 'u-admin',
       email: 'ada@example.com',
@@ -132,7 +145,137 @@ describe('AccountCard', () => {
     expect(rows[2].querySelector('[data-as="account-session-badges"]')).toBeNull()
     expect(rows[2]).toHaveAttribute('data-revoked', 'true')
     expect(within(rows[2]).queryByRole('button')).toBeNull()
-    expect(screen.getAllByRole('button', { name: /Sign out/ })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: /^Sign out — / })).toHaveLength(2)
+  })
+
+  test('renders session IP, device, last seen, created and expiry with graceful nulls', async () => {
+    renderCard()
+    await screen.findByText('Firefox on Linux')
+    const rows = sessionRows()
+    const current = rows[0]
+    expect(within(current).getByText('IP 203.0.113.10')).toBeInTheDocument()
+    expect(
+      within(current).getByText('Device Mozilla/5.0 Firefox/128.0 on Linux'),
+    ).toBeInTheDocument()
+    expect(within(current).getByText(/^Last seen /)).not.toHaveTextContent(
+      /—$/,
+    )
+    expect(within(current).getByText(/^Signed in /)).toBeInTheDocument()
+    expect(within(current).getByText(/^Expires /)).toBeInTheDocument()
+
+    const other = rows[1]
+    expect(within(other).getByText('Phone')).toBeInTheDocument()
+    expect(within(other).getByText('IP —')).toBeInTheDocument()
+    expect(within(other).getByText('Device —')).toBeInTheDocument()
+    expect(within(other).getByText('Last seen —')).toBeInTheDocument()
+  })
+
+  test('sign out other sessions calls the endpoint, keeps the current session and refetches', async () => {
+    listMySessions
+      .mockResolvedValueOnce(SESSIONS)
+      .mockResolvedValueOnce(
+        SESSIONS.map((session) =>
+          session.id === 'fam-2'
+            ? {
+                ...session,
+                revoked_at: '2026-09-02T10:00:00Z',
+                ip: null,
+                user_agent: null,
+              }
+            : session,
+        ),
+      )
+    const events = vi.fn()
+    window.addEventListener('nx:unauthenticated', events)
+    renderCard()
+    await screen.findByText('Phone')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sign out other sessions' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText('Sign out other sessions?'),
+    ).toBeInTheDocument()
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Sign out other sessions' }),
+    )
+
+    await waitFor(() => expect(revokeOtherSessions).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(listMySessions).toHaveBeenCalledTimes(2))
+    expect(setCurrentUser).not.toHaveBeenCalled()
+    expect(events).not.toHaveBeenCalled()
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Other sessions signed out.',
+    )
+    expect(within(sessionRows()[0]).getByText('this device')).toBeInTheDocument()
+    expect(sessionRows()[1]).toHaveAttribute('data-revoked', 'true')
+    expect(screen.getByRole('heading', { name: 'Sessions' })).toHaveFocus()
+    window.removeEventListener('nx:unauthenticated', events)
+  })
+
+  test('declining the sign-out-others dialog calls nothing', async () => {
+    renderCard()
+    await screen.findByText('Phone')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sign out other sessions' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(revokeOtherSessions).not.toHaveBeenCalled()
+    expect(setCurrentUser).not.toHaveBeenCalled()
+  })
+
+  test('disables sign out other sessions while the request is pending', async () => {
+    let settle: () => void = () => {}
+    revokeOtherSessions.mockImplementation(
+      () =>
+        new Promise<{ revoked: number }>((resolve) => {
+          settle = () => resolve({ revoked: 1 })
+        }),
+    )
+    renderCard()
+    await screen.findByText('Phone')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sign out other sessions' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Sign out other sessions' }),
+    )
+    const busy = await screen.findByRole('button', {
+      name: 'Signing out other sessions…',
+    })
+    expect(busy).toBeDisabled()
+    expect(busy).toHaveAttribute('aria-busy', 'true')
+    settle()
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Sign out other sessions' }),
+      ).toBeEnabled(),
+    )
+  })
+
+  test('a failed sign out other sessions shows an error and stays signed in', async () => {
+    const { ApiError } = await import('@/lib/api')
+    revokeOtherSessions.mockRejectedValue(new ApiError('nope', 500))
+    renderCard()
+    await screen.findByText('Phone')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sign out other sessions' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Sign out other sessions' }),
+    )
+    expect(
+      await screen.findByText('Could not sign out other sessions — try again.'),
+    ).toBeInTheDocument()
+    expect(setCurrentUser).not.toHaveBeenCalled()
+    expect(within(sessionRows()[0]).getByText('this device')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Sign out other sessions' }),
+    ).toBeEnabled()
   })
 
   test('a successful revoke announces the result and keeps focus on the list', async () => {

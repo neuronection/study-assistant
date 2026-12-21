@@ -78,6 +78,14 @@ export async function revokeMySession(familyId: string): Promise<void> {
   await expectOk(response)
 }
 
+/** Revokes every other session family while keeping the caller signed in. */
+export async function revokeOtherSessions(): Promise<{ revoked: number }> {
+  const response = await apiFetch('/api/v1/me/sessions/revoke-others', {
+    method: 'POST',
+  })
+  return json<{ revoked: number }>(response)
+}
+
 /** Changes the password and rotates the caller's session cookies —
  * the caller stays signed in, every other session is signed out. */
 export async function changeMyPassword(

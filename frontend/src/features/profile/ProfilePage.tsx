@@ -61,7 +61,10 @@ const SELECTED_TIMEZONES: string[] = (() => {
   }
 })()
 
-const TIMEZONE_OPTIONS = SELECTED_TIMEZONES.map((value) => ({ value, label: value }))
+const TIMEZONE_VALUES = SELECTED_TIMEZONES.includes('UTC')
+  ? SELECTED_TIMEZONES
+  : ['UTC', ...SELECTED_TIMEZONES]
+const TIMEZONE_OPTIONS = TIMEZONE_VALUES.map((value) => ({ value, label: value }))
 
 type LinkDraft = {
   kind: ProfileLinkKind

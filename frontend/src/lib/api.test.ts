@@ -19,6 +19,7 @@ import {
   listNotes,
   listQuizzes,
   markProfileSettled,
+  revokeOtherSessions,
   setActiveProfile,
 } from './api'
 
@@ -44,6 +45,26 @@ describe('getHealth', () => {
     await expect(getHealth(fetchFn as unknown as typeof fetch)).rejects.toThrow(
       'health check failed: 500'
     )
+  })
+})
+
+describe('revokeOtherSessions', () => {
+  afterEach(() => {
+    document.cookie = 'sa_csrf=; Max-Age=0; path=/'
+    vi.unstubAllGlobals()
+  })
+
+  test('posts to revoke-others with the CSRF echo and returns the revoked count', async () => {
+    document.cookie = 'sa_csrf=csrf-echo; path=/'
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ revoked: 2 }), { status: 200 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(revokeOtherSessions()).resolves.toEqual({ revoked: 2 })
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/v1/me/sessions/revoke-others')
+    expect(init.method).toBe('POST')
+    expect(new Headers(init.headers).get('X-CSRF-Token')).toBe('csrf-echo')
   })
 })
 
