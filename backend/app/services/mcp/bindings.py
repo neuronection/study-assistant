@@ -1218,6 +1218,7 @@ def revoke_binding(
     binding_id: str,
     reason: str = "revoked",
     now: datetime | None = None,
+    stage_store: Any | None = None,
 ) -> McpBinding:
     current = _now(now)
     binding = _owned_binding(session, user_id=user_id, binding_id=binding_id)
@@ -1229,6 +1230,24 @@ def revoke_binding(
         update(McpGrant)
         .where(McpGrant.binding_id == binding.id, McpGrant.revoked_at.is_(None))
         .values(revoked_at=current)
+    )
+    session.execute(
+        update(ContextReceipt)
+        .where(
+            ContextReceipt.binding_id == binding.id,
+            ContextReceipt.status.in_(["staged", "claimed"]),
+        )
+        .values(
+            status="revoked",
+            expire_reason="binding_revoked",
+            decided_at=current,
+            purge_after=current + timedelta(seconds=86_400),
+            updated_at=current,
+            claimed_at=None,
+            claim_nonce_hash=None,
+            claim_session_hash=None,
+            claim_mac_version=None,
+        )
     )
     _expire_pending_proposals(
         session,
@@ -1261,6 +1280,13 @@ def revoke_binding(
         now=current,
     )
     session.flush()
+    if stage_store is not None:
+        clear_binding = getattr(stage_store, "clear_binding", None)
+        if callable(clear_binding):
+            import contextlib
+
+            with contextlib.suppress(Exception):
+                clear_binding(binding.id)
     return binding
 
 
@@ -1356,7 +1382,12 @@ def is_revoked(session: Session, kind: str, identifier: str) -> bool:
 
 
 def revoke_epoch(
-    session: Session, epoch: int, *, reason: str = "revoked", now: datetime | None = None
+    session: Session,
+    epoch: int,
+    *,
+    reason: str = "revoked",
+    now: datetime | None = None,
+    stage_store: Any | None = None,
 ) -> None:
     current = _now(now)
     _record_revocation(
@@ -1367,6 +1398,32 @@ def revoke_epoch(
         reason=reason,
         now=current,
     )
+    receipt_ids = list(
+        session.scalars(
+            select(ContextReceipt.id).where(
+                ContextReceipt.binding_epoch == epoch,
+                ContextReceipt.status.in_(["staged", "claimed"]),
+            )
+        )
+    )
+    session.execute(
+        update(ContextReceipt)
+        .where(
+            ContextReceipt.binding_epoch == epoch,
+            ContextReceipt.status.in_(["staged", "claimed"]),
+        )
+        .values(
+            status="expired",
+            expire_reason="binding_epoch_changed",
+            decided_at=current,
+            purge_after=current + timedelta(seconds=86_400),
+            updated_at=current,
+            claimed_at=None,
+            claim_nonce_hash=None,
+            claim_session_hash=None,
+            claim_mac_version=None,
+        )
+    )
     _expire_pending_proposals(
         session,
         reason=StudyProposalStaleReason.BINDING_EPOCH_CHANGED,
@@ -1374,6 +1431,13 @@ def revoke_epoch(
         epoch=epoch,
     )
     session.flush()
+    if stage_store is not None and receipt_ids:
+        clear_many = getattr(stage_store, "clear_many", None)
+        if callable(clear_many):
+            import contextlib
+
+            with contextlib.suppress(Exception):
+                clear_many(receipt_ids)
 
 
 def is_epoch_revoked(session: Session, epoch: int) -> bool:

@@ -33,6 +33,7 @@ class ScanScheduler:
         daily_briefs: Callable[[], int] | None = None,
         evidence_sweep: Callable[[], int] | None = None,
         ledger_sweep: Callable[[], int] | None = None,
+        stage_receipt_sweep: Callable[[], int] | None = None,
         settings: Settings | None = None,
     ) -> None:
         self._session_factory = session_factory
@@ -47,6 +48,7 @@ class ScanScheduler:
         self._daily_briefs = daily_briefs
         self._evidence_sweep = evidence_sweep
         self._ledger_sweep = ledger_sweep
+        self._stage_receipt_sweep = stage_receipt_sweep
         self._inbox_last_scan: datetime | None = None
         self._inbox_signature: tuple[tuple[str, int], ...] = ()
         self._stop = threading.Event()
@@ -100,6 +102,7 @@ class ScanScheduler:
         self.scan_daily_briefs()
         self.scan_evidence_sweep()
         self.scan_ledger_sweep()
+        self.scan_stage_receipt_sweep()
         return results
 
     def scan_retrieval_alerts(self) -> dict[str, Any] | None:
@@ -141,6 +144,17 @@ class ScanScheduler:
             # Fixed, content-free signal: only the exception class, never ids,
             # payload text or raw database messages.
             _logger.warning("ledger_sweep_failed error_type=%s", type(error).__name__)
+            return 0
+
+    def scan_stage_receipt_sweep(self) -> int:
+        """Run the bounded staged-receipt expiry/tombstone sweep."""
+        if self._stage_receipt_sweep is None:
+            return 0
+        try:
+            return self._stage_receipt_sweep()
+        except Exception as error:
+            # Fixed, content-free signal: never ids, payload text or raw DB text.
+            _logger.warning("stage_receipt_sweep_failed error_type=%s", type(error).__name__)
             return 0
 
     def scan_inbox(self, *, force: bool = False) -> list[dict[str, Any]]:

@@ -144,7 +144,7 @@ accepts `study.read` + `study.propose` and still rejects `study.stage`; read-onl
 bindings get `forbidden_scope` for propose/get and propose-only bindings cannot
 call read tools). Proposal tools are Class-B proposal-only (`approval=hitl_card`):
 no direct write, approve, inference/FSRS or budget tool exists,
-`study_stage_selection` is deferred to H1B, and proposal outputs remain untrusted
+`study_stage_selection` was deferred to H1B in that slice (now implemented in the H1B entry below), and proposal outputs remain untrusted
 input until the learner approves them natively in Study. `study_proposals` + `study_proposal_evidence` (migration
 `0053_study_proposals`) persist 7-day pending note/card proposals owned by a
 profile and binding, with closed kind/status/created-via/result/stale vocabularies,
@@ -208,6 +208,69 @@ pagination/cache-scrub follow-up tests added. Tests:
 PostgreSQL-gated migration twin (CI-gated
 only; a local skip is not a PostgreSQL pass); route extraction, schema
 inventory, OpenAPI and generated frontend types are regenerated.
+
+**Study staged-selection UI, evidence v3/provenance and docs (plan 243 H1B T3, frontend + docs):**
+Adds the lazy `/selections` route and `features/selections/` (list with Pending/All
+filters, cursor pagination **Load more**, metadata-only rows, `?receipt=<id>` deep
+link, detail metadata, claim preview with an in-memory one-time claim nonce and
+focus-trapped confirmation dialogs for save/discard; inert plain-text selection
+preview with no active HTML/Markdown/links/images, plain label/question, external
+unresolved v3 locator details, display-only target hints “Suggested by client —
+choose target yourself”, client/origin metadata, exact memory-only/backup
+disclosure, retention choices Excerpt/Reference only/Redacted, result evidence id
+and View evidence, and explicit empty/loading/offline/network/session-expired/
+session-unavailable/wrong-profile/forbidden/hidden-not-found/expired/unavailable/
+revoked/already-claimed/conflict/feature-disabled/store-unavailable/
+restart-required/platform-unsupported/rate-limited/validation/states with live
+region announcements for claim/save/discard/expire/conflict; no content, nonce or
+retention in URL beyond the opaque receipt id, localStorage/sessionStorage,
+analytics or console). Adds `lib/api/stagedSelections.ts` wrappers (no-store,
+claim/consume/discard bodies only) exported from `lib/api/index.ts`; notification
+bell and `/notifications` show a separate `pending_staged_selections` count and
+link to `/selections`; Settings → Connected clients offers **Stage selections to
+claim in Study** and `/selections` exposes list/detail/claim only when the
+canonical descriptor confirms both `stage_enabled=true` from the boot snapshot
+and `stage_platform_supported=true` (Linux/macOS supported; Windows v1
+unsupported; backend descriptor field fail-closed `false` when platform probing
+fails; never while descriptor loading/error/off; unchanged read/propose UX when
+disabled, with the localized platform-unsupported status shown for unsupported
+platforms and distinct localized checking/unavailable states with no
+list/detail/claim requests until confirmed; disclosure “Allow this client to
+stage selections for you to claim in Study (no model calls, no notes/cards)”),
+plus updated scope/empty/audit-label copy and no admin settings UI/route. Evidence v3/provenance: `sourceLocator.ts` treats v3
+locators as external/unresolved (never legacy v1/source), `EvidenceInspector`
+labels v3 “External selection — not verified against Study source” and never
+queries source summary/relink/jump, `EvidenceOut.client_binding_id` drives a
+shared origin chip resolving the binding label (including revoked bindings) else
+`created_via`/“Client unavailable” (never a raw token), and evidence caches retain
+v3 fail-closed retention behavior. Adds complete copy in en/de/el/es/fr/zh-Hans,
+axe/keyboard/focus tests, API/page/notification/settings/sourceLocator/provenance/
+evidenceCache tests and regenerated `frontend/openapi.json` + generated
+`api-schema.d.ts`. Docs: root `SECURITY.md`, `docs/user/{chat,privacy-and-security,
+backup,settings}.md`, `docs/dev/{security,api,data-model,architecture,ai,
+deployment}.md`, `backend/.env.example` bootstrap-seed comment (flag default off,
+ops/SQL runbook + mandatory restart, no admin route/UI), platform matrix (Linux
+`/proc`; macOS capability/HMAC fallback; Windows unsupported v1) and host matrix
+(`SA_HOST=localhost`/`0.0.0.0`/`::`/LAN disables discovery/`stage_unavailable`;
+browser mode uses actual loopback bind host), child startup restore-marker/
+row-None exits `epoch_unavailable` (read/propose unavailable until app boots),
+restore forces flag off and audits `mcp.stage.restore_reset`, and the honest
+residuals (app memory swap/core-dump, same-OS-user discovery trust, app must be
+running, single process, refresh-only logout 401, deferred admin surface, PG
+CI-only twins, no remote/Desktop/real-harness claim). The only backend product
+change in this T3 slice is the fail-closed `stage_platform_supported` descriptor
+field (with regenerated `frontend/openapi.json` + generated `api-schema.d.ts`).
+No flag enablement, no remote MCP/OAuth/Cloudflare/Desktop support.
+Verification recorded on this branch: frontend `pnpm verify` exit 0
+(`check:api-types`, eslint, tsc, full vitest 299 files / 2,463 tests, i18n,
+build, bundle budget: entry JS 232.6/300 kB, initial JS 674.6/900 kB);
+backend descriptor/API/schema verification passed (508 schema/mcp tests, 12
+descriptor/API tests and 1 IPC descriptor test); `git diff --check`,
+`scripts/check-data-model.sh --self --mode strict`, `scripts/check-ai-alignment.sh`,
+`scripts/check-changelog.sh origin/main`, `scripts/check-status-version.sh`,
+`scripts/check-dev-link.sh` and `scripts/schema_inventory.py --check` exit 0. No
+Playwright/E2E or real-harness/Desktop/remote/PG run is claimed by this T3
+slice (T4/tester owns acceptance execution; PostgreSQL twins remain CI-gated).
 
 **Next rounds (planned 2026-10-21; plans live in the family plan index):**
 81 schema baseline & hardening — COMPLETE 2026-10-21 · 82 no-legacy code &

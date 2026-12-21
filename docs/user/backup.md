@@ -73,6 +73,22 @@ override them and are stored in `backup-settings.json` in the data dir):
 
 ## Notes
 
+- **Staged selections (plan 243 H1B).** A selection staged by a connected
+  client for the `/selections` claim UI lives only in the running app's memory
+  for 10 minutes and is **not** included in automatic backups, manual exports,
+  `scripts/backup.sh` archives, files under the data folder or logs — even
+  though the Docker backup archives the whole `SA_DATA_DIR` volume. The
+  database keeps only non-content receipt metadata (ids, enums, byte size,
+  timestamps and keyed MACs/hashes) with a 24-hour tombstone; backups/restored
+  copies can retain that metadata until restore replaces/purges it, never the
+  selection content. Only if you explicitly save a selection does it become an
+  ordinary `study_evidence` row and then follow normal evidence backup/restore
+  behavior. Restoring a backup deletes staged receipts, clears the in-memory
+  stage store, forces the stage setting off and writes a content-free
+  `mcp.stage.restore_reset` audit row; the owner must re-enable the stage
+  setting through the ops/SQL runbook and restart Study Assistant. Restarted or
+  restored staged payloads are gone (`payload_unavailable`), and stale client
+  payloads cannot be claimed after restore.
 - Backups never include API keys (those live only in the OS keyring).
 - A backup is restorable by the release that made it. The manifest records the
   schema revision; restoring a backup from a different schema (including any

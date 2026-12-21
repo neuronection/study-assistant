@@ -49,6 +49,7 @@ import {
 import { ConnectClientDialog } from './ConnectClientDialog'
 import { ConnectedClientsErrorPanel } from './ConnectedClientsErrorPanel'
 import {
+  auditToolLabel,
   bindingLabel,
   bindingStatusKind,
   classifyConnectedClientsError,
@@ -332,7 +333,7 @@ function AuditTable({
               <tr key={row.id} className="border-border border-b last:border-b-0">
                 <td className="py-1.5 pe-2">
                   <code dir="ltr" className="font-mono">
-                    <bdi>{row.tool}</bdi>
+                    <bdi>{auditToolLabel(row.tool, t)}</bdi>
                   </code>
                 </td>
                 <td className="py-1.5 pe-2">

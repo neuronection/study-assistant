@@ -235,7 +235,9 @@ describe('ProposalsView', () => {
     )
     expect(within(detail).getByText('claude-code')).toBeInTheDocument()
     expect(within(detail).getByText('Harness')).toBeInTheDocument()
-    expect(within(detail).getByText('External harness')).toBeInTheDocument()
+    expect(
+      within(detail).getAllByText('External harness').length,
+    ).toBeGreaterThan(0)
     expect(within(detail).getByText('Calculus')).toBeInTheDocument()
     expect(within(detail).getByText('Limits')).toBeInTheDocument()
     expect(within(detail).getByText('limits')).toBeInTheDocument()

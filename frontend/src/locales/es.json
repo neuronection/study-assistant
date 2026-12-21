@@ -702,7 +702,12 @@
       "evidenceRefreshed": "Evidencia actualizada.",
       "v1Locator": "Localizador heredado (sin resolver)",
       "chipStale": "La fuente cambió",
-      "chipMissing": "Falta la fuente"
+      "chipMissing": "Falta la fuente",
+      "externalLocator": "Selección externa — no verificada con la fuente de Study",
+      "origin": "Origen",
+      "originLoading": "Cargando cliente…",
+      "originLabel": "Origen: {{origin}}",
+      "clientUnavailable": "Cliente no disponible"
     },
     "selection": {
       "freshSessionTitle": "Chat de selección",
@@ -2933,7 +2938,7 @@
       "modeTabsLabel": "Modo de conexión",
       "loading": "Cargando clientes conectados…",
       "emptyTitle": "No hay clientes conectados",
-      "emptyBody": "Empareja un harness o cliente de escritorio local para que pueda leer tus datos de estudio o proponer notas y tarjetas para tu aprobación mediante el servidor MCP.",
+      "emptyBody": "Empareja un arnés local o cliente de escritorio para que pueda leer tus datos de estudio, proponer notas y tarjetas para tu aprobación o preparar selecciones para reclamar en Study.",
       "connect": "Conectar cliente",
       "refreshAria": "Actualizar clientes conectados",
       "refresh": "Actualizar",
@@ -2944,7 +2949,7 @@
       "clientKindCli": "CLI",
       "clientKindOther": "Otro",
       "scopeRead": "Leer datos de estudio",
-      "scopeStage": "Programar el plan de estudio (no disponible)",
+      "scopeStage": "Preparar selecciones para reclamar en Study",
       "scopePropose": "Proponer notas y tarjetas para aprobación",
       "profile": "Perfil",
       "allowedCourses": "Cursos",
@@ -2986,7 +2991,7 @@
       "pairLabelPlaceholder": "p. ej. Claude Code en el portátil",
       "pairKind": "Tipo de cliente",
       "pairScopes": "Ámbitos",
-      "pairScopesHint": "Elige al menos un ámbito. Leer permite al cliente leer datos de estudio. Proponer le permite enviar propuestas de notas y tarjetas aquí para que las apruebes; no se escribe nada hasta que apruebes. Programar planes de estudio aún no está disponible.",
+      "pairScopesHint": "Elige al menos un ámbito. Lectura permite al cliente leer tus datos de estudio. Proponer le permite enviar propuestas de notas y tarjetas para que las apruebes aquí; no se escribe nada hasta que apruebes. Cuando se ofrece, Preparar permite enviar una selección para que la previsualices y guardes como evidencia en Study; no se ejecutan modelos ni se crean notas o tarjetas automáticamente.",
       "pairScopesRequired": "Selecciona al menos un ámbito.",
       "pairAllowedCourses": "Límites de cursos (opcional)",
       "pairAllowedCoursesPlaceholder": "IDs de curso separados por comas",
@@ -3053,7 +3058,10 @@
         "validationBody": "Algunos valores no se aceptaron. Revisa el formulario e inténtalo de nuevo.",
         "genericBody": "El servidor devolvió un error. Inténtalo de nuevo; si sigue fallando, comparte el ID de solicitud."
       },
-      "open": "Abrir clientes conectados"
+      "open": "Abrir clientes conectados",
+      "scopeStageDisclosure": "Permite a este cliente preparar selecciones para que las reclames en Study (sin llamadas a modelos ni notas/tarjetas)",
+      "auditToolStageSelection": "Preparar selección",
+      "auditToolStageRestoreReset": "Restablecimiento de preparación tras restaurar"
     },
     "aiAdminSectionsAria": "Secciones de IA de instancia",
     "aiPersonalScopeNote": "Estos ajustes se aplican a tu cuenta en todos tus perfiles de estudio. Las tareas sin una anulación personal usan la configuración de la instancia.",
@@ -4742,7 +4750,12 @@
     "loadError": "No se pudieron cargar las notificaciones.",
     "retry": "Reintentar",
     "pendingTutorAction": "Sugerencias del tutor",
-    "pendingClientAction": "Propuestas de clientes"
+    "pendingClientAction": "Propuestas de clientes",
+    "stagedSelections": "Selecciones preparadas",
+    "stagedSelectionsCount_one": "{{count}} selección preparada por reclamar",
+    "stagedSelectionsCount_many": "{{count}} selecciones preparadas por reclamar",
+    "stagedSelectionsCount_other": "{{count}} selecciones preparadas por reclamar",
+    "openStagedSelections": "Revisar selecciones preparadas"
   },
   "nudges": {
     "title": "{{count}} tarjetas por repasar",
@@ -5367,6 +5380,258 @@
         "title": "Algo salió mal",
         "body": "El servidor devolvió un error. Inténtalo de nuevo; si sigue fallando, comparte el ID de solicitud."
       }
+    }
+  },
+  "selections": {
+    "title": "Selecciones preparadas",
+    "subtitle": "Las selecciones preparadas por clientes conectados esperan aquí para que las revises, las guardes como evidencia o las descartes. No se guarda nada ni se envía a un modelo hasta que confirmes.",
+    "listLabel": "Selecciones preparadas",
+    "filterLabel": "Mostrar",
+    "filterPending": "Pendientes",
+    "filterAll": "Todos los estados",
+    "loading": "Cargando selecciones preparadas…",
+    "loadingDetail": "Cargando selección preparada…",
+    "loadMore": "Cargar más",
+    "loadingMore": "Cargando más…",
+    "retry": "Reintentar",
+    "refresh": "Actualizar",
+    "backToList": "Volver a las selecciones",
+    "emptyPendingTitle": "No hay selecciones preparadas pendientes",
+    "emptyPendingBody": "Cuando un cliente conectado prepare una selección para ti, aparecerá aquí para que la reclames y la previsualices. Permanece en memoria 10 minutos y no se incluye en las copias de seguridad.",
+    "emptyAllTitle": "Aún no hay selecciones preparadas",
+    "emptyAllBody": "Las selecciones preparadas por clientes conectados aparecerán aquí.",
+    "selectPrompt": "Selecciona una selección preparada para ver sus metadatos y reclamar una vista previa.",
+    "detailLabel": "Selección preparada",
+    "claimAndPreview": "Reclamar y previsualizar",
+    "claiming": "Reclamando…",
+    "discard": "Descartar",
+    "discarding": "Descartando…",
+    "saving": "Guardando…",
+    "saveExcerpt": "Guardar extracto",
+    "saveReferenceOnly": "Guardar solo referencia",
+    "saveRedacted": "Guardar redactado",
+    "status": {
+      "staged": "Preparada",
+      "claimed": "Reclamada",
+      "consumed": "Guardada",
+      "discarded": "Descartada",
+      "expired": "Caducada",
+      "revoked": "Revocada"
+    },
+    "intent": {
+      "explain": "Explicar",
+      "quiz": "Cuestionario",
+      "quote": "Cita",
+      "theory": "Teoría"
+    },
+    "selectionKind": {
+      "text": "Texto",
+      "code": "Código",
+      "cell": "Celda de cuaderno"
+    },
+    "expireReason": {
+      "ttl_expired": "Ha pasado la ventana de 10 minutos.",
+      "payload_unavailable": "El contenido preparado ya no está en memoria (por ejemplo, tras reiniciar o cerrar sesión).",
+      "binding_revoked": "Se revocó el enlace del cliente conectado.",
+      "binding_expired": "El enlace del cliente conectado caducó.",
+      "binding_epoch_changed": "El servidor se restauró o cambió de época.",
+      "session_ended": "La sesión que la preparó finalizó.",
+      "stage_disabled": "La preparación de selecciones se desactivó.",
+      "generic": "Esta selección ya no está disponible."
+    },
+    "origin": {
+      "client": "Cliente",
+      "clientKind": "Tipo de cliente",
+      "createdVia": "Creada mediante",
+      "intent": "Intención",
+      "selectionKind": "Tipo de selección",
+      "bytes": "Tamaño",
+      "bytesValue": "{{bytes}} bytes",
+      "created": "Creada",
+      "expires": "Caduca",
+      "question": "Pregunta",
+      "hasQuestion": "Incluye una pregunta",
+      "suggested": "Destino sugerido",
+      "claimed": "Reclamada",
+      "decided": "Decidida"
+    },
+    "preview": {
+      "title": "Vista previa de la selección preparada",
+      "disclosure": "Esta selección proviene de {{client}}. Study no la ha comprobado con tus materiales. Solo permanece en memoria hasta que la reclames o caduque (10 minutos); no se incluye en las copias de seguridad a menos que la guardes como evidencia. No se ejecuta ningún modelo y no se crea automáticamente ninguna nota ni tarjeta.",
+      "client": "Cliente",
+      "clientKind": "Tipo de cliente",
+      "createdVia": "Creada mediante",
+      "intent": "Intención",
+      "selectionKind": "Tipo de selección",
+      "expires": "Caduca",
+      "timeRemainingAria": "Tiempo restante: {{time}}",
+      "label": "Etiqueta",
+      "question": "Pregunta del cliente",
+      "selectionText": "Selección (texto sin formato, no contenido activo)",
+      "language": "Idioma: {{language}}",
+      "locator": "Localizador (externo, sin resolver)",
+      "locatorExternal": "Selección externa",
+      "locatorLines": "Líneas {{startLine}}:{{startColumn}}–{{endLine}}:{{endColumn}}",
+      "revisionSnapshot": "Instantánea",
+      "revisionUnsaved": "Sin guardar",
+      "locatorUnit": "Unidad {{unit}}",
+      "locatorUnresolved": "Este localizador es externo y no está resuelto; Study no lo comprueba con los materiales de tu curso y no puede saltar a una fuente.",
+      "noLocator": "No se ha guardado ningún localizador para esta selección.",
+      "targetHint": "Sugerido por el cliente — elige el destino tú mismo",
+      "suggestedCourse": "ID de curso sugerido",
+      "suggestedNode": "ID de tema sugerido",
+      "expiredHint": "Esta selección preparada ha caducado. Pide al cliente que la prepare de nuevo.",
+      "redactedByClient": "Redactado por el cliente",
+      "questionScrollLabel": "Pregunta del cliente (desplazable)",
+      "selectionScrollLabel": "Texto de la selección preparada (desplazable)"
+    },
+    "retention": {
+      "legend": "¿Cómo debe guardar Study esta selección?",
+      "excerpt": "Extracto",
+      "reference_only": "Solo referencia",
+      "redacted": "Redactado",
+      "help": {
+        "excerpt": "Guarda el texto citado y su localizador externo como evidencia en tu perfil.",
+        "reference_only": "Guarda solo la referencia y el localizador externo; el texto citado no se almacena.",
+        "redacted": "Guarda solo la referencia; no se almacenan ni el texto citado ni el localizador."
+      }
+    },
+    "confirm": {
+      "saveTitle": "¿Guardar esta selección como evidencia?",
+      "saveBody": "La selección preparada por {{client}} se guardará como evidencia en Study. No se ejecuta ningún modelo y no se crea ninguna nota ni tarjeta.",
+      "discardTitle": "¿Descartar esta selección preparada?",
+      "discardBody": "La selección preparada se descartará y no se guardará nada. El cliente debe prepararla de nuevo."
+    },
+    "state": {
+      "stagedHint": "Esperando a que la reclames y previsualices. Caduca 10 minutos después de prepararse.",
+      "claimedHint": "Reclamada para vista previa.",
+      "consumedHint": "Guardada como evidencia.",
+      "discardedHint": "Descartada — no se guardó nada.",
+      "claimedTitle": "Ya reclamada",
+      "claimedBody": "Esta selección ha sido reclamada por otra ventana o sesión. La reclamación está vinculada al nonce de esa ventana; puedes descartarla aquí para liberar el contenido y pedir al cliente que la prepare de nuevo.",
+      "consumedTitle": "Guardada como evidencia",
+      "consumedBody": "Esta selección preparada se guardó como evidencia en tu perfil.",
+      "discardedTitle": "Descartada",
+      "discardedBody": "Esta selección preparada se descartó. No se guardó nada.",
+      "expiredTitle": "Esta selección ha caducado",
+      "expiredBody": "El contenido preparado ya no está en memoria. Pide al cliente que lo prepare de nuevo.",
+      "expiredWithReason": "Motivo: {{reason}}",
+      "revokedTitle": "Esta selección ya no está disponible",
+      "revokedBody": "El contenido preparado se eliminó después de cambiar el enlace, la sesión o el servidor. Pide al cliente que lo prepare de nuevo.",
+      "revokedWithReason": "Motivo: {{reason}}"
+    },
+    "result": {
+      "savedTitle": "Guardada como evidencia",
+      "savedBody": "La selección preparada se guardó como evidencia en tu perfil. No se ejecutó ningún modelo y no se creó ninguna nota ni tarjeta.",
+      "savedBodyClient": "La selección preparada por {{client}} se guardó como evidencia en tu perfil. No se ejecutó ningún modelo y no se creó ninguna nota ni tarjeta.",
+      "evidenceId": "ID de evidencia",
+      "viewEvidence": "Ver evidencia",
+      "viewingEvidence": "Cargando evidencia…",
+      "evidenceUnavailable": "Esta evidencia ya no está disponible.",
+      "evidenceLoadFailed": "No se pudo cargar la evidencia. Inténtalo de nuevo.",
+      "discardedTitle": "Descartada",
+      "discardedBody": "La selección preparada se descartó. No se guardó nada y no se creó ninguna nota, tarjeta ni evidencia."
+    },
+    "countdown": {
+      "expiresIn": "Caduca en {{time}}"
+    },
+    "announce": {
+      "claimed": "Selección reclamada para vista previa. Revisa el contenido, elige la retención y guarda o descarta.",
+      "saved": "Selección guardada como evidencia.",
+      "discarded": "Selección descartada. No se guardó nada.",
+      "expired": "Esta selección preparada ha caducado.",
+      "conflict": "Esta selección preparada ha cambiado. Se muestra el estado más reciente.",
+      "alreadyClaimed": "Esta selección ya ha sido reclamada por otra ventana o sesión."
+    },
+    "errors": {
+      "requestId": "ID de solicitud",
+      "offline": {
+        "title": "Estás sin conexión",
+        "body": "Vuelve a conectarte para cargar las selecciones preparadas e inténtalo de nuevo."
+      },
+      "network": {
+        "title": "No se pudo contactar con el servidor",
+        "body": "Comprueba tu conexión e inténtalo de nuevo."
+      },
+      "sessionExpired": {
+        "title": "Tu sesión ha caducado",
+        "body": "Inicia sesión de nuevo para revisar las selecciones preparadas."
+      },
+      "sessionUnavailable": {
+        "title": "Sesión no disponible",
+        "body": "Inicia sesión de nuevo o abre la aplicación de escritorio para revisar las selecciones preparadas."
+      },
+      "wrongProfile": {
+        "title": "Este perfil no está disponible",
+        "body": "Cambia a un perfil que pertenezca a esta cuenta e inténtalo de nuevo."
+      },
+      "forbidden": {
+        "title": "No permitido",
+        "body": "No tienes permiso para revisar selecciones preparadas."
+      },
+      "notFound": {
+        "title": "Selección no encontrada",
+        "body": "Esta selección preparada no está disponible en este perfil. Puede pertenecer a otro perfil o cuenta."
+      },
+      "expired": {
+        "title": "Esta selección ha caducado",
+        "body": "Pasó la ventana de 10 minutos o el contenido ya no existe. Pide al cliente que la prepare de nuevo."
+      },
+      "unavailable": {
+        "title": "Ya no está disponible",
+        "body": "Esta selección preparada ya no está en memoria. Pide al cliente que la prepare de nuevo."
+      },
+      "revoked": {
+        "title": "Revocada",
+        "body": "Cambió el enlace del cliente conectado, la sesión o el servidor. Pide al cliente que la prepare de nuevo."
+      },
+      "alreadyClaimed": {
+        "title": "Ya reclamada",
+        "body": "Esta selección preparada ha sido reclamada por otra ventana o sesión. La ventana que la reclamó puede guardarla o descartarla; descártala aquí para liberar el contenido."
+      },
+      "conflict": {
+        "title": "Esta selección cambió",
+        "body": "La selección preparada cambió en el servidor. Se muestra el estado más reciente abajo."
+      },
+      "featureDisabled": {
+        "title": "La preparación de selecciones está desactivada",
+        "body": "Las selecciones preparadas están desactivadas. Pide al propietario que active la configuración y reinicie Study Assistant."
+      },
+      "storeUnavailable": {
+        "title": "El almacén de selecciones no está disponible",
+        "body": "El almacén de selecciones aún no está listo. Inténtalo de nuevo en un momento."
+      },
+      "restartRequired": {
+        "title": "La preparación de selecciones requiere reiniciar Study",
+        "body": "Study necesita reiniciarse antes de poder usar las selecciones preparadas. Reinicia Study Assistant e inténtalo de nuevo."
+      },
+      "platformUnsupported": {
+        "title": "La preparación de selecciones no es compatible con esta plataforma",
+        "body": "La preparación de selecciones no es compatible con esta plataforma en esta versión."
+      },
+      "rateLimited": {
+        "title": "Demasiadas solicitudes de preparación; espera un minuto",
+        "body": "Espera un minuto e inténtalo de nuevo."
+      },
+      "validation": {
+        "title": "Comprueba la solicitud",
+        "body": "La solicitud no se aceptó. Inténtalo de nuevo."
+      },
+      "generic": {
+        "title": "Algo salió mal",
+        "body": "El servidor devolvió un error. Inténtalo de nuevo; si sigue fallando, comparte el ID de solicitud."
+      }
+    },
+    "harness": {
+      "stageUnavailable": "Abre Study Assistant para preparar una selección",
+      "unauthorized": "Vuelve a emparejar este cliente en Study → Clientes conectados",
+      "forbiddenScope": "La preparación de selecciones está desactivada o este cliente no está permitido",
+      "epochUnavailable": "Study necesita reiniciarse antes de poder usar las herramientas MCP"
+    },
+    "descriptor": {
+      "loading": "Comprobando si se admiten las selecciones preparadas…",
+      "unavailableTitle": "Comprobación de plataforma no disponible",
+      "unavailableBody": "No se pudo confirmar si esta plataforma admite selecciones preparadas. Inténtalo de nuevo."
     }
   }
 }

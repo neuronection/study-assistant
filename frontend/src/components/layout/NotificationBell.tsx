@@ -77,6 +77,7 @@ export function actionableTotal(data: Notifications | undefined): number | null 
     data.due_cards +
     data.plan_today.length +
     data.pending_proposals +
+    (data.pending_staged_selections ?? 0) +
     (data.staged_imports?.length ?? 0) +
     (data.alerts?.length ?? 0)
   )
@@ -118,6 +119,7 @@ export function NotificationBell() {
   const openReview = () => void navigate({ to: '/review' })
   const openChat = () => void navigate({ to: '/chat' })
   const openProposals = () => void navigate({ to: '/proposals' })
+  const openSelections = () => void navigate({ to: '/selections' })
   const openPlanner = (courseId: string) =>
     void navigate({
       to: '/courses/$courseId',
@@ -141,6 +143,7 @@ export function NotificationBell() {
     data.plan_today.length === 0 &&
     data.exams.length === 0 &&
     data.pending_proposals === 0 &&
+    (data.pending_staged_selections ?? 0) === 0 &&
     (data.staged_imports?.length ?? 0) === 0 &&
     (data.alerts?.length ?? 0) === 0
 
@@ -316,6 +319,34 @@ export function NotificationBell() {
                 />
                 <span className="text-foreground flex-1 font-medium">
                   {t('notifications.pendingClientAction')}
+                </span>
+              </button>
+            </motion.section>
+          ) : null}
+
+          {data && (data.pending_staged_selections ?? 0) > 0 ? (
+            <motion.section {...presets.enter} className="space-y-1.5">
+              <SectionLabel
+                icon={FileText}
+                label={t('notifications.stagedSelections')}
+              />
+              <p className="text-foreground px-2 text-xs font-medium">
+                {t('notifications.stagedSelectionsCount', {
+                  count: data.pending_staged_selections,
+                })}
+              </p>
+              <button
+                type="button"
+                data-testid="notification-bell-staged-selections-link"
+                className="hover:bg-subtle flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors"
+                onClick={openSelections}
+              >
+                <FileText
+                  className="text-primary size-3.5 shrink-0"
+                  aria-hidden
+                />
+                <span className="text-foreground flex-1 font-medium">
+                  {t('notifications.openStagedSelections')}
                 </span>
               </button>
             </motion.section>

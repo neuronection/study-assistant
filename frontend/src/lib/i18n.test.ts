@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import i18next from 'i18next'
 import { describe, expect, test } from 'vitest'
 
@@ -16,6 +19,27 @@ function flattenLeaves(value: unknown, prefix: string[] = []): { key: string; te
 }
 
 describe('en catalog', () => {
+  test('English catalog stays a lazy chunk and main awaits initI18n before first render', () => {
+    // Regression guard for the bundle budget: importing en.json statically
+    // pulls the ~500 kB catalog back into the entry chunk (over 300 kB).
+    const i18nSource = readFileSync(
+      resolve(process.cwd(), 'src/lib/i18n.ts'),
+      'utf8',
+    )
+    const mainSource = readFileSync(
+      resolve(process.cwd(), 'src/main.tsx'),
+      'utf8',
+    )
+    expect(i18nSource).not.toMatch(/^import .*@\/locales\/en\.json/m)
+    expect(i18nSource).toMatch(
+      /en:\s*\(\)\s*=>\s*import\('@\/locales\/en\.json'\)/,
+    )
+    expect(mainSource).not.toMatch(/^import .*@\/locales\/en\.json/m)
+    expect(mainSource).toMatch(
+      /await initI18n\(\)[\s\S]*createRoot\([\s\S]*\.render\(/,
+    )
+  })
+
   test('every leaf is a non-empty string', () => {
     const leaves = flattenLeaves(en)
     expect(leaves.length).toBeGreaterThan(0)

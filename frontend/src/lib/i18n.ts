@@ -1,13 +1,13 @@
 import i18next from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
-import en from '@/locales/en.json'
 import { storageKeys } from '@/lib/constants'
 import { availableLocales } from '@/lib/locales'
 
 type Catalog = { [key: string]: string | Catalog }
 
 const lazyCatalogs: Record<string, () => Promise<Catalog>> = {
+  en: () => import('@/locales/en.json').then((module) => module.default as Catalog),
   de: () => import('@/locales/de.json').then((module) => module.default as Catalog),
   el: () => import('@/locales/el.json').then((module) => module.default as Catalog),
   es: () => import('@/locales/es.json').then((module) => module.default as Catalog),
@@ -84,14 +84,17 @@ export function resolveSavedLocale(): string {
 
 export const initI18n = async () => {
   const locale = resolveSavedLocale()
+  // The English source catalog loads as its own lazy chunk instead of entering
+  // the entry bundle; the app awaits initI18n before its first render.
+  const [english, catalog] = await Promise.all([
+    loadCatalog('en'),
+    locale === 'en' ? Promise.resolve(null) : loadCatalog(locale),
+  ])
   const resources: Record<string, { translation: Catalog }> = {
-    en: { translation: en as Catalog },
+    en: { translation: english as Catalog },
   }
-  if (locale !== 'en') {
-    const catalog = await loadCatalog(locale)
-    if (catalog !== null) {
-      resources[locale] = { translation: catalog }
-    }
+  if (catalog !== null) {
+    resources[locale] = { translation: catalog }
   }
   await i18next.use(initReactI18next).init({
     lng: locale,

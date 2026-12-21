@@ -52,6 +52,7 @@ from . import (
     solve,
     source,
     sources,
+    staged_selections,
     storage,
     studio,
     study,
@@ -115,6 +116,7 @@ api_router.include_router(study.router)
 api_router.include_router(study_sessions.router)
 api_router.include_router(notifications.router)
 api_router.include_router(proposals.router)
+api_router.include_router(staged_selections.router)
 api_router.include_router(backup.router)
 api_router.include_router(capture.router)
 api_router.include_router(calendar.router)

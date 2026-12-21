@@ -687,7 +687,12 @@
       "evidenceRefreshed": "Evidenz aktualisiert.",
       "v1Locator": "Alter Fundort (unaufgelöst)",
       "chipStale": "Quelle geändert",
-      "chipMissing": "Quelle fehlt"
+      "chipMissing": "Quelle fehlt",
+      "externalLocator": "Externe Auswahl — nicht gegen Study-Quellen geprüft",
+      "origin": "Herkunft",
+      "originLoading": "Client wird geladen…",
+      "originLabel": "Herkunft: {{origin}}",
+      "clientUnavailable": "Client nicht verfügbar"
     },
     "selection": {
       "freshSessionTitle": "Auswahl-Chat",
@@ -2860,7 +2865,7 @@
       "modeTabsLabel": "Verbindungsmodus",
       "loading": "Verbundene Clients werden geladen…",
       "emptyTitle": "Keine verbundenen Clients",
-      "emptyBody": "Kopple einen lokalen Harness oder Desktop-Client, damit er über den MCP-Server Lerndaten lesen oder Notizen und Karten zur Freigabe vorschlagen kann.",
+      "emptyBody": "Kopple einen lokalen Harness oder Desktop-Client, damit er deine Lerndaten lesen, Notizen und Karten zur Freigabe vorschlagen oder Auswahlen zur Übernahme in Study bereitstellen kann.",
       "connect": "Client verbinden",
       "refreshAria": "Verbundene Clients aktualisieren",
       "refresh": "Aktualisieren",
@@ -2871,7 +2876,7 @@
       "clientKindCli": "CLI",
       "clientKindOther": "Sonstiges",
       "scopeRead": "Lerndaten lesen",
-      "scopeStage": "Lernplan einteilen (nicht verfügbar)",
+      "scopeStage": "Auswahlen zur Prüfung in Study bereitstellen",
       "scopePropose": "Notizen und Karten zur Freigabe vorschlagen",
       "profile": "Profil",
       "allowedCourses": "Kurse",
@@ -2913,7 +2918,7 @@
       "pairLabelPlaceholder": "z. B. Claude Code auf Laptop",
       "pairKind": "Client-Art",
       "pairScopes": "Bereiche",
-      "pairScopesHint": "Wähle mindestens einen Bereich. Lesen erlaubt dem Client, Lerndaten zu lesen. Vorschlagen erlaubt ihm, Notiz- und Kartenvorschläge zur Freigabe hierher zu senden; nichts wird geschrieben, bevor du zustimmst. Das Einteilen von Lernplänen ist noch nicht verfügbar.",
+      "pairScopesHint": "Wähle mindestens einen Umfang. Lesen erlaubt dem Client, Lerndaten zu lesen. Vorschlagen erlaubt ihm, Notiz- und Kartenvorschläge zur Freigabe hier zu senden; nichts wird geschrieben, bis du zustimmst. Wenn angeboten, erlaubt Bereitstellen das Senden einer Auswahl zur Vorschau und Speicherung als Nachweis in Study; es laufen keine Modelle und es werden nicht automatisch Notizen oder Karten erstellt.",
       "pairScopesRequired": "Wähle mindestens einen Bereich.",
       "pairAllowedCourses": "Kursbeschränkungen (optional)",
       "pairAllowedCoursesPlaceholder": "Kurs-IDs durch Kommas getrennt",
@@ -2980,7 +2985,10 @@
         "validationBody": "Einige Werte wurden nicht akzeptiert. Prüfe das Formular und versuche es erneut.",
         "genericBody": "Der Server hat einen Fehler zurückgegeben. Versuche es erneut; wenn es weiter fehlschlägt, teile die Anfrage-ID."
       },
-      "open": "Verbundene Clients öffnen"
+      "open": "Verbundene Clients öffnen",
+      "scopeStageDisclosure": "Erlaubt diesem Client, Auswahlen bereitzustellen, die du in Study übernimmst (keine Modellaufrufe, keine Notizen/Karten)",
+      "auditToolStageSelection": "Auswahl bereitstellen",
+      "auditToolStageRestoreReset": "Bereitstellung nach Wiederherstellung zurückgesetzt"
     },
     "aiAdminSectionsAria": "Instanz-KI-Bereiche",
     "aiPersonalScopeNote": "Diese Einstellungen gelten für dein Konto in allen Lernprofilen. Aufgaben ohne persönliche Überschreibung verwenden die Instanzkonfiguration.",
@@ -4647,7 +4655,11 @@
     "loadError": "Benachrichtigungen konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
     "pendingTutorAction": "Tutor-Vorschläge",
-    "pendingClientAction": "Client-Vorschläge"
+    "pendingClientAction": "Client-Vorschläge",
+    "stagedSelections": "Vorgemerkte Auswahlen",
+    "stagedSelectionsCount_one": "{{count}} vorgemerkte Auswahl zur Übernahme",
+    "stagedSelectionsCount_other": "{{count}} vorgemerkte Auswahlen zur Übernahme",
+    "openStagedSelections": "Vorgemerkte Auswahlen prüfen"
   },
   "nudges": {
     "title": "{{count}} Karten fällig",
@@ -5272,6 +5284,258 @@
         "title": "Etwas ist schiefgelaufen",
         "body": "Der Server hat einen Fehler zurückgegeben. Versuche es erneut; wenn es weiter fehlschlägt, teile die Anfrage-ID."
       }
+    }
+  },
+  "selections": {
+    "title": "Vorgemerkte Auswahlen",
+    "subtitle": "Von verbundenen Clients vorgemerkte Auswahlen warten hier auf dich, damit du sie prüfen, als Nachweis speichern oder verwerfen kannst. Nichts wird gespeichert oder an ein Modell gesendet, bis du bestätigst.",
+    "listLabel": "Vorgemerkte Auswahlen",
+    "filterLabel": "Anzeigen",
+    "filterPending": "Ausstehend",
+    "filterAll": "Alle Status",
+    "loading": "Vorgemerkte Auswahlen werden geladen…",
+    "loadingDetail": "Vorgemerkte Auswahl wird geladen…",
+    "loadMore": "Mehr laden",
+    "loadingMore": "Wird geladen…",
+    "retry": "Erneut versuchen",
+    "refresh": "Aktualisieren",
+    "backToList": "Zurück zu den Auswahlen",
+    "emptyPendingTitle": "Keine vorgemerkten Auswahlen",
+    "emptyPendingBody": "Wenn ein verbundener Client eine Auswahl für dich vormerkt, erscheint sie hier zum Übernehmen und Ansehen. Sie bleibt 10 Minuten im Speicher und ist nicht in Backups enthalten.",
+    "emptyAllTitle": "Noch keine vorgemerkten Auswahlen",
+    "emptyAllBody": "Vorgemerkte Auswahlen verbundener Clients erscheinen hier.",
+    "selectPrompt": "Wähle eine vorgemerkte Auswahl aus, um Metadaten anzusehen und eine Vorschau zu übernehmen.",
+    "detailLabel": "Vorgemerkte Auswahl",
+    "claimAndPreview": "Übernehmen und ansehen",
+    "claiming": "Wird übernommen…",
+    "discard": "Verwerfen",
+    "discarding": "Wird verworfen…",
+    "saving": "Wird gespeichert…",
+    "saveExcerpt": "Auszug speichern",
+    "saveReferenceOnly": "Nur Verweis speichern",
+    "saveRedacted": "Geschwärzt speichern",
+    "status": {
+      "staged": "Vorgemerkt",
+      "claimed": "Übernommen",
+      "consumed": "Gespeichert",
+      "discarded": "Verworfen",
+      "expired": "Abgelaufen",
+      "revoked": "Widerrufen"
+    },
+    "intent": {
+      "explain": "Erklären",
+      "quiz": "Quiz",
+      "quote": "Zitat",
+      "theory": "Theorie"
+    },
+    "selectionKind": {
+      "text": "Text",
+      "code": "Code",
+      "cell": "Notebook-Zelle"
+    },
+    "expireReason": {
+      "ttl_expired": "Das 10-Minuten-Zeitfenster ist abgelaufen.",
+      "payload_unavailable": "Der vorgemerkte Inhalt ist nicht mehr im Speicher (z. B. nach Neustart oder Abmeldung).",
+      "binding_revoked": "Die Bindung des verbundenen Clients wurde widerrufen.",
+      "binding_expired": "Die Bindung des verbundenen Clients ist abgelaufen.",
+      "binding_epoch_changed": "Der Server wurde wiederhergestellt oder hat die Epoche gewechselt.",
+      "session_ended": "Die Sitzung, die sie vorgemerkt hat, ist beendet.",
+      "stage_disabled": "Das Bereitstellen von Auswahlen wurde deaktiviert.",
+      "generic": "Diese Auswahl ist nicht mehr verfügbar."
+    },
+    "origin": {
+      "client": "Client",
+      "clientKind": "Client-Typ",
+      "createdVia": "Erstellt über",
+      "intent": "Absicht",
+      "selectionKind": "Auswahlart",
+      "bytes": "Größe",
+      "bytesValue": "{{bytes}} Bytes",
+      "created": "Erstellt",
+      "expires": "Läuft ab",
+      "question": "Frage",
+      "hasQuestion": "Enthält eine Frage",
+      "suggested": "Ziel vorgeschlagen",
+      "claimed": "Übernommen",
+      "decided": "Entschieden"
+    },
+    "preview": {
+      "title": "Vorschau der vorgemerkten Auswahl",
+      "disclosure": "Diese Auswahl stammt von {{client}}. Study hat sie nicht mit deinen Materialien abgeglichen. Sie bleibt nur im Speicher, bis du sie übernimmst oder sie abläuft (10 Minuten); sie ist nicht in Backups enthalten, es sei denn, du speicherst sie als Nachweis. Es läuft kein Modell und es wird nicht automatisch eine Notiz oder Karte erstellt.",
+      "client": "Client",
+      "clientKind": "Client-Typ",
+      "createdVia": "Erstellt über",
+      "intent": "Absicht",
+      "selectionKind": "Auswahlart",
+      "expires": "Läuft ab",
+      "timeRemainingAria": "Verbleibende Zeit: {{time}}",
+      "label": "Bezeichnung",
+      "question": "Frage des Clients",
+      "selectionText": "Auswahl (Klartext, kein aktiver Inhalt)",
+      "language": "Sprache: {{language}}",
+      "locator": "Locator (extern, unaufgelöst)",
+      "locatorExternal": "Externe Auswahl",
+      "locatorLines": "Zeilen {{startLine}}:{{startColumn}}–{{endLine}}:{{endColumn}}",
+      "revisionSnapshot": "Snapshot",
+      "revisionUnsaved": "Ungespeichert",
+      "locatorUnit": "Einheit {{unit}}",
+      "locatorUnresolved": "Dieser Locator ist extern und unaufgelöst; Study prüft ihn nicht gegen deine Kursmaterialien und kann nicht zur Quelle springen.",
+      "noLocator": "Für diese Auswahl ist kein Locator gespeichert.",
+      "targetHint": "Vom Client vorgeschlagen — wähle das Ziel selbst",
+      "suggestedCourse": "Vorgeschlagene Kurs-ID",
+      "suggestedNode": "Vorgeschlagene Themen-ID",
+      "expiredHint": "Diese vorgemerkte Auswahl ist abgelaufen. Bitte den Client, sie erneut vorzumerken.",
+      "redactedByClient": "Vom Client geschwärzt",
+      "questionScrollLabel": "Frage des Clients (scrollbar)",
+      "selectionScrollLabel": "Text der vorgemerkten Auswahl (scrollbar)"
+    },
+    "retention": {
+      "legend": "Wie soll Study diese Auswahl speichern?",
+      "excerpt": "Auszug",
+      "reference_only": "Nur Verweis",
+      "redacted": "Geschwärzt",
+      "help": {
+        "excerpt": "Speichert den zitierten Text und den externen Locator als Nachweis in deinem Profil.",
+        "reference_only": "Speichert nur den Verweis und externen Locator; der zitierte Text wird nicht gespeichert.",
+        "redacted": "Speichert nur den Verweis; weder zitierter Text noch Locator werden gespeichert."
+      }
+    },
+    "confirm": {
+      "saveTitle": "Diese Auswahl als Nachweis speichern?",
+      "saveBody": "Die vorgemerkte Auswahl von {{client}} wird als Nachweis in Study gespeichert. Es läuft kein Modell und es wird keine Notiz und keine Karte erstellt.",
+      "discardTitle": "Diese vorgemerkte Auswahl verwerfen?",
+      "discardBody": "Die vorgemerkte Auswahl wird verworfen und nichts wird gespeichert. Der Client muss sie erneut vormerken."
+    },
+    "state": {
+      "stagedHint": "Wartet darauf, dass du sie übernimmst und ansiehst. Läuft 10 Minuten nach dem Vormerken ab.",
+      "claimedHint": "Zur Vorschau übernommen.",
+      "consumedHint": "Als Nachweis gespeichert.",
+      "discardedHint": "Verworfen — nichts wurde gespeichert.",
+      "claimedTitle": "Bereits übernommen",
+      "claimedBody": "Diese Auswahl wurde von einem anderen Fenster oder einer anderen Sitzung übernommen. Die Übernahme ist an die Nonce dieses Fensters gebunden; du kannst sie hier verwerfen, um die Nutzlast freizugeben und den Client zu bitten, sie erneut vorzumerken.",
+      "consumedTitle": "Als Nachweis gespeichert",
+      "consumedBody": "Diese vorgemerkte Auswahl wurde als Nachweis in deinem Profil gespeichert.",
+      "discardedTitle": "Verworfen",
+      "discardedBody": "Diese vorgemerkte Auswahl wurde verworfen. Nichts wurde gespeichert.",
+      "expiredTitle": "Diese Auswahl ist abgelaufen",
+      "expiredBody": "Der vorgemerkte Inhalt ist nicht mehr im Speicher. Bitte den Client, ihn erneut vorzumerken.",
+      "expiredWithReason": "Grund: {{reason}}",
+      "revokedTitle": "Diese Auswahl ist nicht mehr verfügbar",
+      "revokedBody": "Der vorgemerkte Inhalt wurde entfernt, nachdem sich Bindung, Sitzung oder Server geändert haben. Bitte den Client, ihn erneut vorzumerken.",
+      "revokedWithReason": "Grund: {{reason}}"
+    },
+    "result": {
+      "savedTitle": "Als Nachweis gespeichert",
+      "savedBody": "Die vorgemerkte Auswahl wurde als Nachweis in deinem Profil gespeichert. Es lief kein Modell und es wurde keine Notiz und keine Karte erstellt.",
+      "savedBodyClient": "Die vorgemerkte Auswahl von {{client}} wurde als Nachweis in deinem Profil gespeichert. Es lief kein Modell und es wurde keine Notiz und keine Karte erstellt.",
+      "evidenceId": "Nachweis-ID",
+      "viewEvidence": "Nachweis ansehen",
+      "viewingEvidence": "Nachweis wird geladen…",
+      "evidenceUnavailable": "Dieser Nachweis ist nicht mehr verfügbar.",
+      "evidenceLoadFailed": "Der Nachweis konnte nicht geladen werden. Versuche es erneut.",
+      "discardedTitle": "Verworfen",
+      "discardedBody": "Die vorgemerkte Auswahl wurde verworfen. Nichts wurde gespeichert und es wurde keine Notiz, Karte oder kein Nachweis erstellt."
+    },
+    "countdown": {
+      "expiresIn": "Läuft ab in {{time}}"
+    },
+    "announce": {
+      "claimed": "Auswahl zur Vorschau übernommen. Prüfe den Inhalt, wähle dann die Aufbewahrung und speichere oder verwirf.",
+      "saved": "Auswahl als Nachweis gespeichert.",
+      "discarded": "Auswahl verworfen. Nichts wurde gespeichert.",
+      "expired": "Diese vorgemerkte Auswahl ist abgelaufen.",
+      "conflict": "Diese vorgemerkte Auswahl hat sich geändert. Der neueste Stand wird angezeigt.",
+      "alreadyClaimed": "Diese Auswahl wurde bereits von einem anderen Fenster oder einer anderen Sitzung übernommen."
+    },
+    "errors": {
+      "requestId": "Anfrage-ID",
+      "offline": {
+        "title": "Du bist offline",
+        "body": "Stelle die Verbindung wieder her, um vorgemerkte Auswahlen zu laden, und versuche es dann erneut."
+      },
+      "network": {
+        "title": "Server nicht erreichbar",
+        "body": "Prüfe deine Verbindung und versuche es erneut."
+      },
+      "sessionExpired": {
+        "title": "Deine Sitzung ist abgelaufen",
+        "body": "Melde dich erneut an, um vorgemerkte Auswahlen zu prüfen."
+      },
+      "sessionUnavailable": {
+        "title": "Sitzung nicht verfügbar",
+        "body": "Melde dich erneut an oder öffne die Desktop-App, um vorgemerkte Auswahlen zu prüfen."
+      },
+      "wrongProfile": {
+        "title": "Dieses Profil ist nicht verfügbar",
+        "body": "Wechsle zu einem Profil, das zu diesem Konto gehört, und versuche es erneut."
+      },
+      "forbidden": {
+        "title": "Nicht erlaubt",
+        "body": "Du hast keine Berechtigung, vorgemerkte Auswahlen zu prüfen."
+      },
+      "notFound": {
+        "title": "Auswahl nicht gefunden",
+        "body": "Diese vorgemerkte Auswahl ist in diesem Profil nicht verfügbar. Sie gehört möglicherweise zu einem anderen Profil oder Konto."
+      },
+      "expired": {
+        "title": "Diese Auswahl ist abgelaufen",
+        "body": "Das 10-Minuten-Zeitfenster ist abgelaufen oder die Nutzlast fehlt. Bitte den Client, sie erneut vorzumerken."
+      },
+      "unavailable": {
+        "title": "Nicht mehr verfügbar",
+        "body": "Diese vorgemerkte Auswahl ist nicht mehr im Speicher. Bitte den Client, sie erneut vorzumerken."
+      },
+      "revoked": {
+        "title": "Widerrufen",
+        "body": "Bindung, Sitzung oder Server des verbundenen Clients haben sich geändert. Bitte den Client, sie erneut vorzumerken."
+      },
+      "alreadyClaimed": {
+        "title": "Bereits übernommen",
+        "body": "Diese vorgemerkte Auswahl wurde von einem anderen Fenster oder einer anderen Sitzung übernommen. Das Fenster, das sie übernommen hat, kann sie speichern oder verwerfen; verwirf sie hier, um die Nutzlast freizugeben."
+      },
+      "conflict": {
+        "title": "Diese Auswahl hat sich geändert",
+        "body": "Die vorgemerkte Auswahl wurde auf dem Server geändert. Der neueste Stand wird unten angezeigt."
+      },
+      "featureDisabled": {
+        "title": "Das Bereitstellen von Auswahlen ist deaktiviert",
+        "body": "Vorgemerkte Auswahlen sind deaktiviert. Bitte den Eigentümer, die Bereitstellung zu aktivieren und Study Assistant neu zu starten."
+      },
+      "storeUnavailable": {
+        "title": "Auswahlspeicher nicht verfügbar",
+        "body": "Der Auswahlspeicher ist noch nicht bereit. Versuche es gleich noch einmal."
+      },
+      "restartRequired": {
+        "title": "Das Bereitstellen von Auswahlen erfordert einen Neustart von Study",
+        "body": "Study muss neu gestartet werden, bevor vorgemerkte Auswahlen genutzt werden können. Starte Study Assistant neu und versuche es erneut."
+      },
+      "platformUnsupported": {
+        "title": "Das Bereitstellen von Auswahlen wird auf dieser Plattform nicht unterstützt",
+        "body": "Das Vormerken von Auswahlen wird in dieser Version auf dieser Plattform nicht unterstützt."
+      },
+      "rateLimited": {
+        "title": "Zu viele Anfragen zum Bereitstellen; warte eine Minute",
+        "body": "Warte eine Minute und versuche es erneut."
+      },
+      "validation": {
+        "title": "Anfrage prüfen",
+        "body": "Die Anfrage wurde nicht akzeptiert. Versuche es erneut."
+      },
+      "generic": {
+        "title": "Etwas ist schiefgelaufen",
+        "body": "Der Server hat einen Fehler zurückgegeben. Versuche es erneut; wenn es weiter fehlschlägt, teile die Anfrage-ID."
+      }
+    },
+    "harness": {
+      "stageUnavailable": "Öffne Study Assistant, um eine Auswahl bereitzustellen",
+      "unauthorized": "Kopple diesen Client in Study unter Verbundene Clients erneut",
+      "forbiddenScope": "Das Bereitstellen von Auswahlen ist deaktiviert oder dieser Client ist nicht zugelassen",
+      "epochUnavailable": "Study muss neu gestartet werden, bevor MCP-Werkzeuge genutzt werden können"
+    },
+    "descriptor": {
+      "loading": "Es wird geprüft, ob vorgemerkte Auswahlen unterstützt werden…",
+      "unavailableTitle": "Plattformprüfung nicht verfügbar",
+      "unavailableBody": "Es konnte nicht bestätigt werden, ob diese Plattform vorgemerkte Auswahlen unterstützt. Versuche es erneut."
     }
   }
 }

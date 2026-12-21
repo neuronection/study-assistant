@@ -927,7 +927,9 @@ Model output is **untrusted input**. The rules:
   A binding with `study.propose` can only create pending note/card proposals
   against 1–10 owned evidence references (retention snapshotted) with a 7-day
   TTL and binding-scoped idempotency; propose-only bindings cannot call read
-  tools, and no MCP tool can approve, write, stage, infer or spend budget. MCP
+  tools, and no MCP tool can approve, write, infer or spend budget (the separate
+  default-off `study_stage_selection` tool only stages a bounded receipt for
+  native claim; see “Staged-selection receipts…” below). MCP
   proposal results stay plain-dict (`{proposal_id, kind, status, expires_at,
   approval_path}` / `{proposal_id, kind, status, expires_at, result_kind?,
   result_id?}` / `{error: code}`), pending closed-envelope contract alignment.
@@ -955,8 +957,11 @@ Model output is **untrusted input**. The rules:
   renders complete detail/front/back in bounded scroll containers before
   approval, and scrubs proposal list/detail evidence caches fail-closed
   (cancelling/invalidating queries) on retention downgrade or unconfirmed truth
-  so offline or remounted views cannot serve cleared quotes/locators;
-  `study.stage` selection remains deferred to H1B and no remote
+  so offline or remounted views cannot serve cleared quotes/locators.
+  `study.stage` staged-selection receipts are implemented under plan 243 H1B
+  (default-off shared flag, volatile app-memory payload, authenticated
+  product-local loopback forwarding, native `/selections` claim/consume/discard
+  and content-free audit; see the dedicated section below), and no remote
   MCP/OAuth/DPoP/Cloudflare/Desktop support is added.
 - Externally fetched content (URL imports, discovery results, RSS/YouTube
   metadata) is untrusted too: HTML is stripped, URLs are http(s)-validated, and
@@ -1174,7 +1179,99 @@ data (blobs, database rows) is deleted by either change.
   implemented by the plan 116 sweep (see “Operation ledger active-store
   retention”); remote MCP/OAuth/DPoP and Cloudflare edge adoption remain
   deferred behind `B-REMOTE-MCP` and plans 235/240, Study local MCP H0/H1A
-  proposals are implemented, and H1B stage selection remains deferred.
+  proposals and H1B stage selection are implemented locally with stage
+  default-off, and no hosted/remote/Desktop trust is claimed.
+
+## Staged-selection receipts, volatile store and local IPC (plan 243 H1B)
+
+- **Single source flag and boot snapshot.** `instance_settings.mcp_stage_enabled`
+  (`"0"`/`"1"`, seeded once from `SA_MCP_STAGE_ENABLED` only when absent,
+  default-off) is authoritative. The app snapshots `(value, updated_at,
+  generation)` at boot; `mcp_stage_enabled_generation` increments only through
+  the migration trigger set when the key's actual value changes (SQLite
+  `trg_mcp_stage_enabled_ins`/`trg_mcp_stage_enabled_upd`; PostgreSQL
+  `trg_mcp_stage_enabled` + function-side INSERT/UPDATE guard). Any live SQL
+  value/insert/update change bumps generation and fails closed until restart;
+  there is no lazy live toggle and no off→on resurrection. Missing/corrupt
+  generation or a missing trigger set fails closed/repairs via the idempotent
+  migration seed. Effective flag = live row equals boot snapshot and value
+  `"1"`. Restore upserts the row off immediately after post-swap migrations and
+  in every post-swap failure path (inserting `"0"` when absent), refreshes the
+  canonical UTC tuple and calls the snapshot setter so descriptor/claim routes
+  report disabled without restart; boot/epoch restore-marker handling also
+  forces the row off. No admin HTTP settings route/admin UI is added; owner-only
+  ops/SQL runbook requires stopping the app, setting the row + `updated_at`,
+  reading the post-trigger generation and restarting. Downgrade sets the row
+  off (inserting absent-row `"0"`), drops the defined trigger set/function and
+  deletes the generation row before dropping new schema; re-upgrade stays off.
+- **Authz and route classes.** Native `/api/v1/staged-selections*` routes are
+  session-only (CSRF on POST, machine/mixed bearer 403, anonymous 401, active
+  profile ownership, foreign/unknown/malformed hidden 404, no-store success and
+  errors, 4 KiB pre-parse cap, fail-closed 503). The product-local
+  `POST /api/v1/local/mcp-stage` route is always mounted/extracted as exact
+  `machine`; an outer pre-auth middleware returns hidden 404/403 on
+  server/web/unavailable topology before auth-kit (never 401), accepts only
+  loopback peer/Host, and requires the same-connection discovery capability/HMAC
+  handshake before the binding bearer token is sent. Binding profile/scope/
+  grant/epoch/revocation and the boot-snapshot flag are rechecked; no request
+  selects profile/user/tenant; cookies/mixed credentials are refused; 413
+  envelope cap is enforced pre-parse; `ProfileBindingMiddleware` skips machine
+  routes. `study_stage_selection` is registered only through the child's
+  forwarding wrapper; direct child `execute_tool`/`execute_bound_tool` rejects
+  it before DB/audit and the app writes exactly one `mcp_audit` row with
+  `created_via=local_ipc` (ids/enums/lengths/keyed digests only; unknown args
+  are never inspected or hashed). Target hints are validated hidden-404 and
+  displayed display-only; the preview is inert plain text (no HTML/links/images
+  executed), with no model call, note/card/evidence/FSRS write or course-content
+  read at stage time.
+- **Discovery/platform/host matrix.** The 0600 per-boot discovery file (0700
+  per-user runtime dir derived from resolved `SA_DATA_DIR` + uid, ignoring
+  `XDG_RUNTIME_DIR`, outside data dir/backups) carries a per-boot random
+  capability (never the binding token) used for a canonical-JSON HMAC server
+  proof + client proof with bounded single-use nonces (30 s TTL/replay window,
+  capped cache, no unauthenticated TCP discovery, no Authorization retry on a
+  new connection). Linux validates `/proc/<pid>/stat` start-time and
+  `/proc/<pid>/exe`; macOS uses the explicit capability/HMAC/loopback fallback
+  without process-identity validation (documented residual); Windows v1 is
+  unsupported (no discovery written; `stage_unavailable`). Discovery is written
+  only for exact bound hosts `127.0.0.1`/`::1`; `SA_HOST=localhost`, `0.0.0.0`,
+  `::` or LAN addresses write none and return hidden/`stage_unavailable`;
+  browser mode uses the actual loopback bind host. Same-OS-user is the trust
+  boundary; stale discovery/port reuse/replacement listener cannot obtain the
+  bearer token; stale files are cleaned only with correct uid/mode and
+  dead/mismatched boot id.
+- **Payload and backup exclusion.** Selection payload lives only in the app
+  process's volatile `StageSelectionStore` (10-minute draft TTL even when
+  claimed, 24 h DB tombstone, per-binding 10/min and global/per-profile/byte
+  caps, redacted repr, keyed/versioned claim nonce/session hashes; local-boot
+  open-desktop identity is `HMAC(local_boot:<user_id>:<app_boot_id>)` with
+  explicit OS-user trust, changed by restart). Durable `context_receipts` holds
+  only ids/enums/byte size/timestamps/keyed MACs/hashes/retention — no payload
+  or content digest; request MACs reuse the sealed evidence key ring. Payloads
+  are cleared on terminal consume/discard, lazy expiry, binding revoke/expiry,
+  epoch/restore, logout/logout-all, per-session revoke, revoke-others, user
+  invalidation, profile delete and flag-off; sweep/restore/boot tests scan
+  SQLite/WAL/SHM, backups, data-dir files, logs and PG-gated `pg_dump` for
+  synthetic selection markers while payload never enters those sinks. Backups
+  can retain non-content receipt metadata until restore purge/replacement; no
+  payload erasure from swap/core dumps is claimed (core dumps remain disabled
+  best-effort only). The refresh-only logout 401 residual leaves a still-live
+  session/payload claimable until TTL/logout; all actual revocation paths purge
+  immediately.
+- **Restore/boot/audit.** Restore deletes receipts, clears the volatile store
+  before swap and on failure paths, forces the flag off and records one
+  content-free `audit_events` row (`action=mcp.stage.restore_reset`,
+  `actor=system`, `resource=mcp_stage_enabled`, `outcome=ok`, string details
+  `reason`/`receipts_deleted`/`payloads_cleared` computed independently from
+  actual pre-mutation receipts/store state). Restore commits the mutation then
+  records best-effort audit; boot/epoch uses a savepoint so audit failure rolls
+  back only the audit row while the outer reset commits. Audit-sink failure
+  never masks the restore error or leaves the flag enabled. Child startup on a
+  restore-marker/epoch mismatch or `row is None` with surviving artifacts raises
+  `McpEpochNotReady` before any mutation/epoch/marker/flag write and
+  `run_mcp_stdio` exits `epoch_unavailable` (read/propose and stage unavailable
+  until the app boots/resets). Sentinels and actual-state audit tests cover
+  SQLite and PG-gated twins; PostgreSQL local skips are not a pass.
 
 ## Network surface & access roots
 

@@ -16,7 +16,9 @@ from typing import Any
 
 LOCATOR_SCHEMA_VERSION_SOURCE = 2
 LOCATOR_SCHEMA_VERSION_PRIOR = 1
+LOCATOR_SCHEMA_VERSION_EXTERNAL = 3
 SOURCE_COORDINATE_SPACE = "source"
+EXTERNAL_COORDINATE_SPACE = "external"
 
 
 def _utf16_units(chunk: str) -> int:
@@ -254,6 +256,20 @@ class AdaptedLocator:
     def is_prior_format(self) -> bool:
         return self.prior_format
 
+    @property
+    def is_external(self) -> bool:
+        return (
+            self.schema_version == LOCATOR_SCHEMA_VERSION_EXTERNAL
+            or self.coordinate_space == EXTERNAL_COORDINATE_SPACE
+        )
+
+    @property
+    def is_source(self) -> bool:
+        return (
+            self.schema_version == LOCATOR_SCHEMA_VERSION_SOURCE
+            and self.coordinate_space == SOURCE_COORDINATE_SPACE
+        )
+
     def as_dict(self) -> dict[str, Any]:
         return dict(self.raw)
 
@@ -305,10 +321,7 @@ class LegacyLocatorAdapter:
         locator: Mapping[str, Any] | None,
     ) -> SourceJumpTarget:
         adapted = LegacyLocatorAdapter.adapt(locator_schema_version, locator)
-        if (
-            adapted.schema_version != LOCATOR_SCHEMA_VERSION_SOURCE
-            or adapted.coordinate_space != SOURCE_COORDINATE_SPACE
-        ):
+        if adapted.schema_version == LOCATOR_SCHEMA_VERSION_EXTERNAL or not adapted.is_source:
             raise ValueError("locator is not a source locator")
         raw = adapted.raw
 

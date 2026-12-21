@@ -9,11 +9,18 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from ..core.vocab import ChatProposalStatus, CourseOrigin, PlanItemKind, StudyProposalStatus
+from ..core.vocab import (
+    ChatProposalStatus,
+    ContextReceiptStatus,
+    CourseOrigin,
+    PlanItemKind,
+    StudyProposalStatus,
+)
 from ..domain.models import (
     ChatMessage,
     ChatProposal,
     ChatSession,
+    ContextReceipt,
     Course,
     Exercise,
     FsrsState,
@@ -24,6 +31,7 @@ from ..domain.models import (
 from ..services.platform import metrics
 from ..services.platform.profiles import ensure_default_profile
 from ..services.study import proposals as proposal_service
+from ..services.study import stage_selection
 from ..services.study.exercise_kinds import CARD_KINDS
 from .deps import get_session
 
@@ -83,6 +91,7 @@ class NotificationsOut(BaseModel):
     plan_overdue_count: int
     exams: list[ExamEntryOut]
     pending_proposals: int
+    pending_staged_selections: int = 0
     staged_imports: list[StagedImportOut] = []
     alerts: list[AlertEntryOut] = []
     generated_at: str
@@ -210,6 +219,26 @@ def notifications(
             )
         ).all()
     )
+    stage_selection.expire_due_receipts_for_profile(
+        session,
+        profile_id=profile.id,
+        now=now,
+        stage_store=getattr(request.app.state, "stage_selections", None),
+    )
+    pending_staged_selections = len(
+        session.execute(
+            select(ContextReceipt.id).where(
+                ContextReceipt.profile_id == profile.id,
+                ContextReceipt.status.in_(
+                    [
+                        ContextReceiptStatus.STAGED.value,
+                        ContextReceiptStatus.CLAIMED.value,
+                    ]
+                ),
+                ContextReceipt.expires_at > now,
+            )
+        ).all()
+    )
 
     generated_at = datetime.now(UTC).isoformat()
     return {
@@ -219,6 +248,7 @@ def notifications(
         "plan_overdue_count": plan_overdue_count,
         "exams": exams,
         "pending_proposals": pending_chat_proposals + pending_client_proposals,
+        "pending_staged_selections": pending_staged_selections,
         "staged_imports": _staged_imports(request.app.state.settings.inbox_dir),
         "alerts": active_alerts(session, user.user_id if user is not None else None),
         "generated_at": generated_at,

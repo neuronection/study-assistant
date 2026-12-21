@@ -430,6 +430,59 @@ def verify_request_mac(canonical_bytes: bytes, expected_mac: str, version: str) 
     return hmac.compare_digest(actual, expected_mac)
 
 
+STAGE_SESSION_FAMILY_DOMAIN = "study.stage.session-family"
+STAGE_SESSION_LOCAL_BOOT_DOMAIN = "study.stage.session-local-boot"
+STAGE_CLAIM_NONCE_DOMAIN = "study.stage.claim-nonce"
+
+
+def active_stage_mac_version() -> str:
+    return _active_mac_version()
+
+
+def _stage_domain_bytes(domain: str, value: str) -> bytes:
+    try:
+        return domain.encode("ascii") + b"\n" + value.encode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError) as error:
+        raise EvidenceError("stage MAC input is invalid") from error
+
+
+def stage_domain_mac(domain: str, value: str) -> tuple[str, str]:
+    """Keyed HMAC for stage claim/session domains using the active key version."""
+    version, key = _active_request_mac_key()
+    digest = hmac.new(key, _stage_domain_bytes(domain, value), hashlib.sha256).hexdigest()
+    return digest, version
+
+
+def stage_domain_mac_for_version(
+    domain: str,
+    value: str,
+    version: str,
+    *,
+    create: bool = False,
+) -> str:
+    if not isinstance(version, str) or not version:
+        raise EvidenceUnavailable("evidence request key version is unavailable")
+    if not create and version not in _readable_mac_versions():
+        raise EvidenceUnavailable("evidence request key version is unavailable")
+    key = _request_mac_key_for_version(version, create=create)
+    return hmac.new(key, _stage_domain_bytes(domain, value), hashlib.sha256).hexdigest()
+
+
+def stage_domain_mac_candidates(domain: str, value: str) -> list[tuple[str, str]]:
+    """All readable-version digests for a stage domain input (fail closed).
+
+    A readable version whose key material cannot be loaded raises
+    ``EvidenceUnavailable`` instead of being silently skipped; callers must
+    either fail closed or explicitly purge entries bound to that stored
+    version (never silently leave them in place).
+    """
+    candidates: list[tuple[str, str]] = []
+    for version in _readable_mac_versions():
+        digest = stage_domain_mac_for_version(domain, value, version)
+        candidates.append((version, digest))
+    return candidates
+
+
 def verify_quote_text(text: str, expected_mac: str, key_version: str) -> bool:
     if key_version not in _readable_mac_versions():
         return False
@@ -1823,6 +1876,7 @@ def evidence_binding_snapshot(row: StudyEvidence) -> dict[str, Any]:
         "anchor_id": row.anchor_id,
         "revision_id": row.revision_id,
         "evidence_kind": row.evidence_kind,
+        "client_binding_id": row.client_binding_id,
     }
 
 
@@ -1845,6 +1899,7 @@ def serialize_evidence(row: StudyEvidence, *, max_quote_bytes: int | None = None
         "locator": row.locator,
         "verification_state": row.verification_state,
         "created_via": row.created_via,
+        "client_binding_id": row.client_binding_id,
         "material_id": row.material_id,
         "note_id": row.note_id,
         "anchor_id": row.anchor_id,

@@ -225,6 +225,7 @@ PERSONA_MEDIA_UPLOAD_BODY_MAX_BYTES = (5 * 1024 * 1024) + (64 * 1024)
 EVIDENCE_REQUEST_MAX_BYTES = 512 * 1024
 CHAT_MESSAGE_REQUEST_MAX_BYTES = 512 * 1024
 AI_SETTINGS_REQUEST_MAX_BYTES = 64 * 1024
+STAGED_SELECTION_REQUEST_MAX_BYTES = 4096
 LOCAL_STAGE_REQUEST_MAX_BYTES = 66560
 LOCAL_STAGE_PATH = "/api/v1/local/mcp-stage"
 BODY_CAP_MAX_CHUNKS = 1024
@@ -244,7 +245,24 @@ def _is_evidence_retention_path(path: str) -> bool:
     )
 
 
+def _is_staged_selection_action_path(path: str) -> bool:
+    parts = path.strip("/").split("/")
+    return (
+        len(parts) == 5
+        and parts[0] == "api"
+        and parts[1] == "v1"
+        and parts[2] == "staged-selections"
+        and bool(parts[3])
+        and parts[4] in {"claim", "consume", "discard"}
+    )
+
+
 def _body_cap_for(method: str, path: str) -> tuple[int, str] | None:
+    if method == "POST" and _is_staged_selection_action_path(path):
+        return (
+            STAGED_SELECTION_REQUEST_MAX_BYTES,
+            f"staged selection request body exceeds {STAGED_SELECTION_REQUEST_MAX_BYTES} bytes",
+        )
     if method == "POST" and path.rstrip("/") == LOCAL_STAGE_PATH:
         return (
             LOCAL_STAGE_REQUEST_MAX_BYTES,
@@ -308,22 +326,22 @@ def _body_cap_for(method: str, path: str) -> tuple[int, str] | None:
     return None
 
 
-def _request_user_id(scope: Any) -> str | None:
+def _request_principal_for_observer(scope: Any) -> Any | None:
     state = scope.get("state")
     if isinstance(state, dict):
         principal = state.get("nx_principal")
-        user_id = getattr(principal, "user_id", None)
-        if user_id is not None:
-            return str(user_id)
+        if principal is not None and getattr(principal, "user_id", None) is not None:
+            return principal
     # `/api/v1/auth/*` is exempt from the kit's session middleware, so the
     # endpoint's dependency resolves the principal itself; re-resolve it here
     # from the request credentials before the endpoint revokes/clears them.
-    # Residual/follow-up gate (H2-A, M3): auth-kit logout and this observer
-    # read only an access cookie/bearer, not a refresh-only cookie. A request
-    # whose access token has expired but refresh cookie is valid gets 401 and
-    # leaves pending evidence approvals live until renewal/expiry/consume.
-    # Any future auth-kit refresh-only logout semantics must resolve that
-    # principal here and clear approvals before activation; not implemented.
+    # Residual/follow-up gate (H2-A, M3 / P243-H1B-LOGOUT-RESIDUAL): auth-kit
+    # logout and this observer read only an access cookie/bearer, not a
+    # refresh-only cookie. A request whose access token has expired but refresh
+    # cookie is valid gets 401 and leaves pending evidence approvals/stage
+    # payloads live until renewal/expiry/consume. Any future auth-kit
+    # refresh-only logout semantics must resolve that principal here and clear
+    # them before activation; not implemented.
     kit = getattr(getattr(scope.get("app"), "state", None), "auth", None)
     if kit is None:
         return None
@@ -343,10 +361,128 @@ def _request_user_id(scope: Any) -> str | None:
         if not token:
             return None
         principal = authenticate_session(kit, token)
-        user_id = getattr(principal, "user_id", None)
-        return str(user_id) if user_id is not None else None
+        if principal is None:
+            return None
+        return principal if getattr(principal, "user_id", None) is not None else None
     except Exception:
         return None
+
+
+def _logout_observer_action(method: str, path: str) -> tuple[str, str | None] | None:
+    verb = method.upper()
+    if verb == "POST" and path in {
+        "/api/v1/auth/logout",
+        "/api/v1/auth/logout-all",
+    }:
+        return ("logout", None)
+    if verb == "POST" and path == "/api/v1/me/sessions/revoke-others":
+        return ("revoke_others", None)
+    if verb == "DELETE" and path.startswith("/api/v1/me/sessions/"):
+        remainder = path[len("/api/v1/me/sessions/") :]
+        if remainder and "/" not in remainder and remainder != "revoke-others":
+            return ("revoke_family", remainder)
+    return None
+
+
+def _logout_observer_succeeded(action_kind: str, status_code: int) -> bool:
+    if action_kind == "revoke_family":
+        return status_code == 204
+    if action_kind in {"logout", "revoke_others"}:
+        return status_code == 200
+    return False
+
+
+def _run_stage_logout_cleanup(
+    scope: Any,
+    action: tuple[str, str | None],
+    *,
+    fallback_principal: Any | None,
+) -> None:
+    app_state = getattr(scope.get("app"), "state", None)
+    if app_state is None:
+        return
+    state = scope.get("state")
+    post_principal = state.get("nx_principal") if isinstance(state, dict) else None
+    principal = (
+        post_principal
+        if post_principal is not None and getattr(post_principal, "user_id", None) is not None
+        else fallback_principal
+    )
+    user_id = (
+        str(getattr(principal, "user_id", None))
+        if getattr(principal, "user_id", None) is not None
+        else None
+    )
+    family_id = getattr(principal, "family_id", None)
+    family_id_str = str(family_id) if isinstance(family_id, str) and family_id else None
+    kind, target_family = action
+    stage_store = getattr(app_state, "stage_selections", None)
+    session_factory = getattr(app_state, "session_factory", None)
+    try:
+        from .services.study import stage_selection
+
+        if kind == "logout":
+            if user_id is None:
+                return
+            approvals = getattr(app_state, "evidence_approvals", None)
+            if approvals is not None:
+                approvals.clear_user(user_id)
+            if stage_store is not None:
+                clear_user = getattr(stage_store, "clear_user", None)
+                if callable(clear_user):
+                    clear_user(user_id)
+            if session_factory is not None:
+                with session_factory() as session:
+                    stage_selection.expire_receipts_for_user(session, user_id=user_id)
+                    session.commit()
+            return
+        if kind == "revoke_family":
+            if target_family is None or user_id is None or session_factory is None:
+                return
+            from sqlalchemy import select as sa_select
+
+            from .domain.models import AuthSession as AuthSessionRow
+
+            with session_factory() as session:
+                owner_id = session.scalar(
+                    sa_select(AuthSessionRow.user_id).where(AuthSessionRow.id == target_family)
+                )
+                if owner_id is None or str(owner_id) != user_id:
+                    return
+                stage_selection.expire_receipts_for_session_family(session, family_id=target_family)
+                session.commit()
+            if stage_store is not None:
+                clear_family = getattr(stage_store, "clear_session_family", None)
+                if callable(clear_family):
+                    clear_family(target_family)
+            return
+        if kind == "revoke_others":
+            if user_id is None:
+                return
+            if stage_store is not None:
+                clear_others = getattr(stage_store, "clear_user_except_family", None)
+                if callable(clear_others):
+                    clear_others(user_id, family_id_str)
+            if session_factory is not None:
+                identity = None
+                if principal is not None:
+                    try:
+                        identity = stage_selection.resolve_claim_session_identity(
+                            principal, app_state=app_state
+                        )
+                    except Exception:
+                        identity = None
+                with session_factory() as session:
+                    stage_selection.expire_receipts_for_revoked_others(
+                        session,
+                        user_id=user_id,
+                        caller_identity=identity,
+                    )
+                    session.commit()
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).warning("stage_logout_cleanup_failed")
 
 
 class ShellSafeMethodGuardMiddleware:
@@ -420,10 +556,12 @@ class RequestIdMiddleware:
             scope["state"] = state
         state["request_id"] = request_id
         status_code = 0
-        logout_path = str(scope.get("method", "")).upper() == "POST" and str(
-            scope.get("path", "")
-        ).rstrip("/") in ("/api/v1/auth/logout", "/api/v1/auth/logout-all")
-        logout_user_id = _request_user_id(scope) if logout_path else None
+        method = str(scope.get("method", "")).upper()
+        path = str(scope.get("path", ""))
+        logout_action = _logout_observer_action(method, path)
+        fallback_principal = (
+            _request_principal_for_observer(scope) if logout_action is not None else None
+        )
 
         async def send_with_request_id(message: Any) -> None:
             nonlocal status_code
@@ -442,10 +580,12 @@ class RequestIdMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_request_id)
-        if logout_path and logout_user_id is not None and status_code < 400:
-            store = getattr(getattr(scope.get("app"), "state", None), "evidence_approvals", None)
-            if store is not None:
-                store.clear_user(logout_user_id)
+        if logout_action is not None and _logout_observer_succeeded(logout_action[0], status_code):
+            _run_stage_logout_cleanup(
+                scope,
+                logout_action,
+                fallback_principal=fallback_principal,
+            )
 
 
 def _request_id_from_scope(scope: Any) -> str | None:

@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { TFunction } from 'i18next'
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -19,6 +20,7 @@ import {
   type EvidenceLinkOut,
   type EvidenceOut,
 } from '@/lib/api'
+import { EvidenceOriginChip } from '@/features/evidence/EvidenceOriginChip'
 import {
   formatEvidenceLocator,
   isLegacyLocator,
@@ -84,21 +86,26 @@ function isAmbiguousRetentionFailure(error: ApiError): boolean {
   )
 }
 
-function locatorText(evidence: EvidenceOut): string | null {
+function locatorText(evidence: EvidenceOut, t: TFunction): string | null {
   return formatEvidenceLocator(evidence.locator, {
     label: evidence.safe_label,
+    locatorSchemaVersion: evidence.locator_schema_version,
+    t,
   })
 }
 
-type ChipSourceState = 'v1' | 'stale' | 'missing' | 'current' | null
+type ChipSourceState = 'v1' | 'external' | 'stale' | 'missing' | 'current' | null
 
 function useSourceChipState(evidence: EvidenceOut): ChipSourceState {
   const locator = evidence.locator
+  const version: number | null | undefined = evidence.locator_schema_version
+  const isExternal = version === 3
   const isV1 =
     locator !== null &&
     locator !== undefined &&
-    evidence.locator_schema_version !== 2 &&
-    isLegacyLocator(locator)
+    ((version === 1 && !isSourceLocator(locator) && !isExternal) ||
+      ((version === null || version === undefined) &&
+        isLegacyLocator(locator, version)))
   const isV2 =
     evidence.locator_schema_version === 2 &&
     isSourceLocator(locator) &&
@@ -111,6 +118,9 @@ function useSourceChipState(evidence: EvidenceOut): ChipSourceState {
     retry: false,
     staleTime: 30000,
   })
+  if (isExternal) {
+    return 'external'
+  }
   if (isV1) {
     return 'v1'
   }
@@ -154,6 +164,7 @@ function useSourceChipState(evidence: EvidenceOut): ChipSourceState {
 
 function sourceStateKey(state: ChipSourceState): string | null {
   if (state === 'v1') return 'chat.evidence.v1Locator'
+  if (state === 'external') return 'chat.evidence.externalLocator'
   if (state === 'stale') return 'chat.evidence.chipStale'
   if (state === 'missing') return 'chat.evidence.chipMissing'
   return null
@@ -203,6 +214,7 @@ function EvidenceChip({
           {t(statusKey)}
         </span>
       ) : null}
+      <EvidenceOriginChip evidence={link.evidence} />
     </button>
   )
 }
@@ -795,7 +807,7 @@ export function EvidenceInspectorDialog({
   const fullLoaded = fullAllowed && full.data !== undefined && full.data !== null
   const preview = previewQuote(evidence)
   const fullText = fullLoaded ? full.data.quote ?? null : null
-  const locator = locatorText(evidence)
+  const locator = locatorText(evidence, t)
   const fullNotFound =
     full.isError &&
     ((full.error instanceof ApiError && full.error.status === 404) ||
@@ -878,6 +890,15 @@ export function EvidenceInspectorDialog({
               {t('chat.evidence.locatorLabel')}:
             </span>{' '}
             <span>{locator ?? t('chat.evidence.noLocator')}</span>
+          </p>
+          <p className="flex flex-wrap items-center gap-1">
+            <span className="text-muted-foreground">
+              {t('chat.evidence.origin')}:
+            </span>{' '}
+            <EvidenceOriginChip
+              evidence={evidence}
+              testId="evidence-origin-chip-dialog"
+            />
           </p>
           {sourceChipKey !== null ? (
             <p role="status" className="text-warning text-[11px]">

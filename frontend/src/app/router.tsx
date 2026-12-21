@@ -81,6 +81,11 @@ const ProposalsPage = lazy(() =>
     default: module.ProposalsPage,
   }))
 )
+const StagedSelectionsPage = lazy(() =>
+  import('@/features/selections/StagedSelectionsPage').then((module) => ({
+    default: module.StagedSelectionsPage,
+  }))
+)
 const ProfilePage = lazy(() =>
   import('@/features/profile/ProfilePage').then((module) => ({
     default: module.ProfilePage,
@@ -388,6 +393,19 @@ const proposalsRoute = createRoute({
   component: () => <ProposalsPage />,
 })
 
+const selectionsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/selections',
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { receipt?: string } => {
+    const receipt =
+      typeof search.receipt === 'string' ? search.receipt.trim() : ''
+    return receipt.length > 0 ? { receipt } : {}
+  },
+  component: () => <StagedSelectionsPage />,
+})
+
 const profileRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/profile',
@@ -421,6 +439,7 @@ const routeTree = rootRoute.addChildren([
   aboutRoute,
   notificationsRoute,
   proposalsRoute,
+  selectionsRoute,
   profileRoute,
 ])
 

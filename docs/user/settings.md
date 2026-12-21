@@ -139,15 +139,45 @@ The Tools tab gathers every web-facing and indexing surface:
   never exchanges it; copy it once), lets you choose **Read study data**
   (`study.read`) and/or **Propose notes and cards for approval**
   (`study.propose`) — at least one scope is required and propose-only is
-  allowed — while **Stage study plan** is shown disabled and is never offered
-  (stage selection is not implemented yet). Proposal-enabled clients can only
-  create pending note/card proposals with evidence references; you review,
-  approve or reject them on the **Client proposals** page (`/proposals`), and
-  nothing is written or scheduled until you approve. **Rotate token** and
+  allowed. When the canonical descriptor reports `stage_enabled=true` from the
+  boot snapshot and `stage_platform_supported=true` (Linux/macOS), **Stage
+  selections to claim in Study** (`study.stage`) is also offered with the
+  disclosure *Allow this client to stage selections for you to claim in Study
+  (no model calls, no notes/cards)*; when the shared flag is off (default) or
+  the descriptor is loading/unavailable, the stage checkbox is not offered at
+  all and read/propose UX is unchanged. On an unsupported platform (Windows v1),
+  the dialog shows the localized **Stage selection is not supported on this
+  platform** status instead of the checkbox, and the **Staged selections** page
+  shows that same localized state; while the descriptor is loading or
+  unavailable, `/selections` shows distinct localized checking/unavailable
+  states and does not issue list/detail/claim requests until platform support is
+  confirmed.
+  Proposal-enabled clients can only create pending note/card proposals with
+  evidence references; you review, approve or reject them on the **Client
+  proposals** page (`/proposals`). Stage-enabled clients can only send bounded
+  selections for you to claim, preview inertly, save as evidence or discard on
+  the **Staged selections** page (`/selections`); no model runs, no notes/cards
+  are created automatically and the payload stays in app memory for 10 minutes
+  (not in backups unless you save it as evidence). Neither path writes or
+  schedules anything until you confirm in Study. **Rotate token** and
   **Revoke** require confirmation and reveal a new token once, and the redacted
-  audit shows only tool, outcome, time and client label. This path is
-  local-only; remote MCP stays off (`SA_MCP_REMOTE_ENABLED=false`) with no
-  hosted OAuth or Cloudflare/Desktop support. See [Chat with your
+  audit shows only tool (Stage selection is labelled), outcome, time and client
+  label. There is **no admin settings page or HTTP route** for the stage flag:
+  the owner toggles `instance_settings.mcp_stage_enabled` through the
+  documented ops/SQL runbook and must restart Study Assistant; restore forces
+  it off, clears staged payloads and requires re-enabling with a restart.
+  Platform/host support: Linux validates the app process via `/proc`; macOS
+  uses the capability/HMAC loopback fallback without process-identity
+  validation; Windows v1 does not support stage selection (the harness receives
+  `stage_unavailable`/platform copy). Discovery is written only for exact
+  loopback bind hosts `127.0.0.1`/`::1`; `SA_HOST=localhost`, `0.0.0.0`, `::` or
+  a LAN host disables discovery and returns `stage_unavailable`; browser mode
+  uses its actual loopback bind host. If Study isn't running, the harness sees
+  **Open Study Assistant to stage a selection**; after a restore-marker/epoch
+  mismatch on child startup, read/propose/stage stay unavailable
+  (`epoch_unavailable`) until Study boots/resets. This path is local-only;
+  remote MCP stays off (`SA_MCP_REMOTE_ENABLED=false`) with no hosted OAuth or
+  Cloudflare/Desktop support. See [Chat with your
   tutor](chat.md).
 - **Search & OCR** — semantic search on/off, the OCR image-size cap and local
   AI engine detection. Admin accounts also get the **Indexing** controls

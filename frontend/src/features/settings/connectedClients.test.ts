@@ -4,10 +4,12 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { ApiError, MCP_ENABLED_SCOPES } from '@/lib/api'
 import {
   ADMIN_DISABLED_CODES,
+  auditToolLabel,
   bindingLabel,
   bindingStatusKind,
   classifyConnectedClientsError,
   clientKindLabel,
+  enabledScopesForDescriptor,
   isRetriableConnectedClientsError,
   parseAllowlistInput,
   scopeLabel,
@@ -174,9 +176,75 @@ describe('binding helpers', () => {
     expect(scopeLabel('study.write', t)).toBe('study.write')
   })
 
-  test('enabled pairing scopes include read and propose but never stage', () => {
+  test('base pairing scopes include read and propose and stage stays fail-closed', () => {
     expect([...MCP_ENABLED_SCOPES]).toEqual(['study.read', 'study.propose'])
     expect(MCP_ENABLED_SCOPES).not.toContain('study.stage')
+    expect(enabledScopesForDescriptor(null)).toEqual([
+      'study.read',
+      'study.propose',
+    ])
+    expect(
+      enabledScopesForDescriptor({
+        name: 'study-assistant',
+        version: '0.18.0',
+        command: 'python -m studyassistant mcp',
+        transport: 'stdio',
+        instructions: '',
+        remote_enabled: false,
+        local_only: true,
+        stage_enabled: false,
+        stage_platform_supported: false,
+        descriptor_path: '/api/v1/mcp-server/descriptor',
+        pairing_path: '/api/v1/me/mcp-clients/pair',
+        exchange_path: '/api/v1/me/mcp-clients/exchange',
+        tools: [],
+      }),
+    ).toEqual(['study.read', 'study.propose'])
+    expect(
+      enabledScopesForDescriptor({
+        name: 'study-assistant',
+        version: '0.18.0',
+        command: 'python -m studyassistant mcp',
+        transport: 'stdio',
+        instructions: '',
+        remote_enabled: false,
+        local_only: true,
+        stage_enabled: true,
+        stage_platform_supported: true,
+        descriptor_path: '/api/v1/mcp-server/descriptor',
+        pairing_path: '/api/v1/me/mcp-clients/pair',
+        exchange_path: '/api/v1/me/mcp-clients/exchange',
+        tools: [],
+      }),
+    ).toEqual(['study.read', 'study.stage', 'study.propose'])
+    expect(
+      enabledScopesForDescriptor({
+        name: 'study-assistant',
+        version: '0.18.0',
+        command: 'python -m studyassistant mcp',
+        transport: 'stdio',
+        instructions: '',
+        remote_enabled: false,
+        local_only: true,
+        stage_enabled: true,
+        stage_platform_supported: false,
+        descriptor_path: '/api/v1/mcp-server/descriptor',
+        pairing_path: '/api/v1/me/mcp-clients/pair',
+        exchange_path: '/api/v1/me/mcp-clients/exchange',
+        tools: [],
+      }),
+    ).toEqual(['study.read', 'study.propose'])
+  })
+
+  test('labels structured stage audit rows while keeping unknown tools raw', () => {
+    const t = ((key: string) => key) as unknown as TFunction
+    expect(auditToolLabel('study_stage_selection', t)).toBe(
+      'settings.connectedClients.auditToolStageSelection',
+    )
+    expect(auditToolLabel('mcp.stage.restore_reset', t)).toBe(
+      'settings.connectedClients.auditToolStageRestoreReset',
+    )
+    expect(auditToolLabel('list_courses', t)).toBe('list_courses')
   })
 })
 

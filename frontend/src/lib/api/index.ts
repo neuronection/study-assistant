@@ -113,6 +113,23 @@ export {
 } from './proposals'
 
 export type {
+  StagedSelectionConsume,
+  StagedSelectionDiscard,
+  StagedSelectionItem,
+  StagedSelectionList,
+  StagedSelectionPreview,
+  StagedSelectionRetention,
+} from './stagedSelections'
+
+export {
+  claimStagedSelection,
+  consumeStagedSelection,
+  discardStagedSelection,
+  getStagedSelection,
+  listStagedSelections,
+} from './stagedSelections'
+
+export type {
   SourceCapabilitiesOut,
   SourceSelectionInput as SourceSelectionPayload,
   SourceSliceOut,
@@ -244,6 +261,7 @@ export {
   isProfileSettled,
   markProfileSettled,
   setActiveProfile,
+  subscribeActiveProfile,
   unsupportedTypeDetail,
 } from './client'
 

@@ -558,3 +558,32 @@ def test_recover_after_restore_force_bumps(tmp_path: Path) -> None:
                 raise AssertionError("binding must be rejected after forced restore bump")
             except binding_service.McpError as error:
                 assert error.code == "unauthorized"
+
+
+def test_recover_after_restore_now_forwarding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixed_now = datetime(2026, 12, 20, 12, 34, 56, tzinfo=UTC)
+    captured: dict[str, Any] = {}
+
+    def fake_ensure(*args: Any, **kwargs: Any) -> Any:
+        captured["args"] = args
+        captured["kwargs"] = kwargs
+        return binding_service.EpochReady(epoch=2, bumped=True)
+
+    monkeypatch.setattr(binding_service, "ensure_epoch_ready", fake_ensure)
+    result = recover_after_restore(
+        lambda: None,  # type: ignore[arg-type]
+        data_dir=tmp_path,
+        now=fixed_now,
+        manage_stage_flag=True,
+        stage_flag_callback=_stage_callback,
+        snapshot_setter=lambda snapshot: captured.setdefault("snapshot", snapshot),
+    )
+    assert result.bumped is True
+    assert captured["kwargs"]["now"] == fixed_now
+    assert captured["kwargs"]["manage_stage_flag"] is True
+    assert captured["kwargs"]["force_restore_bump"] is True
+    assert captured["kwargs"]["initialize_if_missing"] is True
+    assert captured["kwargs"]["data_dir"] == tmp_path
+    assert captured["kwargs"]["stage_flag_callback"] is _stage_callback

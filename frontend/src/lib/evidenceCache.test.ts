@@ -576,3 +576,53 @@ describe('evidenceCache', () => {
     expect(replaced.items[0]?.evidence_links[1]?.evidence.id).toBe('ev-unrelated')
   })
 })
+
+describe('evidenceCache v3 receipt evidence', () => {
+  const external = evidence({
+    id: 'ev-v3',
+    evidence_kind: 'receipt',
+    retention: 'reference_only',
+    quote: null,
+    quote_bytes: 0,
+    locator_schema_version: 3,
+    locator: {
+      coordinate_space: 'external',
+      line_start: 2,
+      column_start: 0,
+      line_end: 3,
+      column_end: 4,
+      revision: 'snapshot',
+      unit_key: 'cell-0000',
+    },
+    verification_state: 'unverified',
+    created_via: 'external_harness',
+    client_binding_id: 'binding-1',
+  })
+
+  test('retention rank prefers the more downgraded v3 row and fail-closed strips locator', () => {
+    const redacted = { ...external, retention: 'redacted', locator: null }
+    expect(resolveEvidenceVersion(redacted, external).retention).toBe('redacted')
+    expect(resolveEvidenceVersion(external, redacted).retention).toBe('redacted')
+    const sanitized = failClosedEvidence(external)
+    expect(sanitized.locator).toBeNull()
+    expect(sanitized.quote).toBeNull()
+    expect(sanitized.verification_state).toBeNull()
+    expect(sanitized.locator_schema_version).toBe(3)
+    expect(sanitized.client_binding_id).toBe('binding-1')
+  })
+
+  test('fail-closed purge removes or masks cached v3 links', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    client.setQueryData(['note-evidence', 'note-v3'], { links: [link(external)] })
+    await failClosedEvidenceCaches(client, external.id, external)
+    const data = client.getQueryData<{ links: EvidenceLinkOut[] }>([
+      'note-evidence',
+      'note-v3',
+    ])
+    expect(data?.links ?? []).toEqual([])
+    expect(JSON.stringify(data ?? {})).not.toContain('coordinate_space')
+    expect(JSON.stringify(data ?? {})).not.toContain('cell-0000')
+  })
+})

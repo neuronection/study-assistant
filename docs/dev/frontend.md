@@ -233,8 +233,12 @@ file runs in its own vitest worker (`pnpm vitest workspace/__tests__/MaterialsTa
 ## i18n
 
 The app uses `react-i18next` with catalogs in `frontend/src/locales/` (English,
-Greek, German, Spanish). English is the source catalog; every user-facing string is a
-key. An ESLint rule errors on hardcoded strings and
+Greek, German, Spanish, French, Chinese Simplified). English is the source
+catalog; every user-facing string is a key. Both the English source catalog and
+the other locale catalogs are loaded as lazy chunks (`initI18n` awaits the
+English chunk before the app's first render) so route-specific copy such as the
+lazy `/selections` and `/proposals` pages stays out of the entry bundle. An
+ESLint rule errors on hardcoded strings and
 `scripts/translations/check_translations.py` (run via `pnpm i18n`) gates
 completeness. Server-origin user copy (notification titles, job status/type,
 task descriptions, solve step kinds, calendar status) is rendered from stable

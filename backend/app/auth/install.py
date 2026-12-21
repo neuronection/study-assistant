@@ -88,6 +88,22 @@ def install_identity(
         store = getattr(application.state, "evidence_approvals", None)
         if store is not None:
             store.clear_user(user_id)
+        stage_store = getattr(application.state, "stage_selections", None)
+        if stage_store is not None:
+            clear_user = getattr(stage_store, "clear_user", None)
+            if callable(clear_user):
+                try:
+                    clear_user(user_id)
+                except Exception:
+                    logger.warning("stage_user_invalidation_cleanup_failed")
+        try:
+            from ..services.study.stage_selection import expire_receipts_for_user
+
+            with session_factory() as session:
+                expire_receipts_for_user(session, user_id=user_id)
+                session.commit()
+        except Exception:
+            logger.warning("stage_user_invalidation_cleanup_failed")
 
     instance_store = StudyInstanceStore(session_factory)
     # §4 init-only rules (ADR-0028): one family implementation — §4.4

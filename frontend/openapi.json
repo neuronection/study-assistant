@@ -3235,6 +3235,23 @@
         "title": "CitationOut",
         "type": "object"
       },
+      "ClaimIn": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_nonce": {
+            "maxLength": 128,
+            "minLength": 32,
+            "pattern": "^[A-Za-z0-9_-]{32,128}$",
+            "title": "Claim Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim_nonce"
+        ],
+        "title": "ClaimIn",
+        "type": "object"
+      },
       "ComposeIn": {
         "properties": {
           "concept_ids": {
@@ -3712,6 +3729,33 @@
           "params"
         ],
         "title": "ConstraintOut",
+        "type": "object"
+      },
+      "ConsumeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_nonce": {
+            "maxLength": 128,
+            "minLength": 32,
+            "pattern": "^[A-Za-z0-9_-]{32,128}$",
+            "title": "Claim Nonce",
+            "type": "string"
+          },
+          "retention": {
+            "enum": [
+              "excerpt",
+              "reference_only",
+              "redacted"
+            ],
+            "title": "Retention",
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim_nonce",
+          "retention"
+        ],
+        "title": "ConsumeIn",
         "type": "object"
       },
       "ContextNodeOut": {
@@ -5053,6 +5097,12 @@
         "title": "DiffOut",
         "type": "object"
       },
+      "DiscardIn": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "DiscardIn",
+        "type": "object"
+      },
       "DiscoveryPrefsIn": {
         "properties": {
           "enabled": {
@@ -6036,6 +6086,10 @@
             "title": "Page",
             "type": "integer"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
           "revision_id": {
             "title": "Revision Id",
             "type": "string"
@@ -6084,6 +6138,17 @@
               }
             ],
             "title": "Anchor Id"
+          },
+          "client_binding_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Binding Id"
           },
           "created_at": {
             "format": "date-time",
@@ -10601,6 +10666,11 @@
             "title": "Stage Enabled",
             "type": "boolean"
           },
+          "stage_platform_supported": {
+            "default": false,
+            "title": "Stage Platform Supported",
+            "type": "boolean"
+          },
           "tools": {
             "items": {
               "$ref": "#/components/schemas/McpServerToolOut"
@@ -13698,6 +13768,11 @@
           },
           "pending_proposals": {
             "title": "Pending Proposals",
+            "type": "integer"
+          },
+          "pending_staged_selections": {
+            "default": 0,
+            "title": "Pending Staged Selections",
             "type": "integer"
           },
           "plan_overdue_count": {
@@ -25411,6 +25486,329 @@
           "question_count"
         ],
         "title": "StagedImportOut",
+        "type": "object"
+      },
+      "StagedSelectionClientOut": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_kind": {
+            "title": "Client Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "client_kind"
+        ],
+        "title": "StagedSelectionClientOut",
+        "type": "object"
+      },
+      "StagedSelectionConsumeOut": {
+        "properties": {
+          "receipt_id": {
+            "title": "Receipt Id",
+            "type": "string"
+          },
+          "result_evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Evidence Id"
+          },
+          "retention": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_id",
+          "status"
+        ],
+        "title": "StagedSelectionConsumeOut",
+        "type": "object"
+      },
+      "StagedSelectionDiscardOut": {
+        "properties": {
+          "receipt_id": {
+            "title": "Receipt Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_id",
+          "status"
+        ],
+        "title": "StagedSelectionDiscardOut",
+        "type": "object"
+      },
+      "StagedSelectionItemOut": {
+        "properties": {
+          "byte_size": {
+            "title": "Byte Size",
+            "type": "integer"
+          },
+          "claim_path": {
+            "title": "Claim Path",
+            "type": "string"
+          },
+          "claimed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed At"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_kind": {
+            "title": "Client Kind",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_via": {
+            "title": "Created Via",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "expire_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expire Reason"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "has_question": {
+            "title": "Has Question",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "intent": {
+            "title": "Intent",
+            "type": "string"
+          },
+          "result_evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Evidence Id"
+          },
+          "selection_kind": {
+            "title": "Selection Kind",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "suggested_course_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Course Id"
+          },
+          "suggested_node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Node Id"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "created_via",
+          "client_id",
+          "client_kind",
+          "intent",
+          "selection_kind",
+          "has_question",
+          "byte_size",
+          "claim_path",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "StagedSelectionItemOut",
+        "type": "object"
+      },
+      "StagedSelectionListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StagedSelectionItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StagedSelectionListOut",
+        "type": "object"
+      },
+      "StagedSelectionPreviewOut": {
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/StagedSelectionClientOut"
+          },
+          "created_via": {
+            "title": "Created Via",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "intent": {
+            "title": "Intent",
+            "type": "string"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "title": "Provenance",
+            "type": "object"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
+          },
+          "receipt_id": {
+            "title": "Receipt Id",
+            "type": "string"
+          },
+          "selection": {
+            "additionalProperties": true,
+            "title": "Selection",
+            "type": "object"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "suggested_course_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Course Id"
+          },
+          "suggested_node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Node Id"
+          }
+        },
+        "required": [
+          "receipt_id",
+          "status",
+          "expires_at",
+          "intent",
+          "selection",
+          "client",
+          "created_via",
+          "provenance"
+        ],
+        "title": "StagedSelectionPreviewOut",
         "type": "object"
       },
       "StatePatchIn": {
@@ -54722,6 +55120,288 @@
         "summary": "Scan Source",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/api/v1/staged-selections": {
+      "get": {
+        "operationId": "list_staged_selections_api_v1_staged_selections_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagedSelectionListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Staged Selections",
+        "tags": [
+          "staged-selections"
+        ]
+      }
+    },
+    "/api/v1/staged-selections/{receipt_id}": {
+      "get": {
+        "operationId": "get_staged_selection_api_v1_staged_selections__receipt_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "title": "Receipt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagedSelectionItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Staged Selection",
+        "tags": [
+          "staged-selections"
+        ]
+      }
+    },
+    "/api/v1/staged-selections/{receipt_id}/claim": {
+      "post": {
+        "operationId": "claim_staged_selection_api_v1_staged_selections__receipt_id__claim_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "title": "Receipt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagedSelectionPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Claim Staged Selection",
+        "tags": [
+          "staged-selections"
+        ]
+      }
+    },
+    "/api/v1/staged-selections/{receipt_id}/consume": {
+      "post": {
+        "operationId": "consume_staged_selection_api_v1_staged_selections__receipt_id__consume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "title": "Receipt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagedSelectionConsumeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consume Staged Selection",
+        "tags": [
+          "staged-selections"
+        ]
+      }
+    },
+    "/api/v1/staged-selections/{receipt_id}/discard": {
+      "post": {
+        "operationId": "discard_staged_selection_api_v1_staged_selections__receipt_id__discard_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "title": "Receipt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscardIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagedSelectionDiscardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discard Staged Selection",
+        "tags": [
+          "staged-selections"
         ]
       }
     },

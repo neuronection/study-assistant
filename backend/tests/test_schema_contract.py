@@ -231,3 +231,6 @@ def test_stage_receipts_contract_closed_sets_and_audit_details() -> None:
         "suggested_course_id_sha256",
         "suggested_node_id_sha256",
     } <= mcp_audit_keys
+    assert "client_binding_id" in Base.metadata.tables["study_evidence"].columns
+    assert "revision" in get_type_hints(payloads.EvidenceLocator)
+    assert schema_contract.PROFILE_SCOPE["context_receipts"].startswith("profile_id")

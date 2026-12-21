@@ -382,6 +382,7 @@ def create_resource_server(
         return run("study_get_proposal", {"proposal_id": proposal_id})
 
     if stage_enabled:
+        unset: Any = "\x00__study_stage_selection_unset__"
 
         @server.tool(name="study_stage_selection", description=STAGE_SELECTION_DESC)
         def study_stage_selection_tool(
@@ -389,9 +390,9 @@ def create_resource_server(
             approved_until: str,
             intent: str,
             selection: dict[str, Any],
-            question: str | None = None,
-            course_id: str | None = None,
-            node_id: str | None = None,
+            question: Any = unset,
+            course_id: Any = unset,
+            node_id: Any = unset,
         ) -> Any:
             arguments: dict[str, Any] = {
                 "client_operation_id": client_operation_id,
@@ -399,12 +400,13 @@ def create_resource_server(
                 "intent": intent,
                 "selection": selection,
             }
-            if question is not None:
-                arguments["question"] = question
-            if course_id is not None:
-                arguments["course_id"] = course_id
-            if node_id is not None:
-                arguments["node_id"] = node_id
+            for key, value in (
+                ("question", question),
+                ("course_id", course_id),
+                ("node_id", node_id),
+            ):
+                if value is not unset:
+                    arguments[key] = value
             return forward_stage(arguments)
 
     # Bind the live tools/list JSON schema to the product capability registry

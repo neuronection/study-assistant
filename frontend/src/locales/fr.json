@@ -1532,7 +1532,12 @@
     "loadError": "Impossible de charger les notifications.",
     "retry": "Réessayer",
     "pendingTutorAction": "Suggestions du tuteur",
-    "pendingClientAction": "Propositions de clients"
+    "pendingClientAction": "Propositions de clients",
+    "stagedSelections": "Sélections préparées",
+    "stagedSelectionsCount_one": "{{count}} sélection préparée à récupérer",
+    "stagedSelectionsCount_many": "{{count}} sélections préparées à récupérer",
+    "stagedSelectionsCount_other": "{{count}} sélections préparées à récupérer",
+    "openStagedSelections": "Examiner les sélections préparées"
   },
   "onboarding": {
     "enabledCount_one": "{{count}} modèle activé",
@@ -3019,7 +3024,7 @@
       "modeTabsLabel": "Mode de connexion",
       "loading": "Chargement des clients connectés…",
       "emptyTitle": "Aucun client connecté",
-      "emptyBody": "Associez un harness ou un client de bureau local pour qu’il puisse lire vos données d’étude ou proposer des notes et fiches à votre approbation via le serveur MCP.",
+      "emptyBody": "Associez un harnais local ou un client de bureau pour qu'il puisse lire vos données d'étude, proposer des notes et des cartes à votre approbation ou préparer des sélections à récupérer dans Study.",
       "connect": "Connecter un client",
       "refreshAria": "Actualiser les clients connectés",
       "refresh": "Actualiser",
@@ -3030,7 +3035,7 @@
       "clientKindCli": "CLI",
       "clientKindOther": "Autre",
       "scopeRead": "Lire les données d’étude",
-      "scopeStage": "Programmer le plan d’étude (indisponible)",
+      "scopeStage": "Préparer des sélections à récupérer dans Study",
       "scopePropose": "Proposer des notes et fiches à approuver",
       "profile": "Profil",
       "allowedCourses": "Cours",
@@ -3072,7 +3077,7 @@
       "pairLabelPlaceholder": "p. ex. Claude Code sur l’ordinateur portable",
       "pairKind": "Type de client",
       "pairScopes": "Portées",
-      "pairScopesHint": "Choisissez au moins une portée. Lire permet au client de lire les données d’étude. Proposer lui permet d’envoyer ici des propositions de notes et de fiches à approuver ; rien n’est écrit avant votre approbation. La programmation des plans d’étude n’est pas encore disponible.",
+      "pairScopesHint": "Choisissez au moins une portée. Lecture permet au client de lire vos données d'étude. Proposer lui permet d'envoyer des propositions de notes et de cartes à approuver ici ; rien n'est écrit avant votre approbation. Lorsqu'elle est proposée, Préparer permet d'envoyer une sélection à prévisualiser et enregistrer comme preuve dans Study ; aucun modèle ne s'exécute et aucune note ou carte n'est créée automatiquement.",
       "pairScopesRequired": "Sélectionnez au moins une portée.",
       "pairAllowedCourses": "Limites de cours (facultatif)",
       "pairAllowedCoursesPlaceholder": "ID de cours séparés par des virgules",
@@ -3139,7 +3144,10 @@
         "validationBody": "Certaines valeurs n’ont pas été acceptées. Vérifiez le formulaire et réessayez.",
         "genericBody": "Le serveur a renvoyé une erreur. Réessayez ; si l’échec persiste, partagez l’ID de requête."
       },
-      "open": "Ouvrir les clients connectés"
+      "open": "Ouvrir les clients connectés",
+      "scopeStageDisclosure": "Autorise ce client à préparer des sélections que vous récupérerez dans Study (aucun appel de modèle, aucune note/carte)",
+      "auditToolStageSelection": "Préparer une sélection",
+      "auditToolStageRestoreReset": "Réinitialisation de préparation après restauration"
     },
     "aiAdminSectionsAria": "Sections IA d'instance",
     "aiPersonalScopeNote": "Ces paramètres s'appliquent à votre compte pour tous vos profils d'étude. Les tâches sans remplacement personnel utilisent la configuration de l'instance.",
@@ -3856,7 +3864,12 @@
       "evidenceRefreshed": "Preuve actualisée.",
       "v1Locator": "Localisateur hérité (non résolu)",
       "chipStale": "Source modifiée",
-      "chipMissing": "Source manquante"
+      "chipMissing": "Source manquante",
+      "externalLocator": "Sélection externe — non vérifiée auprès de la source Study",
+      "origin": "Origine",
+      "originLoading": "Chargement du client…",
+      "originLabel": "Origine : {{origin}}",
+      "clientUnavailable": "Client indisponible"
     },
     "selection": {
       "freshSessionTitle": "Chat de sélection",
@@ -5367,6 +5380,258 @@
         "title": "Une erreur s’est produite",
         "body": "Le serveur a renvoyé une erreur. Réessayez ; si cela persiste, partagez l’ID de requête."
       }
+    }
+  },
+  "selections": {
+    "title": "Sélections préparées",
+    "subtitle": "Les sélections préparées par les clients connectés vous attendent ici pour être examinées, enregistrées comme preuve ou supprimées. Rien n'est enregistré ni envoyé à un modèle avant votre confirmation.",
+    "listLabel": "Sélections préparées",
+    "filterLabel": "Afficher",
+    "filterPending": "En attente",
+    "filterAll": "Tous les états",
+    "loading": "Chargement des sélections préparées…",
+    "loadingDetail": "Chargement de la sélection préparée…",
+    "loadMore": "Charger plus",
+    "loadingMore": "Chargement…",
+    "retry": "Réessayer",
+    "refresh": "Actualiser",
+    "backToList": "Retour aux sélections",
+    "emptyPendingTitle": "Aucune sélection préparée en attente",
+    "emptyPendingBody": "Lorsqu'un client connecté prépare une sélection pour vous, elle apparaît ici pour que vous la récupériez et la prévisualisiez. Elle reste en mémoire 10 minutes et n'est pas incluse dans les sauvegardes.",
+    "emptyAllTitle": "Aucune sélection préparée pour l'instant",
+    "emptyAllBody": "Les sélections préparées par les clients connectés apparaîtront ici.",
+    "selectPrompt": "Sélectionnez une sélection préparée pour voir ses métadonnées et récupérer un aperçu.",
+    "detailLabel": "Sélection préparée",
+    "claimAndPreview": "Récupérer et prévisualiser",
+    "claiming": "Récupération…",
+    "discard": "Supprimer",
+    "discarding": "Suppression…",
+    "saving": "Enregistrement…",
+    "saveExcerpt": "Enregistrer l'extrait",
+    "saveReferenceOnly": "Enregistrer la référence seule",
+    "saveRedacted": "Enregistrer en version caviardée",
+    "status": {
+      "staged": "Préparée",
+      "claimed": "Récupérée",
+      "consumed": "Enregistrée",
+      "discarded": "Supprimée",
+      "expired": "Expirée",
+      "revoked": "Révoquée"
+    },
+    "intent": {
+      "explain": "Expliquer",
+      "quiz": "Quiz",
+      "quote": "Citation",
+      "theory": "Théorie"
+    },
+    "selectionKind": {
+      "text": "Texte",
+      "code": "Code",
+      "cell": "Cellule de bloc-notes"
+    },
+    "expireReason": {
+      "ttl_expired": "La fenêtre de 10 minutes est écoulée.",
+      "payload_unavailable": "Le contenu préparé n'est plus en mémoire (par exemple après un redémarrage ou une déconnexion).",
+      "binding_revoked": "La liaison du client connecté a été révoquée.",
+      "binding_expired": "La liaison du client connecté a expiré.",
+      "binding_epoch_changed": "Le serveur a été restauré ou a changé d'époque.",
+      "session_ended": "La session qui l'a préparée s'est terminée.",
+      "stage_disabled": "La préparation de sélections a été désactivée.",
+      "generic": "Cette sélection n'est plus disponible."
+    },
+    "origin": {
+      "client": "Client",
+      "clientKind": "Type de client",
+      "createdVia": "Créée via",
+      "intent": "Intention",
+      "selectionKind": "Type de sélection",
+      "bytes": "Taille",
+      "bytesValue": "{{bytes}} octets",
+      "created": "Créée",
+      "expires": "Expire",
+      "question": "Question",
+      "hasQuestion": "Contient une question",
+      "suggested": "Cible suggérée",
+      "claimed": "Récupérée",
+      "decided": "Décidée"
+    },
+    "preview": {
+      "title": "Aperçu de la sélection préparée",
+      "disclosure": "Cette sélection provient de {{client}}. Study ne l'a pas vérifiée par rapport à vos supports. Elle reste uniquement en mémoire jusqu'à ce que vous la récupériez ou qu'elle expire (10 minutes) ; elle n'est pas incluse dans les sauvegardes sauf si vous l'enregistrez comme preuve. Aucun modèle ne s'exécute et aucune note ni carte n'est créée automatiquement.",
+      "client": "Client",
+      "clientKind": "Type de client",
+      "createdVia": "Créée via",
+      "intent": "Intention",
+      "selectionKind": "Type de sélection",
+      "expires": "Expire",
+      "timeRemainingAria": "Temps restant : {{time}}",
+      "label": "Libellé",
+      "question": "Question du client",
+      "selectionText": "Sélection (texte brut, contenu inactif)",
+      "language": "Langue : {{language}}",
+      "locator": "Localisateur (externe, non résolu)",
+      "locatorExternal": "Sélection externe",
+      "locatorLines": "Lignes {{startLine}}:{{startColumn}}–{{endLine}}:{{endColumn}}",
+      "revisionSnapshot": "Instantané",
+      "revisionUnsaved": "Non enregistré",
+      "locatorUnit": "Unité {{unit}}",
+      "locatorUnresolved": "Ce localisateur est externe et non résolu ; Study ne le vérifie pas par rapport aux supports de votre cours et ne peut pas accéder à une source.",
+      "noLocator": "Aucun localisateur n'est enregistré pour cette sélection.",
+      "targetHint": "Suggéré par le client — choisissez vous-même la cible",
+      "suggestedCourse": "ID de cours suggéré",
+      "suggestedNode": "ID de sujet suggéré",
+      "expiredHint": "Cette sélection préparée a expiré. Demandez au client de la préparer à nouveau.",
+      "redactedByClient": "Caviardé par le client",
+      "questionScrollLabel": "Question du client (défilable)",
+      "selectionScrollLabel": "Texte de la sélection préparée (défilable)"
+    },
+    "retention": {
+      "legend": "Comment Study doit-il enregistrer cette sélection ?",
+      "excerpt": "Extrait",
+      "reference_only": "Référence seule",
+      "redacted": "Caviardée",
+      "help": {
+        "excerpt": "Enregistre le texte cité et son localisateur externe comme preuve dans votre profil.",
+        "reference_only": "Enregistre uniquement la référence et le localisateur externe ; le texte cité n'est pas stocké.",
+        "redacted": "Enregistre uniquement la référence ; ni le texte cité ni le localisateur ne sont stockés."
+      }
+    },
+    "confirm": {
+      "saveTitle": "Enregistrer cette sélection comme preuve ?",
+      "saveBody": "La sélection préparée par {{client}} sera enregistrée comme preuve dans Study. Aucun modèle ne s'exécute et aucune note ni carte n'est créée.",
+      "discardTitle": "Supprimer cette sélection préparée ?",
+      "discardBody": "La sélection préparée sera supprimée et rien ne sera enregistré. Le client devra la préparer à nouveau."
+    },
+    "state": {
+      "stagedHint": "En attente que vous la récupériez et la prévisualisiez. Expire 10 minutes après sa préparation.",
+      "claimedHint": "Récupérée pour aperçu.",
+      "consumedHint": "Enregistrée comme preuve.",
+      "discardedHint": "Supprimée — rien n'a été enregistré.",
+      "claimedTitle": "Déjà récupérée",
+      "claimedBody": "Cette sélection a été récupérée par une autre fenêtre ou session. La récupération est liée au nonce de cette fenêtre ; vous pouvez la supprimer ici pour libérer le contenu et demander au client de la préparer à nouveau.",
+      "consumedTitle": "Enregistrée comme preuve",
+      "consumedBody": "Cette sélection préparée a été enregistrée comme preuve dans votre profil.",
+      "discardedTitle": "Supprimée",
+      "discardedBody": "Cette sélection préparée a été supprimée. Rien n'a été enregistré.",
+      "expiredTitle": "Cette sélection a expiré",
+      "expiredBody": "Le contenu préparé n'est plus en mémoire. Demandez au client de le préparer à nouveau.",
+      "expiredWithReason": "Raison : {{reason}}",
+      "revokedTitle": "Cette sélection n'est plus disponible",
+      "revokedBody": "Le contenu préparé a été supprimé après un changement de liaison, de session ou de serveur. Demandez au client de le préparer à nouveau.",
+      "revokedWithReason": "Raison : {{reason}}"
+    },
+    "result": {
+      "savedTitle": "Enregistrée comme preuve",
+      "savedBody": "La sélection préparée a été enregistrée comme preuve dans votre profil. Aucun modèle n'a été exécuté et aucune note ni carte n'a été créée.",
+      "savedBodyClient": "La sélection préparée par {{client}} a été enregistrée comme preuve dans votre profil. Aucun modèle n'a été exécuté et aucune note ni carte n'a été créée.",
+      "evidenceId": "ID de preuve",
+      "viewEvidence": "Voir la preuve",
+      "viewingEvidence": "Chargement de la preuve…",
+      "evidenceUnavailable": "Cette preuve n'est plus disponible.",
+      "evidenceLoadFailed": "La preuve n'a pas pu être chargée. Réessayez.",
+      "discardedTitle": "Supprimée",
+      "discardedBody": "La sélection préparée a été supprimée. Rien n'a été enregistré et aucune note, carte ni preuve n'a été créée."
+    },
+    "countdown": {
+      "expiresIn": "Expire dans {{time}}"
+    },
+    "announce": {
+      "claimed": "Sélection récupérée pour aperçu. Examinez le contenu, choisissez la conservation et enregistrez ou supprimez.",
+      "saved": "Sélection enregistrée comme preuve.",
+      "discarded": "Sélection supprimée. Rien n'a été enregistré.",
+      "expired": "Cette sélection préparée a expiré.",
+      "conflict": "Cette sélection préparée a changé. Le dernier état est affiché.",
+      "alreadyClaimed": "Cette sélection a déjà été récupérée par une autre fenêtre ou session."
+    },
+    "errors": {
+      "requestId": "ID de demande",
+      "offline": {
+        "title": "Vous êtes hors ligne",
+        "body": "Reconnectez-vous pour charger les sélections préparées, puis réessayez."
+      },
+      "network": {
+        "title": "Impossible de joindre le serveur",
+        "body": "Vérifiez votre connexion et réessayez."
+      },
+      "sessionExpired": {
+        "title": "Votre session a expiré",
+        "body": "Connectez-vous à nouveau pour examiner les sélections préparées."
+      },
+      "sessionUnavailable": {
+        "title": "Session indisponible",
+        "body": "Connectez-vous à nouveau ou ouvrez l'application de bureau pour examiner les sélections préparées."
+      },
+      "wrongProfile": {
+        "title": "Ce profil n'est pas disponible",
+        "body": "Passez à un profil appartenant à ce compte, puis réessayez."
+      },
+      "forbidden": {
+        "title": "Non autorisé",
+        "body": "Vous n'avez pas la permission d'examiner des sélections préparées."
+      },
+      "notFound": {
+        "title": "Sélection introuvable",
+        "body": "Cette sélection préparée n'est pas disponible sur ce profil. Elle peut appartenir à un autre profil ou compte."
+      },
+      "expired": {
+        "title": "Cette sélection a expiré",
+        "body": "La fenêtre de 10 minutes est écoulée ou le contenu a disparu. Demandez au client de la préparer à nouveau."
+      },
+      "unavailable": {
+        "title": "N'est plus disponible",
+        "body": "Cette sélection préparée n'est plus en mémoire. Demandez au client de la préparer à nouveau."
+      },
+      "revoked": {
+        "title": "Révoquée",
+        "body": "La liaison du client connecté, la session ou le serveur a changé. Demandez au client de la préparer à nouveau."
+      },
+      "alreadyClaimed": {
+        "title": "Déjà récupérée",
+        "body": "Cette sélection préparée a été récupérée par une autre fenêtre ou session. La fenêtre qui l'a récupérée peut l'enregistrer ou la supprimer ; supprimez-la ici pour libérer le contenu."
+      },
+      "conflict": {
+        "title": "Cette sélection a changé",
+        "body": "La sélection préparée a changé sur le serveur. Le dernier état est affiché ci-dessous."
+      },
+      "featureDisabled": {
+        "title": "La préparation de sélections est désactivée",
+        "body": "Les sélections préparées sont désactivées. Demandez au propriétaire d'activer le réglage et de redémarrer Study Assistant."
+      },
+      "storeUnavailable": {
+        "title": "Le stockage des sélections n'est pas disponible",
+        "body": "Le stockage des sélections n'est pas encore prêt. Réessayez dans un instant."
+      },
+      "restartRequired": {
+        "title": "La préparation de sélections nécessite un redémarrage de Study",
+        "body": "Study doit redémarrer avant que les sélections préparées puissent être utilisées. Redémarrez Study Assistant, puis réessayez."
+      },
+      "platformUnsupported": {
+        "title": "La préparation de sélections n'est pas prise en charge sur cette plateforme",
+        "body": "La préparation de sélections n'est pas prise en charge sur cette plateforme dans cette version."
+      },
+      "rateLimited": {
+        "title": "Trop de demandes de préparation ; patientez une minute",
+        "body": "Patientez une minute et réessayez."
+      },
+      "validation": {
+        "title": "Vérifiez la demande",
+        "body": "La demande n'a pas été acceptée. Réessayez."
+      },
+      "generic": {
+        "title": "Une erreur s'est produite",
+        "body": "Le serveur a renvoyé une erreur. Réessayez ; si cela continue, partagez l'ID de demande."
+      }
+    },
+    "harness": {
+      "stageUnavailable": "Ouvrez Study Assistant pour préparer une sélection",
+      "unauthorized": "Associez à nouveau ce client dans Study → Clients connectés",
+      "forbiddenScope": "La préparation de sélections est désactivée ou ce client n'est pas autorisé",
+      "epochUnavailable": "Study doit redémarrer avant que les outils MCP puissent être utilisés"
+    },
+    "descriptor": {
+      "loading": "Vérification de la prise en charge des sélections préparées…",
+      "unavailableTitle": "Vérification de la plateforme indisponible",
+      "unavailableBody": "Impossible de confirmer si cette plateforme prend en charge les sélections préparées. Réessayez."
     }
   }
 }

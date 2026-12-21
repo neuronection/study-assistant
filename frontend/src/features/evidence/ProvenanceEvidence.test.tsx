@@ -3,12 +3,17 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CardEvidenceChips, NoteEvidenceChips } from './ProvenanceEvidence'
-import { ApiError, type EvidenceLinkOut } from '@/lib/api'
+import {
+  ApiError,
+  setActiveProfile,
+  type EvidenceLinkOut,
+} from '@/lib/api'
 
 const getNoteEvidence = vi.fn()
 const getCardEvidence = vi.fn()
 const getEvidence = vi.fn()
 const updateEvidenceRetention = vi.fn()
+const listMcpClients = vi.fn()
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -19,6 +24,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     getEvidence: (id: string) => getEvidence(id),
     updateEvidenceRetention: (id: string, body: unknown) =>
       updateEvidenceRetention(id, body),
+    listMcpClients: () => listMcpClients(),
   }
 })
 
@@ -38,6 +44,7 @@ function makeLink(overrides: Partial<EvidenceLinkOut['evidence']> = {}): Evidenc
       locator: { coordinate_space: 'chunk', chunk_id: 'chunk-1' },
       verification_state: 'exact',
       created_via: 'study_ui',
+      client_binding_id: null,
       material_id: 'm1',
       created_at: '2026-12-17T00:00:00Z',
       ...overrides,
@@ -58,6 +65,8 @@ function renderWithClient(
 describe('NoteEvidenceChips and CardEvidenceChips', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    setActiveProfile('profile-origin')
+    listMcpClients.mockResolvedValue([])
     getNoteEvidence.mockResolvedValue({ links: [] })
     getCardEvidence.mockResolvedValue({ links: [] })
     getEvidence.mockResolvedValue(makeLink().evidence)
@@ -128,6 +137,78 @@ describe('NoteEvidenceChips and CardEvidenceChips', () => {
     expect(screen.queryByRole('button', { name: 'Load full quote' })).not.toBeInTheDocument()
     expect(document.body.innerHTML).not.toContain('SECRET_QUOTE_MAC')
     expect(document.body.innerHTML).not.toContain('mac_key_version')
+  })
+
+  test('origin chip resolves the binding label by client_binding_id, including revoked bindings', async () => {
+    listMcpClients.mockResolvedValue([
+      {
+        id: 'b-origin',
+        client_id: 'claude-code',
+        client_kind: 'harness',
+        client_label: 'Claude Code Laptop',
+        profile_id: 'profile-origin',
+        scopes: ['study.read'],
+        allowed_course_ids: null,
+        allowed_node_ids: null,
+        expires_at: '2027-01-17T10:00:00Z',
+        epoch: 1,
+        legacy_local_only: false, // # gate-allow: legacy
+        last_used_at: null,
+        revoked_at: '2026-12-18T09:00:00Z',
+        revoked_reason: 'user_revoked',
+        created_at: '2026-12-18T08:00:00Z',
+        updated_at: '2026-12-18T09:00:00Z',
+        status: 'revoked',
+      },
+    ])
+    getNoteEvidence.mockResolvedValue({
+      links: [
+        makeLink({
+          client_binding_id: 'b-origin',
+          created_via: 'external_harness',
+        }),
+      ],
+    })
+    const { container } = renderWithClient(
+      <NoteEvidenceChips noteId="note-origin" />,
+    )
+    const chip = await screen.findByTestId('evidence-origin-chip')
+    await waitFor(() => expect(chip).toHaveTextContent('Claude Code Laptop'))
+    expect(listMcpClients).toHaveBeenCalled()
+    expect(container.textContent).not.toMatch(/token/i)
+    expect(container.textContent).not.toMatch(/SECRET|secret/)
+  })
+
+  test('origin chip falls back to created_via or Client unavailable when the binding is absent', async () => {
+    getNoteEvidence.mockResolvedValue({
+      links: [
+        makeLink({
+          client_binding_id: 'b-deleted',
+          created_via: 'external_harness',
+        }),
+      ],
+    })
+    listMcpClients.mockResolvedValue([])
+    const missing = renderWithClient(
+      <NoteEvidenceChips noteId="note-missing-binding" />,
+    )
+    const chip = await screen.findByTestId('evidence-origin-chip')
+    await waitFor(() => expect(chip).toHaveTextContent('Client unavailable'))
+    missing.unmount()
+
+    getNoteEvidence.mockResolvedValue({
+      links: [
+        makeLink({
+          client_binding_id: null,
+          created_via: 'external_harness',
+        }),
+      ],
+    })
+    listMcpClients.mockClear()
+    renderWithClient(<NoteEvidenceChips noteId="note-created-via" />)
+    const fallback = await screen.findByTestId('evidence-origin-chip')
+    expect(fallback).toHaveTextContent('External harness')
+    expect(listMcpClients).not.toHaveBeenCalled()
   })
 
   test('empty links and hidden 404 responses render nothing without leaking', async () => {

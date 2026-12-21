@@ -623,12 +623,47 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   deletion (no terminal purge/redaction; accepted residual). Downgrade drops the link
   table then proposals; SQLite and PostgreSQL-gated round-trips are covered in
   `test_study_proposals_migration.py` and `test_migrations_postgres.py`.
+- **0055_study_stage_receipts (plan 243 H1B):** adds the operational
+  `context_receipts` metadata table (profile/binding composite ownership,
+  closed `status`/`expire_reason`/`intent`/`selection_kind`/`retention` CHECKs,
+  portable SQLite/PostgreSQL UUIDv4 `operation_id` CHECK, claim nonce/session
+  keyed hashes + versions, `suggested_course_id` FK `ON DELETE SET NULL`,
+  `suggested_node_id`, `result_evidence_id`, `purge_after` 24 h tombstone,
+  composite/keyset indexes, **no payload or content columns**) and
+  `study_evidence.client_binding_id` (`ON DELETE SET NULL`, indexed) for
+  origin provenance, composite unique indexes `uq_mcp_bindings_id_profile`/
+  `uq_courses_id_profile`, and widens `mcp_audit.created_via` for
+  `local_ipc`. `instance_settings.mcp_stage_enabled` (closed values `"0"`/
+  `"1"`, env bootstrap seed only when absent, default off) plus the
+  `mcp_stage_enabled_generation` row with trigger-only increment: SQLite exact
+  two-trigger set `trg_mcp_stage_enabled_ins` (`AFTER INSERT ... WHEN
+  NEW.key='mcp_stage_enabled'`) and `trg_mcp_stage_enabled_upd` (`AFTER UPDATE
+  OF value ... WHEN NEW.key='mcp_stage_enabled' AND NEW.value IS NOT OLD.value`),
+  PostgreSQL one trigger `trg_mcp_stage_enabled` (`AFTER INSERT OR UPDATE ON
+  instance_settings ... WHEN (NEW.key='mcp_stage_enabled')`) over
+  `mcp_stage_enabled_generation_bump()` with the actual-value-change guard
+  inside the function (increment on INSERT; UPDATE only when
+  `NEW.value IS DISTINCT FROM OLD.value`; excludes generation-row/same-value
+  updates; no recursion). Missing/corrupt generation or a missing trigger set
+  fails closed/repairs through the idempotent migration seed; any live
+  value/insert/update SQL bump makes the boot snapshot mismatch and fails
+  closed until restart. Downgrade sets `mcp_stage_enabled="0"` (inserting the
+  absent row so re-upgrade never seeds enabled from env), drops the defined
+  trigger set/function and deletes the generation row before dropping the new
+  schema; user evidence rows remain (provenance link loss documented) and
+  re-upgrade stays off until the owner re-enables with a restart. Upgrade is
+  idempotent (defined trigger set once, no duplicates/double increments);
+  PostgreSQL-gated twins skip locally without `SA_TEST_DATABASE_URL` (a local
+  skip is not a pass; CI `postgres-gated` is required). The volatile
+  `StageSelectionStore` is app-process memory only (not a table, file or
+  backup payload).
 - **0052_mcp_bindings (plan 258 T3.1):** adds product-owned `mcp_bindings`,
   `mcp_grants`, `mcp_pairing_codes`, `mcp_epochs`, `mcp_replay`,
   `mcp_revocations`, `mcp_receipts`, `mcp_payloads` and `mcp_audit` with
   closed CHECKs for scopes (`study.read|study.stage|study.propose`; H0 exposed
-  read only, H1A exposes read + propose with native approval while
-  `study.stage` remains closed-but-unsupported/deferred H1B), client kinds,
+  read only, H1A exposes read + propose with native approval and H1B enables
+  the flag-gated `study.stage` at pair/exchange when the effective shared flag
+  is on), client kinds,
   audit via/outcome and revocation kinds; hashed
   pairing/binding tokens at rest, server-derived user/profile scope, optional
   course/node allowlist JSON lists, expiry/epoch/revocation columns, unique
