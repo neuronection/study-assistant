@@ -106,6 +106,7 @@ class Profile(Base):
 class Course(Base):
     __tablename__ = "courses"
     __table_args__ = (
+        Index("uq_courses_id_profile", "id", "profile_id", unique=True),
         Index(
             "uq_courses_profile_scratch",
             "profile_id",

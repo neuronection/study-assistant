@@ -28,6 +28,7 @@ from ..services.mcp.bindings import (
     list_audit,
     list_bindings,
 )
+from ..services.mcp.stage_flag import effective_stage_flag
 from ..services.platform.profiles import (
     get_or_create_default,
     get_owned_profile,
@@ -178,6 +179,14 @@ def _require_store_ready(request: Request) -> None:
         raise McpStoreUnavailable("mcp binding store not ready")
 
 
+def _stage_enabled_for_request(request: Request, session: Session) -> bool:
+    snapshot = getattr(request.app.state, "mcp_stage_flag_snapshot", None)
+    try:
+        return effective_stage_flag(session, snapshot)
+    except Exception:
+        return False
+
+
 def _record_exchange_denial(
     session: Session,
     *,
@@ -239,6 +248,7 @@ def pair_client(
 ) -> JSONResponse:
     _require_store_ready(request)
     profile_id = _resolve_pair_profile(request, session, principal, x_profile_id)
+    stage_enabled = _stage_enabled_for_request(request, session)
     row, code = binding_service.pair_client(
         session,
         user_id=principal.user_id,
@@ -250,6 +260,7 @@ def pair_client(
         allowed_course_ids=body.allowed_course_ids,
         allowed_node_ids=body.allowed_node_ids,
         ttl_seconds=body.ttl_seconds,
+        stage_enabled=stage_enabled,
     )
     session.commit()
     payload = McpPairOut(
@@ -284,12 +295,14 @@ def exchange_pairing_code(
         )
         raise
     try:
+        stage_enabled = _stage_enabled_for_request(request, session)
         binding, token = binding_service.exchange_pairing_code(
             session,
             code=body.code,
             client_id=body.client_id,
             client_kind=body.client_kind,
             client_key_thumbprint=body.client_key_thumbprint,
+            stage_enabled=stage_enabled,
         )
     except McpError as error:
         session.rollback()

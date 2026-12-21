@@ -613,10 +613,18 @@ def test_reject_expiry_binding_revoke_and_epoch_lifecycle(client: TestClient) ->
         _note_args(course_id, evidence_id, node_id=node_id, op="op-epoch"),
     )
     epoch_id = str(epoch_proposal["proposal_id"])
+    from app.services.mcp.stage_flag import force_stage_flag_off
+
     result = binding_service.ensure_epoch_ready(
         app.state.session_factory,
         data_dir=app.state.settings.data_dir,
         force_restore_bump=True,
+        manage_stage_flag=True,
+        stage_flag_callback=lambda session, reason: force_stage_flag_off(
+            session,
+            reason=reason,
+            audit_mode="savepoint",
+        ),
     )
     assert result.bumped is True
     with app.state.session_factory() as session:

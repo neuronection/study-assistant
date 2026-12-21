@@ -80,7 +80,6 @@ def test_projection_hides_internal_only_and_shares_desktop_harness_catalog() -> 
     forbidden_names = {
         "run_skill",
         "ask_internal_assistant",
-        "study_stage_selection",
         "study_propose_exercise",
         "study_propose_quiz",
         "approve_proposal",
@@ -112,6 +111,7 @@ def test_published_capabilities_match_mcp_and_chat_projections() -> None:
         )
         is_proposal = entry.exposed_name in {"study_propose_note", "study_propose_card"}
         is_get_proposal = entry.exposed_name == "study_get_proposal"
+        is_stage = entry.exposed_name == "study_stage_selection"
         if is_proposal:
             assert entry.risk_class == CapabilityRiskClass.PROPOSE
             assert entry.required_scope == McpScope.PROPOSE.value
@@ -119,6 +119,10 @@ def test_published_capabilities_match_mcp_and_chat_projections() -> None:
         elif is_get_proposal:
             assert entry.risk_class == CapabilityRiskClass.READ
             assert entry.required_scope == McpScope.PROPOSE.value
+            assert entry.approval.value == "none"
+        elif is_stage:
+            assert entry.risk_class == CapabilityRiskClass.STAGE
+            assert entry.required_scope == McpScope.STAGE.value
             assert entry.approval.value == "none"
         else:
             assert entry.risk_class == CapabilityRiskClass.READ
@@ -191,8 +195,11 @@ def test_live_mcp_server_schemas_match_registry() -> None:
     finally:
         engine.dispose()
     published = {entry.exposed_name: entry for entry in published_tool_capabilities()}
-    assert set(tools) == set(published)
+    expected_live = set(published) - {"study_stage_selection"}
+    assert set(tools) == expected_live
     for name, entry in published.items():
+        if name == "study_stage_selection":
+            continue
         assert isinstance(name, str)
         assert tools[name].description == entry.description
         assert tools[name].input_schema == _plain(entry.input_schema)

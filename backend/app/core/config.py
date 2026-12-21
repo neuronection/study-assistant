@@ -122,6 +122,10 @@ class Settings(BaseSettings):
     # Plan 258 H0: hosted OAuth/remote MCP mounts stay off. A true value is
     # rejected at boot rather than pretending remote support exists.
     mcp_remote_enabled: bool = False
+    # Plan 243 H1B: one-time bootstrap seed for the DB-authoritative
+    # `instance_settings.mcp_stage_enabled` flag (never env-only authority;
+    # default off).
+    mcp_stage_enabled: bool = False
     # Local stdio harness credential (opaque per-binding token). Read only by
     # the stdio adapter; never logged or placed in URLs.
     mcp_binding_token: str | None = None

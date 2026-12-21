@@ -979,6 +979,9 @@ class AuditDetails(TypedDict, total=False):
 
     is_admin: str
     is_active: str
+    reason: str
+    receipts_deleted: str
+    payloads_cleared: str
 
 
 class McpAuditDetails(TypedDict, total=False):
@@ -1019,6 +1022,18 @@ class McpAuditDetails(TypedDict, total=False):
     reason: str
     count: int
     epoch: int
+    intent: str
+    selection_kind: str
+    byte_size: int
+    has_question: bool
+    question_length: int
+    label_length: int
+    locator_present: bool
+    redacted: bool
+    suggested_course_id: str
+    suggested_node_id: str
+    suggested_course_id_sha256: str
+    suggested_node_id_sha256: str
 
 
 PAYLOAD_TYPE_NAMES: dict[str, str] = {

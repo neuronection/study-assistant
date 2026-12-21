@@ -851,6 +851,7 @@ class McpAuditVia(StrVocab):
 
     STDIO = "stdio"
     HTTP = "http"
+    LOCAL_IPC = "local_ipc"
     MANAGEMENT = "management"
     EXCHANGE = "exchange"
 
@@ -880,6 +881,54 @@ class StudyProposalKind(StrVocab):
 
     NOTE = "note"
     CARD = "card"
+
+
+class StageIntent(StrVocab):
+    """Closed staged-selection intents (plan 243 H1B)."""
+
+    EXPLAIN = "explain"
+    QUIZ = "quiz"
+    QUOTE = "quote"
+    THEORY = "theory"
+
+
+class StageSelectionKind(StrVocab):
+    """Closed staged-selection kinds (plan 243 H1B)."""
+
+    TEXT = "text"
+    CODE = "code"
+    CELL = "cell"
+
+
+class ContextReceiptStatus(StrVocab):
+    """Closed durable staged-selection receipt lifecycle (plan 243 H1B)."""
+
+    STAGED = "staged"
+    CLAIMED = "claimed"
+    CONSUMED = "consumed"
+    DISCARDED = "discarded"
+    EXPIRED = "expired"
+    REVOKED = "revoked"
+
+
+class ContextReceiptReason(StrVocab):
+    """Closed reasons a staged-selection receipt stopped being usable."""
+
+    TTL_EXPIRED = "ttl_expired"
+    PAYLOAD_UNAVAILABLE = "payload_unavailable"
+    BINDING_REVOKED = "binding_revoked"
+    BINDING_EXPIRED = "binding_expired"
+    BINDING_EPOCH_CHANGED = "binding_epoch_changed"
+    SESSION_ENDED = "session_ended"
+    STAGE_DISABLED = "stage_disabled"
+
+
+class ContextReceiptRetention(StrVocab):
+    """Closed retention choices stored on a consumed staged receipt."""
+
+    EXCERPT = "excerpt"
+    REFERENCE_ONLY = "reference_only"
+    REDACTED = "redacted"
 
 
 class StudyProposalStatus(StrVocab):

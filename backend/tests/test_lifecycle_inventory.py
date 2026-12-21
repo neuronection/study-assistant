@@ -62,6 +62,7 @@ def test_lifecycle_classes_have_expected_anchors() -> None:
     assert rows["jobs"] == "transient"
     assert rows["auth_sessions"] == "transient"
     assert rows["chat_quiz_pendings"] == "transient"
+    assert rows["context_receipts"] == "operational"
     assert rows["audit_events"] == "operational"
     assert rows["ai_interactions"] == "operational"
     assert rows["courses"] == "record"

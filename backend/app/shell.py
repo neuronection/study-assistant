@@ -234,6 +234,8 @@ def run_browser() -> None:
         # identity itself is declared by app/local.py's bootstrap.)
         os.environ["SA_SHELL"] = "1"
         app = create_app(settings)
+        app.state.stage_ipc_host = settings.host
+        app.state.stage_ipc_port = settings.port
     except BrowserEntrypointError as error:
         raise SystemExit(f"\n{error}\n") from None
     url = f"http://{settings.host}:{settings.port}"
@@ -414,6 +416,8 @@ def run() -> None:
     )
     bridge = DesktopBridge(desktop_files, code_issuer=code_issuer)
     port = find_free_port()
+    app.state.stage_ipc_host = settings.host
+    app.state.stage_ipc_port = port
     server = uvicorn.Server(
         uvicorn.Config(app, host=settings.host, port=port, log_level=settings.log_level.lower())
     )

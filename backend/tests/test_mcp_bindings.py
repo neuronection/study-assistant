@@ -275,6 +275,7 @@ def test_descriptor_exact_session_alias_deprecated_and_no_remote(
     descriptor = canonical.json()
     assert descriptor["remote_enabled"] is False
     assert descriptor["local_only"] is True
+    assert descriptor["stage_enabled"] is False
     tool_names = {tool["name"] for tool in descriptor["tools"]}
     assert "list_courses" in tool_names
     assert "study_propose_note" in tool_names

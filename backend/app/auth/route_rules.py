@@ -20,6 +20,14 @@ def study_route_rules(*, spa_build: bool = False) -> tuple[dict[str, Any], ...]:
             "route_class": "session",
         },
         {"match": "exact", "path": "/api/v1/ai/mcp", "route_class": "session"},
+        # Product-local local-harness stage forwarding route (plan 243 H1B):
+        # always mounted/extracted as an exact machine route; hidden 404/403
+        # on server/web before auth-kit.
+        {
+            "match": "exact",
+            "path": "/api/v1/local/mcp-stage",
+            "route_class": "machine",
+        },
         # Instance facts: only exact /config is public; update-check is session.
         {"match": "exact", "path": "/api/v1/instance/config", "route_class": "public"},
         {

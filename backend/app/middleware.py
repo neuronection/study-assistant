@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import contextlib
 import json
+import posixpath
 import re
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import unquote
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -22,7 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from nx_auth.cookies import clear_shell_cookies, cookie_names, parse_cookies
 from nx_auth.headers import HeaderPolicy, SecurityHeadersMiddleware, desktop_csp, web_csp
 from nx_auth.ratelimit import InMemoryCounter, RateLimitPolicy, client_ip, mount_rate_limit
-from nx_auth.route_classes import RouteClassError
+from nx_auth.route_classes import RouteClassError, validate_request_path
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .core.config import Settings
@@ -33,6 +35,16 @@ from .core.profile_context import (
     set_active_profile,
     set_active_user,
     set_content_language_seed,
+)
+from .services.mcp.local_stage_discovery import (
+    ALLOWED_LOOPBACK_HOSTS,
+    HandshakeNonceCache,
+    compute_server_proof,
+    is_supported_platform,
+    loopback_host_header_allowed,
+    loopback_peer_allowed,
+    new_handshake_nonce,
+    valid_handshake_token,
 )
 from .services.platform.profiles import (
     get_or_create_default,
@@ -213,6 +225,8 @@ PERSONA_MEDIA_UPLOAD_BODY_MAX_BYTES = (5 * 1024 * 1024) + (64 * 1024)
 EVIDENCE_REQUEST_MAX_BYTES = 512 * 1024
 CHAT_MESSAGE_REQUEST_MAX_BYTES = 512 * 1024
 AI_SETTINGS_REQUEST_MAX_BYTES = 64 * 1024
+LOCAL_STAGE_REQUEST_MAX_BYTES = 66560
+LOCAL_STAGE_PATH = "/api/v1/local/mcp-stage"
 BODY_CAP_MAX_CHUNKS = 1024
 REQUEST_ID_HEADER = "X-Request-ID"
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -231,6 +245,11 @@ def _is_evidence_retention_path(path: str) -> bool:
 
 
 def _body_cap_for(method: str, path: str) -> tuple[int, str] | None:
+    if method == "POST" and path.rstrip("/") == LOCAL_STAGE_PATH:
+        return (
+            LOCAL_STAGE_REQUEST_MAX_BYTES,
+            f"local stage request body exceeds {LOCAL_STAGE_REQUEST_MAX_BYTES} bytes",
+        )
     if method == "POST" and path.rstrip("/") == "/api/v1/personas/media":
         return (
             PERSONA_MEDIA_UPLOAD_BODY_MAX_BYTES,
@@ -460,6 +479,243 @@ async def _send_body_too_large(send: Any, message: str, *, request_id: str | Non
     await send({"type": "http.response.body", "body": body})
 
 
+def _local_stage_candidate(path: str, raw_path: Any) -> bool:
+    raw_text = ""
+    if isinstance(raw_path, bytes):
+        raw_text = raw_path.decode("latin-1")
+    elif isinstance(raw_path, str):
+        raw_text = raw_path
+    candidates = [path, raw_text]
+    expanded: list[str] = []
+    for candidate in candidates:
+        if not candidate:
+            continue
+        expanded.append(candidate)
+        once = unquote(candidate)
+        expanded.append(once)
+        expanded.append(unquote(once))
+    for candidate in expanded:
+        text = candidate.split("?", 1)[0]
+        collapsed = re.sub(r"/+", "/", text)
+        if collapsed != "/" and collapsed.endswith("/"):
+            collapsed = collapsed[:-1]
+        normalized = posixpath.normpath(collapsed)
+        if normalized == ".":
+            normalized = "/"
+        if normalized == LOCAL_STAGE_PATH:
+            return True
+    return False
+
+
+class LocalStagePreAuthMiddleware:
+    """Outer pre-auth gate for the product-local stage machine route.
+
+    Runs outside auth-kit's route-class middleware: hidden 404/403 on
+    server/web or unavailable topology (never 401), loopback peer/Host enforcement,
+    the capability/HMAC handshake probe, and same-connection client proof
+    verification before forwarding to auth-kit.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path") or "")
+        raw_path = scope.get("raw_path")
+        method = str(scope.get("method") or "GET").upper()
+        scope_state = scope.setdefault("state", {})
+        if isinstance(scope_state, dict):
+            scope_state.pop("nx_local_stage_preauthed", None)
+        if not _local_stage_candidate(path, raw_path):
+            await self.app(scope, receive, send)
+            return
+        app_state = getattr(scope.get("app"), "state", None)
+        if app_state is None:
+            await _send_local_stage_json(send, 404, b'{"detail":"Not found"}')
+            return
+        settings = getattr(app_state, "settings", None)
+        raw_mode = getattr(settings, "identity_mode", "")
+        identity_mode = str(getattr(raw_mode, "value", raw_mode)).lower()
+        if identity_mode != "desktop":
+            await _send_local_stage_json(send, 404, b'{"detail":"Not found"}')
+            return
+        if not is_supported_platform():
+            await _send_local_stage_json(send, 503, b'{"error":"stage_unavailable"}')
+            return
+        host = getattr(app_state, "stage_ipc_host", None)
+        port = getattr(app_state, "stage_ipc_port", None)
+        capability = getattr(app_state, "stage_ipc_capability", None)
+        boot_id = getattr(app_state, "stage_ipc_boot_id", None)
+        pid = getattr(app_state, "stage_ipc_pid", None)
+        started_at = getattr(app_state, "stage_ipc_started_at", None)
+        executable = getattr(app_state, "stage_ipc_executable", None)
+        if (
+            host not in ALLOWED_LOOPBACK_HOSTS
+            or not isinstance(port, int)
+            or isinstance(port, bool)
+            or not isinstance(capability, str)
+            or not capability
+            or not isinstance(boot_id, str)
+            or not boot_id
+            or not isinstance(pid, int)
+            or isinstance(pid, bool)
+            or not isinstance(started_at, str)
+            or not isinstance(executable, str)
+            or not executable
+        ):
+            await _send_local_stage_json(send, 404, b'{"detail":"Not found"}')
+            return
+        peer = scope.get("client")
+        if not loopback_peer_allowed(peer):
+            await _send_local_stage_json(send, 403, b'{"detail":"Forbidden"}')
+            return
+        try:
+            connection_key = (str(peer[0]), int(peer[1]))
+        except (TypeError, ValueError, IndexError):
+            await _send_local_stage_json(send, 403, b'{"detail":"Forbidden"}')
+            return
+        headers: dict[str, list[str]] = {}
+        for raw_key, raw_value in scope.get("headers", []):
+            name = raw_key.decode("latin-1").lower()
+            value = raw_value.decode("latin-1")
+            headers.setdefault(name, []).append(value)
+        host_values = headers.get("host", [])
+        if len(host_values) != 1:
+            await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+            return
+        if not loopback_host_header_allowed(host_values[0]):
+            await _send_local_stage_json(send, 403, b'{"detail":"Forbidden"}')
+            return
+        if scope.get("query_string"):
+            await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+            return
+        if path != LOCAL_STAGE_PATH:
+            await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+            return
+        if raw_path is not None:
+            raw_bytes = raw_path if isinstance(raw_path, bytes) else str(raw_path).encode("latin-1")
+            if raw_bytes != LOCAL_STAGE_PATH.encode("ascii"):
+                await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+                return
+        try:
+            normalized = validate_request_path(path, raw_path)
+        except RouteClassError:
+            await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+            return
+        if normalized != LOCAL_STAGE_PATH or method != "POST":
+            await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+            return
+        for duplicate_name in (
+            "authorization",
+            "cookie",
+            "x-stage-client-nonce",
+            "x-stage-client-proof",
+            "x-stage-server-nonce",
+        ):
+            if len(headers.get(duplicate_name, [])) > 1:
+                await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+                return
+        if headers.get("cookie"):
+            await _send_local_stage_json(
+                send,
+                403,
+                b'{"detail":"session cookies not allowed on machine routes"}',
+            )
+            return
+        authorization = headers.get("authorization", [])
+        has_authorization = any(value.strip() for value in authorization)
+        proof_values = headers.get("x-stage-client-proof", [])
+        nonce_values = headers.get("x-stage-client-nonce", [])
+        cache = getattr(app_state, "stage_ipc_handshake_cache", None)
+        if not isinstance(cache, HandshakeNonceCache):
+            cache = HandshakeNonceCache()
+            app_state.stage_ipc_handshake_cache = cache
+        if not has_authorization:
+            if (
+                proof_values
+                or headers.get("x-stage-server-nonce")
+                or len(nonce_values) != 1
+                or not valid_handshake_token(nonce_values[0])
+            ):
+                await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+                return
+            content_lengths = headers.get("content-length", [])
+            if len(content_lengths) > 1:
+                await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+                return
+            if content_lengths:
+                raw_length = content_lengths[0].strip()
+                if not raw_length.isdigit() or int(raw_length) != 0:
+                    await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+                    return
+            if headers.get("transfer-encoding"):
+                await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+                return
+            client_nonce = nonce_values[0]
+            server_nonce = new_handshake_nonce()
+            cache.issue(
+                server_nonce=server_nonce,
+                client_nonce=client_nonce,
+                connection_key=connection_key,
+            )
+            proof = compute_server_proof(
+                capability,
+                nonce=client_nonce,
+                boot_id=boot_id,
+                pid=pid,
+                started_at=started_at,
+                executable=executable,
+            )
+            await _send_local_stage_json(
+                send,
+                401,
+                b'{"detail":"stage handshake required"}',
+                extra_headers=(
+                    ("X-Stage-Server-Proof", proof),
+                    ("X-Stage-Server-Nonce", server_nonce),
+                ),
+            )
+            return
+        if nonce_values:
+            await _send_local_stage_json(send, 400, b'{"error":"invalid_request"}')
+            return
+        if len(proof_values) != 1:
+            await _send_local_stage_json(send, 401, b'{"error":"stage_unavailable"}')
+            return
+        if not cache.verify_client_proof(
+            connection_key=connection_key,
+            capability=capability,
+            proof=proof_values[0],
+        ):
+            await _send_local_stage_json(send, 401, b'{"error":"stage_unavailable"}')
+            return
+        scope_state = scope.setdefault("state", {})
+        if isinstance(scope_state, dict):
+            scope_state["nx_local_stage_preauthed"] = True
+        await self.app(scope, receive, send)
+
+
+async def _send_local_stage_json(
+    send: Any,
+    status: int,
+    body: bytes,
+    *,
+    extra_headers: tuple[tuple[str, str], ...] = (),
+) -> None:
+    headers: list[tuple[bytes, bytes]] = [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(body)).encode("ascii")),
+        (b"cache-control", b"no-store"),
+    ]
+    for name, value in extra_headers:
+        headers.append((name.lower().encode("latin-1"), value.encode("latin-1")))
+    await send({"type": "http.response.start", "status": status, "headers": headers})
+    await send({"type": "http.response.body", "body": body})
+
+
 class PersonaBodyCapMiddleware:
     """Route-scoped request body cap before JSON/Pydantic parsing.
 
@@ -649,6 +905,12 @@ class ProfileBindingMiddleware:
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        scope_state = scope.get("state")
+        if isinstance(scope_state, dict) and (
+            scope_state.get("nx_route_class") == "machine" or scope_state.get("nx_machine_verified")
+        ):
             await self.app(scope, receive, send)
             return
         path: str = scope.get("path", "")

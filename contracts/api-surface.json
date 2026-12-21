@@ -777,6 +777,14 @@
       "owner": "dev",
       "phase": "89-3",
       "expiry": "2027-06-30"
+    },
+    {
+      "product": "study-assistant",
+      "path": "/local/mcp-stage",
+      "reason": "Product-local always-mounted exact machine route outside the tools.mcp-server common surface for local stdio stage forwarding; hidden 404/403 on server/web before auth-kit, no admin settings route/UI.",
+      "owner": "study",
+      "phase": "243-h1b",
+      "expiry": "2027-06-30"
     }
   ]
 }

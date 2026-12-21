@@ -2098,6 +2098,13 @@
       "source": "router"
     },
     {
+      "method": "POST",
+      "name": "local_mcp_stage_api_v1_local_mcp_stage_post",
+      "path": "/api/v1/local/mcp-stage",
+      "route_class": "machine",
+      "source": "router"
+    },
+    {
       "method": "GET",
       "name": "list_materials_api_v1_materials_get",
       "path": "/api/v1/materials",

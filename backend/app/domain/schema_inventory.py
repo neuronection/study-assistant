@@ -52,12 +52,31 @@ def _indexes(table: Table) -> str:
     return "<br>".join(parts) if parts else ""
 
 
+def _checks_for_sqlite(table: Table) -> list[CheckConstraint]:
+    checks: list[CheckConstraint] = []
+    for constraint in sorted(
+        (constraint for constraint in table.constraints if isinstance(constraint, CheckConstraint)),
+        key=lambda c: str(c.name or ""),
+    ):
+        ddl_if = getattr(constraint, "_ddl_if", None)
+        dialect = getattr(ddl_if, "dialect", None) if ddl_if is not None else None
+        if dialect is not None:
+            dialects = dialect if isinstance(dialect, (list, tuple, set, frozenset)) else (dialect,)
+            if "sqlite" not in dialects:
+                continue
+        checks.append(constraint)
+    return checks
+
+
 def _checks(table: Table) -> str:
-    parts = [
-        f"`{constraint.name or 'unnamed'}`: {constraint.sqltext}"
-        for constraint in sorted(table.constraints, key=lambda c: str(c.name or ""))
-        if isinstance(constraint, CheckConstraint)
-    ]
+    parts: list[str] = []
+    seen: set[str] = set()
+    for constraint in _checks_for_sqlite(table):
+        name = str(constraint.name or "unnamed")
+        if name in seen:
+            continue
+        seen.add(name)
+        parts.append(f"`{name}`: {constraint.sqltext}")
     return "<br>".join(parts)
 
 

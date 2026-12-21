@@ -112,6 +112,16 @@ class StudyEvidence(Base):
     created_via: Mapped[str] = mapped_column(
         String(30), default=EvidenceCreatedVia.STUDY_UI.value, server_default="study_ui"
     )
+    client_binding_id: Mapped[str | None] = mapped_column(
+        _UUID,
+        ForeignKey(
+            "mcp_bindings.id",
+            ondelete="SET NULL",
+            name="fk_study_evidence_client_binding_id",
+        ),
+        nullable=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

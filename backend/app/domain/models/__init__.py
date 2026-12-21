@@ -94,6 +94,9 @@ from .content import (
 from .content import (
     NoteVersion as NoteVersion,
 )
+from .context_receipt import (
+    ContextReceipt as ContextReceipt,
+)
 from .core import JSON as JSON
 from .core import UTC as UTC
 from .core import Any as Any

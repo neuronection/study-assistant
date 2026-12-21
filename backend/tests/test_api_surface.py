@@ -426,3 +426,37 @@ def test_tools_alias_parity(client: TestClient) -> None:
     alias_missing = client.delete("/api/v1/mcp/servers/missing")
     assert canonical_missing.status_code == alias_missing.status_code == 404
     assert canonical_missing.json() == alias_missing.json()
+
+
+def test_local_stage_route_is_product_local_machine_and_hidden_on_server_web(
+    client: TestClient,
+) -> None:
+    extracted = json.loads(EXTRACTED.read_text(encoding="utf-8"))
+    rows = [
+        row
+        for row in extracted["routes"]
+        if row["path"] == "/api/v1/local/mcp-stage" and row["method"] == "POST"
+    ]
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["route_class"] == "machine"
+    assert "common_resource" not in row
+    assert row.get("deprecated") is not True
+
+    contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    assert any(
+        entry.get("product") == PRODUCT
+        and entry.get("path") == "/local/mcp-stage"
+        and entry.get("owner") == "study"
+        and entry.get("phase") == "243-h1b"
+        for entry in contract.get("exceptions", [])
+    )
+    schema = _schema(client)
+    assert "/api/v1/local/mcp-stage" in schema["paths"]
+    assert "post" in schema["paths"]["/api/v1/local/mcp-stage"]
+
+    anonymous = AnonymousTestClient(client.app)
+    hidden = anonymous.post("/api/v1/local/mcp-stage", json={})
+    assert hidden.status_code in {403, 404}
+    assert hidden.status_code != 401
+    assert hidden.headers.get("cache-control") == "no-store"

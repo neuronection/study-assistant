@@ -28,6 +28,7 @@ from . import (
     instance,
     jobs,
     lectures,
+    local_mcp_stage,
     materials,
     mcp_clients,
     mcp_server,
@@ -64,6 +65,7 @@ api_router.include_router(health.router)
 api_router.include_router(instance.router)
 api_router.include_router(mcp_server.router)
 api_router.include_router(mcp_clients.router)
+api_router.include_router(local_mcp_stage.router)
 api_router.include_router(jobs.router)
 api_router.include_router(materials.router)
 api_router.include_router(materials.blobs_router)

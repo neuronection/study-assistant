@@ -40,7 +40,8 @@ READ_NAMES = {
     "get_node_context",
 }
 PROPOSAL_NAMES = {"study_propose_note", "study_propose_card", "study_get_proposal"}
-ALL_NAMES = READ_NAMES | PROPOSAL_NAMES
+STAGE_NAMES = {"study_stage_selection"}
+ALL_NAMES = READ_NAMES | PROPOSAL_NAMES | STAGE_NAMES
 
 
 def _setup(client: TestClient) -> tuple[str, str, str]:
@@ -78,7 +79,6 @@ def test_allowlist_registry_descriptor_and_live_server_schemas(client: TestClien
     } == ALL_NAMES
     assert {entry.exposed_name for entry in published_tool_capabilities()} == ALL_NAMES
     for forbidden in (
-        "study_stage_selection",
         "approve_proposal",
         "write_note",
         "create_note",
@@ -142,17 +142,20 @@ def test_allowlist_registry_descriptor_and_live_server_schemas(client: TestClien
         tools = {tool.name: tool for tool in anyio.run(server.list_tools)}
     finally:
         engine.dispose()
-    assert set(tools) == ALL_NAMES
+    assert set(tools) == ALL_NAMES - STAGE_NAMES
     for exposed_name, entry in {
         e.exposed_name: e for e in published_tool_capabilities() if e.exposed_name
     }.items():
+        if exposed_name in STAGE_NAMES:
+            continue
         assert tools[exposed_name].input_schema == dict(entry.input_schema)
 
     descriptor_response = client.get("/api/v1/mcp-server/descriptor")
     assert descriptor_response.status_code == 200
     descriptor = descriptor_response.json()
     assert descriptor["remote_enabled"] is False
-    assert {tool["name"] for tool in descriptor["tools"]} == ALL_NAMES
+    assert descriptor["stage_enabled"] is False
+    assert {tool["name"] for tool in descriptor["tools"]} == ALL_NAMES - STAGE_NAMES
     by_name = {tool["name"]: tool for tool in descriptor["tools"]}
     assert by_name["study_propose_note"]["read_only"] is False
     assert by_name["study_propose_card"]["read_only"] is False

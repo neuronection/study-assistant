@@ -10596,6 +10596,11 @@
             "title": "Remote Enabled",
             "type": "boolean"
           },
+          "stage_enabled": {
+            "default": false,
+            "title": "Stage Enabled",
+            "type": "boolean"
+          },
           "tools": {
             "items": {
               "$ref": "#/components/schemas/McpServerToolOut"
@@ -43105,6 +43110,25 @@
         "summary": "Purge Lecture Audio",
         "tags": [
           "lectures"
+        ]
+      }
+    },
+    "/api/v1/local/mcp-stage": {
+      "post": {
+        "operationId": "local_mcp_stage_api_v1_local_mcp_stage_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Local Mcp Stage",
+        "tags": [
+          "local-mcp-stage"
         ]
       }
     },

@@ -11,7 +11,9 @@ fixtures — D6): `create_app` never runs them.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import secrets
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
@@ -35,6 +37,7 @@ from .core.logging import setup_logging
 from .jobs.registry import build_job_runner
 from .jobs.runner import JobRunner
 from .middleware import (
+    LocalStagePreAuthMiddleware,
     PersonaBodyCapMiddleware,
     ProfileBindingMiddleware,
     RegistrationWindowMiddleware,
@@ -46,6 +49,7 @@ from .middleware import (
 from .ocr.gateway_ocr import GatewayOcr
 from .seeds import run_startup_seeds
 from .services.artifacts.daily import run_daily_briefs
+from .services.mcp.local_stage_discovery import HandshakeNonceCache
 from .services.platform.backup import (
     BackupScheduler,
     EffectiveBackupSettings,
@@ -243,20 +247,101 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         telemetry: QueryRollupRecorder = app.state.retrieval_telemetry
         telemetry.start()
         app.state.evidence_approvals.start_sweeper()
-        # Plan 258 T3.1: ensure the MCP epoch/restore marker is ready
-        # (fail-closed; bumps/revokes before serving on restore mismatch).
+        # Plan 258 T3.1 / plan 243 H1B: ensure the MCP epoch/restore marker is
+        # ready (fail-closed; bumps/revokes before serving on restore mismatch)
+        # and the app owns the shared stage flag reset/snapshot.
         from .services.mcp.bindings import ensure_epoch_ready
+        from .services.mcp.local_stage_discovery import (
+            ALLOWED_LOOPBACK_HOSTS,
+            is_supported_platform,
+            new_capability,
+            process_identity,
+            remove_discovery,
+            write_discovery,
+        )
+        from .services.mcp.stage_flag import force_stage_flag_off, seed_stage_flag_boot
+
+        app.state.mcp_stage_flag_snapshot = None
+
+        def _stage_snapshot_setter(snapshot: Any) -> None:
+            app.state.mcp_stage_flag_snapshot = snapshot
+
+        def _stage_flag_callback(session: Any, reason: str) -> bool:
+            return force_stage_flag_off(
+                session,
+                reason=reason,
+                audit_mode="savepoint",
+                stage_store=getattr(app.state, "stage_selections", None),
+                snapshot_setter=None,
+            )
 
         app.state.mcp_epoch = ensure_epoch_ready(
             app.state.session_factory,
             data_dir=app.state.settings.data_dir,
             initialize_if_missing=True,
+            manage_stage_flag=True,
+            stage_flag_callback=_stage_flag_callback,
+            snapshot_setter=_stage_snapshot_setter,
+        )
+        app.state.mcp_stage_flag_snapshot = seed_stage_flag_boot(
+            app.state.session_factory,
+            env_enabled=app.state.settings.mcp_stage_enabled,
         )
         app.state.mcp_store_ready = True
+
+        app.state.stage_ipc_capability = None
+        app.state.stage_ipc_boot_id = str(getattr(app.state, "app_boot_id", "") or "")
+        app.state.stage_ipc_pid = None
+        app.state.stage_ipc_started_at = None
+        app.state.stage_ipc_executable = None
+        requested_host = getattr(app.state, "stage_ipc_host", None)
+        requested_port = getattr(app.state, "stage_ipc_port", None)
+        configured_mode = app.state.settings.identity_mode
+        identity_mode = str(getattr(configured_mode, "value", configured_mode)).lower()
+        if (
+            identity_mode == "desktop"
+            and is_supported_platform()
+            and requested_host in ALLOWED_LOOPBACK_HOSTS
+            and isinstance(requested_port, int)
+            and not isinstance(requested_port, bool)
+            and 1 <= requested_port <= 65535
+        ):
+            try:
+                identity = process_identity()
+                capability = new_capability()
+                boot_id = app.state.stage_ipc_boot_id
+                write_discovery(
+                    app.state.settings.data_dir,
+                    host=str(requested_host),
+                    port=int(requested_port),
+                    boot_id=boot_id,
+                    capability=capability,
+                    pid=identity.pid,
+                    started_at=identity.started_at,
+                    executable=identity.executable,
+                )
+                app.state.stage_ipc_capability = capability
+                app.state.stage_ipc_pid = identity.pid
+                app.state.stage_ipc_started_at = identity.started_at
+                app.state.stage_ipc_executable = identity.executable
+            except Exception:
+                logging.getLogger(__name__).warning("stage_discovery_unavailable")
+                app.state.stage_ipc_capability = None
+                app.state.stage_ipc_pid = None
+                app.state.stage_ipc_started_at = None
+                app.state.stage_ipc_executable = None
         # /ready flips green only after boot completed (plan 64 §1.4):
         # sessions, sweeps, schedulers and the checkpointer are all up.
         app.state.boot_complete = True
         yield
+        boot_id = getattr(app.state, "stage_ipc_boot_id", None)
+        if isinstance(boot_id, str) and boot_id:
+            with contextlib.suppress(Exception):
+                remove_discovery(app.state.settings.data_dir, boot_id=boot_id)
+        cache = getattr(app.state, "stage_ipc_handshake_cache", None)
+        if isinstance(cache, HandshakeNonceCache):
+            cache.clear()
+        app.state.stage_ipc_capability = None
         app.state.evidence_approvals.stop_sweeper()
         telemetry.stop()
         if backups is not None:
@@ -478,6 +563,9 @@ def create_app(
     app.add_middleware(PersonaBodyCapMiddleware)
     app.state.settings = settings
     app.state.core_dumps_disabled = core_dumps_disabled
+    app.state.app_boot_id = secrets.token_urlsafe(16)
+    app.state.mcp_stage_flag_snapshot = None
+    app.state.stage_ipc_handshake_cache = HandshakeNonceCache()
     app.state.evidence_approvals = EvidenceApprovalStore()
     app.state.bus = EventBus()
     app.state.engine = make_engine(settings.db_url)
@@ -510,6 +598,9 @@ def create_app(
         app.state.session_factory,
         spa_build=_find_spa_dist(settings) is not None,
     )
+    # Outer to auth-kit (hidden 404/403 on server/web + capability handshake),
+    # inner to the general limiter/security headers and shell safe-method guard.
+    app.add_middleware(LocalStagePreAuthMiddleware)
     # Outer to auth-kit's route-class/shell gate: safe-method shell-exempt
     # enforcement, then the general limiter + baseline security headers so
     # every auth-kit refusal carries them and is rate-accounted.

@@ -13,10 +13,12 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from .. import __version__
+from ..services.mcp.stage_flag import effective_stage_flag
 from ..services.mcp.tool_registry import (
     MCP_INSTRUCTIONS,
     MCP_SERVER_NAME,
     MCP_TOOL_DESCRIPTOR_ORDER,
+    STAGE_TOOL_NAME,
     STUDY_TOOL_SPECS,
     TOOL_SPEC_BY_NAME,
     tool_parameters,
@@ -48,6 +50,7 @@ class McpDescriptorOut(BaseModel):
     instructions: str
     remote_enabled: bool = False
     local_only: bool = True
+    stage_enabled: bool = False
     descriptor_path: str = "/api/v1/mcp-server/descriptor"
     pairing_path: str = "/api/v1/me/mcp-clients/pair"
     exchange_path: str = "/api/v1/me/mcp-clients/exchange"
@@ -80,8 +83,24 @@ def _argument_list(spec_name: str) -> list[McpToolArgumentOut]:
     return arguments
 
 
+def _stage_enabled(request: Request) -> bool:
+    state = request.app.state
+    snapshot = getattr(state, "mcp_stage_flag_snapshot", None)
+    if snapshot is None:
+        return False
+    try:
+        with state.session_factory() as session:
+            return effective_stage_flag(session, snapshot)
+    except Exception:
+        return False
+
+
 def build_descriptor(request: Request) -> McpDescriptorOut:
     settings = request.app.state.settings
+    stage_enabled = _stage_enabled(request)
+    tool_names = [
+        name for name in MCP_TOOL_DESCRIPTOR_ORDER if name != STAGE_TOOL_NAME or stage_enabled
+    ]
     return McpDescriptorOut(
         name=MCP_SERVER_NAME,
         version=__version__,
@@ -89,6 +108,7 @@ def build_descriptor(request: Request) -> McpDescriptorOut:
         instructions=MCP_INSTRUCTIONS,
         remote_enabled=bool(getattr(settings, "mcp_remote_enabled", False)),
         local_only=True,
+        stage_enabled=stage_enabled,
         tools=[
             McpServerToolOut(
                 name=spec.name,
@@ -97,7 +117,7 @@ def build_descriptor(request: Request) -> McpDescriptorOut:
                 read_only=spec.read_only,
                 arguments=_argument_list(spec.name),
             )
-            for spec in (TOOL_SPEC_BY_NAME[name] for name in MCP_TOOL_DESCRIPTOR_ORDER)
+            for spec in (TOOL_SPEC_BY_NAME[name] for name in tool_names)
         ],
     )
 

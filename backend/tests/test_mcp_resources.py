@@ -12,7 +12,7 @@ from conftest import mint_binding_token
 from fastapi.testclient import TestClient
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.core.config import Settings
 from app.domain.models import McpAudit, Note
@@ -254,3 +254,26 @@ def test_mcp_server_read_only_by_construction(seeded: dict[str, Any]) -> None:
         audits = list(session.scalars(select(McpAudit)))
         assert all(seeded["token"] not in str(row.details) for row in audits)
     engine.dispose()
+
+
+def test_child_stage_tool_exposure_follows_db_flag_row(seeded: dict[str, Any]) -> None:
+    from app.ai.mcp_resources import create_resource_server
+
+    engine = make_engine(seeded["tmp"] / "study.sqlite3")
+    factory = make_session_factory(engine)
+    try:
+
+        async def names_for_factory() -> set[str]:
+            server = create_resource_server(factory, seeded["token"])
+            tools = await server.list_tools()
+            return {tool.name for tool in tools}
+
+        assert "study_stage_selection" not in anyio.run(names_for_factory)
+        with factory() as session:
+            session.execute(
+                text("UPDATE instance_settings SET value = '1' WHERE key = 'mcp_stage_enabled'")
+            )
+            session.commit()
+        assert "study_stage_selection" in anyio.run(names_for_factory)
+    finally:
+        engine.dispose()
