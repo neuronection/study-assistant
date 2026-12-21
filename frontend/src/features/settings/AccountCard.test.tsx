@@ -310,8 +310,8 @@ describe('AccountCard', () => {
       within(dialog).getByRole('button', { name: 'Sign out other sessions' }),
     )
     expect(
-      await screen.findByText('Could not sign out other sessions — try again.'),
-    ).toBeInTheDocument()
+      await screen.findByRole('alert'),
+    ).toHaveTextContent('Could not sign out other sessions — try again.')
     expect(setCurrentUser).not.toHaveBeenCalled()
     expect(within(sessionRows()[0]).getByText('this device')).toBeInTheDocument()
     expect(
@@ -473,8 +473,8 @@ describe('AccountCard', () => {
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out' }))
     expect(
-      await screen.findByText('Something went wrong — try again.'),
-    ).toBeInTheDocument()
+      await screen.findByRole('alert'),
+    ).toHaveTextContent('Something went wrong — try again.')
   })
 
   test('password change gates below 10 characters and clears on success', async () => {

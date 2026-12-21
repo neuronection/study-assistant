@@ -17,9 +17,11 @@
 # delete, purge-only and cascade-complete.
 
 # Device facts on auth_sessions (plan 86d.1): `ip` and `user_agent` are
-# captured at issuance and cleared on revoke; `last_seen_at` is the throttled
-# activity stamp. All three share the family's lifetime — deleted with the
-# row on revoke/expiry, never retained past the session.
+# captured at issuance and `last_seen_at` is the throttled activity stamp.
+# Revoke clears ip/user_agent but keeps the transient row and last_seen_at
+# until purge/account deletion; natural expiry lazily clears all three fields
+# without deleting the row; the row is prunable at transient retention/account
+# deletion. Transient, never a retained record.
 activation_events :: operational
 activities :: record
 ai_personas :: record
