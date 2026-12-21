@@ -2066,6 +2066,8 @@
       "revokeOthersConfirmTitle": "Αποσύνδεση άλλων συνεδριών;",
       "revokeOthersConfirmBody": "Όλες οι άλλες συσκευές αποσυνδέονται αμέσως. Παραμένετε συνδεδεμένοι εδώ.",
       "revokedOthers": "Οι άλλες συνεδρίες αποσυνδέθηκαν.",
+      "revokedOthersNone": "Δεν αποσυνδέθηκε καμία άλλη συνεδρία.",
+      "revokeOthersUnavailable": "Δεν υπάρχουν άλλες ενεργές συνεδρίες για αποσύνδεση.",
       "revokeOthersError": "Δεν ήταν δυνατή η αποσύνδεση των άλλων συνεδριών — δοκιμάστε ξανά.",
       "revoked": "Session signed out.",
       "passwordTitle": "Change password",

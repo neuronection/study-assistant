@@ -2028,6 +2028,8 @@
       "revokeOthersConfirmTitle": "Andere Sitzungen abmelden?",
       "revokeOthersConfirmBody": "Alle anderen Geräte werden sofort abgemeldet. Du bleibst hier angemeldet.",
       "revokedOthers": "Andere Sitzungen abgemeldet.",
+      "revokedOthersNone": "Es wurden keine anderen Sitzungen abgemeldet.",
+      "revokeOthersUnavailable": "Keine anderen aktiven Sitzungen zum Abmelden.",
       "revokeOthersError": "Andere Sitzungen konnten nicht abgemeldet werden – versuche es erneut.",
       "revoked": "Session signed out.",
       "passwordTitle": "Change password",

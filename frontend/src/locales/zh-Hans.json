@@ -2050,6 +2050,8 @@
       "revokeOthersConfirmTitle": "退出其他会话？",
       "revokeOthersConfirmBody": "所有其他设备会立即退出登录。您在此设备上仍保持登录。",
       "revokedOthers": "其他会话已退出。",
+      "revokedOthersNone": "没有退出任何其他会话。",
+      "revokeOthersUnavailable": "没有其他可退出的活动会话。",
       "revokeOthersError": "无法退出其他会话，请重试。",
       "revoked": "已退出会话。",
       "passwordTitle": "修改密码",

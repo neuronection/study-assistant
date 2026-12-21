@@ -2203,6 +2203,8 @@
       "revokeOthersConfirmTitle": "Déconnecter les autres sessions ?",
       "revokeOthersConfirmBody": "Tous les autres appareils sont déconnectés immédiatement. Vous restez connecté ici.",
       "revokedOthers": "Autres sessions déconnectées.",
+      "revokedOthersNone": "Aucune autre session n’a été déconnectée.",
+      "revokeOthersUnavailable": "Aucune autre session active à déconnecter.",
       "revokeOthersError": "Impossible de déconnecter les autres sessions — réessayez.",
       "revoked": "Session déconnectée.",
       "passwordTitle": "Changer le mot de passe",

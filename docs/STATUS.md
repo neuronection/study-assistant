@@ -33,6 +33,20 @@ default `details` stay within the 16-key schema cap. Docs
 `test_user_profile_api.py`, `test_user_profile_contract.py`, `test_blobs.py`,
 `test_ai_user_scope_api.py`.
 
+**Plan 86d account-session UI and focus fixes (2026-12-21, frontend + docs):**
+Settings → Account renders auth-kit session IP/device/user-agent/last-seen
+(with `—` fallbacks) beside created/expiry and the current-session marker,
+offers confirmed per-session **Sign out** and **Sign out other sessions**
+(keeps the current session signed in, refetches, announces success/error with
+focus management, disables with a localized hint when no other active,
+non-revoked, non-expired session exists, and reports zero revocations
+honestly), and passes localized Cancel labels through `useConfirm`.
+`useConfirm` restores focus to the opening control after cancel/close and
+falls back to the main region when the opener is gone. `/profile` renders
+stored UTC as UTC while unset stays “Not set”/saves `null` without silently
+writing UTC. Copy ships in en/de/el/es/fr/zh-Hans; `docs/user/settings.md`
+documents session facts and retention.
+
 **Plan 86d account-deletion avatar erasure (2026-12-21, backend tests + docs):**
 Account deletion keeps the product-owned post-commit media-erasure path rather
 than adding an auth-kit `on_user_delete` callback: `StudyUserStore.delete`

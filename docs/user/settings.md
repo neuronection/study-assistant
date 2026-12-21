@@ -262,11 +262,23 @@ the full-page editor.
 
 ## Account and users
 
-Your account card lists the devices signed in to your account. The
-device you are using is marked; **Sign out** asks for confirmation and
-signs that one device out, and **Sign out everywhere** is the admin
-view. Sessions you have already signed out stay in the list with a
-**Signed out** badge and offer no **Sign out** button. See
+Your account card lists the devices signed in to your account. Each row shows
+the device/client label, IP address, device/user-agent and last-seen time when
+available (missing legacy values render as `—`), alongside sign-in and expiry
+times; the device you are using is marked as the current session. **Sign out**
+asks for confirmation and signs that one device out; signing out the current
+session signs you out here. **Sign out other sessions** asks for confirmation
+and ends every other active session (not revoked or expired) while keeping the
+current device signed in and refetching the list; it is disabled with a hint
+when there are no other active sessions. **Sign out everywhere** is the admin
+view and ends all sessions, including the current one. Sessions you have already
+signed out stay in the list with a **Signed out** badge and offer no **Sign out**
+button.
+
+Session device facts are personal data: the IP address and user-agent are
+captured at sign-in and cleared when the session is revoked or expires; the
+last-seen time is updated at most every few minutes and stays on the
+revoked-family record until that transient session row is purged. See
 [Privacy and security](privacy-and-security.md) for where keys live.
 
 ## Users

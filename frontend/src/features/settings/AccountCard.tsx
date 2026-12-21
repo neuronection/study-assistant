@@ -54,6 +54,12 @@ function sessionDateTime(value: string | null | undefined): string {
   return formatDateTime(parsed)
 }
 
+function sessionIsExpired(value: string | null | undefined, now: number): boolean {
+  if (!value) return false
+  const expires = Date.parse(value)
+  return Number.isFinite(expires) && expires <= now
+}
+
 function errorText(
   err: unknown,
   wrongPassword: string,
@@ -83,6 +89,15 @@ export function AccountCard() {
     queryKey: ['my-sessions'],
     queryFn: listMySessions,
   })
+
+  const now = Date.now()
+  const hasActiveOtherSessions = (sessions.data ?? []).some(
+    (session) =>
+      !session.current &&
+      !session.revoked_at &&
+      !sessionIsExpired(session.expires_at, now),
+  )
+  const revokeOthersHintId = 'account-revoke-others-hint'
 
   const sessionRows: AccountSessionRow[] = (sessions.data ?? []).map((session) => ({
     id: session.id,
@@ -128,6 +143,7 @@ export function AccountCard() {
         ? t('settings.account.revokeCurrentBody')
         : t('settings.account.revokeConfirmBody'),
       confirmLabel: t('settings.account.revoke'),
+      cancelLabel: t('common.cancel'),
     })
     if (!ok) return
     setRevokingId(session.id)
@@ -155,17 +171,24 @@ export function AccountCard() {
   }
 
   const revokeOthers = async () => {
+    if (!hasActiveOtherSessions) return
     const ok = await confirm({
       title: t('settings.account.revokeOthersConfirmTitle'),
       description: t('settings.account.revokeOthersConfirmBody'),
       confirmLabel: t('settings.account.revokeOthers'),
+      cancelLabel: t('common.cancel'),
     })
     if (!ok) return
     setRevokingOthers(true)
     try {
-      await revokeOtherSessions()
+      const result = await revokeOtherSessions()
+      const revoked = typeof result?.revoked === 'number' ? result.revoked : 0
       setError(null)
-      setMessage(t('settings.account.revokedOthers'))
+      setMessage(
+        revoked > 0
+          ? t('settings.account.revokedOthers')
+          : t('settings.account.revokedOthersNone'),
+      )
       await sessions.refetch()
       sessionsHeadingRef.current?.focus()
     } catch {
@@ -262,18 +285,31 @@ export function AccountCard() {
                 empty: t('settings.account.sessionsEmpty'),
               }}
               headerAction={
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={revokingOthers}
-                  aria-busy={revokingOthers || undefined}
-                  onClick={() => void revokeOthers()}
-                >
-                  {revokingOthers
-                    ? t('settings.account.revokingOthers')
-                    : t('settings.account.revokeOthers')}
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={revokingOthers || !hasActiveOtherSessions}
+                    aria-busy={revokingOthers || undefined}
+                    aria-describedby={
+                      hasActiveOtherSessions ? undefined : revokeOthersHintId
+                    }
+                    onClick={() => void revokeOthers()}
+                  >
+                    {revokingOthers
+                      ? t('settings.account.revokingOthers')
+                      : t('settings.account.revokeOthers')}
+                  </Button>
+                  {!hasActiveOtherSessions ? (
+                    <span
+                      id={revokeOthersHintId}
+                      className="text-muted-foreground text-xs"
+                    >
+                      {t('settings.account.revokeOthersUnavailable')}
+                    </span>
+                  ) : null}
+                </>
               }
             />
           )}

@@ -2097,6 +2097,8 @@
       "revokeOthersConfirmTitle": "¿Cerrar las demás sesiones?",
       "revokeOthersConfirmBody": "Todos los demás dispositivos se cierran de inmediato. Usted permanece conectado aquí.",
       "revokedOthers": "Se cerraron las demás sesiones.",
+      "revokedOthersNone": "No se cerró ninguna otra sesión.",
+      "revokeOthersUnavailable": "No hay otras sesiones activas para cerrar.",
       "revokeOthersError": "No se pudieron cerrar las demás sesiones. Inténtelo de nuevo.",
       "revoked": "Sesión cerrada.",
       "passwordTitle": "Cambiar contraseña",

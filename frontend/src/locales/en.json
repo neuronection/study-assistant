@@ -2086,6 +2086,8 @@
       "revokeOthersConfirmTitle": "Sign out other sessions?",
       "revokeOthersConfirmBody": "Every other device is signed out immediately. You stay signed in here.",
       "revokedOthers": "Other sessions signed out.",
+      "revokedOthersNone": "No other sessions were signed out.",
+      "revokeOthersUnavailable": "No other active sessions to sign out.",
       "revokeOthersError": "Could not sign out other sessions — try again.",
       "revoked": "Session signed out.",
       "passwordTitle": "Change password",
