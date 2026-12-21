@@ -4295,6 +4295,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/local/mcp-stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Local Mcp Stage */
+        post: operations["local_mcp_stage_api_v1_local_mcp_stage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/materials": {
         parameters: {
             query?: never;
@@ -12123,6 +12140,11 @@ export interface components {
              * @default false
              */
             remote_enabled: boolean;
+            /**
+             * Stage Enabled
+             * @default false
+             */
+            stage_enabled: boolean;
             /** Tools */
             tools: components["schemas"]["McpServerToolOut"][];
             /**
@@ -27537,6 +27559,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    local_mcp_stage_api_v1_local_mcp_stage_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
