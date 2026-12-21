@@ -126,6 +126,7 @@ class EvidenceOut(BaseModel):
     locator: EvidenceLocator | None = None
     verification_state: str | None = None
     created_via: str
+    client_binding_id: str | None = None
     material_id: str | None = None
     note_id: str | None = None
     anchor_id: str | None = None

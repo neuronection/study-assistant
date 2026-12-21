@@ -63,6 +63,7 @@ from app.services.platform.evidence import (
 from app.services.platform.evidence_approvals import (
     ApprovalConsumed,
     ApprovalInvalid,
+    ApprovalStale,
 )
 from app.services.platform.quizme import QUIZME_SYSTEM
 
@@ -1818,6 +1819,258 @@ def test_approval_token_sentinel_scan_sqlite_wal_shm_backup_and_logs(
     assert sentinel not in caplog.text
     assert token not in caplog.text
     assert other_token not in caplog.text
+
+
+def test_evidence_receipt_v3_locator_and_client_binding_id_serialization(
+    tmp_path: Path,
+) -> None:
+    from conftest import mint_binding_token
+
+    client, _gateway, app = _make_client(tmp_path, ["Answer."])
+    with client:
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        _token, binding_id = mint_binding_token(
+            app,
+            profile_id=profile_id,
+            scopes=["study.read"],
+        )
+        with _factory(client)() as db:
+            profile = db.get(Profile, profile_id)
+            assert profile is not None
+            now = datetime.now(UTC)
+            row = StudyEvidence(
+                profile_id=profile_id,
+                evidence_kind="receipt",
+                safe_label="External selection",
+                retention="excerpt",
+                quote="hello",
+                locator_schema_version=3,
+                locator={
+                    "coordinate_space": "external",
+                    "line_start": 0,
+                    "column_start": 0,
+                    "line_end": 0,
+                    "column_end": 5,
+                    "revision": "snapshot",
+                },
+                verification_state="unverified",
+                created_via="external_harness",
+                client_binding_id=binding_id,
+                created_at=now,
+            )
+            db.add(row)
+            db.commit()
+            assert (
+                evidence_service.evidence_binding_snapshot(row)["client_binding_id"] == binding_id
+            )
+            evidence_id = row.id
+        response = client.get(f"/api/v1/evidence/{evidence_id}")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["evidence_kind"] == "receipt"
+        assert body["created_via"] == "external_harness"
+        assert body["client_binding_id"] == binding_id
+        assert body["locator_schema_version"] == 3
+        assert body["locator"]["coordinate_space"] == "external"
+        assert body["verification_state"] == "unverified"
+        assert "client_id" not in body and "client_kind" not in body
+
+
+def test_evidence_turns_v3_external_locator_mac_and_non_source_behavior(
+    tmp_path: Path,
+) -> None:
+    from app.services.platform.evidence import quote_mac_for_text
+    from app.services.platform.evidence_turns import (
+        _verify_turn_selection_evidence,
+        validate_turn_evidence,
+    )
+
+    client, _gateway, _app = _make_client(tmp_path, ["Answer."])
+    with client:
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        now = datetime.now(UTC)
+
+        def make_evidence(
+            *,
+            retention: str,
+            quote: str | None,
+            locator: dict[str, Any] | None,
+            schema_version: int = 3,
+            include_mac: bool = True,
+            mac_override: str | None = None,
+            mac_version_override: str | None = None,
+        ) -> StudyEvidence:
+            quote_mac: str | None = None
+            key_version: str | None = None
+            if quote is not None and include_mac:
+                quote_mac, key_version = quote_mac_for_text(quote)
+            if mac_override is not None:
+                quote_mac = mac_override
+            if mac_version_override is not None:
+                key_version = mac_version_override
+            with _factory(client)() as db:
+                row = StudyEvidence(
+                    profile_id=profile_id,
+                    evidence_kind="receipt",
+                    safe_label="External selection",
+                    retention=retention,
+                    quote=quote,
+                    quote_mac=quote_mac,
+                    mac_key_version=key_version,
+                    locator_schema_version=schema_version,
+                    locator=locator,
+                    verification_state="unverified",
+                    created_via="external_harness",
+                    created_at=now,
+                )
+                db.add(row)
+                db.commit()
+                return row
+
+        external_locator = {
+            "coordinate_space": "external",
+            "line_start": 0,
+            "column_start": 0,
+            "line_end": 0,
+            "column_end": 5,
+            "revision": "snapshot",
+        }
+        excerpt = make_evidence(
+            retention="excerpt",
+            quote="hello",
+            locator=external_locator,
+        )
+        reference_only = make_evidence(
+            retention="reference_only",
+            quote=None,
+            locator=external_locator,
+            include_mac=False,
+        )
+        redacted = make_evidence(
+            retention="redacted",
+            quote=None,
+            locator=None,
+            include_mac=False,
+        )
+        missing_mac = make_evidence(
+            retention="excerpt",
+            quote="hello",
+            locator=external_locator,
+            include_mac=False,
+        )
+        invalid_mac = make_evidence(
+            retention="excerpt",
+            quote="hello",
+            locator=external_locator,
+            mac_override="0" * 64,
+        )
+        invalid_version = make_evidence(
+            retention="excerpt",
+            quote="hello",
+            locator=external_locator,
+            mac_version_override="v999",
+        )
+        # Bogus source revision/material would fail the v2 source branch; v3
+        # external locators pass without any source lookup/relink/stale check.
+        bogus_external = {
+            "coordinate_space": "external",
+            "line_start": 0,
+            "column_start": 0,
+            "line_end": 0,
+            "column_end": 5,
+            "revision": "unsaved",
+            "revision_id": "00000000-0000-4000-8000-000000000000",
+        }
+        v3_bogus = make_evidence(
+            retention="excerpt",
+            quote="hello",
+            locator=bogus_external,
+        )
+        v2_source_missing = make_evidence(
+            retention="excerpt",
+            quote="hello",
+            locator={
+                "coordinate_space": "source",
+                "revision_id": "00000000-0000-4000-8000-000000000000",
+                "revision_key": "missing",
+                "format_id": "code",
+                "unit_key": "u1",
+                "unit_kind": "code",
+                "source_digest": "0" * 64,
+                "start_byte": 0,
+                "end_byte": 5,
+                "start_utf16": 0,
+                "end_utf16": 5,
+                "line_start": 1,
+                "line_end": 1,
+                "column_start": 0,
+                "column_end": 5,
+            },
+            schema_version=2,
+        )
+        v1_valid = make_evidence(
+            retention="excerpt",
+            quote="legacy paste",
+            locator=None,
+            schema_version=1,
+        )
+        with _factory(client)() as db:
+            for row in (
+                excerpt,
+                reference_only,
+                redacted,
+                v3_bogus,
+                v1_valid,
+            ):
+                _verify_turn_selection_evidence(db, selection=row, profile_id=profile_id)
+            for bad in (missing_mac, invalid_mac, invalid_version, v2_source_missing):
+                with pytest.raises(ApprovalStale):
+                    _verify_turn_selection_evidence(db, selection=bad, profile_id=profile_id)
+        # validate_turn_evidence accepts a linked v3 excerpt and rejects a bad MAC.
+        session_info = client.post("/api/v1/chat/sessions", json={}).json()
+        with _factory(client)() as db:
+            chat_session = db.get(ChatSession, session_info["id"])
+            assert chat_session is not None
+            message = ChatMessage(
+                session_id=chat_session.id,
+                profile_id=profile_id,
+                role="user",
+                blocks=[{"type": "text", "md": "linked selection"}],
+                intent="ask",
+            )
+            db.add(message)
+            db.flush()
+            linked = StudyEvidence(
+                profile_id=profile_id,
+                evidence_kind="receipt",
+                safe_label="External selection",
+                retention="excerpt",
+                quote=excerpt.quote,
+                quote_mac=excerpt.quote_mac,
+                mac_key_version=excerpt.mac_key_version,
+                locator_schema_version=3,
+                locator=external_locator,
+                verification_state="unverified",
+                created_via="external_harness",
+                created_at=now,
+            )
+            db.add(linked)
+            db.flush()
+            db.add(
+                ChatMessageEvidence(
+                    profile_id=profile_id,
+                    message_id=message.id,
+                    evidence_id=linked.id,
+                    ordinal=0,
+                    handle="sel",
+                )
+            )
+            db.commit()
+            validate_turn_evidence(db, message=message, chat_session=chat_session)
+            linked.quote_mac = "f" * 64
+            db.commit()
+            with pytest.raises(ApprovalStale):
+                validate_turn_evidence(db, message=message, chat_session=chat_session)
 
 
 def test_authz_statuses_and_no_machine_route_exposure(

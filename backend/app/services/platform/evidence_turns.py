@@ -977,10 +977,25 @@ def _verify_turn_selection_evidence(
     profile_id: str,
 ) -> None:
     locator = selection.locator if isinstance(selection.locator, dict) else None
-    is_source_selection = selection.locator_schema_version == 2 or (
-        locator is not None and locator.get("coordinate_space") == "source"
+    is_external_v3 = selection.locator_schema_version == 3 or (
+        locator is not None and locator.get("coordinate_space") == "external"
+    )
+    is_source_selection = (
+        selection.locator_schema_version == 2
+        and locator is not None
+        and locator.get("coordinate_space") == "source"
     )
     if not is_source_selection:
+        if is_external_v3 and selection.quote is not None:
+            if (
+                not selection.quote_mac
+                or not selection.mac_key_version
+                or not verify_quote_text(
+                    selection.quote, selection.quote_mac, selection.mac_key_version
+                )
+            ):
+                raise ApprovalStale("approved selection evidence is invalid")
+            return
         if selection.quote_mac is not None and not verify_quote_text(
             selection.quote or "", selection.quote_mac, selection.mac_key_version or ""
         ):

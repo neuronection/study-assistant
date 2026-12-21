@@ -384,6 +384,90 @@ profile-scoped, no-store provenance reads (hidden 404 for
 malformed/foreign/unknown owners) sharing the 4 KiB quote-preview public link
 shape and never exposing MAC fields.
 
+### Stage selection flag, topology and ops runbook (plan 243 H1B)
+
+Study's local stage-selection surface is **default off** and single-writer
+app-process only. The durable `instance_settings.mcp_stage_enabled` row
+(`"0"`/`"1"`) is the single source shared by the running app and the stdio MCP
+child; `SA_MCP_STAGE_ENABLED` is only a one-time bootstrap seed when the row is
+absent at boot (init-only; later env changes are logged content-free and
+ignored). The app snapshots `(value, updated_at, generation)` at boot where
+`generation` is the `instance_settings.mcp_stage_enabled_generation` row
+incremented only by the migration trigger set on an actual value change
+(SQLite `trg_mcp_stage_enabled_ins`/`trg_mcp_stage_enabled_upd`; PostgreSQL
+`trg_mcp_stage_enabled`/`mcp_stage_enabled_generation_bump()`). Any live DB
+change (including a value-only SQL update) bumps generation and fails closed on
+snapshot mismatch until restart — there is no live toggle or off→on
+resurrection. **There is no admin HTTP settings route or admin UI** in H1B.
+Enabling or disabling is an owner-only ops/SQL action that requires a restart:
+
+```bash
+# 1. Stop the Study app (single process; the in-memory payload store is empty
+#    afterwards). Never leave the child pointing at a stale app.
+# 2. SQLite:
+sqlite3 "$SA_DATA_DIR/study.sqlite3" \
+  "UPDATE instance_settings SET value='1', updated_at=CURRENT_TIMESTAMP WHERE key='mcp_stage_enabled';"
+#    PostgreSQL:
+#    UPDATE instance_settings SET value='1', updated_at=now() WHERE key='mcp_stage_enabled';
+#    Read the post-trigger generation row to record the flag state, then:
+# 3. Start the Study app again.
+```
+
+Turning the flag off (and restarting) rejects `study.stage` pairing, omits
+`study_stage_selection`/`stage_enabled=false` from the descriptor, makes stale
+stage calls `forbidden_scope`, returns `503 feature_disabled` on native claim
+routes, expires staged/claimed receipts `stage_disabled`, and clears payloads.
+`SA_MCP_STAGE_ENABLED=false` in `.env.example` is a sample seed only; config
+drift between the app DB and child env fails closed.
+
+Topology and limits: payloads live only in the app process's volatile
+`StageSelectionStore` (10-minute draft TTL even when claimed, 24 h DB tombstone,
+per-binding 10/min, 20/profile, 128 global live, 8 MiB payload cap). They are
+never written to SQLite/PostgreSQL, blobs, `SA_DATA_DIR`, logs or backup
+archives; backups retain only non-content receipt metadata until restore purge.
+The app must be running for staging: the stdio child forwards only
+`study_stage_selection` over the authenticated product-local loopback
+`POST /api/v1/local/mcp-stage` route (always mounted/extracted exact machine,
+hidden 404/403 before auth on server/web, same-connection per-boot capability/
+HMAC discovery handshake from a 0600 runtime file outside the data dir/backups).
+If the app is not running, discovery is stale/missing, the listener was
+replaced, proof fails or the connection closes, the child returns
+`stage_unavailable` (“Open Study Assistant to stage a selection”) and never
+falls back to disk/DB or sends its bearer token without proof. Multi-worker/
+hosted deployments must leave stage off until a shared backup-excluded store
+exists; app-process swap/core-dump memory (core dumps disabled best-effort only),
+same-OS-user discovery trust and restart payload loss are accepted residuals.
+
+Host/platform matrix:
+
+| Host / platform | Behavior |
+|---|---|
+| `SA_HOST` exact `127.0.0.1` or `::1` | App writes the per-boot discovery file (desktop random loopback port and browser loopback mode use the actual bound loopback host/port). Linux validates `/proc/<pid>/stat` start-time and `/proc/<pid>/exe`; macOS uses the capability/HMAC/loopback fallback without process-identity validation (residual); Windows is unsupported v1 (no discovery; `stage_unavailable`). |
+| `SA_HOST=localhost`, `0.0.0.0`, `::`, or a LAN host | No discovery is written; local stage returns hidden/`stage_unavailable`. `localhost` is not normalized to loopback for discovery. |
+| Server/web (server identity mode) / unavailable topology | Pre-auth middleware returns hidden 404/403 before auth-kit (never 401); no local-loopback forwarding/discovery. |
+
+On child startup, a restore-marker/epoch mismatch or missing epoch row
+(`row is None`) with surviving artifacts raises `McpEpochNotReady` before any
+DB epoch/marker/flag/receipt mutation and the child exits `epoch_unavailable`;
+read/propose and stage are unavailable until the Study app boots/resets (the
+app boot performs the flag-off reset/audit). Restore deletes receipts, clears
+the volatile store before swap and on failure paths, forces
+`mcp_stage_enabled="0"` (inserting the row when absent) immediately after
+post-swap migrations and in every post-swap failure path, refreshes the
+canonical UTC snapshot (descriptor/claim routes become disabled immediately),
+and records one content-free `audit_events` row with
+`action=mcp.stage.restore_reset`, `actor=system`,
+`resource=mcp_stage_enabled`, `outcome=ok`, string details `reason`,
+`receipts_deleted` and `payloads_cleared` computed from actual pre-mutation
+state (restore commits the reset then records best-effort audit; boot/epoch
+audit uses a savepoint so audit failure rolls back only the audit row and the
+outer reset commits). Restore never auto-re-enables; the owner must re-enable
+with a restart. Migration downgrade sets the flag off (inserting absent-row
+`"0"`), drops the defined trigger set/function and deletes the generation row;
+re-upgrade stays off until the owner re-enables. PostgreSQL-gated twins skip
+locally without `SA_TEST_DATABASE_URL` (a local skip is not a pass; CI
+`postgres-gated` is required).
+
 ### Source format flags, staged rollout and rollback
 
 Code and notebook source projection ships dark: both format flags default

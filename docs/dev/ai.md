@@ -1132,11 +1132,12 @@ as providers named `mcp.<server>.<tool>` in the Discover dialog and behind
 `Settings → Integrations` hosts the **MCP connectors** card (add/refresh/
 delete, per-tool enable + contract + URL pattern).
 
-## MCP resource server (`python -m studyassistant mcp`, plan 258 T3.1; plan 243 H1A proposals)
+## MCP resource server (`python -m studyassistant mcp`, plan 258 T3.1; plan 243 H1A proposals, H1B staged selections)
 
 Binding-bound **stdio** adapter (`app/ai/mcp_resources.py` over
 `app/services/mcp/{bindings,service,tool_registry}.py`) exposing an explicit
-allowlist/registry of fifteen tools: twelve read resources (`list_courses`,
+allowlist/registry of fifteen tools by default (sixteen while the stage flag
+is on): twelve read resources (`list_courses`,
 `get_node_overview/materials/concepts/exercises/quizzes/notes/flashcards`,
 `get_course_mistakes/plan/due` and **`get_node_context`** — the deep one:
 `get_node_context(node_id, scope='subtree', query?, max_chunks=12)` runs the
@@ -1146,13 +1147,62 @@ budgeted manifest `POST /ai/context/preview` renders) plus the three Class-B
 proposal tools `study_propose_note`, `study_propose_card` and
 `study_get_proposal`. Read tools require `study.read`; proposal/get tools
 require `study.propose`; local pairing/exchange accepts `study.read` and
-`study.propose` (including propose-only bindings) and still rejects
-`study.stage`. `study_propose_note`/`study_propose_card` create pending
+`study.propose` (including propose-only bindings) and accepts `study.stage`
+only when the effective shared `instance_settings.mcp_stage_enabled` flag is
+on (flag-off rejects it). `study_propose_note`/`study_propose_card` create pending
 note/card proposals with 1–10 owned evidence references, a 7-day TTL and
 `(binding_id, client_operation_id)` idempotency; `study_get_proposal` reports
-status and result references. There are no raw write, stage, approve,
-inference or budget tools and no MCP approve tool; `study_stage_selection` is
-deferred to H1B. No tool accepts a profile/user/tenant argument: the subject,
+status and result references. `study_stage_selection` (plan 243 H1B) is the
+sixteenth registry/allowlist tool, requires `study.stage`, and is exposed/
+accepted only when the shared `instance_settings.mcp_stage_enabled` boot
+snapshot is enabled (default off; any change requires app restart and fails
+closed until then). It accepts one bounded closed `nxctx`-equivalent selection/
+locator/question (65,536 UTF-8 bytes frozen canonical cap, UUIDv4
+`client_operation_id`, raw supplied `approved_until` MAC'd, optional
+`course_id`/`node_id` validated as display-only target hints), never calls a
+model, writes notes/cards/exercises/quizzes/FSRS/evidence, or reads course
+content; it returns only `{receipt_id, status, expires_at, claim_path}`.
+Because the stdio MCP command is a separate child process, `study_stage_selection`
+is forwarded over the authenticated product-local loopback route
+`POST /api/v1/local/mcp-stage` (exact-machine, hidden 404/403 before auth on
+server/web, same-connection capability/HMAC discovery handshake) to the running
+Study app process; the child's direct `execute_tool`/`execute_bound_tool` guard
+blocks it before DB/audit and the app writes the single `local_ipc` audit row
+(ids/enums/lengths/keyed digests only; unknown args never inspected). Payloads
+live only in the app process's volatile `StageSelectionStore` (10-minute draft
+TTL, 24 h tombstone, per-binding 10/min and capacity/byte caps, keyed/versioned
+claim nonce/session hashes, redacted repr, cleanup on terminal/expiry/revoke/
+logout/session-revocation/profile-delete/flag-off/restore). The native
+session-only `/api/v1/staged-selections` API and `/selections` UI claim preview
+(inert plain text, no active HTML/markdown/links, display-only target hints,
+disclosure that the payload is memory-only and not in backups unless saved as
+evidence), choose retention (`excerpt` default, `reference_only`, `redacted`)
+and consume into one `study_evidence` row (`evidence_kind=receipt`,
+`created_via=external_harness`, `client_binding_id`, v3 external/unresolved
+locator with revision + optional cell unit id, verification unverified; quote +
+quote MAC only for excerpt), or discard with no artifact; repeat consume with
+the same session/nonce/retention returns the stored result, including after the
+evidence row was deleted, and a different retention/nonce conflicts. Evidence
+v3 locators are shown external/unresolved, never v1 and never source jump/relink
+queries; evidence provenance chips resolve the binding label via
+`client_binding_id` and fall back to `created_via`/“Client unavailable” when the
+binding is missing (never a raw token). Restore forces the stage flag off,
+purges receipts and the volatile store, bumps epoch/revokes artifacts and records
+one `mcp.stage.restore_reset` audit row (typed `reason`/`receipts_deleted`/
+`payloads_cleared` string details computed from actual pre-mutation state;
+restore commit-then-best-effort audit, boot/epoch audit savepoint). Child
+startup exits `epoch_unavailable` on restore-marker/epoch mismatch or
+`row is None` with surviving artifacts (read/propose unavailable until the app
+boots/resets). Host matrix: discovery only for exact loopback `127.0.0.1`/`::1`;
+`SA_HOST=localhost`/`0.0.0.0`/`::`/LAN writes none and stage returns
+`stage_unavailable`; browser mode uses the actual loopback bind host. Platform
+matrix: Linux `/proc` start-time/executable validation, macOS capability/HMAC
+fallback without process validation, Windows unsupported in v1. No admin HTTP
+settings route/UI; the owner-only ops/SQL runbook with mandatory restart is in
+[deployment.md](deployment.md); remote MCP/OAuth/Cloudflare/Desktop and real
+harness support remain out of scope. There are no raw write, approve, inference
+or budget tools and no MCP approve tool; `study.stage` remains default-off. No
+tool accepts a profile/user/tenant argument: the subject,
 profile, scopes and optional course/node allowlists come only from a verified
 local binding token (`SA_MCP_BINDING_TOKEN`), checked on every call, with
 redacted audit rows (ids/enums/lengths/digests only, never proposal content)
@@ -1160,7 +1210,10 @@ and epoch/restore fail-closed checks. Local pairing is
 `POST /api/v1/me/mcp-clients/pair` (session management) plus exact loopback
 `POST /api/v1/me/mcp-clients/exchange` (`bootstrap` `exchange`); bindings
 rotate/revoke/audit under `/api/v1/me/mcp-clients`. `GET
-/api/v1/mcp-server/descriptor` is the exact session descriptor;
+/api/v1/mcp-server/descriptor` is the exact session descriptor (`stage_enabled`
+reflects the boot-snapshot flag and `stage_platform_supported` reports local
+stage IPC platform support — Linux/macOS supported, Windows v1 unsupported,
+probe failures fail closed as false);
 `GET /api/v1/ai/mcp` is its deprecated alias (headers + alias telemetry).
 Node-limited bindings reject `scope='course'`, restrict materials, chunks,
 notes, concepts, hints, related nodes and breadcrumb to the allowed subtree,

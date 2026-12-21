@@ -8054,6 +8054,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staged-selections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Staged Selections */
+        get: operations["list_staged_selections_api_v1_staged_selections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staged-selections/{receipt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Staged Selection */
+        get: operations["get_staged_selection_api_v1_staged_selections__receipt_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staged-selections/{receipt_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim Staged Selection */
+        post: operations["claim_staged_selection_api_v1_staged_selections__receipt_id__claim_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staged-selections/{receipt_id}/consume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consume Staged Selection */
+        post: operations["consume_staged_selection_api_v1_staged_selections__receipt_id__consume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staged-selections/{receipt_id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard Staged Selection */
+        post: operations["discard_staged_selection_api_v1_staged_selections__receipt_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studio/artifacts": {
         parameters: {
             query?: never;
@@ -9755,6 +9840,11 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** ClaimIn */
+        ClaimIn: {
+            /** Claim Nonce */
+            claim_nonce: string;
+        };
         /** ComposeIn */
         ComposeIn: {
             /** Concept Ids */
@@ -9914,6 +10004,16 @@ export interface components {
             params: {
                 [key: string]: unknown;
             };
+        };
+        /** ConsumeIn */
+        ConsumeIn: {
+            /** Claim Nonce */
+            claim_nonce: string;
+            /**
+             * Retention
+             * @enum {string}
+             */
+            retention: "excerpt" | "reference_only" | "redacted";
         };
         /** ContextNodeOut */
         ContextNodeOut: {
@@ -10282,6 +10382,8 @@ export interface components {
             /** User */
             user: string;
         };
+        /** DiscardIn */
+        DiscardIn: Record<string, never>;
         /** DiscoveryPrefsIn */
         DiscoveryPrefsIn: {
             /** Enabled */
@@ -10651,6 +10753,8 @@ export interface components {
             line_start?: number;
             /** Page */
             page?: number;
+            /** Revision */
+            revision?: string;
             /** Revision Id */
             revision_id?: string;
             /** Revision Key */
@@ -10672,6 +10776,8 @@ export interface components {
         EvidenceOut: {
             /** Anchor Id */
             anchor_id?: string | null;
+            /** Client Binding Id */
+            client_binding_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -12145,6 +12251,11 @@ export interface components {
              * @default false
              */
             stage_enabled: boolean;
+            /**
+             * Stage Platform Supported
+             * @default false
+             */
+            stage_platform_supported: boolean;
             /** Tools */
             tools: components["schemas"]["McpServerToolOut"][];
             /**
@@ -13095,6 +13206,11 @@ export interface components {
             generated_at: string;
             /** Pending Proposals */
             pending_proposals: number;
+            /**
+             * Pending Staged Selections
+             * @default 0
+             */
+            pending_staged_selections: number;
             /** Plan Overdue Count */
             plan_overdue_count: number;
             /** Plan Today */
@@ -16974,6 +17090,111 @@ export interface components {
             question_count: number;
             /** Title */
             title: string;
+        };
+        /** StagedSelectionClientOut */
+        StagedSelectionClientOut: {
+            /** Client Id */
+            client_id: string;
+            /** Client Kind */
+            client_kind: string;
+        };
+        /** StagedSelectionConsumeOut */
+        StagedSelectionConsumeOut: {
+            /** Receipt Id */
+            receipt_id: string;
+            /** Result Evidence Id */
+            result_evidence_id?: string | null;
+            /** Retention */
+            retention?: string | null;
+            /** Status */
+            status: string;
+        };
+        /** StagedSelectionDiscardOut */
+        StagedSelectionDiscardOut: {
+            /** Receipt Id */
+            receipt_id: string;
+            /** Status */
+            status: string;
+        };
+        /** StagedSelectionItemOut */
+        StagedSelectionItemOut: {
+            /** Byte Size */
+            byte_size: number;
+            /** Claim Path */
+            claim_path: string;
+            /** Claimed At */
+            claimed_at?: string | null;
+            /** Client Id */
+            client_id: string;
+            /** Client Kind */
+            client_kind: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created Via */
+            created_via: string;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Expire Reason */
+            expire_reason?: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Has Question */
+            has_question: boolean;
+            /** Id */
+            id: string;
+            /** Intent */
+            intent: string;
+            /** Result Evidence Id */
+            result_evidence_id?: string | null;
+            /** Selection Kind */
+            selection_kind: string;
+            /** Status */
+            status: string;
+            /** Suggested Course Id */
+            suggested_course_id?: string | null;
+            /** Suggested Node Id */
+            suggested_node_id?: string | null;
+        };
+        /** StagedSelectionListOut */
+        StagedSelectionListOut: {
+            /** Items */
+            items: components["schemas"]["StagedSelectionItemOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** StagedSelectionPreviewOut */
+        StagedSelectionPreviewOut: {
+            client: components["schemas"]["StagedSelectionClientOut"];
+            /** Created Via */
+            created_via: string;
+            /** Expires At */
+            expires_at: string;
+            /** Intent */
+            intent: string;
+            /** Provenance */
+            provenance: {
+                [key: string]: unknown;
+            };
+            /** Question */
+            question?: string | null;
+            /** Receipt Id */
+            receipt_id: string;
+            /** Selection */
+            selection: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Suggested Course Id */
+            suggested_course_id?: string | null;
+            /** Suggested Node Id */
+            suggested_node_id?: string | null;
         };
         /** StatePatchIn */
         StatePatchIn: {
@@ -35484,6 +35705,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScanResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_staged_selections_api_v1_staged_selections_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                limit?: string | null;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagedSelectionListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_staged_selection_api_v1_staged_selections__receipt_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receipt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagedSelectionItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_staged_selection_api_v1_staged_selections__receipt_id__claim_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receipt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagedSelectionPreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    consume_staged_selection_api_v1_staged_selections__receipt_id__consume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receipt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsumeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagedSelectionConsumeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_staged_selection_api_v1_staged_selections__receipt_id__discard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receipt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscardIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagedSelectionDiscardOut"];
                 };
             };
             /** @description Validation Error */

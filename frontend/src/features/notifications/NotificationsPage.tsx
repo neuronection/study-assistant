@@ -45,6 +45,7 @@ export function NotificationsPage() {
     data.plan_today.length === 0 &&
     data.exams.length === 0 &&
     data.pending_proposals === 0 &&
+    (data.pending_staged_selections ?? 0) === 0 &&
     (data.staged_imports?.length ?? 0) === 0 &&
     (data.alerts?.length ?? 0) === 0
 
@@ -198,6 +199,31 @@ export function NotificationsPage() {
                   </span>
                 </button>
               </div>
+            </section>
+          ) : null}
+
+          {data && (data.pending_staged_selections ?? 0) > 0 ? (
+            <section className="space-y-1.5">
+              <h2 className="text-muted-foreground flex items-center gap-1.5 text-[11px] font-semibold">
+                <FileText className="size-3" aria-hidden />{' '}
+                {t('notifications.stagedSelections')}
+              </h2>
+              <p className="px-3 text-sm font-medium">
+                {t('notifications.stagedSelectionsCount', {
+                  count: data.pending_staged_selections,
+                })}
+              </p>
+              <button
+                type="button"
+                data-testid="notifications-staged-selections-link"
+                onClick={() => void navigate({ to: '/selections' })}
+                className="border-border bg-surface hover:bg-subtle flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm"
+              >
+                <FileText className="text-primary size-4" aria-hidden />
+                <span className="flex-1 font-medium">
+                  {t('notifications.openStagedSelections')}
+                </span>
+              </button>
             </section>
           ) : null}
 

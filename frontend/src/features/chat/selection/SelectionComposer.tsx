@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import type { TFunction } from 'i18next'
 import { Settings } from 'lucide-react'
 import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,10 +23,11 @@ const INTENTS: TurnIntent[] = ['ask', 'explain', 'quiz', 'theory']
 function locatorSummary(
   locator: Record<string, unknown> | null | undefined,
   options: { label?: string | null; filename?: string | null } = {},
+  t: TFunction,
 ): string | null {
   return formatLocatorSummary(
     locator as Parameters<typeof formatLocatorSummary>[0],
-    options,
+    { ...options, t },
   )
 }
 
@@ -506,9 +508,11 @@ export function SelectionComposer({
                 </p>
                 <p className="font-medium">{preview.evidence.safe_label}</p>
                 {(() => {
-                  const locator = locatorSummary(preview.evidence.locator, {
-                    label: preview.evidence.safe_label,
-                  })
+                  const locator = locatorSummary(
+                    preview.evidence.locator,
+                    { label: preview.evidence.safe_label },
+                    t,
+                  )
                   return locator !== null ? (
                     <p className="text-muted-foreground text-[11px]">
                       {t('chat.selection.previewLocator', { locator })}
@@ -579,9 +583,11 @@ export function SelectionComposer({
                 {passages.length > 0 ? (
                   <ul className="flex flex-col gap-2">
                     {passages.map((passage) => {
-                      const locator = locatorSummary(passage.locator, {
-                        label: passage.safe_label ?? passage.title,
-                      })
+                      const locator = locatorSummary(
+                        passage.locator,
+                        { label: passage.safe_label ?? passage.title },
+                        t,
+                      )
                       const nodes = passage.linked_nodes ?? []
                       const concepts = passage.linked_concepts ?? []
                       const capReached =

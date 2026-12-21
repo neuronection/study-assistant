@@ -123,8 +123,85 @@ a card does not change your review schedule. Expired, out-of-date, rejected and
 already-approved proposals show their state and create nothing; stale proposals
 explain why (expired window, revoked client binding, changed/missing evidence,
 invalid target or an identical card already exists). A paired client can be
-granted read-only, propose-only or both scopes; stage selection is not available
-yet.
+granted read-only, propose-only or both scopes; when the owner enables the
+stage setting and the canonical descriptor reports
+`stage_platform_supported=true` (Linux/macOS; Windows v1 unsupported), **Stage
+selections to claim in Study** (`study.stage`) can also be granted (stage-only
+or combined), and staged selections wait on the **Staged selections** page
+(`/selections`).
+
+## Staged selections (connected clients)
+
+When the server owner has enabled the default-off stage setting (it requires a
+Study restart and is never shown in an admin UI), a paired local harness with
+`study.stage` can stage one bounded selection/question without calling a model
+or creating notes, cards or scripts. Study keeps the content **only in app
+memory for 10 minutes**; it is not written to the database, files, logs or
+backups unless you explicitly save it as evidence. The notification bell and
+`/notifications` show a separate pending staged-selection count linking to
+`/selections`; the harness receives a claim path like
+`/selections?receipt=<id>` (deep links work; only the opaque receipt id is in
+the URL).
+
+The page filters **Pending** or **All statuses**, pages 50 rows at a time with
+**Load more**, and shows metadata only (origin client/kind, intent, selection
+kind, size, created/expires, status). Opening a pending selection and pressing
+**Claim & preview** binds a one-time in-memory claim nonce to this window and
+shows an inert plain-text preview: the selection text, optional label/question,
+external/unresolved locator details (`snapshot`/`unsaved`, line/column, optional
+cell unit), and any optional target hints. Target hints are **display-only**:
+Study shows **“Suggested by client — choose target yourself”** and never
+auto-selects a course/topic or treats the hint as authority. The preview
+displays the disclosure: *“This selection came from {client}. Study has not
+checked it against your materials. It stays in memory only until you claim it
+or it expires (10 minutes); it is not included in backups unless you save it as
+evidence. No model runs and no note or card is created automatically.”*
+Remote images, HTML, Markdown and clickable links in selection content are
+never rendered or activated.
+
+Choose retention — **Excerpt** (default for non-redacted text), **Reference
+only** or **Redacted** — then confirm **Save excerpt**/retention action in a
+focus-trapped dialog, or **Discard** to release the payload and create nothing.
+A redacted preview shows **Redacted by client** and disables Excerpt; redacted
+or empty selection text defaults to **Reference only** so a silent excerpt is
+never saved. Saving consumes the
+receipt once into one evidence row in your profile (`evidence_kind=receipt`,
+external v3 locator, unverified) and shows the result evidence id and a **View
+evidence** action; no model runs and no note or card is created. A receipt
+shown as already claimed by another window/session cannot be re-claimed here;
+the same session can discard it to release the payload so the client can stage
+again. Expired or payload-unavailable selections (after restart/logout) explain
+that the content is gone and ask the client to stage again; revoked receipts and
+conflicts show their honest state without clearing unrelated failures. Deep
+links to foreign/unknown receipts show a hidden not-found state.
+
+The **staged scope is only offered** in Settings → Connected clients when the
+canonical descriptor reports `stage_enabled=true` from the boot snapshot and
+`stage_platform_supported=true`; on an unsupported platform (Windows v1) the
+dialog shows the localized platform-unsupported status and the **Staged
+selections** page shows that same localized state. When the flag is off (or the
+descriptor is loading/unavailable) the stage checkbox is not offered at all and
+the read/propose UX is unchanged; on `/selections`, descriptor loading and
+unavailable are distinct localized fail-closed states and list/detail/claim
+requests wait until `stage_platform_supported=true` is confirmed. Feature-disabled
+claim/list routes show **Stage selection is turned off**. There is no admin
+settings page/route: the owner toggles the DB flag through the documented
+ops/SQL runbook with a mandatory restart; changing the flag live fails closed
+until restart, and restore forces it off and clears staged receipts/payloads.
+
+The stdio child forwards staging to the running Study app over an authenticated
+product-local loopback route (it fails closed with **Open Study Assistant to
+stage a selection** when the app is not running, discovery is stale, or the
+same-connection handshake fails). Platform support: Linux validates the app
+process via `/proc`; macOS uses the capability/HMAC loopback fallback without
+process-identity validation; **Windows is unsupported in v1** (stage selection
+is not supported on this platform). Discovery is written only for exact
+loopback hosts `127.0.0.1`/`::1`; `SA_HOST=localhost`, `0.0.0.0`, `::` or LAN
+hosts disable it and return `stage_unavailable`; browser mode uses its actual
+loopback bind host. On child startup a restore-marker/epoch mismatch exits
+`epoch_unavailable` and read/propose/stage stay unavailable until the Study app
+boots/resets. See [Privacy and security](privacy-and-security.md) and
+[Backups](backup.md).
 
 ## What the AI sees
 
@@ -163,15 +240,19 @@ its arguments (name, type, required), what it returns, and an example. Two group
   read tools require `study.read` (course listing, node overview, materials,
   concepts, exercises, quizzes, notes, flashcards, course mistakes, study plan,
   due cards, node context); three proposal tools (`study_propose_note`,
-  `study_propose_card`, `study_get_proposal`) require `study.propose`.
-  Proposal tools only create pending note/card proposals with owned evidence
-  references and read their status — they never write, approve, run inference
-  or stage a selection, and stage selection (`study_stage_selection`) is not
-  implemented yet. Access is bound to the paired client's profile and optional
-  course/node allowlists; no tool accepts a profile argument. The chat itself
-  doesn't call these; they're listed so you can see what a connected agent
-  could read or propose. Remote MCP/OAuth/Cloudflare/Desktop support is not
-  available and remote MCP stays off (`SA_MCP_REMOTE_ENABLED=false`).
+  `study_propose_card`, `study_get_proposal`) require `study.propose`; and
+  `study_stage_selection` requires `study.stage`, default off behind the shared
+  DB flag. Proposal tools only create pending note/card proposals with owned
+  evidence references and read their status — they never write, approve, run
+  inference or stage a selection. When enabled, `study_stage_selection` only
+  stages a bounded selection/question for you to claim and preview in Study; it
+  never runs a model, reads course content or creates notes, cards, exercises,
+  quizzes or FSRS state. Access is bound to the paired client's profile and
+  optional course/node allowlists; no tool accepts a profile argument. The chat
+  itself doesn't call these; they're listed so you can see what a connected
+  agent could read, propose or stage. Remote MCP/OAuth/Cloudflare/Desktop
+  support is not available and remote MCP stays off
+  (`SA_MCP_REMOTE_ENABLED=false`).
 
 ## Streaming
 

@@ -227,8 +227,20 @@ function cookieValue(name: string): string | null {
   return match ? decodeURIComponent(match.slice(prefix.length)) : null
 }
 
+const activeProfileListeners = new Set<() => void>()
+
 export function setActiveProfile(profileId: string | null): void {
   activeProfileId = profileId
+  for (const listener of [...activeProfileListeners]) {
+    listener()
+  }
+}
+
+export function subscribeActiveProfile(listener: () => void): () => void {
+  activeProfileListeners.add(listener)
+  return () => {
+    activeProfileListeners.delete(listener)
+  }
 }
 
 export function getActiveProfile(): string | null {

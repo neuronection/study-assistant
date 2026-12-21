@@ -194,6 +194,8 @@ async def _handle_local_stage(request: Request) -> Response:
             if not callable(executor):
                 return _stage_error("stage_unavailable")
             now = datetime.now(UTC)
+            session.info["stage_store"] = getattr(state, "stage_selections", None)
+            session.info["stage_snapshot"] = snapshot
             try:
                 result = executor(
                     session,

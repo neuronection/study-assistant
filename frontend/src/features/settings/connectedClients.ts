@@ -2,7 +2,11 @@ import type { TFunction } from 'i18next'
 
 import { ApiError, apiDetailMessage } from '@/lib/api'
 
-import type { McpBinding } from '@/lib/api'
+import type {
+  McpBinding,
+  McpScope,
+  McpServerDescriptor,
+} from '@/lib/api'
 
 export type ConnectedClientsErrorKind =
   | 'offline'
@@ -221,6 +225,29 @@ export function clientKindLabel(kind: string, t: TFunction): string {
     default:
       return kind
   }
+}
+
+/** Pairing scopes offered by the dialog for the canonical descriptor.
+ * Stage is fail-closed: it is offered only when the descriptor's boot-snapshot
+ * flag reports `stage_enabled === true` and the local stage IPC platform is
+ * supported (`stage_platform_supported === true`; Windows v1 is unsupported). */
+export function enabledScopesForDescriptor(
+  descriptor: McpServerDescriptor | null,
+): McpScope[] {
+  return descriptor?.stage_enabled === true &&
+    descriptor?.stage_platform_supported === true
+    ? ['study.read', 'study.stage', 'study.propose']
+    : ['study.read', 'study.propose']
+}
+
+export function auditToolLabel(tool: string, t: TFunction): string {
+  if (tool === 'study_stage_selection') {
+    return t('settings.connectedClients.auditToolStageSelection')
+  }
+  if (tool === 'mcp.stage.restore_reset') {
+    return t('settings.connectedClients.auditToolStageRestoreReset')
+  }
+  return tool
 }
 
 export function scopeLabel(scope: string, t: TFunction): string {

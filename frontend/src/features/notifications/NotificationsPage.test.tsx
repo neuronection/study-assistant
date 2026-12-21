@@ -54,6 +54,7 @@ const AGGREGATE: Notifications = {
     },
   ],
   pending_proposals: 0,
+  pending_staged_selections: 0,
   staged_imports: [],
   alerts: [],
   generated_at: '2026-09-15T00:00:00Z',
@@ -135,6 +136,20 @@ describe('NotificationsPage', () => {
     await waitFor(() => {
       expect(window.localStorage.getItem(storageKeys.notificationsSeen)).toBe('4')
     })
+  })
+
+  test('shows pending staged selections count and links to /selections', async () => {
+    getNotifications.mockResolvedValue({
+      ...AGGREGATE,
+      pending_staged_selections: 1,
+    })
+    renderPage()
+    expect(await screen.findByText('1 staged selection to claim')).toBeInTheDocument()
+    const link = screen.getByTestId('notifications-staged-selections-link')
+    expect(link).toHaveTextContent('Review staged selections')
+    expect(link.className).toContain('min-h-11')
+    fireEvent.click(link)
+    expect(navigateSpy).toHaveBeenCalledWith({ to: '/selections' })
   })
 
   test('shows pending proposal count and links to both chat and client proposals', async () => {

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from .. import __version__
+from ..services.mcp.local_stage_discovery import is_supported_platform
 from ..services.mcp.stage_flag import effective_stage_flag
 from ..services.mcp.tool_registry import (
     MCP_INSTRUCTIONS,
@@ -51,6 +52,7 @@ class McpDescriptorOut(BaseModel):
     remote_enabled: bool = False
     local_only: bool = True
     stage_enabled: bool = False
+    stage_platform_supported: bool = False
     descriptor_path: str = "/api/v1/mcp-server/descriptor"
     pairing_path: str = "/api/v1/me/mcp-clients/pair"
     exchange_path: str = "/api/v1/me/mcp-clients/exchange"
@@ -95,9 +97,19 @@ def _stage_enabled(request: Request) -> bool:
         return False
 
 
+def _stage_platform_supported() -> bool:
+    """Local stage IPC platform capability (Linux/macOS supported; Windows v1
+    unsupported). Unknown probe failures fail closed as unsupported."""
+    try:
+        return bool(is_supported_platform())
+    except Exception:
+        return False
+
+
 def build_descriptor(request: Request) -> McpDescriptorOut:
     settings = request.app.state.settings
     stage_enabled = _stage_enabled(request)
+    stage_platform_supported = _stage_platform_supported()
     tool_names = [
         name for name in MCP_TOOL_DESCRIPTOR_ORDER if name != STAGE_TOOL_NAME or stage_enabled
     ]
@@ -109,6 +121,7 @@ def build_descriptor(request: Request) -> McpDescriptorOut:
         remote_enabled=bool(getattr(settings, "mcp_remote_enabled", False)),
         local_only=True,
         stage_enabled=stage_enabled,
+        stage_platform_supported=stage_platform_supported,
         tools=[
             McpServerToolOut(
                 name=spec.name,

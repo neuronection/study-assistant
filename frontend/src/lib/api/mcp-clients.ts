@@ -12,9 +12,10 @@ export type McpServerDescriptor = Schemas['McpDescriptorOut']
 export type McpClientKind = Schemas['McpPairIn']['client_kind']
 export type McpScope = Schemas['McpPairIn']['scopes'][number]
 
-/** Closed Study client-kind and scope vocabularies (plan 243 H1A).
- * Pairing enables read and propose; stage remains closed-but-unsupported
- * until H1B and is never offered in the UI. */
+/** Closed Study client-kind and scope vocabularies (plan 243 H1A/H1B).
+ * Pairing always enables read and propose; stage selection (`study.stage`)
+ * is offered only when the canonical descriptor reports `stage_enabled=true`
+ * (boot-snapshot DB flag; flag changes require app restart). */
 export const MCP_CLIENT_KINDS = [
   'harness',
   'desktop',
@@ -28,6 +29,7 @@ export const MCP_SCOPE_VALUES = [
   'study.propose',
 ] as const satisfies readonly McpScope[]
 
+/** Default enabled pairing scopes when stage selection is disabled. */
 export const MCP_ENABLED_SCOPES = [
   'study.read',
   'study.propose',

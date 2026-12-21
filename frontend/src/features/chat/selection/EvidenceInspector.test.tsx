@@ -3032,6 +3032,81 @@ describe('EvidenceInspector', () => {
   })
 })
 
+describe('EvidenceInspector v3 external selection (plan 243 H1B)', () => {
+  test('labels v3 external locators external/unresolved and never as v1 or source', async () => {
+    const external = link({
+      locator_schema_version: 3,
+      locator: {
+        coordinate_space: 'external',
+        line_start: 2,
+        column_start: 0,
+        line_end: 3,
+        column_end: 4,
+        revision: 'unsaved',
+        unit_key: 'cell-0000',
+      },
+      verification_state: 'unverified',
+      created_via: 'external_harness',
+      client_binding_id: null,
+    })
+    renderChips([external])
+    const chip = screen.getByRole('button', { name: /Evidence p1/ })
+    expect(
+      screen.getByText('External selection — not verified against Study source'),
+    ).toBeInTheDocument()
+    expect(chip.getAttribute('aria-label')).not.toContain('(unresolved)')
+    expect(chip.getAttribute('aria-label')).toContain(
+      'External selection — not verified against Study source',
+    )
+    fireEvent.click(chip)
+    const dialog = await screen.findByRole('dialog', { name: 'Evidence p1' })
+    expect(dialog).toHaveTextContent(
+      'External selection · Lines 2:0–3:4 · Unsaved · Unit cell-0000',
+    )
+    expect(dialog).toHaveTextContent(
+      'External selection — not verified against Study source',
+    )
+    expect(dialog.textContent ?? '').not.toContain('(unresolved)')
+    expect(dialog.querySelector('a[href]')).toBeNull()
+    expect(within(dialog).getByTestId('evidence-origin-chip-dialog')).toHaveTextContent(
+      'External harness',
+    )
+  })
+
+  test('does not label unknown/future locator schema versions as v1 or external', async () => {
+    const future = link({
+      id: 'ev-future',
+      locator_schema_version: 4,
+      locator: {
+        coordinate_space: 'chunk',
+        chunk_id: 'chunk-future',
+        line: 9,
+      },
+    })
+    renderChips([future])
+    const chip = screen.getByRole('button', { name: /Evidence p1/ })
+    expect(chip.getAttribute('aria-label')).not.toContain('Legacy locator')
+    expect(chip.getAttribute('aria-label')).not.toContain('External selection')
+    fireEvent.click(chip)
+    const dialog = await screen.findByRole('dialog', { name: 'Evidence p1' })
+    expect(dialog).toHaveTextContent('No source locator')
+    expect(dialog.textContent ?? '').not.toContain('Legacy locator')
+    expect(dialog.textContent ?? '').not.toContain('External selection')
+  })
+
+  test('keeps explicit schema v1 locators labelled v1 unresolved', () => {
+    const v1 = link({
+      id: 'ev-v1',
+      locator_schema_version: 1,
+      locator: { coordinate_space: 'chunk', chunk_id: 'chunk-v1' },
+    })
+    renderChips([v1])
+    expect(
+      screen.getByRole('button', { name: /Legacy locator \(unresolved\)/ }),
+    ).toBeInTheDocument()
+  })
+})
+
 function message(overrides: Partial<ChatMessage>): ChatMessage {
   return {
     id: '1',

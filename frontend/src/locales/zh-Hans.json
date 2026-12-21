@@ -549,7 +549,10 @@
     "loadError": "无法加载通知。",
     "retry": "重试",
     "pendingTutorAction": "导师建议",
-    "pendingClientAction": "客户端提案"
+    "pendingClientAction": "客户端提案",
+    "stagedSelections": "暂存的选区",
+    "stagedSelectionsCount_other": "有 {{count}} 个暂存选区待认领",
+    "openStagedSelections": "查看暂存的选区"
   },
   "onboarding": {
     "enabledCount_other": "已启用 {{count}} 个模型",
@@ -2865,7 +2868,7 @@
       "modeTabsLabel": "连接方式",
       "loading": "正在加载已连接的客户端…",
       "emptyTitle": "没有已连接的客户端",
-      "emptyBody": "配对一个本地 harness 或桌面客户端，使其可以通过 MCP 服务器读取您的学习数据，或提交笔记和卡片提案供您批准。",
+      "emptyBody": "配对本地测试工具或桌面客户端，使其可以读取您的学习数据、提议笔记和卡片供您批准，或暂存选区供您在 Study 中认领。",
       "connect": "连接客户端",
       "refreshAria": "刷新已连接的客户端",
       "refresh": "刷新",
@@ -2876,7 +2879,7 @@
       "clientKindCli": "CLI",
       "clientKindOther": "其他",
       "scopeRead": "读取学习数据",
-      "scopeStage": "安排学习计划（不可用）",
+      "scopeStage": "暂存供您在 Study 中认领的选区",
       "scopePropose": "提议笔记和卡片以供批准",
       "profile": "配置",
       "allowedCourses": "课程",
@@ -2918,7 +2921,7 @@
       "pairLabelPlaceholder": "例如笔记本电脑上的 Claude Code",
       "pairKind": "客户端类型",
       "pairScopes": "权限范围",
-      "pairScopesHint": "至少选择一个权限范围。读取允许客户端读取学习数据；提议允许客户端发送笔记和卡片提案，由您在此批准；批准前不会写入任何内容。安排学习计划暂不可用。",
+      "pairScopesHint": "至少选择一个范围。读取允许客户端读取您的学习数据。提议允许它发送笔记和卡片提议供您在此批准；在您批准之前不会写入任何内容。提供时，暂存允许它发送选区供您预览并保存为 Study 中的证据；不会运行模型，也不会自动创建笔记或卡片。",
       "pairScopesRequired": "请至少选择一个权限范围。",
       "pairAllowedCourses": "课程限制（可选）",
       "pairAllowedCoursesPlaceholder": "以逗号分隔的课程 ID",
@@ -2985,7 +2988,10 @@
         "validationBody": "部分值未被接受。请检查表单并重试。",
         "genericBody": "服务器返回了错误。请重试；如果持续失败，请提供请求 ID。"
       },
-      "open": "打开已连接的客户端"
+      "open": "打开已连接的客户端",
+      "scopeStageDisclosure": "允许此客户端为您暂存选区以供在 Study 中认领（不调用模型，不创建笔记或卡片）",
+      "auditToolStageSelection": "暂存选区",
+      "auditToolStageRestoreReset": "恢复后重置暂存"
     },
     "aiAdminSectionsAria": "实例 AI 分区",
     "aiPersonalScopeNote": "这些设置适用于您的账户及所有学习档案。未设置个人覆盖的任务将使用实例配置。",
@@ -3668,7 +3674,12 @@
       "evidenceRefreshed": "证据已刷新。",
       "v1Locator": "旧版定位（未解析）",
       "chipStale": "源码已更改",
-      "chipMissing": "源码缺失"
+      "chipMissing": "源码缺失",
+      "externalLocator": "外部选区 — 未对照 Study 来源验证",
+      "origin": "来源",
+      "originLoading": "正在加载客户端…",
+      "originLabel": "来源：{{origin}}",
+      "clientUnavailable": "客户端不可用"
     },
     "selection": {
       "freshSessionTitle": "选择对话",
@@ -5177,6 +5188,258 @@
         "title": "出错了",
         "body": "服务器返回错误。请重试；如果持续失败，请提供请求 ID。"
       }
+    }
+  },
+  "selections": {
+    "title": "暂存的选区",
+    "subtitle": "已连接客户端暂存的选区会在这里等待您审阅、保存为证据或丢弃。在您确认之前，不会保存任何内容，也不会发送给模型。",
+    "listLabel": "暂存的选区",
+    "filterLabel": "显示",
+    "filterPending": "待处理",
+    "filterAll": "全部状态",
+    "loading": "正在加载暂存的选区…",
+    "loadingDetail": "正在加载暂存的选区…",
+    "loadMore": "加载更多",
+    "loadingMore": "正在加载更多…",
+    "retry": "重试",
+    "refresh": "刷新",
+    "backToList": "返回选区列表",
+    "emptyPendingTitle": "没有等待处理的暂存选区",
+    "emptyPendingBody": "当已连接客户端为您暂存选区时，它会出现在这里供您认领和预览。它只在内存中保留 10 分钟，不包含在备份中。",
+    "emptyAllTitle": "还没有暂存选区",
+    "emptyAllBody": "已连接客户端暂存的选区会显示在这里。",
+    "selectPrompt": "选择一个暂存选区以查看其元数据并认领预览。",
+    "detailLabel": "暂存选区",
+    "claimAndPreview": "认领并预览",
+    "claiming": "正在认领…",
+    "discard": "丢弃",
+    "discarding": "正在丢弃…",
+    "saving": "正在保存…",
+    "saveExcerpt": "保存摘录",
+    "saveReferenceOnly": "仅保存引用",
+    "saveRedacted": "保存为已脱敏",
+    "status": {
+      "staged": "已暂存",
+      "claimed": "已认领",
+      "consumed": "已保存",
+      "discarded": "已丢弃",
+      "expired": "已过期",
+      "revoked": "已撤销"
+    },
+    "intent": {
+      "explain": "解释",
+      "quiz": "测验",
+      "quote": "引用",
+      "theory": "理论"
+    },
+    "selectionKind": {
+      "text": "文本",
+      "code": "代码",
+      "cell": "笔记本单元格"
+    },
+    "expireReason": {
+      "ttl_expired": "10 分钟时限已过。",
+      "payload_unavailable": "暂存内容已不在内存中（例如重启或退出登录后）。",
+      "binding_revoked": "已连接客户端的绑定已被撤销。",
+      "binding_expired": "已连接客户端的绑定已过期。",
+      "binding_epoch_changed": "服务器已恢复或纪元已更改。",
+      "session_ended": "暂存它的会话已结束。",
+      "stage_disabled": "暂存选区已关闭。",
+      "generic": "此选区已不可用。"
+    },
+    "origin": {
+      "client": "客户端",
+      "clientKind": "客户端类型",
+      "createdVia": "创建方式",
+      "intent": "意图",
+      "selectionKind": "选区类型",
+      "bytes": "大小",
+      "bytesValue": "{{bytes}} 字节",
+      "created": "创建时间",
+      "expires": "过期时间",
+      "question": "问题",
+      "hasQuestion": "包含问题",
+      "suggested": "已建议目标",
+      "claimed": "认领时间",
+      "decided": "决定时间"
+    },
+    "preview": {
+      "title": "暂存选区预览",
+      "disclosure": "此选区来自 {{client}}。Study 尚未对照您的学习材料进行检查。它只在内存中保留，直到您认领或它在 10 分钟后过期；除非您将其保存为证据，否则不包含在备份中。不会运行模型，也不会自动创建笔记或卡片。",
+      "client": "客户端",
+      "clientKind": "客户端类型",
+      "createdVia": "创建方式",
+      "intent": "意图",
+      "selectionKind": "选区类型",
+      "expires": "过期时间",
+      "timeRemainingAria": "剩余时间：{{time}}",
+      "label": "标签",
+      "question": "客户端问题",
+      "selectionText": "选区（纯文本，非可执行内容）",
+      "language": "语言：{{language}}",
+      "locator": "定位器（外部，未解析）",
+      "locatorExternal": "外部选区",
+      "locatorLines": "行 {{startLine}}:{{startColumn}}–{{endLine}}:{{endColumn}}",
+      "revisionSnapshot": "快照",
+      "revisionUnsaved": "未保存",
+      "locatorUnit": "单元 {{unit}}",
+      "locatorUnresolved": "此定位器为外部且未解析；Study 不会对照您的课程材料检查它，也无法跳转到来源。",
+      "noLocator": "此选区没有存储定位器。",
+      "targetHint": "由客户端建议 — 请自行选择目标",
+      "suggestedCourse": "建议的课程 ID",
+      "suggestedNode": "建议的主题 ID",
+      "expiredHint": "此暂存选区已过期。请让客户端重新暂存。",
+      "redactedByClient": "客户端已脱敏",
+      "questionScrollLabel": "客户端问题（可滚动）",
+      "selectionScrollLabel": "暂存选区文本（可滚动）"
+    },
+    "retention": {
+      "legend": "Study 应如何保存此选区？",
+      "excerpt": "摘录",
+      "reference_only": "仅引用",
+      "redacted": "已脱敏",
+      "help": {
+        "excerpt": "将引用文本及其外部定位器作为证据保存到您的档案中。",
+        "reference_only": "只保存引用和外部定位器；不存储引用文本。",
+        "redacted": "只保存引用；既不存储引用文本也不存储定位器。"
+      }
+    },
+    "confirm": {
+      "saveTitle": "将此选区保存为证据？",
+      "saveBody": "来自 {{client}} 的暂存选区将作为证据保存到 Study。不会运行模型，也不会创建笔记或卡片。",
+      "discardTitle": "丢弃此暂存选区？",
+      "discardBody": "此暂存选区将被丢弃，不会保存任何内容。客户端必须重新暂存。"
+    },
+    "state": {
+      "stagedHint": "等待您认领并预览。暂存 10 分钟后过期。",
+      "claimedHint": "已认领以供预览。",
+      "consumedHint": "已保存为证据。",
+      "discardedHint": "已丢弃 — 未保存任何内容。",
+      "claimedTitle": "已被认领",
+      "claimedBody": "此选区已被另一个窗口或会话认领。认领绑定到该窗口的随机数；您可以在这里丢弃它以释放内容，并请客户端重新暂存。",
+      "consumedTitle": "已保存为证据",
+      "consumedBody": "此暂存选区已作为证据保存到您的档案中。",
+      "discardedTitle": "已丢弃",
+      "discardedBody": "此暂存选区已丢弃。未保存任何内容。",
+      "expiredTitle": "此选区已过期",
+      "expiredBody": "暂存内容已不在内存中。请让客户端重新暂存。",
+      "expiredWithReason": "原因：{{reason}}",
+      "revokedTitle": "此选区已不可用",
+      "revokedBody": "绑定、会话或服务器更改后，暂存内容已被移除。请让客户端重新暂存。",
+      "revokedWithReason": "原因：{{reason}}"
+    },
+    "result": {
+      "savedTitle": "已保存为证据",
+      "savedBody": "此暂存选区已作为证据保存到您的档案中。未运行模型，也未创建笔记或卡片。",
+      "savedBodyClient": "来自 {{client}} 的暂存选区已作为证据保存到您的档案中。未运行模型，也未创建笔记或卡片。",
+      "evidenceId": "证据 ID",
+      "viewEvidence": "查看证据",
+      "viewingEvidence": "正在加载证据…",
+      "evidenceUnavailable": "此证据已不可用。",
+      "evidenceLoadFailed": "无法加载证据。请重试。",
+      "discardedTitle": "已丢弃",
+      "discardedBody": "此暂存选区已丢弃。未保存任何内容，也未创建笔记、卡片或证据。"
+    },
+    "countdown": {
+      "expiresIn": "{{time}} 后过期"
+    },
+    "announce": {
+      "claimed": "已认领选区以供预览。请检查内容，然后选择保留方式并保存或丢弃。",
+      "saved": "选区已保存为证据。",
+      "discarded": "选区已丢弃。未保存任何内容。",
+      "expired": "此暂存选区已过期。",
+      "conflict": "此暂存选区已更改。已显示最新状态。",
+      "alreadyClaimed": "此选区已被另一个窗口或会话认领。"
+    },
+    "errors": {
+      "requestId": "请求 ID",
+      "offline": {
+        "title": "您已离线",
+        "body": "重新连接以加载暂存选区，然后重试。"
+      },
+      "network": {
+        "title": "无法连接服务器",
+        "body": "请检查连接并重试。"
+      },
+      "sessionExpired": {
+        "title": "会话已过期",
+        "body": "请重新登录以查看暂存选区。"
+      },
+      "sessionUnavailable": {
+        "title": "会话不可用",
+        "body": "请重新登录或打开桌面应用以查看暂存选区。"
+      },
+      "wrongProfile": {
+        "title": "此档案不可用",
+        "body": "切换到属于此账户的档案，然后重试。"
+      },
+      "forbidden": {
+        "title": "不允许",
+        "body": "您没有权限查看暂存选区。"
+      },
+      "notFound": {
+        "title": "找不到选区",
+        "body": "此暂存选区在此档案中不可用。它可能属于其他档案或账户。"
+      },
+      "expired": {
+        "title": "此选区已过期",
+        "body": "10 分钟时限已过或内容已丢失。请让客户端重新暂存。"
+      },
+      "unavailable": {
+        "title": "不再可用",
+        "body": "此暂存选区已不在内存中。请让客户端重新暂存。"
+      },
+      "revoked": {
+        "title": "已撤销",
+        "body": "已连接客户端的绑定、会话或服务器已更改。请让客户端重新暂存。"
+      },
+      "alreadyClaimed": {
+        "title": "已被认领",
+        "body": "此暂存选区已被另一个窗口或会话认领。认领它的窗口可以保存或丢弃它；在这里丢弃可释放内容。"
+      },
+      "conflict": {
+        "title": "此选区已更改",
+        "body": "暂存选区在服务器上已更改。下方显示最新状态。"
+      },
+      "featureDisabled": {
+        "title": "暂存选区已关闭",
+        "body": "暂存选区已停用。请让所有者启用暂存设置并重启 Study Assistant。"
+      },
+      "storeUnavailable": {
+        "title": "暂存存储不可用",
+        "body": "暂存存储尚未就绪。请稍后重试。"
+      },
+      "restartRequired": {
+        "title": "暂存选区需要重启 Study",
+        "body": "Study 需要重启后才能使用暂存选区。请重启 Study Assistant，然后重试。"
+      },
+      "platformUnsupported": {
+        "title": "此平台不支持暂存选区",
+        "body": "此版本在此平台上不支持暂存选区。"
+      },
+      "rateLimited": {
+        "title": "暂存请求过多；请等待一分钟",
+        "body": "请等待一分钟后重试。"
+      },
+      "validation": {
+        "title": "检查请求",
+        "body": "请求未被接受。请重试。"
+      },
+      "generic": {
+        "title": "出了点问题",
+        "body": "服务器返回了错误。请重试；如果仍然失败，请分享请求 ID。"
+      }
+    },
+    "harness": {
+      "stageUnavailable": "打开 Study Assistant 以暂存选区",
+      "unauthorized": "请在 Study 的已连接客户端中重新配对此客户端",
+      "forbiddenScope": "暂存选区已关闭，或此客户端不被允许",
+      "epochUnavailable": "Study 需要重启后才能使用 MCP 工具"
+    },
+    "descriptor": {
+      "loading": "正在检查是否支持暂存选区…",
+      "unavailableTitle": "平台支持检查不可用",
+      "unavailableBody": "无法确认此平台是否支持暂存选区。请重试。"
     }
   }
 }

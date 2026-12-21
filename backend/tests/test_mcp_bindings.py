@@ -266,6 +266,30 @@ def test_management_rotate_revoke_audit_and_foreign_isolation(
     assert foreign.get("/api/v1/me/mcp-clients/audit").json() == []
 
 
+def test_descriptor_reports_stage_platform_support_fail_closed(
+    client: TestClient, monkeypatch: Any
+) -> None:
+    from app.api import mcp_server
+
+    monkeypatch.setattr(mcp_server, "is_supported_platform", lambda platform=None: True)
+    supported = client.get("/api/v1/mcp-server/descriptor")
+    assert supported.status_code == 200
+    assert supported.json()["stage_platform_supported"] is True
+
+    monkeypatch.setattr(mcp_server, "is_supported_platform", lambda platform=None: False)
+    unsupported = client.get("/api/v1/mcp-server/descriptor")
+    assert unsupported.status_code == 200
+    assert unsupported.json()["stage_platform_supported"] is False
+
+    def fail_probe(platform: Any = None) -> bool:
+        raise RuntimeError("platform probe failed")
+
+    monkeypatch.setattr(mcp_server, "is_supported_platform", fail_probe)
+    unknown = client.get("/api/v1/mcp-server/descriptor")
+    assert unknown.status_code == 200
+    assert unknown.json()["stage_platform_supported"] is False
+
+
 def test_descriptor_exact_session_alias_deprecated_and_no_remote(
     client: TestClient, caplog: Any
 ) -> None:
@@ -276,6 +300,7 @@ def test_descriptor_exact_session_alias_deprecated_and_no_remote(
     assert descriptor["remote_enabled"] is False
     assert descriptor["local_only"] is True
     assert descriptor["stage_enabled"] is False
+    assert isinstance(descriptor["stage_platform_supported"], bool)
     tool_names = {tool["name"] for tool in descriptor["tools"]}
     assert "list_courses" in tool_names
     assert "study_propose_note" in tool_names

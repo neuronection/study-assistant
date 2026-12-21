@@ -51,6 +51,8 @@ const getMcpServerDescriptor = vi.fn().mockResolvedValue({
   instructions: 'Local read-only study access.',
   remote_enabled: false,
   local_only: true,
+  stage_enabled: false,
+  stage_platform_supported: false,
   descriptor_path: '/api/v1/mcp-server/descriptor',
   pairing_path: '/api/v1/me/mcp-clients/pair',
   exchange_path: '/api/v1/me/mcp-clients/exchange',

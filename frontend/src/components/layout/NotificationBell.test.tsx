@@ -62,6 +62,7 @@ const AGGREGATE: Notifications = {
     },
   ],
   pending_proposals: 0,
+  pending_staged_selections: 0,
   staged_imports: [],
   alerts: [],
   generated_at: '2026-09-15T00:00:00Z',
@@ -171,6 +172,26 @@ describe('NotificationBell staged imports (plan 87 D)', () => {
         ],
       })
     ).toBe(5)
+  })
+})
+
+describe('NotificationBell staged selections (plan 243 H1B)', () => {
+  test('lists pending staged selections and links to /selections', async () => {
+    navigateSpy.mockReset()
+    getNotifications.mockResolvedValue({
+      ...AGGREGATE,
+      pending_staged_selections: 2,
+    })
+    expect(actionableTotal({ ...AGGREGATE, pending_staged_selections: 2 })).toBe(6)
+    const { view } = renderBell()
+    const trigger = await screen.findByRole('button', { name: /notifications/i })
+    fireEvent.click(trigger)
+    expect(await screen.findByText(/2 staged selections to claim/)).toBeInTheDocument()
+    const link = view.getByTestId('notification-bell-staged-selections-link')
+    expect(link).toHaveTextContent('Review staged selections')
+    expect(link.className).toContain('min-h-11')
+    fireEvent.click(link)
+    expect(navigateSpy).toHaveBeenCalledWith({ to: '/selections' })
   })
 })
 

@@ -148,3 +148,101 @@ def test_notifications_ignores_scratch_courses(client: TestClient) -> None:
         body = client.get("/api/v1/notifications").json()
         assert body["due_cards"] == 0
         assert body["due_reviews"] == []
+
+
+def test_notifications_pending_staged_selections_count_and_lazy_expiry(
+    client: TestClient,
+) -> None:
+    from datetime import UTC, datetime, timedelta
+    from typing import cast
+
+    from conftest import mint_binding_token
+
+    from app.domain.models import ContextReceipt, Profile
+    from app.services.study.stage_selection_store import StagePayload
+
+    app = cast(Any, client.app)
+    with client:
+        profile_id = str(client.get("/api/v1/profiles").json()[0]["id"])
+        receipt_id = str(__import__("uuid").uuid4())
+        token, binding_id = mint_binding_token(
+            app,
+            profile_id=profile_id,
+            scopes=["study.read"],
+        )
+        del token
+        with app.state.session_factory() as session:
+            profile = session.get(Profile, profile_id)
+            assert profile is not None
+            user_id = profile.user_id
+            binding = session.get(
+                __import__("app.domain.models", fromlist=["McpBinding"]).McpBinding,
+                binding_id,
+            )
+            assert binding is not None
+            epoch = binding.epoch
+            now = datetime.now(UTC).replace(tzinfo=None)
+            session.add(
+                ContextReceipt(
+                    id=receipt_id,
+                    profile_id=profile_id,
+                    binding_id=binding_id,
+                    binding_epoch=epoch,
+                    client_id="notify-client",
+                    client_kind="harness",
+                    created_via="external_harness",
+                    operation_id=str(__import__("uuid").uuid4()),
+                    request_mac="a" * 64,
+                    request_mac_version="v1",
+                    status="staged",
+                    intent="explain",
+                    selection_kind="text",
+                    has_question=False,
+                    byte_size=5,
+                    created_at=now,
+                    updated_at=now,
+                    expires_at=now + timedelta(minutes=10),
+                    purge_after=now + timedelta(hours=24),
+                )
+            )
+            session.commit()
+        app.state.stage_selections.put(
+            StagePayload(
+                receipt_id=receipt_id,
+                profile_id=profile_id,
+                user_id=user_id,
+                binding_id=binding_id,
+                binding_epoch=1,
+                client_id="notify-client",
+                client_kind="harness",
+                created_via="external_harness",
+                intent="explain",
+                question=None,
+                selection={"kind": "text", "text": "hello", "redacted": False},
+                suggested_course_id=None,
+                suggested_node_id=None,
+                byte_size=5,
+                claim_mac_version=None,
+                created_at=datetime.now(UTC),
+                expires_at=datetime.now(UTC) + timedelta(minutes=10),
+            )
+        )
+        body = client.get("/api/v1/notifications").json()
+        assert body["pending_staged_selections"] == 1
+        with app.state.session_factory() as session:
+            row = session.get(ContextReceipt, receipt_id)
+            assert row is not None
+            old = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=1)
+            row.created_at = old
+            row.updated_at = old
+            row.expires_at = old + timedelta(seconds=1)
+            row.purge_after = old + timedelta(hours=25)
+            session.commit()
+        body2 = client.get("/api/v1/notifications").json()
+        assert body2["pending_staged_selections"] == 0
+        with app.state.session_factory() as session:
+            row = session.get(ContextReceipt, receipt_id)
+            assert row is not None
+            assert row.status == "expired"
+            assert row.expire_reason == "ttl_expired"
+        assert app.state.stage_selections.get(receipt_id) is None

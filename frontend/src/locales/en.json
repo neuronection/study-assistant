@@ -701,7 +701,12 @@
       "evidenceRefreshed": "Evidence refreshed.",
       "v1Locator": "Legacy locator (unresolved)",
       "chipStale": "Source changed",
-      "chipMissing": "Source missing"
+      "chipMissing": "Source missing",
+      "externalLocator": "External selection — not verified against Study source",
+      "origin": "Origin",
+      "originLoading": "Loading client…",
+      "originLabel": "Origin: {{origin}}",
+      "clientUnavailable": "Client unavailable"
     },
     "selection": {
       "freshSessionTitle": "Selection chat",
@@ -2898,7 +2903,7 @@
       "modeTabsLabel": "Connection mode",
       "loading": "Loading connected clients…",
       "emptyTitle": "No connected clients",
-      "emptyBody": "Pair a local harness or desktop client so it can read your study data or propose notes and cards for your approval through the MCP server.",
+      "emptyBody": "Pair a local harness or desktop client so it can read your study data, propose notes and cards for your approval, or stage selections to claim in Study.",
       "connect": "Connect client",
       "refreshAria": "Refresh connected clients",
       "refresh": "Refresh",
@@ -2909,7 +2914,7 @@
       "clientKindCli": "CLI",
       "clientKindOther": "Other",
       "scopeRead": "Read study data",
-      "scopeStage": "Stage study plan (not available)",
+      "scopeStage": "Stage selections to claim in Study",
       "scopePropose": "Propose notes and cards for approval",
       "profile": "Profile",
       "allowedCourses": "Courses",
@@ -2951,7 +2956,7 @@
       "pairLabelPlaceholder": "e.g. Claude Code on laptop",
       "pairKind": "Client kind",
       "pairScopes": "Scopes",
-      "pairScopesHint": "Choose at least one scope. Read lets the client read study data. Propose lets it send note and card proposals for you to approve here; nothing is written until you approve. Staging study plans is not available yet.",
+      "pairScopesHint": "Choose at least one scope. Read lets the client read study data. Propose lets it send note and card proposals for you to approve here; nothing is written until you approve. When offered, Stage lets it send a selection for you to preview and save as evidence in Study; no model runs and no notes or cards are created automatically.",
       "pairScopesRequired": "Select at least one scope.",
       "pairAllowedCourses": "Course limits (optional)",
       "pairAllowedCoursesPlaceholder": "Comma-separated course IDs",
@@ -3018,7 +3023,10 @@
         "validationBody": "Some of the values weren't accepted. Review the form and try again.",
         "genericBody": "The server returned an error. Try again; if it keeps failing, share the request ID."
       },
-      "open": "Open Connected clients"
+      "open": "Open Connected clients",
+      "scopeStageDisclosure": "Allow this client to stage selections for you to claim in Study (no model calls, no notes/cards)",
+      "auditToolStageSelection": "Stage selection",
+      "auditToolStageRestoreReset": "Stage restore reset"
     },
     "aiAdminSectionsAria": "Instance AI sections",
     "aiPersonalScopeNote": "These settings apply to your account across all your study profiles. Tasks without a personal override use the instance configuration.",
@@ -4647,7 +4655,11 @@
     "loadError": "Could not load notifications.",
     "retry": "Retry",
     "pendingTutorAction": "Tutor suggestions",
-    "pendingClientAction": "Client proposals"
+    "pendingClientAction": "Client proposals",
+    "stagedSelections": "Staged selections",
+    "stagedSelectionsCount_one": "{{count}} staged selection to claim",
+    "stagedSelectionsCount_other": "{{count}} staged selections to claim",
+    "openStagedSelections": "Review staged selections"
   },
   "nudges": {
     "title": "{{count}} cards due",
@@ -5272,6 +5284,258 @@
         "title": "Something went wrong",
         "body": "The server returned an error. Try again; if it keeps failing, share the request ID."
       }
+    }
+  },
+  "selections": {
+    "title": "Staged selections",
+    "subtitle": "Selections staged by connected clients. Nothing is saved until you confirm.",
+    "listLabel": "Staged selections",
+    "filterLabel": "Show",
+    "filterPending": "Pending",
+    "filterAll": "All statuses",
+    "loading": "Loading staged selections…",
+    "loadingDetail": "Loading staged selection…",
+    "loadMore": "Load more",
+    "loadingMore": "Loading more…",
+    "retry": "Retry",
+    "refresh": "Refresh",
+    "backToList": "Back to selections",
+    "emptyPendingTitle": "No staged selections waiting",
+    "emptyPendingBody": "A client staged a selection for you. It stays in memory for 10 minutes and is not included in backups.",
+    "emptyAllTitle": "No staged selections yet",
+    "emptyAllBody": "Staged selections from connected clients appear here.",
+    "selectPrompt": "Select a staged selection to claim a preview.",
+    "detailLabel": "Staged selection",
+    "claimAndPreview": "Claim & preview",
+    "claiming": "Claiming…",
+    "discard": "Discard",
+    "discarding": "Discarding…",
+    "saving": "Saving…",
+    "saveExcerpt": "Save excerpt",
+    "saveReferenceOnly": "Save reference only",
+    "saveRedacted": "Save redacted",
+    "status": {
+      "staged": "Staged",
+      "claimed": "Claimed",
+      "consumed": "Saved",
+      "discarded": "Discarded",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "intent": {
+      "explain": "Explain",
+      "quiz": "Quiz",
+      "quote": "Quote",
+      "theory": "Theory"
+    },
+    "selectionKind": {
+      "text": "Text",
+      "code": "Code",
+      "cell": "Notebook cell"
+    },
+    "expireReason": {
+      "ttl_expired": "The 10-minute window elapsed.",
+      "payload_unavailable": "Payload no longer in memory.",
+      "binding_revoked": "Client binding revoked.",
+      "binding_expired": "Client binding expired.",
+      "binding_epoch_changed": "Server restored or epoch changed.",
+      "session_ended": "Staging session ended.",
+      "stage_disabled": "Stage selection was turned off.",
+      "generic": "Selection unavailable."
+    },
+    "origin": {
+      "client": "Client",
+      "clientKind": "Client kind",
+      "createdVia": "Created via",
+      "intent": "Intent",
+      "selectionKind": "Selection kind",
+      "bytes": "Size",
+      "bytesValue": "{{bytes}} bytes",
+      "created": "Created",
+      "expires": "Expires",
+      "question": "Question",
+      "hasQuestion": "Includes a question",
+      "suggested": "Target suggested",
+      "claimed": "Claimed",
+      "decided": "Decided"
+    },
+    "preview": {
+      "title": "Staged selection preview",
+      "disclosure": "This selection came from {{client}}. Study has not checked it against your materials. It stays in memory only until you claim it or it expires (10 minutes); it is not included in backups unless you save it as evidence. No model runs and no note or card is created automatically.",
+      "client": "Client",
+      "clientKind": "Client kind",
+      "createdVia": "Created via",
+      "intent": "Intent",
+      "selectionKind": "Selection kind",
+      "expires": "Expires",
+      "timeRemainingAria": "Time remaining: {{time}}",
+      "label": "Label",
+      "question": "Question from the client",
+      "selectionText": "Selection (plain text)",
+      "language": "Language: {{language}}",
+      "locator": "Locator (external, unresolved)",
+      "locatorExternal": "External selection",
+      "locatorLines": "Lines {{startLine}}:{{startColumn}}–{{endLine}}:{{endColumn}}",
+      "revisionSnapshot": "Snapshot",
+      "revisionUnsaved": "Unsaved",
+      "locatorUnit": "Unit {{unit}}",
+      "locatorUnresolved": "External and unresolved; Study cannot jump to a source.",
+      "noLocator": "No locator stored.",
+      "targetHint": "Suggested by client — choose target yourself",
+      "suggestedCourse": "Suggested course ID",
+      "suggestedNode": "Suggested topic ID",
+      "expiredHint": "Expired. Ask the client to stage it again.",
+      "redactedByClient": "Redacted by client",
+      "questionScrollLabel": "Client question (scrollable)",
+      "selectionScrollLabel": "Staged selection text (scrollable)"
+    },
+    "retention": {
+      "legend": "Save this selection as:",
+      "excerpt": "Excerpt",
+      "reference_only": "Reference only",
+      "redacted": "Redacted",
+      "help": {
+        "excerpt": "Saves the quote and external locator as evidence.",
+        "reference_only": "Saves only the reference and locator.",
+        "redacted": "Saves only the reference."
+      }
+    },
+    "confirm": {
+      "saveTitle": "Save this selection as evidence?",
+      "saveBody": "Saves the selection from {{client}} as evidence. No model, note or card is created.",
+      "discardTitle": "Discard this staged selection?",
+      "discardBody": "Discards the selection and saves nothing. The client must stage it again."
+    },
+    "state": {
+      "stagedHint": "Waiting for you to claim and preview. Expires 10 minutes after staging.",
+      "claimedHint": "Claimed for preview.",
+      "consumedHint": "Saved as evidence.",
+      "discardedHint": "Discarded — nothing saved.",
+      "claimedTitle": "Already claimed",
+      "claimedBody": "Claimed by another window or session, bound to that window's nonce. Discard here to release the payload.",
+      "consumedTitle": "Saved as evidence",
+      "consumedBody": "Saved as evidence in your profile.",
+      "discardedTitle": "Discarded",
+      "discardedBody": "Discarded. Nothing was saved.",
+      "expiredTitle": "This selection has expired",
+      "expiredBody": "The payload is no longer in memory. Ask the client to stage it again.",
+      "expiredWithReason": "Reason: {{reason}}",
+      "revokedTitle": "This selection is no longer available",
+      "revokedBody": "Removed after a binding, session or server change. Ask the client to stage it again.",
+      "revokedWithReason": "Reason: {{reason}}"
+    },
+    "result": {
+      "savedTitle": "Saved as evidence",
+      "savedBody": "Saved as evidence in your profile. No model, note or card was created.",
+      "savedBodyClient": "Saved the selection from {{client}} as evidence. No model, note or card was created.",
+      "evidenceId": "Evidence ID",
+      "viewEvidence": "View evidence",
+      "viewingEvidence": "Loading evidence…",
+      "evidenceUnavailable": "This evidence is no longer available.",
+      "evidenceLoadFailed": "Could not load evidence. Try again.",
+      "discardedTitle": "Discarded",
+      "discardedBody": "Discarded. Nothing was saved or created."
+    },
+    "countdown": {
+      "expiresIn": "Expires in {{time}}"
+    },
+    "announce": {
+      "claimed": "Selection claimed for preview. Choose retention and save or discard.",
+      "saved": "Selection saved as evidence.",
+      "discarded": "Selection discarded. Nothing was saved.",
+      "expired": "This staged selection has expired.",
+      "conflict": "This staged selection changed. Latest state shown.",
+      "alreadyClaimed": "Already claimed by another window or session."
+    },
+    "errors": {
+      "requestId": "Request ID",
+      "offline": {
+        "title": "You're offline",
+        "body": "Reconnect and try again."
+      },
+      "network": {
+        "title": "Could not reach the server",
+        "body": "Check your connection and try again."
+      },
+      "sessionExpired": {
+        "title": "Your session has expired",
+        "body": "Sign in again."
+      },
+      "sessionUnavailable": {
+        "title": "Session unavailable",
+        "body": "Sign in again or open the desktop app."
+      },
+      "wrongProfile": {
+        "title": "This profile isn't available",
+        "body": "Switch to a profile for this account."
+      },
+      "forbidden": {
+        "title": "Not allowed",
+        "body": "You cannot review staged selections."
+      },
+      "notFound": {
+        "title": "Selection not found",
+        "body": "Not available on this profile."
+      },
+      "expired": {
+        "title": "This selection has expired",
+        "body": "The window elapsed or the payload is gone. Ask the client to stage it again."
+      },
+      "unavailable": {
+        "title": "No longer available",
+        "body": "No longer in memory. Ask the client to stage it again."
+      },
+      "revoked": {
+        "title": "Revoked",
+        "body": "Binding, session or server changed. Ask the client to stage it again."
+      },
+      "alreadyClaimed": {
+        "title": "Already claimed",
+        "body": "Claimed by another window or session. Discard here to release it."
+      },
+      "conflict": {
+        "title": "This selection changed",
+        "body": "Latest state shown."
+      },
+      "featureDisabled": {
+        "title": "Stage selection is turned off",
+        "body": "Ask the owner to enable it and restart Study Assistant."
+      },
+      "storeUnavailable": {
+        "title": "Stage store is unavailable",
+        "body": "Not ready yet. Try again shortly."
+      },
+      "restartRequired": {
+        "title": "Stage selection requires a Study restart",
+        "body": "Restart Study Assistant, then try again."
+      },
+      "platformUnsupported": {
+        "title": "Stage selection is not supported on this platform",
+        "body": "Not supported in this version."
+      },
+      "rateLimited": {
+        "title": "Too many stage requests; wait a minute",
+        "body": "Wait a minute and try again."
+      },
+      "validation": {
+        "title": "Check the request",
+        "body": "Request not accepted. Try again."
+      },
+      "generic": {
+        "title": "Something went wrong",
+        "body": "Server error. Try again or share the request ID."
+      }
+    },
+    "harness": {
+      "stageUnavailable": "Open Study Assistant to stage a selection",
+      "unauthorized": "Pair this client again in Study Connected clients",
+      "forbiddenScope": "Stage selection is turned off or this client is not allowed",
+      "epochUnavailable": "Study needs a restart before MCP tools can be used"
+    },
+    "descriptor": {
+      "loading": "Checking whether staged selections are supported…",
+      "unavailableTitle": "Platform support check unavailable",
+      "unavailableBody": "Could not confirm whether this platform supports staged selections. Try again."
     }
   }
 }

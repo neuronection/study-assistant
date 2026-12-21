@@ -23,21 +23,28 @@ import './theme.css'
 installGlobalErrorSurface()
 registerPwa()
 
-void initI18n()
+async function bootstrap() {
+  try {
+    await initI18n()
+  } catch {
+    // Render anyway; missing translations fall back to keys rather than a blank app.
+  }
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <MotionConfig reducedMotion="user">
+            <RenderBeacon />
+            <StepUpProvider>
+              <SessionGate>
+                <RouterProvider router={router} />
+              </SessionGate>
+            </StepUpProvider>
+          </MotionConfig>
+        </QueryClientProvider>
+      </ErrorBoundary>
+    </StrictMode>
+  )
+}
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <MotionConfig reducedMotion="user">
-          <RenderBeacon />
-          <StepUpProvider>
-            <SessionGate>
-              <RouterProvider router={router} />
-            </SessionGate>
-          </StepUpProvider>
-        </MotionConfig>
-      </QueryClientProvider>
-    </ErrorBoundary>
-  </StrictMode>
-)
+void bootstrap()

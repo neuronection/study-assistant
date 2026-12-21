@@ -68,6 +68,7 @@ export function ConnectClientDialog({
   const remoteHintId = `${baseId}-remote-hint`
   const scopesHintId = `${baseId}-scopes-hint`
   const scopesErrorId = `${baseId}-scopes-error`
+  const stageDisclosureId = `${baseId}-stage-disclosure`
   const localTabId = `${baseId}-local-tab`
   const remoteTabId = `${baseId}-remote-tab`
   const localPanelId = `${baseId}-local-panel`
@@ -76,6 +77,7 @@ export function ConnectClientDialog({
   const [clientLabel, setClientLabel] = useState('')
   const [clientKind, setClientKind] = useState<McpClientKind>('harness')
   const [readScope, setReadScope] = useState(true)
+  const [stageScope, setStageScope] = useState(false)
   const [proposeScope, setProposeScope] = useState(false)
   const [coursesText, setCoursesText] = useState('')
   const [nodesText, setNodesText] = useState('')
@@ -89,6 +91,13 @@ export function ConnectClientDialog({
       : descriptorStatus === 'error'
         ? t('settings.connectedClients.remoteUnknown')
         : t('settings.connectedClients.remoteChecking')
+
+  const stageEnabled =
+    descriptorStatus === 'ready' && descriptor?.stage_enabled === true
+  const stageAvailable =
+    stageEnabled && descriptor?.stage_platform_supported === true
+  const stagePlatformUnsupported =
+    stageEnabled && descriptor?.stage_platform_supported !== true
 
   const clientIdError =
     fieldErrors.clientId === 'required'
@@ -126,6 +135,7 @@ export function ConnectClientDialog({
     const nodes = parseAllowlistInput(nodesText)
     const selectedScopes: McpScope[] = []
     if (readScope) selectedScopes.push('study.read')
+    if (stageAvailable && stageScope) selectedScopes.push('study.stage')
     if (proposeScope) selectedScopes.push('study.propose')
     if (
       clientIdIssue ||
@@ -341,7 +351,9 @@ export function ConnectClientDialog({
                 aria-describedby={
                   scopesError
                     ? `${scopesErrorId} ${scopesHintId}`
-                    : scopesHintId
+                    : stageAvailable
+                      ? `${scopesHintId} ${stageDisclosureId}`
+                      : scopesHintId
                 }
               >
                 <legend className="text-xs font-medium">
@@ -363,17 +375,33 @@ export function ConnectClientDialog({
                   />
                   <span>{t('settings.connectedClients.scopeRead')}</span>
                 </label>
-                <label className={`${checkboxLabelClass} text-muted-foreground`}>
-                  <input
-                    type="checkbox"
-                    className="size-4"
-                    checked={false}
-                    readOnly
-                    disabled
-                    aria-disabled="true"
-                  />
-                  <span>{t('settings.connectedClients.scopeStage')}</span>
-                </label>
+                {stageAvailable ? (
+                  <label className={checkboxLabelClass}>
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      checked={stageScope}
+                      onChange={(event) => {
+                        setStageScope(event.target.checked)
+                        if (fieldErrors.scopes) {
+                          setFieldErrors((prev) => ({ ...prev, scopes: undefined }))
+                        }
+                      }}
+                      disabled={pending}
+                      aria-invalid={scopesError ? true : undefined}
+                      aria-describedby={stageDisclosureId}
+                    />
+                    <span>{t('settings.connectedClients.scopeStage')}</span>
+                  </label>
+                ) : stagePlatformUnsupported ? (
+                  <p
+                    data-testid="connected-clients-stage-unsupported"
+                    className="text-muted-foreground text-xs"
+                    role="status"
+                  >
+                    {t('selections.errors.platformUnsupported.title')}
+                  </p>
+                ) : null}
                 <label className={checkboxLabelClass}>
                   <input
                     type="checkbox"
@@ -397,6 +425,11 @@ export function ConnectClientDialog({
                     className="text-danger text-xs"
                   >
                     {scopesError}
+                  </p>
+                ) : null}
+                {stageAvailable ? (
+                  <p id={stageDisclosureId} className="text-muted-foreground text-xs">
+                    {t('settings.connectedClients.scopeStageDisclosure')}
                   </p>
                 ) : null}
                 <p id={scopesHintId} className="text-muted-foreground text-xs">

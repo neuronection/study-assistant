@@ -454,6 +454,21 @@ def test_local_stage_route_is_product_local_machine_and_hidden_on_server_web(
     schema = _schema(client)
     assert "/api/v1/local/mcp-stage" in schema["paths"]
     assert "post" in schema["paths"]["/api/v1/local/mcp-stage"]
+    staged = [
+        row
+        for row in extracted["routes"]
+        if row["path"] == "/api/v1/staged-selections" and row["method"] == "GET"
+    ]
+    assert len(staged) == 1
+    assert staged[0]["route_class"] == "session"
+    assert "common_resource" not in staged[0]
+    staged_claim = [
+        row
+        for row in extracted["routes"]
+        if row["path"] == "/api/v1/staged-selections/{receipt_id}/claim" and row["method"] == "POST"
+    ]
+    assert len(staged_claim) == 1
+    assert staged_claim[0]["route_class"] == "session"
 
     anonymous = AnonymousTestClient(client.app)
     hidden = anonymous.post("/api/v1/local/mcp-stage", json={})

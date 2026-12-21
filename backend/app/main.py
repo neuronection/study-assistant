@@ -69,6 +69,11 @@ from .services.retrieval.telemetry import (
     QueryRollupRecorder,
     configure_recorder,
 )
+from .services.study.stage_selection import (
+    expire_due_receipts_on_boot,
+    run_stage_receipt_sweep,
+)
+from .services.study.stage_selection_store import StageSelectionStore
 from .storage.blobs import BlobStore
 from .storage.bootstrap import open_configured_store, resolve_storage_config
 from .storage.db import make_engine, make_session_factory
@@ -247,6 +252,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         telemetry: QueryRollupRecorder = app.state.retrieval_telemetry
         telemetry.start()
         app.state.evidence_approvals.start_sweeper()
+        stage_sweeper_start = getattr(app.state.stage_selections, "start_sweeper", None)
+        if callable(stage_sweeper_start):
+            stage_sweeper_start()
         # Plan 258 T3.1 / plan 243 H1B: ensure the MCP epoch/restore marker is
         # ready (fail-closed; bumps/revokes before serving on restore mismatch)
         # and the app owns the shared stage flag reset/snapshot.
@@ -287,6 +295,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.session_factory,
             env_enabled=app.state.settings.mcp_stage_enabled,
         )
+        stage_boot_clear = getattr(app.state.stage_selections, "clear_all", None)
+        if callable(stage_boot_clear):
+            stage_boot_clear()
+        boot_snapshot = app.state.mcp_stage_flag_snapshot
+        with app.state.session_factory() as session:
+            expire_due_receipts_on_boot(
+                session,
+                flag_enabled=bool(boot_snapshot is not None and boot_snapshot[0] == "1"),
+            )
         app.state.mcp_store_ready = True
 
         app.state.stage_ipc_capability = None
@@ -342,6 +359,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if isinstance(cache, HandshakeNonceCache):
             cache.clear()
         app.state.stage_ipc_capability = None
+        stage_sweeper_stop = getattr(app.state.stage_selections, "stop_sweeper", None)
+        if callable(stage_sweeper_stop):
+            stage_sweeper_stop()
+        stage_clear_all = getattr(app.state.stage_selections, "clear_all", None)
+        if callable(stage_clear_all):
+            with contextlib.suppress(Exception):
+                stage_clear_all()
         app.state.evidence_approvals.stop_sweeper()
         telemetry.stop()
         if backups is not None:
@@ -473,9 +497,13 @@ def create_app(
                 content["request_id"] = request_id
             return JSONResponse(status_code=422, content=content)
         is_retention_update = _is_evidence_retention_path(path)
+        is_staged_selection = path == "/api/v1/staged-selections" or path.startswith(
+            "/api/v1/staged-selections/"
+        )
         new_surface = (
             path == "/api/v1/evidence/preview"
             or (path.startswith("/api/v1/chat/sessions/") and path.endswith("/messages"))
+            or is_staged_selection
             or _is_note_evidence_path(path)
             or is_retention_update
         )
@@ -498,6 +526,7 @@ def create_app(
                 loc = tuple(error.get("loc") or ())
                 if (
                     not is_retention_update
+                    and not is_staged_selection
                     and error.get("type") in {"literal_error", "string_too_long"}
                     and "body" in loc
                     and loc
@@ -567,6 +596,7 @@ def create_app(
     app.state.mcp_stage_flag_snapshot = None
     app.state.stage_ipc_handshake_cache = HandshakeNonceCache()
     app.state.evidence_approvals = EvidenceApprovalStore()
+    app.state.stage_selections = StageSelectionStore()
     app.state.bus = EventBus()
     app.state.engine = make_engine(settings.db_url)
     app.state.session_factory = make_session_factory(app.state.engine)
@@ -656,6 +686,12 @@ def create_app(
     def _ledger_sweep_pass() -> int:
         return run_operation_ledger_purge(app.state.session_factory)
 
+    def _stage_receipt_sweep_pass() -> int:
+        return run_stage_receipt_sweep(
+            app.state.session_factory,
+            stage_store=app.state.stage_selections,
+        )
+
     app.state.scans = ScanScheduler(
         app.state.session_factory,
         app.state.blobs,
@@ -667,6 +703,7 @@ def create_app(
         daily_briefs=lambda: run_daily_briefs(app.state.session_factory),
         evidence_sweep=_evidence_sweep_pass,
         ledger_sweep=_ledger_sweep_pass,
+        stage_receipt_sweep=_stage_receipt_sweep_pass,
         settings=settings,
     )
     app.state.external_scans = ExternalSourceScheduler(

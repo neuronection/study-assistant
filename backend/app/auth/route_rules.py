@@ -82,6 +82,8 @@ def study_route_rules(*, spa_build: bool = False) -> tuple[dict[str, Any], ...]:
         {"match": "prefix", "path": "/api/v1/me/mcp-clients", "route_class": "management"},
         # Native external-harness proposal approval/read API (session only).
         {"match": "prefix", "path": "/api/v1/proposals", "route_class": "session"},
+        # Native staged-selection claim/consume/discard API (session only).
+        {"match": "prefix", "path": "/api/v1/staged-selections", "route_class": "session"},
         # Navigation-served shell-exempt session prefixes. The upload POST at
         # exact /personas/media is NOT shell-exempt; only GET subresources are.
         {

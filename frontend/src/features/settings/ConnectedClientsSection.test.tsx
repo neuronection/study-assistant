@@ -40,6 +40,8 @@ const DESCRIPTOR = {
   instructions: 'Local read-only study access.',
   remote_enabled: false,
   local_only: true,
+  stage_enabled: false,
+  stage_platform_supported: false,
   descriptor_path: '/api/v1/mcp-server/descriptor',
   pairing_path: '/api/v1/me/mcp-clients/pair',
   exchange_path: '/api/v1/me/mcp-clients/exchange',
@@ -799,9 +801,9 @@ describe('ConnectedClientsSection', () => {
     const readBox = within(dialog).getByRole('checkbox', { name: /Read study data/ })
     expect(readBox).toBeChecked()
     expect(readBox).toBeEnabled()
-    const stageBox = within(dialog).getByRole('checkbox', { name: /Stage study plan/ })
-    expect(stageBox).toBeDisabled()
-    expect(stageBox.closest('label')?.className).toContain('min-h-11')
+    expect(
+      within(dialog).queryByRole('checkbox', { name: /Stage selections/ }),
+    ).not.toBeInTheDocument()
     const proposeBox = within(dialog).getByRole('checkbox', {
       name: /Propose notes and cards/,
     })
@@ -905,7 +907,131 @@ describe('ConnectedClientsSection', () => {
     expect(
       within(row).getByText('Propose notes and cards for approval'),
     ).toBeInTheDocument()
-    expect(within(row).queryByText(/Stage study plan/)).not.toBeInTheDocument()
+    expect(within(row).queryByText(/Stage selections/)).not.toBeInTheDocument()
+  })
+
+  test('offers the stage scope only when the descriptor boot snapshot enables it', async () => {
+    const user = setupUser()
+    getMcpServerDescriptor.mockResolvedValue({
+      ...DESCRIPTOR,
+      stage_enabled: true,
+      stage_platform_supported: true,
+    })
+    listMcpClients.mockResolvedValue([])
+    pairMcpClient.mockImplementation(
+      async (body: { client_id: string; client_kind: string; scopes: string[] }) => ({
+        code: `CODE-${body.scopes.join('-')}`,
+        client_id: body.client_id,
+        client_kind: body.client_kind,
+        scopes: body.scopes,
+        expires_at: '2026-12-19T10:05:00Z',
+      }),
+    )
+    renderSection()
+    await user.click(
+      (await screen.findAllByRole('button', { name: 'Connect client' }))[0],
+    )
+    const dialog = await screen.findByRole('dialog')
+    const stageBox = await within(dialog).findByRole('checkbox', {
+      name: /Stage selections to claim in Study/,
+    })
+    expect(stageBox).toBeEnabled()
+    expect(stageBox).not.toBeChecked()
+    expect(stageBox.closest('label')?.className).toContain('min-h-11')
+    expect(
+      within(dialog).getByText(
+        'Allow this client to stage selections for you to claim in Study (no model calls, no notes/cards)',
+      ),
+    ).toBeInTheDocument()
+    await user.type(within(dialog).getByLabelText('Client ID'), 'stage-only')
+    await user.click(within(dialog).getByRole('checkbox', { name: /Read study data/ }))
+    await user.click(stageBox)
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Create pairing code' }),
+    )
+    await waitFor(() =>
+      expect(pairMcpClient).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          client_id: 'stage-only',
+          scopes: ['study.stage'],
+        }),
+      ),
+    )
+  })
+
+  test('shows localized platform-unsupported copy instead of stage on unsupported platforms (Windows v1)', async () => {
+    const user = setupUser()
+    getMcpServerDescriptor.mockResolvedValue({
+      ...DESCRIPTOR,
+      stage_enabled: true,
+      stage_platform_supported: false,
+    })
+    listMcpClients.mockResolvedValue([])
+    renderSection()
+    await user.click(
+      (await screen.findAllByRole('button', { name: 'Connect client' }))[0],
+    )
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      await within(dialog).findByTestId('connected-clients-stage-unsupported'),
+    ).toHaveTextContent('Stage selection is not supported on this platform')
+    expect(
+      within(dialog).queryByRole('checkbox', { name: /Stage selections/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  test('never offers stage while the descriptor is loading or failed', async () => {
+    const user = setupUser()
+    getMcpServerDescriptor.mockRejectedValue(new Error('descriptor unavailable'))
+    listMcpClients.mockResolvedValue([])
+    renderSection()
+    await user.click(
+      (await screen.findAllByRole('button', { name: 'Connect client' }))[0],
+    )
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() =>
+      expect(
+        within(dialog).getByTestId('connected-clients-remote-hint'),
+      ).toHaveTextContent(/could not be checked/i),
+    )
+    expect(
+      within(dialog).queryByRole('checkbox', { name: /Stage selections/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  test('shows the updated stage scope label on existing stage bindings', async () => {
+    listMcpClients.mockResolvedValue([
+      {
+        ...ACTIVE_BINDING,
+        id: 'b-stage',
+        client_id: 'stage-harness',
+        client_label: 'Stage Harness',
+        scopes: ['study.read', 'study.stage'],
+      },
+    ])
+    renderSection()
+    const row = await screen.findByTestId('connected-client-b-stage')
+    expect(
+      within(row).getByText('Stage selections to claim in Study'),
+    ).toBeInTheDocument()
+  })
+
+  test('labels structured stage audit rows with a readable tool name', async () => {
+    listMcpClients.mockResolvedValue([ACTIVE_BINDING])
+    listMcpClientAudit.mockResolvedValue([
+      {
+        id: 'a-stage',
+        binding_id: 'b-1',
+        created_via: 'local_ipc',
+        tool: 'study_stage_selection',
+        outcome: 'ok',
+        details: null,
+        created_at: '2026-12-18T09:10:00Z',
+      },
+    ])
+    renderSection()
+    expect(await screen.findByText('Stage selection')).toBeInTheDocument()
+    expect(document.body.textContent ?? '').not.toContain('local_ipc')
   })
 
   test('rotates behind confirmation, shows the new token once and clears it on dismissal', async () => {

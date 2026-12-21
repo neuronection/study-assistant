@@ -374,7 +374,10 @@ def revoke(
 ) -> JSONResponse:
     _require_store_ready(request)
     binding = binding_service.revoke_binding(
-        session, user_id=principal.user_id, binding_id=binding_id
+        session,
+        user_id=principal.user_id,
+        binding_id=binding_id,
+        stage_store=getattr(request.app.state, "stage_selections", None),
     )
     session.commit()
     payload = _binding_out(session, binding)

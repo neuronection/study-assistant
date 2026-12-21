@@ -4058,6 +4058,41 @@
     },
     {
       "method": "GET",
+      "name": "list_staged_selections_api_v1_staged_selections_get",
+      "path": "/api/v1/staged-selections",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
+      "name": "get_staged_selection_api_v1_staged_selections__receipt_id__get",
+      "path": "/api/v1/staged-selections/{receipt_id}",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "claim_staged_selection_api_v1_staged_selections__receipt_id__claim_post",
+      "path": "/api/v1/staged-selections/{receipt_id}/claim",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "consume_staged_selection_api_v1_staged_selections__receipt_id__consume_post",
+      "path": "/api/v1/staged-selections/{receipt_id}/consume",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "POST",
+      "name": "discard_staged_selection_api_v1_staged_selections__receipt_id__discard_post",
+      "path": "/api/v1/staged-selections/{receipt_id}/discard",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
       "name": "list_studio_artifacts_api_v1_studio_artifacts_get",
       "path": "/api/v1/studio/artifacts",
       "route_class": "session",

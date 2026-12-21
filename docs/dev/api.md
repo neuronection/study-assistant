@@ -34,7 +34,7 @@ background work.
 | Courses | `courses` | Courses, tree nodes, tree operations |
 | Chat | `chat` | Sessions, turns, proposals, tools |
 | Study | `quiz`, `review`, `exercises`, `notes`, `flashcards`, `study`, `study_sessions` | Quizzes, review, exercises, notes, cards, Study-now, sessions |
-| Client proposals | `proposals` | Native session-only client-proposal list/detail/approve/reject (`/proposals`) |
+| Client proposals | `proposals`, `staged_selections` | Native session-only client-proposal list/detail/approve/reject (`/proposals`) and staged-selection claim/consume/discard (`/selections`) |
 | Analytics | `analytics`, `notifications` | Scores, metrics, notification aggregate |
 | Data | `backup`, `trash`, `profiles` | Backups, trash/restore, profiles |
 | Planner | `plan` | Plan items and the upcoming view |
@@ -204,6 +204,71 @@ purge/redaction; accepted residual). The `/proposals` UI pages via `next_cursor`
 previews before approval, and scrubs proposal list/detail evidence caches
 fail-closed on retention downgrade or unconfirmed truth. Proposal tools remain
 plain-dict in MCP pending family-contract envelope alignment; see [ai.md](ai.md).
+
+## Staged selections (plan 243 H1B)
+
+`/api/v1/staged-selections` is session-only and profile-scoped: `GET` lists
+metadata (`status=pending|all|staged|claimed|consumed|discarded|expired|revoked`,
+`limit` 1–100 default 50, keyset `cursor`/`next_cursor`; `pending` means
+`staged`+`claimed`), `GET /{receipt_id}` returns metadata only (never content),
+`POST /{receipt_id}/claim` takes `{claim_nonce}` (`[A-Za-z0-9_-]{32,128}`) and
+returns the preview (inert `selection` text/label/optional external v3 locator,
+optional question, client id/kind, provenance `client_binding_id`, display-only
+`suggested_course_id`/`suggested_node_id`), `POST /{receipt_id}/consume` takes
+`{claim_nonce, retention: excerpt|reference_only|redacted}` and creates one
+`study_evidence` row (`evidence_kind=receipt`, `created_via=external_harness`,
+`client_binding_id`, v3 external locator unless redacted, `verification_state=
+unverified`; excerpt stores quote + keyed `quote_mac`), and
+`POST /{receipt_id}/discard` takes `{}`. Bodies are capped at 4 KiB pre-parse;
+success/error responses are `Cache-Control: no-store` + `Pragma: no-cache`;
+machine/mixed bearer requests are 403, anonymous 401, unsafe methods require
+CSRF, foreign/unknown/malformed receipts are hidden 404 and every route fails
+closed 503 `feature_disabled`/`stage_unavailable` while the shared flag/store is
+off or restore recovery is unready. Error taxonomy: 400 `invalid_request`; 401
+`unauthorized`; 403 machine/profile/`session_unavailable`; 404
+`receipt_not_found`; 409 `receipt_already_claimed`/`receipt_conflict`; 410
+`receipt_expired`/`receipt_unavailable`/`receipt_revoked`; 413 body cap; 422
+`validation_error`; 429 `rate_limited`; 503 `feature_disabled`/
+`epoch_unavailable`/`stage_unavailable`. Claim is bound to the session family
+(or open-desktop local-boot identity), claim nonce and stored keyed hashes; a
+different window/session gets `receipt_already_claimed`, and the owner session
+may discard a claimed receipt to release the payload. Consume/discard commit the
+terminal DB state before clearing the in-memory payload; repeat consume with
+the same session/nonce/retention returns the stored result (even after the
+evidence row was deleted) and a different retention/nonce is `receipt_conflict`.
+`GET /notifications` lazily expires due receipts before returning the separate
+`pending_staged_selections` count; the `/selections` UI and notification links
+read these routes.
+
+The product-local loopback forwarding route is always mounted and extracted as
+exact `machine`: `POST /api/v1/local/mcp-stage` (`backend/app/api/
+local_mcp_stage.py`) for the stdio child's `study_stage_selection` forwarding
+only. It is loopback peer/Host only, hidden 404/403 before auth on server/web or
+unavailable topology (never 401), uses a per-boot 0600 runtime discovery file
+with a per-boot capability and same-connection HMAC server/client proof
+handshake before sending the binding bearer token, caps the envelope at 66,560
+pre-parse bytes (413 no-store) and writes exactly one `mcp_audit` row with
+`created_via=local_ipc` (closed audit details: ids/enums/lengths/keyed digests
+only; unknown arguments are never inspected). Discovery is written only for
+exact loopback bind hosts (`127.0.0.1`/`::1`; browser mode uses the actual
+loopback bind host); `SA_HOST=localhost`, `0.0.0.0`, `::` or a LAN host writes no
+discovery and stage returns `stage_unavailable`. Platform matrix: Linux uses
+`/proc/<pid>/stat` start-time + `/proc/<pid>/exe` validation; macOS uses the
+explicit capability + HMAC/loopback fallback without process-identity
+validation; Windows is unsupported in v1 (no discovery/write; `stage_unavailable`).
+No admin HTTP settings route (`/api/v1/admin/mcp-server/settings`) or admin UI is
+added; the DB flag is toggled only by the owner-only ops/SQL runbook with a
+required restart. On child startup, a restore-marker/epoch mismatch or
+`row is None` with surviving artifacts raises `McpEpochNotReady` before any
+mutation and `run_mcp_stdio` exits `epoch_unavailable` (read/propose and stage
+are unavailable until the app boots/resets). Restore deletes receipts, clears
+the volatile payload store, forces `mcp_stage_enabled="0"` immediately after
+post-swap migrations and in every post-swap failure/boot/epoch path, and records
+one content-free `audit_events` reset (`action=mcp.stage.restore_reset`,
+`actor=system`, `resource=mcp_stage_enabled`, `outcome=ok`, typed string details
+`reason`, `receipts_deleted`, `payloads_cleared` computed from actual pre-mutation
+state; restore uses commit-then-best-effort audit, boot/epoch uses an audit
+savepoint so audit failure rolls back only the audit row).
 
 ## Profile scoping
 

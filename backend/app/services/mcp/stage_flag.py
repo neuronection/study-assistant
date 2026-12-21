@@ -23,7 +23,7 @@ from nx_auth.audit import AuditEvent
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from ...auth.stores import StudyAuditSink
+from ...auth.stores import StudyAuditSink as StudyAuditSink
 from ...domain.models import ContextReceipt, InstanceSetting
 from ...domain.payloads import AuditDetails
 
@@ -328,7 +328,7 @@ def seed_stage_flag_boot(
 def _store_has_payloads(stage_store: Any) -> bool:
     if stage_store is None:
         return False
-    for name in ("entry_count", "pending_count", "live_count"):
+    for name in ("raw_entry_count", "entry_count", "pending_count", "live_count"):
         method = getattr(stage_store, name, None)
         if callable(method):
             try:

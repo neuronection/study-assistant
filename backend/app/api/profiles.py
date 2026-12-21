@@ -346,6 +346,12 @@ def remove_profile(
     if approvals is not None:
         approvals.clear_profile(profile_id)
         approvals.clear_profile(removed.id)
+    stage_store = getattr(request.app.state, "stage_selections", None)
+    if stage_store is not None:
+        clear_profile = getattr(stage_store, "clear_profile", None)
+        if callable(clear_profile):
+            clear_profile(profile_id)
+            clear_profile(removed.id)
     if removed_media:
         reclaim_persona_assets(
             session,

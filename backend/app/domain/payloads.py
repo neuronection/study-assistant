@@ -678,6 +678,7 @@ class EvidenceLocator(TypedDict, total=False):
     column_start: int
     column_end: int
     unit_kind: str
+    revision: str
 
 
 class SuggestionMeta(TypedDict, total=False):

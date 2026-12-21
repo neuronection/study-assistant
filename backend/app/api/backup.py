@@ -591,31 +591,48 @@ def apply_restore(request: Request, data: bytes) -> dict[str, Any]:
 
     def _post_swap_failure_reset(preserve_error: BaseException) -> None:
         request.app.state.mcp_store_ready = False
-        invalidate_restore_marker(settings.data_dir)
-        if approvals is not None:
-            approvals.clear()
+        try:
+            invalidate_restore_marker(settings.data_dir)
+        except Exception:
+            logging.getLogger(__name__).warning("restore_marker_invalidate_failed")
+        try:
+            if approvals is not None:
+                approvals.clear()
+        except Exception:
+            logging.getLogger(__name__).warning("restore_approval_clear_failed")
         _reset_stage_after_restore(request, preserve_error=preserve_error)
 
-    request.app.state.mcp_store_ready = False
-    invalidate_restore_marker(settings.data_dir)
-    request.app.state.engine.dispose()
-    if target_pg is not None:
-        # server mode: the dump goes through `pg_restore --clean --if-exists`
-        # into the configured database (no file to swap)
-        restore_database_pg(target_pg, database.data)
-    else:
-        settings.db_path.parent.mkdir(parents=True, exist_ok=True)
-        for sidecar in (
-            settings.db_path.with_name(settings.db_path.name + "-wal"),
-            settings.db_path.with_name(settings.db_path.name + "-shm"),
-        ):
-            sidecar.unlink(missing_ok=True)
-        tmp_path = settings.db_path.with_name(settings.db_path.name + ".restore-tmp")
-        try:
-            tmp_path.write_bytes(database.data)
-            os.replace(tmp_path, settings.db_path)
-        finally:
-            tmp_path.unlink(missing_ok=True)
+    try:
+        request.app.state.mcp_store_ready = False
+        invalidate_restore_marker(settings.data_dir)
+        request.app.state.engine.dispose()
+        if target_pg is not None:
+            # server mode: the dump goes through `pg_restore --clean --if-exists`
+            # into the configured database (no file to swap)
+            restore_database_pg(target_pg, database.data)
+        else:
+            settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+            for sidecar in (
+                settings.db_path.with_name(settings.db_path.name + "-wal"),
+                settings.db_path.with_name(settings.db_path.name + "-shm"),
+            ):
+                sidecar.unlink(missing_ok=True)
+            tmp_path = settings.db_path.with_name(settings.db_path.name + ".restore-tmp")
+            try:
+                tmp_path.write_bytes(database.data)
+                os.replace(tmp_path, settings.db_path)
+            finally:
+                tmp_path.unlink(missing_ok=True)
+    except Exception as error:
+        _post_swap_failure_reset(error)
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "mcp_restore_unavailable",
+                "message": "restore swap failed; restart required",
+            },
+            headers={"Cache-Control": "no-store"},
+        ) from error
     from ..ai.decide import clear_decision_resolution_cache
 
     try:

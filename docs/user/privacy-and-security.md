@@ -88,19 +88,68 @@ stay out-of-process connector recipes rather than in-app accounts.
 Paired local harnesses use a profile-bound token from Settings → Tools →
 Connected clients. A binding chooses read (`study.read`) and/or propose
 (`study.propose`) scopes — at least one — optional course/node limits, expiry
-and revocation; the stage scope is not offered and stage selection is not
-implemented. Study stores tokens hashed, and a paired client can only read its
-allowed scope or create pending note/card proposals with evidence you already
-own. Proposals are untrusted until you approve them on the Client proposals
-page (`/proposals`); approval re-checks evidence and target and is the only way
-a note or card is created. Proposal evidence caches are scrubbed when evidence
-retention is downgraded, so offline or remounted views do not show cleared
-quotes. Revoking a binding (or a restore/epoch change) expires its pending
-proposals. Terminal (approved, rejected, expired or stale) proposal content is
-not purged separately: it stays stored until the profile/course is deleted or a
-backup replaces the store, and backups keep their copies. Remote
+and revocation. When the owner enables the default-off stage setting (DB
+`instance_settings.mcp_stage_enabled`, changed only through the documented
+ops/SQL runbook with a restart; no admin settings page/route exists), the
+pairing dialog may also offer stage (`study.stage`, alone or combined) only if
+the canonical descriptor says `stage_enabled=true` from the boot snapshot and
+`stage_platform_supported=true` (Linux/macOS; Windows v1 unsupported).
+Study stores tokens hashed, and a paired client can only read its allowed
+scope, create pending note/card proposals with evidence you already own, or
+stage a bounded selection for you to claim in Study. Proposals are untrusted
+until you approve them on the Client proposals page (`/proposals`); approval
+re-checks evidence and target and is the only way a note or card is created.
+Proposal evidence caches are scrubbed when evidence retention is downgraded, so
+offline or remounted views do not show cleared quotes. Revoking a binding (or a
+restore/epoch change) expires its pending proposals and staged receipts and
+clears staged payloads. Terminal (approved, rejected, expired or stale) proposal
+content is not purged separately: it stays stored until the profile/course is
+deleted or a backup replaces the store, and backups keep their copies. Remote
 MCP/OAuth/Cloudflare is off by default and this build adds no remote or Desktop
 support.
+
+Staged selections (`/selections`) add one transient handling path with explicit
+limits: the selection text/label/question/locator lives **only in the running
+Study app process's memory** for 10 minutes (24-hour metadata tombstone in the
+database with no content or content digest), is never written to
+SQLite/PostgreSQL, blobs, the data directory, logs or backups, and is cleared on
+consume/discard/expiry, binding revoke/expiry, epoch/restore, logout/logout-all,
+session revocation, user invalidation, profile deletion and flag-off. Backups
+may retain the non-content receipt metadata (ids, enums, byte size, timestamps
+and keyed MACs/hashes) until restore replaces the store; restore deletes all
+receipts, clears the in-memory store, forces the stage flag off and records a
+content-free `mcp.stage.restore_reset` audit row. There is no operator claim of
+erasing app-process memory from swap, hibernation, VM snapshots or core dumps
+(core dumps are disabled best-effort only); a restart loses staged payloads
+(`payload_unavailable`), and single-process topology is required (multi-worker/
+hosted deployments leave stage off). The claim nonce lives only in the tab's
+JavaScript memory and is never put in URLs, localStorage/sessionStorage,
+analytics or logs; only the opaque receipt id is in the `?receipt=` deep link.
+The preview is inert plain text (no HTML/links/images active) and target hints
+are display-only suggestions (“Suggested by client — choose target yourself”),
+never authority. Saving as evidence is explicit: the chosen retention
+(excerpt/reference-only/redacted) creates one `study_evidence` row with
+`created_via=external_harness`, `client_binding_id` and a v3 external/unresolved
+locator (labelled external and never source/v1); history/notes/cards are not
+created automatically and no model runs. Evidence origin chips show the binding
+label while the binding is available (including revoked bindings, by
+`client_binding_id`) else `created_via`/“Client unavailable” — never a raw token.
+The local stdio child forwards only `study_stage_selection` over an authenticated
+product-local loopback route using a per-boot 0600 discovery file (capability
+never logged; no binding token) and same-connection HMAC proof; the trust
+boundary is the same OS user. Platform/host support: Linux validates `/proc`
+process identity, macOS uses the capability/HMAC loopback fallback without
+process-identity validation, and Windows is unsupported in v1. Discovery writes
+only for exact bound hosts `127.0.0.1`/`::1`; `SA_HOST=localhost`, `0.0.0.0`,
+`::` or LAN hosts disable discovery and return `stage_unavailable`; browser mode
+uses the actual loopback bind host. If Study isn't running, the harness receives
+**Open Study Assistant to stage a selection**; on child startup a
+restore-marker/epoch mismatch exits `epoch_unavailable` and read/propose/stage
+stay unavailable until Study boots/resets. A refresh-only logout (401 with no
+valid refresh cookie) leaves the still-live session and its staged payload
+claimable until TTL/logout; all actual revocation paths purge immediately. The
+local-boot open-desktop identity is tied to the current app boot and OS user
+(restart changes it and clears payloads).
 
 ## The AI trust boundary
 

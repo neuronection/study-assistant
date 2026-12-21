@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next'
+
 import type { EvidenceLocator } from '@/lib/api/evidence'
 
 export interface SourceSelectionRef {
@@ -39,6 +41,9 @@ export function isSourceLocator(
   if (locator === null || locator === undefined) {
     return false
   }
+  if (locator.coordinate_space === 'external') {
+    return false
+  }
   return (
     locator.coordinate_space === 'source' ||
     (typeof locator.unit_key === 'string' &&
@@ -47,10 +52,32 @@ export function isSourceLocator(
   )
 }
 
-export function isLegacyLocator(
+/** Schema-v3 external selection locators come from staged harness selections:
+ * display-only, unresolved against Study source, never a v1 locator. */
+export function isExternalLocator(
   locator: LocatorLike | null | undefined,
 ): boolean {
-  return locator !== null && locator !== undefined && !isSourceLocator(locator)
+  if (locator === null || locator === undefined) {
+    return false
+  }
+  return locator.coordinate_space === 'external'
+}
+
+export function isLegacyLocator(
+  locator: LocatorLike | null | undefined,
+  locatorSchemaVersion?: number | null,
+): boolean {
+  if (locator === null || locator === undefined) {
+    return false
+  }
+  if (
+    locatorSchemaVersion !== undefined &&
+    locatorSchemaVersion !== null &&
+    locatorSchemaVersion !== 1
+  ) {
+    return false
+  }
+  return !isSourceLocator(locator) && !isExternalLocator(locator)
 }
 
 export function formatV2SourceLocator(
@@ -95,6 +122,66 @@ export function formatV2SourceLocator(
   return revisionKey.length > 0 ? `${base}@${revisionKey}` : base
 }
 
+function numericValue(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.trunc(value)
+    : null
+}
+
+function localized(
+  t: TFunction | undefined,
+  key: string,
+  values?: Record<string, unknown>,
+): string {
+  if (t === undefined) return key
+  return t(key, values as never) as unknown as string
+}
+
+/** Format an external/unsaved v3 locator without claiming source resolution.
+ * All user-facing copy comes from the caller's localized translator. */
+export function formatExternalLocator(
+  locator: LocatorLike | null | undefined,
+  options: { t?: TFunction } = {},
+): string | null {
+  if (locator === null || locator === undefined || !isExternalLocator(locator)) {
+    return null
+  }
+  const { t } = options
+  const parts: string[] = [localized(t, 'selections.preview.locatorExternal')]
+  const lineStart = numericValue(locator.line_start)
+  const columnStart = numericValue(locator.column_start)
+  const lineEnd = numericValue(locator.line_end)
+  const columnEnd = numericValue(locator.column_end)
+  if (
+    lineStart !== null &&
+    columnStart !== null &&
+    lineEnd !== null &&
+    columnEnd !== null
+  ) {
+    parts.push(
+      localized(t, 'selections.preview.locatorLines', {
+        startLine: lineStart,
+        startColumn: columnStart,
+        endLine: lineEnd,
+        endColumn: columnEnd,
+      }),
+    )
+  }
+  if (locator.revision === 'snapshot') {
+    parts.push(localized(t, 'selections.preview.revisionSnapshot'))
+  } else if (locator.revision === 'unsaved') {
+    parts.push(localized(t, 'selections.preview.revisionUnsaved'))
+  }
+  if (typeof locator.unit_key === 'string' && locator.unit_key.length > 0) {
+    parts.push(
+      localized(t, 'selections.preview.locatorUnit', {
+        unit: locator.unit_key,
+      }),
+    )
+  }
+  return parts.join(' · ')
+}
+
 export function formatLegacyLocatorSummary(
   locator: LocatorLike | null | undefined,
 ): string | null {
@@ -133,10 +220,35 @@ export function formatLegacyEvidenceLocator(
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
+interface LocatorFormatOptions {
+  label?: string | null
+  filename?: string | null
+  locatorSchemaVersion?: number | null
+  t?: TFunction
+}
+
 export function formatLocatorSummary(
   locator: LocatorLike | null | undefined,
-  options: { label?: string | null; filename?: string | null } = {},
+  options: LocatorFormatOptions = {},
 ): string | null {
+  const version = options.locatorSchemaVersion
+  if (version !== undefined && version !== null) {
+    if (version === 3) return formatExternalLocator(locator, options)
+    if (version === 2) {
+      return isSourceLocator(locator)
+        ? formatV2SourceLocator(locator, options)
+        : null
+    }
+    if (version === 1) {
+      return !isExternalLocator(locator) && !isSourceLocator(locator)
+        ? formatLegacyLocatorSummary(locator)
+        : null
+    }
+    return null
+  }
+  if (isExternalLocator(locator)) {
+    return formatExternalLocator(locator, options)
+  }
   if (isSourceLocator(locator)) {
     return formatV2SourceLocator(locator, options)
   }
@@ -145,8 +257,26 @@ export function formatLocatorSummary(
 
 export function formatEvidenceLocator(
   locator: LocatorLike | null | undefined,
-  options: { label?: string | null; filename?: string | null } = {},
+  options: LocatorFormatOptions = {},
 ): string | null {
+  const version = options.locatorSchemaVersion
+  if (version !== undefined && version !== null) {
+    if (version === 3) return formatExternalLocator(locator, options)
+    if (version === 2) {
+      return isSourceLocator(locator)
+        ? formatV2SourceLocator(locator, options)
+        : null
+    }
+    if (version === 1) {
+      return !isExternalLocator(locator) && !isSourceLocator(locator)
+        ? formatLegacyEvidenceLocator(locator)
+        : null
+    }
+    return null
+  }
+  if (isExternalLocator(locator)) {
+    return formatExternalLocator(locator, options)
+  }
   if (isSourceLocator(locator)) {
     return formatV2SourceLocator(locator, options)
   }
