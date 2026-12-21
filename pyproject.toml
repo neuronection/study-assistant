@@ -9,10 +9,12 @@ dev = [
 [tool.uv.sources]
 # Family auth kit — git-SHA pin (bridge while the PyPI org is pending):
 # github, not PyPI (the bare name is squat-able there and the package
-# does not exist yet). `484f785` is the merged auth-kit H0 foundation
-# (plans 258 T2.1/T2.2/T2.3): closed route classes + cookie shell bootstrap,
-# native-device/MCP OAuth module and configured public origin. Plan 258 T3.1
-# pins this merged SHA; remote MCP stays default-off in Study.
+# does not exist yet). `b9c5c777` is the merged auth-kit PR #18 commit on
+# main: it includes the H0 route-class/cookie-shell and native-device/MCP
+# OAuth foundation (`7dcdf9d`/`484f785`, after v0.9.0) plus PR #18's
+# `GET /api/v1/me/sessions` `Cache-Control: private, no-store` /
+# `Pragma: no-cache` headers and lazy session-expiry clearing of
+# IP/user-agent/last-seen. No new release tag exists for this pin.
 # Dev loop for kit work: `uv pip install -e ../auth-kit` after `uv sync`
 # (a sync reverts to the pinned copy). Phase 0.8 (PyPI): drop this entry.
-neuronection-auth-kit = { git = "https://github.com/neuronection/auth-kit", rev = "484f7855114bd3f879761e17fe2ba2c312756c11" }
+neuronection-auth-kit = { git = "https://github.com/neuronection/auth-kit", rev = "b9c5c777ef76702e0a96ee2bebe3566f83c7f6c4" }
