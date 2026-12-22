@@ -6,6 +6,7 @@ species, every closed set must name a real column, and every table must
 declare how it is profile-scoped.
 """
 
+import re
 import types
 from pathlib import Path
 from typing import get_args, get_type_hints
@@ -40,6 +41,12 @@ def test_inventory_is_current() -> None:
         "docs/dev/schema-contract.md is stale — run "
         "`cd backend && uv run python ../scripts/schema_inventory.py --write`"
     )
+
+
+def test_rendered_inventory_has_no_raw_html() -> None:
+    tag = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*?)?/?>")
+    tags = sorted(set(tag.findall(render())))
+    assert not tags, f"rendered inventory contains raw HTML tags: {tags}"
 
 
 def test_every_model_table_is_listed() -> None:
