@@ -61,9 +61,10 @@ permission to use it. For the off-host target install the matching uploader —
 An off-host target requires encryption: set `SA_BACKUP_AGE_RECIPIENT` (the
 family alias `BACKUP_AGE_RECIPIENT` also works) and install `age`. Keep the age
 private key off the server; `scripts/restore.sh` decrypts `.age` archives with
-the operator's identity (`AGE_IDENTITY`, default `~/.config/age/keys.txt`).
-Without an age recipient the script refuses an unencrypted upload because the
-archive contains the resolved `.env`.
+`age -d`, which uses the operator's default age identity (typically
+`~/.config/age/keys.txt`); the script does not read `AGE_IDENTITY`. Without an
+age recipient the script refuses an unencrypted upload because the archive
+contains the resolved `.env`.
 
 Preflight the unit's prerequisites before enabling the timer:
 
@@ -86,10 +87,14 @@ journalctl -u study-backup.service -n 50 --no-pager
 ```
 
 The manual start must exit 0 and append one row to
-`backups/backup_runs.jsonl` with `status: "uploaded"` and the redacted target
-list. If `BACKUP_KEEP=N` is set, older local archives are pruned after a
-successful run; remote copies are never pruned, so retention off-host is your
-responsibility.
+`$OUT_DIR/backup_runs.jsonl` (for example `<install>/backups/backup_runs.jsonl`,
+the XDG default directory, or `BACKUP_DIR`) with `status: "uploaded"` when an
+off-host target is configured, the redacted target list, and
+`status: "local-only"` when no target is configured. When `BACKUP_KEEP=N` is set, older
+local archives in `$OUT_DIR` are pruned after the upload attempts and before
+the script exits — a run that ends with `upload-failed` still prunes older
+local archives (the current archive is never pruned). Remote copies are never
+pruned, so retention off-host is your responsibility.
 
 ## Failure modes and alerting
 
@@ -107,9 +112,10 @@ responsibility.
   Docker access for the unit user, `SA_DB_OWNER_PASSWORD`, and free disk space.
   A `Persistent=true` timer catches up after downtime, but only if the timer
   was enabled.
-- **Staleness** — alert when the newest `backup_runs.jsonl` row is older than
-  2× the scheduled interval, or when its status is not `uploaded`. A row older
-  than that means the timer stopped, not that the data is backed up.
+- **Staleness** — alert when the newest row in that `backup_runs.jsonl` ledger
+  is older than 2× the scheduled interval, or when its status is not
+  `uploaded`. A row older than that means the timer stopped, not that the data
+  is backed up.
 - **Restore** — rehearse the drill in
   [deployment.md](deployment.md#restore-drill) before relying on an archive;
   `scripts/restore.sh` restores the dump, data volume and grants (and decrypts

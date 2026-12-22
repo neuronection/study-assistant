@@ -10,7 +10,7 @@ the [glossary](glossary.md).
 
 In the app data folder — `~/.local/share/StudyAssistant/` on Linux (the
 platform equivalent on Windows/macOS), or the working directory you chose in
-Settings → Data. It contains `app.db` (SQLite), `blobs/` (original files),
+Settings → Data. It contains `study.sqlite3` (SQLite), `blobs/` (original files),
 `cache/`, `thumbnails/` and `backups/`. See
 [Privacy and security](privacy-and-security.md) and
 [In-app backups, trash & restore](backup.md).
@@ -45,10 +45,11 @@ covers the cross-VM migration guide.
 
 ### I deleted something by mistake. Can I get it back?
 
-Notes, quizzes, exercises and chats go to the **Trash** for 7 days, with an
-immediate **Undo** strip and a Restore action in Settings → Data → Trash.
-Deleting a course creates a full backup first and then purges the course, so
-you can restore that backup. See [In-app backups, trash & restore](backup.md).
+Notes, quizzes, exercises, chats, materials and topics go to the **Trash** for
+7 days, with an Undo strip where offered and a Restore action in Settings →
+Data → Trash. Deleting a course creates a full backup first and then purges the
+course, so you can restore that backup. See
+[In-app backups, trash & restore](backup.md).
 
 ### Is my data sent to the AI provider?
 

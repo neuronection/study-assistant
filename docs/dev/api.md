@@ -1,26 +1,31 @@
 # REST API
 
 The backend exposes one versioned JSON API under `/api/v1`, plus a WebSocket at
-`/ws`. **Every request is authenticated** (identity-auth, §4): browser
-sessions ride the §10 cookie triple, per-app prefixed (`sa_access` / `sa_refresh` / `sa_csrf`)
-with double-submit CSRF; non-browser clients may use
-`Authorization: Bearer <session token>`. Unauthenticated calls ⇒ 401. The
-identity surface itself is the family §12 API (`/api/v1/auth/*`,
-`/api/v1/me/*`, `/api/v1/admin/*`, implemented by the auth kit) plus
-`GET /api/v1/instance/config` (public: `{demo_mode, auth_mode,
-registration_enabled}`). The frontend never talks to anything else; the typed
-client in `frontend/src/lib/api/` is generated from this surface. See
-[frontend.md](frontend.md) for the client side and [jobs.md](jobs.md) for
-background work.
+`/ws`. Public/bootstrap and auth routes are unauthenticated:
+`GET /api/v1/instance/config`, `/api/docs` (debug), auth
+login/register/demo/MFA/setup, `/api/v1/auth/refresh`, and the shell/desktop
+exchange routes. **Every other `/api/v1` request is authenticated**
+(identity-auth, §4): browser sessions ride the §10 cookie triple, per-app
+prefixed (`sa_access` / `sa_refresh` / `sa_csrf`) with double-submit CSRF;
+non-browser clients may use `Authorization: Bearer <session token>`.
+Unauthenticated calls to protected routes ⇒ 401. The identity surface itself
+is the family §12 API (`/api/v1/auth/*`, `/api/v1/me/*`, `/api/v1/admin/*`,
+implemented by the auth kit) plus `GET /api/v1/instance/config` (public:
+`{demo_mode, auth_mode, registration_enabled}`). The frontend never talks to
+anything else; the typed client in `frontend/src/lib/api/` is generated from
+this surface. See [frontend.md](frontend.md) for the client side and
+[jobs.md](jobs.md) for background work.
 
 ## Authentication and API conventions
 
-Every `/api/v1` request is authenticated through the family auth kit. Browser
-sessions ride the prefixed cookie triple (`sa_access`, `sa_refresh`, `sa_csrf`)
-with double-submit CSRF on unsafe methods; non-browser clients may send
-`Authorization: Bearer <session token>` instead. Profile-bound domain routes
-take `X-Profile-Id`. Entity ids are opaque strings — clients never parse,
-validate or coerce them. The committed wire schema is
+Every `/api/v1` route other than the public/bootstrap and auth routes listed
+above (instance config, interactive docs, auth login/register/demo/MFA/setup,
+refresh, and shell/desktop exchange) is authenticated through the family auth
+kit. Browser sessions ride the prefixed cookie triple (`sa_access`,
+`sa_refresh`, `sa_csrf`) with double-submit CSRF on unsafe methods;
+non-browser clients may send `Authorization: Bearer <session token>` instead.
+Profile-bound domain routes take `X-Profile-Id`. Entity ids are opaque strings
+— clients never parse, validate or coerce them. The committed wire schema is
 [`frontend/openapi.json`](https://github.com/neuronection/study-assistant/blob/main/frontend/openapi.json);
 use it as the reference rather than copying schema descriptions into these
 pages. `pnpm api:types` regenerates the schema and typed client (see

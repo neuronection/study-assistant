@@ -25,7 +25,9 @@ guides. Each entry links to the guide that explains the feature in full.
   they become a course. See
   [Exploring topics — the Scratchpad](exploring.md).
 - **Study profile** — a separate data partition for one account: courses,
-  materials, study data and settings are scoped to the active profile. See
+  materials, study data and profile-scoped preferences/connectors are scoped to
+  the active profile, while personal AI settings are account-wide and shared
+  across profiles. See
   [Linked folders and study profiles](sources-and-profiles.md).
 - **Linked folder** — a local folder the app watches and re-scans for new or
   changed files. See
@@ -98,8 +100,8 @@ guides. Each entry links to the guide that explains the feature in full.
 
 ## Data and safety
 
-- **Trash** — the seven-day undo area for deleted notes, quizzes, exercises
-  and chats. See [In-app backups, trash & restore](backup.md).
+- **Trash** — the seven-day undo area for deleted notes, quizzes, exercises,
+  chats, materials and topics. See [In-app backups, trash & restore](backup.md).
 - **Backup (in-app)** — a full `sa-backup/v1` archive of the app data folder:
   consistent database snapshot, originals and manifest. See
   [In-app backups, trash & restore](backup.md).

@@ -320,7 +320,7 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
   partial_credit, feedback blocks, graded_by (deterministic | symPy | config),
   time_ms, retries, error_tags, help_events (hint refs filled at answer time)
 - **quiz_help_events**: id, attempt_id, question_id, level (1–5), markdown,
-  violations? — the P5b hint-ladder transcript; gates no-skip + level-5 reveal
+  violations? — the quiz-question hint-ladder transcript; gates no-skip + level-5 reveal
 - **mistakes**: id, profile_id, question_id, error_tags, created_at, resolved_at?
 
 ### Exercises & tutor
@@ -936,12 +936,12 @@ see the 0059 note below. UI work adds no schema.
   [migrations.md](migrations.md).
 
 - **0075**: scope & lifecycle law. `material_groups` and
-  `materials.group_id` are **deleted** — the table shipped as a P0 plan row
-  (01 A4) with no CRUD/UI; grouping is served by node placement
+  `materials.group_id` are **deleted** — the table shipped as an unused schema row
+  with no CRUD/UI; grouping is served by node placement
   (`material_links`) + material folders, and a future group feature arrives
-  with its own plan. `skill_versions.scope_ref` is retyped `Integer` →
-  `Uuid(as_uuid=False)` (its values are `courses.id`/`course_types.id`; C
-  retyped every reader but missed the column, which would reject UUID text on
+  with its own design. `skill_versions.scope_ref` is retyped `Integer` →
+  `Uuid(as_uuid=False)` (its values are `courses.id`/`course_types.id`; every
+  reader was retyped but the column was missed, which would reject UUID text on
   PostgreSQL). Nullable-unique law: `skill_versions` gains a partial unique
   index `(skill_id, scope_type, version) WHERE scope_ref IS NULL`, the SQLite
   equivalent of PG `UNIQUE NULLS NOT DISTINCT`, so global-scope versions cannot
