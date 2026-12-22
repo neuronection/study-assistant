@@ -82,3 +82,5 @@ install-from-git extension import today (see the
   [Add a search provider](../../user/add-a-search-provider.md),
   [Manage web sources](../../user/manage-web-sources.md),
   [Troubleshooting](../../user/extension-troubleshooting.md).
+- Browsing the published catalog? See
+  [Study extensions on the Neuronection hub](https://neuronection.com/en/extensions/study/).

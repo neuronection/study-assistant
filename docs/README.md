@@ -22,7 +22,7 @@ ordered. Both trees (`user`, `dev`) are described there with categories, icons
 and one-line descriptions per page, so the website's docs section (or any other
 renderer) can build navigation without guessing from filenames.
 
-```
+```text
 docs/
 ├── README.md          ← this index
 ├── STATUS.md          ← what exists / current phase

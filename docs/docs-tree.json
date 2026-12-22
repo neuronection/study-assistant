@@ -29,8 +29,8 @@
             {
               "id": "backup-and-migration",
               "file": "user/backup-and-migration.md",
-              "title": "Backup, restore and migration",
-              "description": "Back up, restore and migrate a self-hosted instance — what a backup contains, restore order, and the cross-VM runbook."
+              "title": "Self-host backup, restore & migration",
+              "description": "Back up, restore and migrate a self-hosted server instance — what a server backup contains, off-host targets, restore order and the cross-VM runbook."
             },
             {
               "id": "features",
@@ -233,8 +233,8 @@
             {
               "id": "backup",
               "file": "user/backup.md",
-              "title": "Backups, trash & restore",
-              "description": "Automatic backups, the trash, and restoring your data."
+              "title": "In-app backups, trash & restore",
+              "description": "Automatic backups in the app data folder, the 7-day trash, and restoring your local data."
             },
             {
               "id": "usage-and-cost",
@@ -280,6 +280,25 @@
               "description": "The product-specific install, update, rollback, backup and restore commands for a self-hosted instance, with the canonical cross-VM runbook."
             }
           ]
+        },
+        {
+          "id": "reference",
+          "title": "Reference",
+          "icon": "BookMarked",
+          "items": [
+            {
+              "id": "glossary",
+              "file": "user/glossary.md",
+              "title": "Glossary",
+              "description": "Key terms used across Study Assistant — courses, materials, study tools, profiles, extensions, backups and AI settings."
+            },
+            {
+              "id": "faq",
+              "file": "user/faq.md",
+              "title": "FAQ",
+              "description": "Answers to common questions about data, backups, AI providers, offline use, extensions and self-hosting."
+            }
+          ]
         }
       ]
     },
@@ -298,6 +317,12 @@
               "file": "dev/README.md",
               "title": "Developer overview",
               "description": "Where to start as a contributor: the map of the codebase and the ground rules for changing it."
+            },
+            {
+              "id": "contributing",
+              "file": "dev/contributing.md",
+              "title": "Contributing",
+              "description": "How to set up a development environment, run the verification suite, follow the house rules and open a pull request."
             },
             {
               "id": "development",

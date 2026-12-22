@@ -39,7 +39,7 @@ local store. `BlobStore(object_store)` wraps an already-built store.
 
 The historical study layout is preserved — no desktop data migration:
 
-```
+```text
 <aa>/<bb>/<sha256>
 ```
 
@@ -555,7 +555,7 @@ one-sided static credentials, a non-HTTPS cloud endpoint or `SSE=none`
 raises a `StorageConfigError` and stops the process. The successful boot
 logs one redacted line:
 
-```
+```text
 object storage: backend=s3 bucket/container=<bucket> prefix=prod sse=AES256
 ```
 

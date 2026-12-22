@@ -70,7 +70,7 @@ Health-Assistant's manager: `show` / `set` / `bump` / `release`, `--git` /
 
 ## Expected build warnings
 
-```
+```text
 WARNING: Failed to query GI module Gio 2.0: … ValueError: Namespace GIRepository not available
 ```
 

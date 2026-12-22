@@ -90,7 +90,7 @@ foreign-admin owner-personal overrides; a course owner (including an admin
 owner) may select personal models/defaults, while a foreign admin sees only
 system models and null owner-personal metadata except `has_override`.
 
-## Context engine (`app/services/context.py` — Phase 10A)
+## Context engine (`app/services/context.py`)
 
 One resolver assembles **what any AI task sees**. A `ContextSpec`
 (`course_id`, `node_id`, `scope: node|subtree|course`, `include/exclude_material_ids`,
@@ -102,7 +102,7 @@ One resolver assembles **what any AI task sees**. A `ContextSpec`
   include/exclude applied on top, all validated intra-course (422 otherwise).
 - **Retrieval**: chunk-level **hybrid** search — FTS ranking RRF-fused with
   sqlite-vec chunk vectors when a query embedding exists (graceful FTS-only
-  fallback). This fixed the pre-Phase-10 gap where chunk retrieval ignored
+  fallback). This closes the earlier gap where chunk retrieval ignored
   embeddings entirely.
 - **Manifest + prompt render**: numbered sections (study scope + objectives,
   AI instructions, materials with index-card summaries `[M#]`, focus concepts
@@ -118,7 +118,7 @@ One resolver assembles **what any AI task sees**. A `ContextSpec`
 LLM call) — this powers the generate dialog's "exactly what will be sent"
 preview. Chat keeps its own context assembly for now (deferred slice 10E).
 
-## Entity mentions (Phase 11A)
+## Entity mentions
 
 The manifest handles are a **two-way protocol**: the model may *use* the handles
 in its output and the app resolves + renders them as clickable cards.
@@ -154,9 +154,9 @@ in its output and the app resolves + renders them as clickable cards.
   M → library, N → note page, C → workspace concepts tab, T → node workspace,
   Q/E → runner/player.
 
-## Chat on-demand context (Phase 11B)
+## Chat on-demand context
 
-Chat is now **manifest-first** and shares the Phase-10 context pipeline:
+Chat is **manifest-first** and shares the context pipeline described above:
 
 - Course-bound sessions build a `ContextSpec` (subtree scope at the session
   node, the user message as retrieval query) and resolve it through
@@ -200,7 +200,7 @@ Chat is now **manifest-first** and shares the Phase-10 context pipeline:
   auto-context (latest-notes slot), and the accumulated mention registry —
   rendered as the collapsible "What the AI sees" panel in the chat sidebar.
 
-## HITL proposals (Phase 11C)
+## HITL proposals
 
 The model may end a chat turn with **up to three** fenced action proposals
 (raised the cap from one; each is an independent row and card):
@@ -407,7 +407,7 @@ The model may end a chat turn with **up to three** fenced action proposals
   at finalize with the `ungrounded` drop code instead of creating cards
   doomed to stale). `PROPOSAL_DOC` teaches the READ-first rule.
 
-## AI-composed material (`material.compose` — Phase 11D)
+## AI-composed material (`material.compose`)
 
 New `material_compose` task (text-capable; seeded TaskAssignment + skill
 `material.compose`). The AI writes **real study documents** — indexed,
@@ -518,7 +518,7 @@ searchable, citable, assignable, printable — not throwaway artifacts.
   cancel button) → on success fetch the material and show the slice-A result
   state; chat-approve stays synchronous.
 - **`cheat_sheet` / `node_review` (organizer artifacts)**:
-  the Phase 8E organizer outputs persist as real materials with provenance
+  the organizer outputs persist as real materials with provenance
   kinds `cheat_sheet` / `node_review`. Cheat sheets follow the **one-live-artifact
   rule**; review reports are **dated** ("… — Review YYYY-MM-DD", same-day rerun
   updates that day's report — the trend is the value). `node_review` is
@@ -668,7 +668,7 @@ restates the dot-decimal rule so local prose conventions never leak into JSON,
 code, LaTeX or machine-checked numbers. The data loads at import and fails
 loud on a malformed file; it is not user-editable in this round.
 
-## Task runner (`app/ai/runner.py` — Phase 10B)
+## Task runner (`app/ai/runner.py`)
 
 Uniform invocation for structured generation tasks: `run_json(task, prompt,
 validate, …)` and `run_text(…)` resolve the skill (course → course_type → system,
@@ -879,12 +879,12 @@ runs, the caller tags it `space_id`/`kind=query`/`view` on the ledger. Since the
 writes only what the caller passes and never prompt/document/query text. The suite
 runs with sockets blocked (a conftest guard) so no test can touch the network.
 
-## Chat-turn graph engine (`app/ai/graphs/` — family AI-alignment Phase 5)
+## Chat-turn graph engine (`app/ai/graphs/`)
 
 The chat turn runs as **one engine**: the LangGraph chat-turn graph
-(`app/ai/graphs/chat_turn.py`, / Phase 5). The
-former legacy loop and the `SA_CHAT_ENGINE` flag were removed in
-(user decision: no legacy items); the graph engine is checkpointed:
+(`app/ai/graphs/chat_turn.py`). The former legacy loop and the
+`SA_CHAT_ENGINE` flag were removed (user decision: no legacy items); the graph
+engine is checkpointed:
 
     retrieve → contract_guard → agent_round ⇄ (tool rounds) → validate_repair → finalize
 
@@ -990,12 +990,12 @@ events only feed the streaming tail.
 | **Embeddings** | `embeddings` | Chunks embedded (batches of 32) into sqlite-vec; hybrid search fuses BM25 + cosine via RRF(k=60); FTS-only fallback when unassigned |
 | **Outline** | `outline` | Drafts a 2-level outline (policy) committed as depth-1/2 tree nodes + material allocation from index cards; server-side validation (ids exist/unique, counts clamped); **draft → review → commit** — never commits blindly |
 | **Chat RAG** | `chat` | Course-scoped chunk retrieval → numbered sources → streamed answer with `[n]` citations; contract-validated with a repair loop. Sessions bound to an open quiz attempt ("ask about this question") run under the `no_answer_reveal` wrapper until that question is answered |
-| **Quizgen** | `quizgen` | Blueprint → JSON questions → deterministic validators (metadata completeness, answer sanity, distractors ≠ answer via the equivalence chain; numberline answers validated as region payloads — domain bounds, interval ordering, at least one marker; table_fill grids validated per cell — alignment, kinds, parseable values, ≥1 fillable cell; composite parts validated per type with follow-through relations proven to parse, reference only prior parts, reproduce the declared value and survive a perturbed substitution; graph_read drafts validated as parseable expressions finite over the plotted domain with the expected reading **computed by the backend**, never the model; code questions validated for 1–10 runnable test cases with a stored reference solution — executed only in the student's browser, never on the server) → repair loop (max 2). Context via the Phase-10 resolver (scope/material opt-in-out/notes/concepts/hints). **Difficulty targeting (51-H)**: when a concept/skill focus is set without an explicit difficulty, the generation target derives from the student's Elo rating for that cell (`rating → difficulty`), so focused practice adapts without config. The `numberline` (51-A), `table_fill` (51-F), `composite` (51-E), `graph_read` (51-G) and `code` (51-D) types let the model author richer answer surfaces whose grading and expected values are deterministic — the model authors the stimulus, never grades |
+| **Quizgen** | `quizgen` | Blueprint → JSON questions → deterministic validators (metadata completeness, answer sanity, distractors ≠ answer via the equivalence chain; numberline answers validated as region payloads — domain bounds, interval ordering, at least one marker; table_fill grids validated per cell — alignment, kinds, parseable values, ≥1 fillable cell; composite parts validated per type with follow-through relations proven to parse, reference only prior parts, reproduce the declared value and survive a perturbed substitution; graph_read drafts validated as parseable expressions finite over the plotted domain with the expected reading **computed by the backend**, never the model; code questions validated for 1–10 runnable test cases with a stored reference solution — executed only in the student's browser, never on the server) → repair loop (max 2). Context via the context resolver described above (scope/material opt-in-out/notes/concepts/hints). **Difficulty targeting**: when a concept/skill focus is set without an explicit difficulty, the generation target derives from the student's Elo rating for that cell (`rating → difficulty`), so focused practice adapts without config. The `numberline`, `table_fill`, `composite`, `graph_read` and `code` types let the model author richer answer surfaces whose grading and expected values are deterministic — the model authors the stimulus, never grades |
 | **Exgen** | `exgen` | Multi-step exercise generation: JSON draft → validators (every expected answer parses via the chain, numeric tolerances sane, `expected_kind: numberline` answers validated as region payloads) → repair loop; refuses to persist an invalid exercise. Same pipeline powers **similar exercises** (isomorphic variant: same step structure, answers proven non-equivalent to the source), **error-pattern drills** (patterns resolve from the course type's `error_patterns` taxonomy; since drills are **error-spotting exercises**: both solution versions are returned and the chain proves exactly one line wrong — with detector-seeded flaws additionally matching `sign_slip`/`dropped_factor` transformations — before banking), and generated **error_spot** exercises under the same flaw-proof validators. Context via the resolver |
 | **Pattern discovery** | `description` | `POST /exercises/drills/propose` digests the course's 30 most recent wrong answers + existing patterns → `pattern.discover` skill (contract-validated `{key, name, description, example}` proposals, max 5) → approve/dismiss HITL cards; approved rows become `error_patterns` (`source=discovered`). Detection of `sign_slip`/`dropped_factor` is deterministic (equivalence chain at grade time, no LLM) |
 | **Tutor** | `tutor` | 5-level hint ladder under the leak-guard contract; audited per hint. P5b reuses the same machinery per quiz question (practice attempts only; exam mode refuses help server-side) |
 | **Notes OCR** | `notes_ocr`* | Handwritten work (drawing canvas PNG) → extracts only the written text (LaTeX for any math present; plain text otherwise); no image descriptions. Strokes stay the source of truth, OCR is re-runnable per drawing with a version counter and can be skipped per save (toggle). **Runs as a background `drawing_ocr` job**: saving a drawing returns immediately, the transcript appears when the job finishes; failures are retriable activity-rail jobs. Also powers quiz-answer recognition (C18): `/quiz/recognize` returns candidates — the student confirms, only confirmed LaTeX is graded |
-| **Flashcards** | `flashcards` | basic/cloze/reverse cards from notes (incl. OCR'd handwriting), material extractions, or the mistake notebook; validators (cloze deletion present, non-empty sides, duplicate fronts rejected) + repair loop; audited. Receives AI hints/notes as extra context (Phase 10) |
+| **Flashcards** | `flashcards` | basic/cloze/reverse cards from notes (incl. OCR'd handwriting), material extractions, or the mistake notebook; validators (cloze deletion present, non-empty sides, duplicate fronts rejected) + repair loop; audited. Receives AI hints/notes as extra context (see the context engine above) |
 | **Note actions** | `description` | P9: summarize/cleanup/explain/expand a note (text + drawings' OCR) under a max-words contract; audited as `note_action` |
 | **Document translation** | `material_translate` | `POST /materials/{id}/translate` with an explicit target language runs the translation-only system prompt through the gateway (fixed-target directive; structure, math, code and citation markers preserved; the source is data, never instructions). The result is written as a new `extractions` version (`reviewed=false`, `edited_by_user=false`, `language=tag`) with `translated_from {material_id, version, language}` + `needs_review` in `materials.provenance`; chunks/FTS refresh like any edit and the original version stays in history. v1 covers text materials; quiz/note translation is a follow-up |
 | **Persona metadata localization** | `persona_localize` | Opt-in (`ai.personas_localize_enabled`, default off) stateless `POST /api/v1/personas/localize` and admin `/api/v1/admin/personas/localize` draft localized `name`/`description`/`language_notes` only (never prompts, policies, tools, skills or tags). Source metadata is sent as JSON data inside a code-owned prompt, structured output is validated for exact target-locale membership, lengths, plain text and no extra fields, with at most one repair retry; the response tags rows `source:"machine"` and writes no persona/locale/version rows. Typed errors cover disabled/unassigned (409), rate/budget (429), provider/timeout (502) and invalid/unsafe output (422); no raw source/generated text appears in errors, logs or audit (audit action `persona.localize` carries locale codes, count, request id, model and outcome only). The editor populates unsaved machine drafts with an AI-generated review badge, and publishing unreviewed machine locales requires explicit acknowledgement |

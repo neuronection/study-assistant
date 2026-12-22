@@ -4,7 +4,7 @@ One local process. The frontend talks only REST + WebSocket, which keeps the win
 shell replaceable (pywebview today; browser dev mode daily; Tauri a future option)
 without touching app code.
 
-```
+```text
 ┌─ Desktop app (python -m studyassistant) ─────────────────────────────┐
 │  pywebview window (WebKitGTK/WebView2/WKWebView)                     │
 │      │ React SPA (TanStack Router/Query, Tailwind, shadcn-style UI)  │

@@ -99,5 +99,9 @@ A WebDAV (and Dropbox) source can hold app backups; read-only Drive/OneDrive con
 
 Related: [Add a search provider](add-a-search-provider.md) (site searches
 need one), [Add an MCP connector](add-an-mcp-connector.md) for code-based
-connectors, [Backups, trash & restore](backup.md),
+connectors, [In-app backups, trash & restore](backup.md),
 [Extension troubleshooting](extension-troubleshooting.md).
+
+See also: the [Extension SDK overview](../dev/sdk/overview.md) for the
+extension model, and
+[Study extensions on the Neuronection hub](https://neuronection.com/en/extensions/study/).

@@ -97,11 +97,12 @@ guides for the work you do.
 
 - **Settings reference** — every page explained: general, AI, search and OCR,
   data and developer: [Settings reference](settings.md).
-- **Backups, trash and restore** — automatic backups, the seven-day trash and
-  restoring your data: [Backups, trash & restore](backup.md).
-- **Self-host backup and migration** — what a self-hosted backup contains,
-  restore order and the cross-VM runbook:
-  [Backup, restore and migration](backup-and-migration.md).
+- **In-app backups, trash and restore** — automatic backups in the app data
+  folder, the seven-day trash and restoring your data:
+  [In-app backups, trash & restore](backup.md).
+- **Self-host backup and migration** — what a self-hosted server backup
+  contains, off-host targets, restore order and the cross-VM runbook:
+  [Self-host backup, restore & migration](backup-and-migration.md).
 - **Install, update and roll back** — the self-hosted operations commands:
   [Install, update and restore](operations.md).
 
@@ -114,7 +115,10 @@ guides for the work you do.
 - **Extension troubleshooting** — fixes for search providers, web sources,
   MCP connectors and discovery suggestions:
   [Extension troubleshooting](extension-troubleshooting.md).
+- **FAQ and glossary** — common questions and key terms:
+  [FAQ](faq.md), [Glossary](glossary.md).
 - **All user guides** — the complete guide index:
   [User guide overview](README.md).
 - **For developers and self-hosters** — architecture, workflow and internal
-  systems: [Developer guide](../dev/README.md).
+  systems: [Developer guide](../dev/README.md); contributor setup and PR flow:
+  [Contributing](../dev/contributing.md).

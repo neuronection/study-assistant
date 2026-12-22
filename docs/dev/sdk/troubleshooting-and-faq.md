@@ -69,3 +69,6 @@ cannot exist twice, so cross-profile collisions cannot happen.
 validation, per-profile scoping (`X-Profile-Id`). Desktop additionally
 allows stdio spawns as your local user; server mode runs them as the
 backend service user — mind the paths and venvs in registered commands.
+
+See also: [Study extensions on the Neuronection hub](https://neuronection.com/en/extensions/study/)
+and the [Extension SDK overview](overview.md).

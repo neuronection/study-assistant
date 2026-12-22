@@ -62,3 +62,7 @@ nothing breaks, and the panel says so.
 Related: [Add an MCP connector](add-an-mcp-connector.md) for
 code-based sources, [Extension troubleshooting](extension-troubleshooting.md)
 for error decoding.
+
+See also: the [Extension SDK overview](../dev/sdk/overview.md) for the
+extension model, and
+[Study extensions on the Neuronection hub](https://neuronection.com/en/extensions/study/).

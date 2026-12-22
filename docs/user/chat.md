@@ -201,7 +201,7 @@ hosts disable it and return `stage_unavailable`; browser mode uses its actual
 loopback bind host. On child startup a restore-marker/epoch mismatch exits
 `epoch_unavailable` and read/propose/stage stay unavailable until the Study app
 boots/resets. See [Privacy and security](privacy-and-security.md) and
-[Backups](backup.md).
+[In-app backups](backup.md).
 
 ## What the AI sees
 

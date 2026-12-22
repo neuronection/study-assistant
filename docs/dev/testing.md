@@ -234,7 +234,7 @@ Coverage is **measured report-only**: CI uploads
 fails the build until a month of numbers exists (a floor on an invented number
 is noise). Run locally:
 
-```
+```bash
 cd backend && uv run python -m pytest --cov=app --cov-report=term-missing
 cd frontend && pnpm coverage
 ```

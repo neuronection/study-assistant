@@ -13,6 +13,19 @@ client in `frontend/src/lib/api/` is generated from this surface. See
 [frontend.md](frontend.md) for the client side and [jobs.md](jobs.md) for
 background work.
 
+## Authentication and API conventions
+
+Every `/api/v1` request is authenticated through the family auth kit. Browser
+sessions ride the prefixed cookie triple (`sa_access`, `sa_refresh`, `sa_csrf`)
+with double-submit CSRF on unsafe methods; non-browser clients may send
+`Authorization: Bearer <session token>` instead. Profile-bound domain routes
+take `X-Profile-Id`. Entity ids are opaque strings — clients never parse,
+validate or coerce them. The committed wire schema is
+[`frontend/openapi.json`](https://github.com/neuronection/study-assistant/blob/main/frontend/openapi.json);
+use it as the reference rather than copying schema descriptions into these
+pages. `pnpm api:types` regenerates the schema and typed client (see
+[OpenAPI and generated types](#openapi-and-generated-types)).
+
 ## Shape
 
 - **Base path:** `/api/v1`. Interactive docs are served at `/api/docs` only when
@@ -327,7 +340,8 @@ field, `FlowEvent` StrEnum, frozen §5 payload fields).
 
 ## OpenAPI and generated types
 
-The contract is generated, not written by hand:
+The contract is generated, not written by hand. The committed document is
+[`frontend/openapi.json`](https://github.com/neuronection/study-assistant/blob/main/frontend/openapi.json):
 
 ```bash
 pnpm api:types

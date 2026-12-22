@@ -9,7 +9,7 @@ mathematical answers, hints, or distractors goes through the same chain.
 validation, and the hint-leak guard. A student answer is *correct* if **any** stage
 proves equivalence with the expected answer:
 
-```
+```text
 1. parse        LaTeX normalization (\frac, \sqrt[n], \cdot, \times, \left/\right,
                 \lvert/\rvert, \, \quad) → |…| → SymPy Abs; `A=b` equations parsed as
                 `A−b`; `,`/`;`-separated systems → SymPy FiniteSet; implicit

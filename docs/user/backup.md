@@ -1,8 +1,12 @@
-# Backups, trash & restore
+# In-app backups, trash & restore
 
 Your data lives in the app data folder (`~/.local/share/StudyAssistant/` unless
 `SA_DATA_DIR` says otherwise): a SQLite database plus the originals in a
 content-addressed blob store. Everything below protects exactly that folder.
+
+This page covers the app's local data folder (desktop and web app). For a
+self-hosted server's backups, off-host targets, restore order and cross-VM
+migration, see [Self-host backup, restore & migration](backup-and-migration.md).
 
 ## Trash (7-day undo for deletes)
 

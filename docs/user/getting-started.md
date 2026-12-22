@@ -161,7 +161,8 @@ Nothing is hardcoded to a specific vendor — Gemini is just one example provide
 
 Everything is stored locally under `~/.local/share/StudyAssistant/` (or your
 platform's equivalent): `app.db` (SQLite), `blobs/` (original files, content-addressed),
-`cache/`, `backups/` (automatic backups land here — see [backup.md](backup.md)).
+`cache/`, `backups/` (automatic backups land here — see
+[In-app backups, trash & restore](backup.md)).
 Delete the folder to reset the app — or use the built-in flag:
 
 ### Changing the working directory
