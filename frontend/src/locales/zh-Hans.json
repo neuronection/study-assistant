@@ -2032,6 +2032,7 @@
       "sessionsTitle": "会话",
       "sessionsDescription": "这里列出了所有已登录您账户的设备。让某台设备退出登录后，该设备的会话会立即失效。",
       "sessionsLoading": "正在加载会话……",
+      "sessionsRetry": "重试",
       "sessionsEmpty": "暂无会话。",
       "sessionCurrent": "此设备",
       "sessionCreated": "登录时间：{{when}}",

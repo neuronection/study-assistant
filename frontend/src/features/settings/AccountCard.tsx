@@ -80,6 +80,7 @@ export function AccountCard() {
   const [error, setError] = useState<string | null>(null)
   const [revokingId, setRevokingId] = useState<string | null>(null)
   const [revokingOthers, setRevokingOthers] = useState(false)
+  const [retryingSessions, setRetryingSessions] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [deletePassword, setDeletePassword] = useState('')
@@ -169,6 +170,20 @@ export function AccountCard() {
       setRevokingId(null)
     }
   }
+
+  const retrySessions = async () => {
+    if (retryingSessions || sessions.isFetching) return
+    setRetryingSessions(true)
+    try {
+      await sessions.refetch()
+    } finally {
+      setRetryingSessions(false)
+    }
+  }
+
+  const showSessionsError =
+    Boolean(sessions.error) || (retryingSessions && sessions.data === undefined)
+  const sessionsBusy = retryingSessions || sessions.isFetching
 
   const revokeOthers = async () => {
     if (!hasActiveOtherSessions) return
@@ -266,12 +281,29 @@ export function AccountCard() {
               {t('settings.account.sessionsDescription')}
             </p>
           </div>
-          {sessions.isLoading ? (
+          {showSessionsError ? (
+            <div
+              role="alert"
+              className="border-danger/40 bg-danger/10 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs"
+            >
+              <span className="text-danger">{t('settings.account.errorGeneric')}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={sessionsBusy}
+                aria-busy={sessionsBusy || undefined}
+                onClick={() => void retrySessions()}
+              >
+                {sessionsBusy
+                  ? t('settings.account.sessionsLoading')
+                  : t('settings.account.sessionsRetry')}
+              </Button>
+            </div>
+          ) : sessions.isLoading ? (
             <p className="text-muted-foreground text-xs">
               {t('settings.account.sessionsLoading')}
             </p>
-          ) : sessions.error ? (
-            <p className="text-danger text-xs">{t('settings.account.errorGeneric')}</p>
           ) : (
             <AccountSessionList
               rows={sessionRows}

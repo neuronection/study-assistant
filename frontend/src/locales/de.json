@@ -2010,6 +2010,7 @@
       "sessionsTitle": "Sitzungen",
       "sessionsDescription": "Alle Geräte, die bei deinem Konto angemeldet sind. Wenn du eines abmeldest, wird seine Sitzung sofort widerrufen.",
       "sessionsLoading": "Sitzungen werden geladen…",
+      "sessionsRetry": "Erneut versuchen",
       "sessionsEmpty": "Keine Sitzungen vorhanden.",
       "sessionCurrent": "dieses Gerät",
       "sessionCreated": "Angemeldet {{when}}",

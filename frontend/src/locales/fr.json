@@ -2185,6 +2185,7 @@
       "sessionsTitle": "Sessions",
       "sessionsDescription": "Tous les appareils connectés à votre compte. La déconnexion d’une session la révoque immédiatement.",
       "sessionsLoading": "Chargement des sessions…",
+      "sessionsRetry": "Réessayer",
       "sessionsEmpty": "Aucune session à afficher.",
       "sessionCurrent": "cet appareil",
       "sessionCreated": "Connecté {{when}}",

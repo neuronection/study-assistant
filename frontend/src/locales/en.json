@@ -2068,6 +2068,7 @@
       "sessionsTitle": "Sessions",
       "sessionsDescription": "Every device signed in to your account. Signing one out revokes it immediately.",
       "sessionsLoading": "Loading sessions…",
+      "sessionsRetry": "Retry",
       "sessionsEmpty": "No sessions to show.",
       "sessionCurrent": "this device",
       "sessionCreated": "Signed in {{when}}",

@@ -454,13 +454,39 @@ describe('AccountCard', () => {
     await waitFor(() => expect(setCurrentUser).toHaveBeenCalledWith(null))
   })
 
-  test('a failed session listing shows the generic error', async () => {
-    listMySessions.mockRejectedValue(new Error('boom'))
+  test('a failed session listing shows an accessible error with Retry and recovers', async () => {
+    let resolveRetry: (sessions: typeof SESSIONS) => void = () => {}
+    listMySessions
+      .mockRejectedValueOnce(new Error('boom secret detail'))
+      .mockImplementationOnce(
+        () =>
+          new Promise<typeof SESSIONS>((resolve) => {
+            resolveRetry = resolve
+          }),
+      )
     renderCard()
-    expect(
-      await screen.findByText('Something went wrong — try again.'),
-    ).toBeInTheDocument()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Something went wrong — try again.')
+    expect(alert).not.toHaveTextContent('boom')
+    expect(alert).not.toHaveTextContent('secret detail')
     expect(sessionRows()).toHaveLength(0)
+    expect(
+      screen.queryByRole('button', { name: 'Sign out other sessions' }),
+    ).not.toBeInTheDocument()
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(listMySessions).toHaveBeenCalledTimes(2))
+    const busy = await screen.findByRole('button', {
+      name: 'Loading sessions…',
+    })
+    expect(busy).toBeDisabled()
+    expect(busy).toHaveAttribute('aria-busy', 'true')
+    resolveRetry(SESSIONS)
+    expect(await screen.findByText('Firefox on Linux')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(sessionRows()).toHaveLength(3)
+    expect(
+      screen.getByRole('button', { name: 'Sign out other sessions' }),
+    ).toBeInTheDocument()
   })
 
   test('a failed revoke surfaces the generic error', async () => {
