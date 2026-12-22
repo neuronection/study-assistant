@@ -102,7 +102,7 @@ the same call sites select the scope passed by the active Settings tab.
 AI tab (Providers · Models · Tasks) for every authenticated user;
 `/settings?tab=ai-admin` is the admin-only **Instance AI** tab (direct URL
 refused for non-admins). In desktop mode the class-D implicit local
-owner/admin (ADR-0069) keeps both `ai` and `ai-admin` visible and reachable,
+owner/admin keeps both `ai` and `ai-admin` visible and reachable,
 including direct `?tab=` URLs, while the web-only admin tabs `users` and
 `personas-admin` are filtered out of the nav and URL resolution (falling back
 to General) along with the Developer `storage` section; non-admins never see

@@ -32,7 +32,7 @@ preference.
 ## The error taxonomy and its charter projection
 
 The vendored `SearchError.kind` vocabulary (wire law, desktop's TS
-adapters implement the same cases) and its D4 projection onto the
+adapters implement the same cases) and its projection onto the
 charter's 15-code model (`extensions/errors.py`) — the one-time
 re-authoring recorded in the charter's `legacyMappingNote`:
 
@@ -66,7 +66,7 @@ sub-enum `yes · no · after-delay · after-config-change` and optional
 `url_pattern`: fnmatch over lowercased `host + path` (query excluded),
 ≤300 chars; parse tools order ahead of built-in parsers.
 
-## The instance-status vocabulary (D7/D21)
+## The instance-status vocabulary
 
 `GET /api/v1/tools/connectors/servers` rows carry the family surface, derived
 from the preference row without a migration:

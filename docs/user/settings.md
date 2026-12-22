@@ -128,7 +128,7 @@ The Tools tab gathers every web-facing and indexing surface:
   its own network connections. Servers are disabled until you refresh and
   enable individual tools; each tool declares a contract (discovery or parse)
   and, for parse tools, a URL pattern. Failures are recorded honestly on the
-  row. See the [feature catalog](features.md) for details. The
+  row. See the [features overview](features.md) for the guide list. The
   MCP resource server itself is managed in **Connected clients** below; this
   card only links there.
 - **Connected clients** — pair local MCP harnesses or desktop clients for the

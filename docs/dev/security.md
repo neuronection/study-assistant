@@ -142,7 +142,7 @@ Any entries left behind after downgrade are inert (no row points at them) and
 remain until removed manually; this is a documented residual, never described
 as discarded by the migration.
 
-### Rotating evidence MAC keys (plan 116)
+### Rotating evidence MAC keys
 
 Evidence request and quote verification MACs use a versioned per-instance key
 ring; keys live only in the sealed secret store at
@@ -221,7 +221,7 @@ a configuration rollback.
   `SA_REGISTRATION_ENABLED`, `SA_TRUSTED_PROXY_COUNT`, `SA_RATELIMIT_*`)
   reach the kit exactly like OS-environment ones (OS env wins per key).
   Pinned by `tests/test_sec16_env.py` (§18.14).
-- **The anonymous first-admin window closes after setup (plan 88a).**
+- **The anonymous first-admin window closes after setup.**
   `RegistrationWindowMiddleware` refuses tokenless remote
   `/auth/register` on a fresh server; the first claim needs an expiring
   one-time `SA_SETUP_TOKEN` (with the mandatory
@@ -235,7 +235,7 @@ a configuration rollback.
   first creates cannot both become admin. Explicit
   `SA_REGISTRATION_ENABLED=false` still refuses every call. Desktop keeps
   the kit's own mode semantics. Pinned by `tests/test_bootstrap.py`.
-- **Skill templates are a restricted dialect, not Jinja (plan 88a).**
+- **Skill templates are a restricted dialect, not Jinja.**
   `app/services/platform/template_render.py` allows only allowlisted
   `{{variable}}` substitution (8 KiB template / 16 KiB rendered, no
   expressions/loops/includes/attribute traversal); save-time validation
@@ -252,7 +252,7 @@ a configuration rollback.
   the same transaction. Only IDs/task names are recorded — never an API
   key, masked key or request body. Pinned by
   `tests/test_ai_config_gate.py`.
-- **Admin user mutations are transactional (auth-kit plan 88b).**
+- **Admin user mutations are transactional.**
   `StudyUserStore.apply_user_mutation` applies the role/activation,
   password-reset or force-logout change, the `ver` bump, the
   last-active-admin guard and the required audit row on one session;
@@ -478,7 +478,7 @@ a configuration rollback.
   remain admin-only; personal `/api/v1/me/ai` reads/writes are authenticated
   self-service. Study's vendored `contracts/admin-surface.json` carries the
   owner-only `study-assistant` predicate and the `ai-admin`/`ai` UI routes;
-  the dev ADR-0069 amendment is recorded, while a Property/shared-family audit
+  the family decision amendment is recorded, while a Property/shared-family audit
   of the contract predicate remains pending (no dev edits here).
 - **Course AI override metadata and foreign-admin redaction.** Course
   task/default reads and writes expose `is_owner`, `has_override`, the own-slot
@@ -501,7 +501,7 @@ python3 "$DEV/scripts/generate-admin-routes.py" --repo-root . \
 python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
 ```
 
-## Evidence selection approvals (plan 115 S1 W2)
+## Evidence selection approvals
 
 - **Volatile only.** `POST /api/v1/evidence/preview` returns a one-time
   `secrets.token_urlsafe(32)` approval token in a `Cache-Control: no-store`
@@ -522,8 +522,8 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   plus `-wal`/`-shm` sidecars, backup export archive members and application
   logs; the PostgreSQL-gated twin asserts absence from decoded `pg_restore`
   output of the backup `database.dump` plus application logs, with synthetic
-  positive-control rows proving both scans reach stored text. Plan 117 adds
-  service-level PostgreSQL-gated twins for MAC previous-version replay,
+  positive-control rows proving both scans reach stored text. The follow-up
+  cleanup adds service-level PostgreSQL-gated twins for MAC previous-version replay,
   trash-snapshot restore MAC verification, the 15 s elapsed-deadline sweep loop
   and backup-restore MAC replay; they skip locally when `SA_TEST_DATABASE_URL`
   is unset (a local skip is not a PostgreSQL pass) and CI `postgres-gated`
@@ -680,7 +680,7 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   evidence rows (`FOR KEY SHARE`, ordered by evidence id) without taking the
   trash/deleted-items lock, so concurrent committed links are seen and skipped
   without a lock cycle or cascade-deleted link.
-- **Operation ledger active-store retention (plan 116).** `operation_ledger` is
+- **Operation ledger active-store retention.** `operation_ledger` is
   lifecycle class `operational`; `expires_at` is NOT NULL with no server
   default and indexed (`ix_operation_ledger_expires_at`). Migration
   `0050_operation_ledger_expires_at` adds it nullable, keyset-backfills existing
@@ -748,7 +748,7 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   no-store success/errors). Sensitive values are never written to ledger rows
   or logs.
 
-## Source revisions, projectors and source-aware selections (plan 118)
+## Source revisions, projectors and source-aware selections
 
 - **Untrusted source inputs and non-claims.** All material bytes and notebook
   JSON are untrusted. Study never executes user code or notebook cells and does
@@ -878,8 +878,8 @@ python3 "$DEV/scripts/check-admin-surface.py" --workspace "$WORKSPACE" --strict
   symbols, 65,536-byte slice/selection, 200-unit pages, depth 64, wall 10 s /
   CPU 5 s / memory 256 MiB. **Honest caveat:** isolation is process-grade; the
   shared process baseline does not kernel-deny network and the worker contains
-  no network/socket code. The AST symbol outline UI is trimmed per plan 118 §2
-  (parse-only enrichment remains in the API/unit descriptor).
+  no network/socket code. The AST symbol outline UI is trimmed to the parse-only
+  enrichment kept in the API/unit descriptor.
 - **Whole-file blob, leak-marker scans and backup sentinel note.** Synthetic
   leak-marker tests plant output/attachment/active-HTML/remote-URL/metadata/
   `execution_count`/preserved-cell-id markers in `.ipynb` fixtures and assert
@@ -923,7 +923,7 @@ Model output is **untrusted input**. The rules:
 - Chat proposals are never applied directly. They are grounded against the
   turn's real context, surfaced as review cards, and applied only after the
   user approves — see the HITL proposal section of [ai.md](ai.md).
-- **External-harness proposals are untrusted Class-B inputs (plan 243 H1A).**
+- **External-harness proposals are untrusted Class-B inputs.**
   A binding with `study.propose` can only create pending note/card proposals
   against 1–10 owned evidence references (retention snapshotted) with a 7-day
   TTL and binding-scoped idempotency; propose-only bindings cannot call read
@@ -958,7 +958,7 @@ Model output is **untrusted input**. The rules:
   approval, and scrubs proposal list/detail evidence caches fail-closed
   (cancelling/invalidating queries) on retention downgrade or unconfirmed truth
   so offline or remounted views cannot serve cleared quotes/locators.
-  `study.stage` staged-selection receipts are implemented under plan 243 H1B
+  `study.stage` staged-selection receipts are implemented locally
   (default-off shared flag, volatile app-memory payload, authenticated
   product-local loopback forwarding, native `/selections` claim/consume/discard
   and content-free audit; see the dedicated section below), and no remote
@@ -981,7 +981,7 @@ Model output is **untrusted input**. The rules:
   ownership and quote/verification consistency before persistence. Persona
   overlays never re-enable tools (`bound_tool_keys=frozenset()`,
   `native_tools=False`, executor skipped).
-- **Sanitizer and target-validation parity (plan 116).** Assembled exercise
+- **Sanitizer and target-validation parity.** Assembled exercise
   context blocks pass through the same `sanitize_untrusted_prompt_text` seam as
   notes and registry sources; marker-run neutralization covers contiguous and
   whitespace/Cf-separated runs of three or more `<`/`>` markers after Cf
@@ -1037,7 +1037,7 @@ cover unknown/extra props, out-of-vocabulary step/surface, numeric bounds,
 profile-scoped export/clear and client first-event key cleanup. No durable
 data (blobs, database rows) is deleted by either change.
 
-## Selection composer, evidence UI and manual flows (plan 115 S1 W3-FE)
+## Selection composer, evidence UI and manual flows
 
 - **Draft selection/question and approval tokens stay in memory only.** The
   composer keeps draft selection/question in component/preview state and the
@@ -1132,7 +1132,7 @@ data (blobs, database rows) is deleted by either change.
   on failed background refetch, and a discreet non-404 retry with no raw
   detail; quote/link and card-creation actions invalidate the matching
   provenance query and only the current review card is fetched.
-- **Fail-closed save-sheet/provenance hardening (plan 116).** The independent
+- **Fail-closed save-sheet/provenance hardening.** The independent
   truth `GET /evidence/{id}` uses a 10 s timeout owned by the request (the
   timer is cleared only in `finally` after settlement and deliberately not tied
   to component unmount, so a hung truth fetch still times out and purges caches
@@ -1155,7 +1155,7 @@ data (blobs, database rows) is deleted by either change.
   DOM/ARIA; only the request id may appear in the existing details disclosure.
   Legacy void return props were removed from the selection/quote handlers and
   callers typecheck.
-- **Full-quote query defense and selection binding (plan 117).** The
+- **Full-quote query defense and selection binding.** The
   `['evidence', id]` full-quote queryFn applies the shared per-QueryClient
   fail-closed override sanitizer (`sanitizeFailClosedEvidence`) after
   `getEvidence`, so mounted and late/refetched responses strip quote,
@@ -1176,13 +1176,12 @@ data (blobs, database rows) is deleted by either change.
   layer does not claim to prevent them. Retention clearing applies to active
   stored fields only: backups, exports, trash snapshots and independent copies
   are not erased. The `operation_ledger` active-store expiry/purge is
-  implemented by the plan 116 sweep (see “Operation ledger active-store
+  implemented by the evidence hardening sweep (see “Operation ledger active-store
   retention”); remote MCP/OAuth/DPoP and Cloudflare edge adoption remain
-  deferred behind `B-REMOTE-MCP` and plans 235/240, Study local MCP H0/H1A
-  proposals and H1B stage selection are implemented locally with stage
-  default-off, and no hosted/remote/Desktop trust is claimed.
+  deferred, Study local MCP proposals and stage selection are implemented locally
+  with stage default-off, and no hosted/remote/Desktop trust is claimed.
 
-## Staged-selection receipts, volatile store and local IPC (plan 243 H1B)
+## Staged-selection receipts, volatile store and local IPC
 
 - **Single source flag and boot snapshot.** `instance_settings.mcp_stage_enabled`
   (`"0"`/`"1"`, seeded once from `SA_MCP_STAGE_ENABLED` only when absent,

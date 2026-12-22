@@ -35,8 +35,8 @@
             {
               "id": "features",
               "file": "user/features.md",
-              "title": "Feature catalog",
-              "description": "Everything Study Assistant ships, as built — ingestion, courses, quizzes, flashcards, exercises, chat, AI and more."
+              "title": "Features overview",
+              "description": "A task-oriented map of Study Assistant features and guides for learning, AI, settings, privacy and self-hosting."
             },
             {
               "id": "visual-tour",

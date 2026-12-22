@@ -12,8 +12,7 @@ published to the demonstration website's docs section.
 
 The [root README](https://github.com/neuronection/study-assistant/blob/main/README.md)
 is the short marketing overview; this directory is the manual. The
-[feature catalog](user/features.md) is the exhaustive "everything, as built"
-tour.
+[features overview](user/features.md) maps each user task to its guide.
 
 ## The docs tree
 

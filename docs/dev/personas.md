@@ -3,7 +3,7 @@
 Study's persona UI is a single focused settings page (`PersonaEditor`) over the
 profile-scoped `/api/v1/personas` surface and the admin `/api/v1/admin/personas`
 surface. The terminology stays **Persona**; model selection belongs to AI task
-assignments (ADR-0069/0083), so the editor shows read-only model/runtime info
+assignments, so the editor shows read-only model/runtime info
 with a link to AI settings and never lets a persona choose an LLM.
 
 ## Media upload and fallback

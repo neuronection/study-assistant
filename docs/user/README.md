@@ -8,8 +8,8 @@ entirely on your machine: one local process, one SQLite database, no account.
 The only traffic that leaves is the AI calls you configure yourself.
 
 New here? Read **[Getting started](getting-started.md)** first, then follow the
-tour below. For the exhaustive list of everything the app does, see the
-**[feature catalog](features.md)**. Developers and self-hosters should read the
+tour below. For a task-oriented map of what the app can do, see the
+**[features overview](features.md)**. Developers and self-hosters should read the
 [developer guide](../dev/README.md) instead.
 
 ## Guides
@@ -18,7 +18,7 @@ tour below. For the exhaustive list of everything the app does, see the
 |---|---|
 | [Getting started](getting-started.md) | Launch modes, the first-run wizard, connecting an AI provider, the study loop |
 | [Operations](operations.md) | Self-host install, update, rollback, backup and restore commands |
-| [Feature catalog](features.md) | Everything, as built — the reference tour |
+| [Features overview](features.md) | A map of the features and the guide for each task |
 | [Courses and outlines](courses.md) | Course trees, AI outlines, the node workspace |
 | [Exploring topics — the Scratchpad](exploring.md) | A private playground for ideas before they become a course |
 | [Library: materials, folders, search](library.md) | Uploads, folders, OCR editing, search |

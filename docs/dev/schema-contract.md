@@ -115,7 +115,7 @@ The law in practice (0074):
 
 - **Every mapped table has one lifecycle class** in
   `contracts/data-model.lifecycle.txt` (`record | operational | transient`),
-  gate-checked by D6 and by `tests/test_lifecycle_inventory.py`:
+  gate-checked by the lifecycle gate and by `tests/test_lifecycle_inventory.py`:
   `record` is retained with the subject and erased only with it;
   `operational` has bounded retention (telemetry, logs, blobs, trash);
   `transient` is prunable at any time (auth sessions, pending quiz state, jobs).
@@ -145,7 +145,7 @@ The law in practice (0074):
   `materials(course_id, source_url_norm)` (its partial index already excludes
   NULL).
 
-## Persona draft, media and provenance law (plans 244 §B / 246 §1)
+## Persona draft, media and provenance law
 
 - **Per-persona draft record.** `ai_persona_drafts` holds at most one row per
   persona (`uq_ai_persona_drafts_persona_id`, cascade on persona delete) and
@@ -267,7 +267,7 @@ The law in practice (0074):
   Archiving/deleting a persona releases or reassigns referencing defaults and
   is blocked with 409 `default_locked` when the system default is locked.
 
-## Study evidence law (plan 115 S1)
+## Study evidence law
 
 - **Canonical evidence + profile-scoped links.** `study_evidence` is
   profile-scoped and carries `UNIQUE (id, profile_id)`, retention consistency
@@ -376,7 +376,7 @@ hard-deletes expired snapshots from the active store. Snapshots embed quote/MAC
 fields and remain independent copies until that TTL; backup archives are outside
 the active-store retention claim.
 
-## Source revisions and source-aware evidence (plan 118)
+## Source revisions and source-aware evidence
 
 - **Revision and unit schema.** Migration `0051_source_revisions` revises
   `0050_operation_ledger_expires_at` and adds immutable `source_revisions`

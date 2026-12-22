@@ -26,7 +26,7 @@ copy. Today's bundled declarations: `external-sources` → `sync`,
 
 **Instance** — one configured, enable-able row of an extension. Every
 registered MCP server is one instance of the bundled `mcp` connector
-(the D19 model): its own transport config and its own lifecycle
+(the MCP instance model): its own transport config and its own lifecycle
 (disabled at creation → explicit refresh → per-tool enablement), stored
 as a `mcp.servers` preference row on the profile. External web sources
 are instances of `external-sources` (`external_sources` table rows).
