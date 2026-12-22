@@ -9,6 +9,8 @@ from sqlalchemy import CheckConstraint, Table
 from ..storage.db import Base
 from . import schema_contract
 
+CELL_SEP = "; "
+
 
 def _cell(value: str) -> str:
     return value.replace("|", "\\|") or "—"
@@ -35,7 +37,7 @@ def _foreign_keys(table: Table) -> str:
         )
         ondelete = constraint.ondelete or "NO ACTION"
         parts.append(f"{pairs} ON DELETE {ondelete} ({constraint.name or 'unnamed'})")
-    return "<br>".join(parts) if parts else "—"
+    return CELL_SEP.join(parts) if parts else "—"
 
 
 def _indexes(table: Table) -> str:
@@ -49,7 +51,7 @@ def _indexes(table: Table) -> str:
         suffix = f" [{', '.join(flags)}]" if flags else ""
         columns = ", ".join(c.name for c in index.columns)
         parts.append(f"`{index.name}`({columns}){suffix}")
-    return "<br>".join(parts) if parts else ""
+    return CELL_SEP.join(parts) if parts else ""
 
 
 def _checks_for_sqlite(table: Table) -> list[CheckConstraint]:
@@ -77,7 +79,7 @@ def _checks(table: Table) -> str:
             continue
         seen.add(name)
         parts.append(f"`{name}`: {constraint.sqltext}")
-    return "<br>".join(parts)
+    return CELL_SEP.join(parts)
 
 
 def render() -> str:
@@ -105,7 +107,9 @@ def render() -> str:
         indexes = _indexes(table)
         structural = indexes
         if checks:
-            structural = f"{structural}<br>CHECKs: {checks}" if structural else f"CHECKs: {checks}"
+            structural = (
+                f"{structural}{CELL_SEP}CHECKs: {checks}" if structural else f"CHECKs: {checks}"
+            )
         rows.append(
             "| "
             + " | ".join(
@@ -114,8 +118,8 @@ def render() -> str:
                     _cell(_identity(table)),
                     _cell(schema_contract.PROFILE_SCOPE.get(table.name, "—")),
                     _cell(_foreign_keys(table)),
-                    _cell("<br>".join(closed)),
-                    _cell("<br>".join(json_columns)),
+                    _cell(CELL_SEP.join(closed)),
+                    _cell(CELL_SEP.join(json_columns)),
                     _cell(structural),
                 ]
             )
