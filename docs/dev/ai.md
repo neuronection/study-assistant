@@ -17,7 +17,7 @@ AI Configuration. See `../user/local-ai.md`.
 | **Model** | Settings → Models | Auto-discovered from the provider (`/models` endpoints); capability heuristics (text/vision/tools/embeddings/audio/speech) pre-fill, always user-overridable; vanished models flagged `missing` so assignments aren't destroyed. `audio` is inferred for Whisper-class ids (`whisper`, `transcribe`) and every `gemini` model (audio input on `generateContent`); `speech` is inferred for TTS-class ids (`tts`, e.g. `tts-1`, `gpt-4o-mini-tts`, Gemini TTS previews). |
 | **Task** | Settings → Tasks | Fixed registry (`app/ai/tasks.py`): `ocr`*, `notes_ocr`*, `description`, `outline`, `concepts`, `quizgen`, `exgen`, `tutor`, `grade`, `chat`, `flashcards`, `embeddings`, `material_compose`, `material_translate`, `persona_localize`, `editor_transform`, `transcribe`**, `tts`†, and the `mcp_tool_call` audit ledger row. * = hard-requires a vision-capable model, ** = hard-requires a speech-to-text (audio) model, † = hard-requires a text-to-speech (speech) model (all enforced at assignment time, UI and API). Each task: assigned model + optional fallback, or **"(Inherit default)"** — a per-capability **default model** (`text`/`vision`/`embeddings`/`stt`/`tts`/`decision`, `default_task_assignments`) supplies any task without a custom model; a custom model on a task is an override that shadows the default. |
 
-### Task scope policy (plan 260 T5)
+### Task scope policy
 
 Every `TaskDef` must declare `scope_policy` (required keyword-only field, no
 default) as `system_only` or `user_overridable` (`TaskScopePolicy`):
@@ -797,7 +797,7 @@ is vocabulary-reserved, never assignable).
   (`context_type='decision'`, `task='decision'`, resolved model, token
   usage, latency); every non-`decided` status means fall through.
 - **Probe** (`decide/systemone/probe.py`): the decision-only-provider
-  validation (§15/D13/D18) — one minimal typed question under the family
+  validation (§15 decision-provider rules) — one minimal typed question under the family
   10 s abort timeout; classified failure persists nothing.
 - **Conformance** (`tests/test_decide_conformance.py`): the shared suite
   every shipping transport passes (bounded confidence, one audit row, empty
@@ -1132,7 +1132,7 @@ as providers named `mcp.<server>.<tool>` in the Discover dialog and behind
 `Settings → Integrations` hosts the **MCP connectors** card (add/refresh/
 delete, per-tool enable + contract + URL pattern).
 
-## MCP resource server (`python -m studyassistant mcp`, plan 258 T3.1; plan 243 H1A proposals, H1B staged selections)
+## MCP resource server (`python -m studyassistant mcp`, read resources, proposals and staged selections)
 
 Binding-bound **stdio** adapter (`app/ai/mcp_resources.py` over
 `app/services/mcp/{bindings,service,tool_registry}.py`) exposing an explicit
@@ -1152,7 +1152,7 @@ only when the effective shared `instance_settings.mcp_stage_enabled` flag is
 on (flag-off rejects it). `study_propose_note`/`study_propose_card` create pending
 note/card proposals with 1–10 owned evidence references, a 7-day TTL and
 `(binding_id, client_operation_id)` idempotency; `study_get_proposal` reports
-status and result references. `study_stage_selection` (plan 243 H1B) is the
+status and result references. `study_stage_selection` is the
 sixteenth registry/allowlist tool, requires `study.stage`, and is exposed/
 accepted only when the shared `instance_settings.mcp_stage_enabled` boot
 snapshot is enabled (default off; any change requires app restart and fails

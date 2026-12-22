@@ -22,7 +22,7 @@ The mental model in three bullets:
   "source engine" alias — the noun is connector everywhere in code.)
 - **What an extension may do is declared, not discovered.** Bundled
   manifests validate at registration against the vendored envelope
-  schema; capability use is gated by the registry's declared data (D3).
+  schema; capability use is gated by the registry's declared data.
   External code is T3 (an MCP server process) — never an in-process
   plugin.
 - **The wire contracts are vendored family law.** The web-search trio

@@ -11,7 +11,7 @@ remains the CI-enforced release log.
 **Current phase: public beta** (v0.18.0-rc.4; prepared and tagged locally — published
 stable remains v0.13.0 until the push/CI gate).
 
-**Plan 85/86 account-profile correction wave (2026-12-20, backend + docs):**
+**Account-profile correction wave (2026-12-20, backend + docs):**
 `PATCH /api/v1/me/profile` now validates timezones against the family
 `UTC`/`Area/City` pattern plus `zoneinfo` (fixed aliases `GMT`/`EST`/`CET` and
 offsets return 422) and serialization maps legacy stored invalid/alias values
@@ -33,7 +33,7 @@ default `details` stay within the 16-key schema cap. Docs
 `test_user_profile_api.py`, `test_user_profile_contract.py`, `test_blobs.py`,
 `test_ai_user_scope_api.py`.
 
-**Plan 86d account-session UI and focus fixes (2026-12-21, frontend + docs):**
+**Account-session UI and focus fixes (2026-12-21, frontend + docs):**
 Settings → Account renders auth-kit session IP/device/user-agent/last-seen
 (with `—` fallbacks) beside created/expiry and the current-session marker,
 offers confirmed per-session **Sign out** and **Sign out other sessions**
@@ -55,7 +55,7 @@ documented `last_seen_at` semantics. Copy ships in en/de/el/es/fr/zh-Hans;
 `docs/user/settings.md` documents session facts and retention, and the admin
 **Users** tab owns user/session administration.
 
-**Plan 86d account-deletion avatar erasure (2026-12-21, backend tests + docs):**
+**Account-deletion avatar erasure (2026-12-21, backend tests + docs):**
 Account deletion keeps the product-owned post-commit media-erasure path rather
 than adding an auth-kit `on_user_delete` callback: `StudyUserStore.delete`
 captures `user_profiles.avatar_sha` beside persona media before the cascade,
@@ -73,7 +73,7 @@ preservation, and a storage-failure sweep-recovery case in
 `test_user_profile_api.py`/`test_persona_media_upload.py`; `docs/dev/storage.md`
 records the no-kit-callback design.
 
-**Task scope policy audit (plan 260 T5, 2026-12-20, backend + docs):**
+**Task scope policy audit (2026-12-20, backend + docs):**
 Every Study `TaskDef` now declares a required `scope_policy`
 (`TaskScopePolicy`: `system_only` | `user_overridable`). `embeddings` and the
 registered `mcp_tool_call` MCP-client audit ledger row are `system_only`; the
@@ -98,7 +98,7 @@ registry-enforced); embeddings vector spaces and behavior are unchanged.
 Tests: new `tests/test_ai_task_scope.py`, persona-localize dual-context test,
 plus existing personal-scope/course/provider/onboarding/MCP suites.
 
-**AI settings desktop admin visibility (plan 260 / ADR-0069, 2026-12-20, frontend):**
+**AI settings desktop admin visibility (2026-12-20, frontend):**
 `SettingsPage` now gates tabs through `allowedSettingsTabs(isAdmin, isDesktop)`:
 the class-D desktop implicit local owner/admin keeps both personal `ai` and
 system `ai-admin` visible and reachable via direct `?tab=` URLs, while the
@@ -108,7 +108,7 @@ desktop hiding). Web admins still see every tab and non-admins remain blocked
 from `ai-admin`, `users` and `personas-admin`. Tests:
 `SettingsPage.test.tsx`, `adminSurface.test.ts`.
 
-**Account-scoped AI overrides and personal `/api/v1/me/ai` settings (plan 243 T1–T3/T5 + review fixes, 2026-12-19, backend + contracts + frontend):**
+**Account-scoped AI overrides and personal `/api/v1/me/ai` settings (2026-12-19, backend + contracts + frontend):**
 Study now has two AI config scopes. Every authenticated account has a personal
 **AI** tab (`/settings?tab=ai`) backed by owner-implicit
 `/api/v1/me/ai/*` routes (no admin requirement and no step-up); rows are keyed
@@ -174,10 +174,10 @@ limits: personal budgets are not available (budgets/interactions remain
 system-global with no per-user cost attribution), personal custom/local
 endpoints are disallowed in v1, restore does not restore secrets, and the
 owner-only `ai.tasks` contract predicate still awaits a Property/shared-family
-audit (the dev ADR-0069 amendment is recorded; no dev edits in this checkout).
+audit (the family decision amendment is recorded; no dev edits in this checkout).
 The H1A MCP proposal slice status immediately below remains current.
 
-**Study MCP proposals with native HITL approval (plan 243 H1A local slice, backend + native UI, 2026-12-19):**
+**Study MCP proposals with native HITL approval (first local slice, backend + native UI, 2026-12-19):**
 `study_propose_note`, `study_propose_card` and `study_get_proposal` are the only
 new MCP tools; they require the `study.propose` binding scope (H1A pair/exchange
 accepts `study.read` + `study.propose` and still rejects `study.stage`; read-only
@@ -249,7 +249,7 @@ PostgreSQL-gated migration twin (CI-gated
 only; a local skip is not a PostgreSQL pass); route extraction, schema
 inventory, OpenAPI and generated frontend types are regenerated.
 
-**Study staged-selection UI, evidence v3/provenance and docs (plan 243 H1B T3, frontend + docs):**
+**Study staged-selection UI, evidence v3/provenance and docs (frontend + docs):**
 Adds the lazy `/selections` route and `features/selections/` (list with Pending/All
 filters, cursor pagination **Load more**, metadata-only rows, `?receipt=<id>` deep
 link, detail metadata, claim preview with an in-memory one-time claim nonce and
@@ -319,34 +319,34 @@ typed contracts — COMPLETE 2026-10-21 · 83 ledger & docs truth — COMPLETE
 85 academic ingest integrations — COMPLETE 2026-10-22 · 86 modular source
 providers & connected accounts — COMPLETE 2026-10-22 · 87 product gap
 closure — COMPLETE 2026-10-22 · 88 release hardening — COMPLETE 2026-11-06 ·
-89 v0.13 release execution — IN PROGRESS (rc.6). The family decisions behind it are recorded; **219** remains reserved by the D7 family-contract rename.
+89 v0.13 release execution — IN PROGRESS (rc.6). The family decisions behind it are recorded; **219** remains reserved by the family-contract rename.
 
-**Source-aware study foundation (plan 115 S1, backend):** canonical `study_evidence` storage (migration `0047_study_evidence`) now holds pasted evidence with bounded UTF-8 validation, safe labels, retention consistency rules (including `redacted ⇒ quote/quote_mac NULL`), typed locator/verification/created-via vocabularies and nullable keyed-MAC columns; `chat_message_evidence`, `note_evidence` and `card_evidence` are typed profile-scoped link tables with deterministic per-owner `handle`s (`e0`, `e1`, …), unique ordering/evidence/handle keys and composite `(id, profile_id)` FKs to their owner and evidence parents (parent `UNIQUE (id, profile_id)` on `study_evidence`, `notes`, `exercises`, `chat_sessions` and `chat_messages`; `chat_messages.profile_id` is nullable for legacy/direct rows, backfilled/populated from its session, and tied to `(session_id, profile_id) → chat_sessions(id, profile_id)` when non-null). Trash snapshots/restores for notes, cards and chats include their evidence link rows and embedded `study_evidence` rows so handles/order/profile/evidence fields survive delete+restore while remaining profile-scoped (existing same-profile rows are reused, missing ones reinserted with original ids/fields, cross-profile mismatches rejected, legacy snapshots without embedded rows still restore existing links); the bounded profile-scoped orphan sweep and explicit `DELETE /api/v1/evidence/{id}` lifecycle land in W2-OPS below. `operation_ledger` stores a keyed HMAC-SHA256 request MAC under a per-instance key sealed outside the DB at `evidence:request-mac:v1` with `request_mac_version`, and evidence creation is savepoint-race-safe: exact `client_operation_id` replay returns the existing row only when the MAC matches, changed request bytes conflict with 409, and unknown/unavailable key versions fail closed. `POST /api/v1/evidence` and `GET /api/v1/evidence/{id}` are profile-owned (foreign/unknown 404), enforce bounded Pydantic fields plus a 512 KiB pre-parse declared/chunked body cap (bounded bytearray/chunk-count, JSON 413 with optional `request_id` passthrough, no input echo) registered inside the kit rate limiter and security headers so 413 responses are accounted and hardened, and omit internal MAC fields from responses (quote returned only for `retention=excerpt`). Existing chat, note and card creation accept optional `evidence_ids` linked in the same transaction; chat turns carry pinned excerpt quotes through follow-up active-path turns and edit branches, within explicit untrusted-data delimiters with marker sequences neutralized in quote/label/handle and metadata moved inside the block, a fixed server-authored data-treatment instruction and per-item/aggregate UTF-8 byte budgets with truncation/omission markers, while sanitizing labels at read time and excluding redacted/reference-only, other-profile and off-branch rows. Orphan cleanup and the explicit delete surface are implemented in W2-OPS below; remaining follow-ups include source resolution/jump fields (the `operation_ledger.expires_at` purge window and MAC key rotation/version-ring path are implemented by the plan 116 hardening wave below). This slice is backend-only — composer UI, Desktop intake, MCP/remote/bridge auth and anchors/relink remain planned.
+**Source-aware study foundation (backend):** canonical `study_evidence` storage (migration `0047_study_evidence`) now holds pasted evidence with bounded UTF-8 validation, safe labels, retention consistency rules (including `redacted ⇒ quote/quote_mac NULL`), typed locator/verification/created-via vocabularies and nullable keyed-MAC columns; `chat_message_evidence`, `note_evidence` and `card_evidence` are typed profile-scoped link tables with deterministic per-owner `handle`s (`e0`, `e1`, …), unique ordering/evidence/handle keys and composite `(id, profile_id)` FKs to their owner and evidence parents (parent `UNIQUE (id, profile_id)` on `study_evidence`, `notes`, `exercises`, `chat_sessions` and `chat_messages`; `chat_messages.profile_id` is nullable for legacy/direct rows, backfilled/populated from its session, and tied to `(session_id, profile_id) → chat_sessions(id, profile_id)` when non-null). Trash snapshots/restores for notes, cards and chats include their evidence link rows and embedded `study_evidence` rows so handles/order/profile/evidence fields survive delete+restore while remaining profile-scoped (existing same-profile rows are reused, missing ones reinserted with original ids/fields, cross-profile mismatches rejected, legacy snapshots without embedded rows still restore existing links); the bounded profile-scoped orphan sweep and explicit `DELETE /api/v1/evidence/{id}` lifecycle land in W2-OPS below. `operation_ledger` stores a keyed HMAC-SHA256 request MAC under a per-instance key sealed outside the DB at `evidence:request-mac:v1` with `request_mac_version`, and evidence creation is savepoint-race-safe: exact `client_operation_id` replay returns the existing row only when the MAC matches, changed request bytes conflict with 409, and unknown/unavailable key versions fail closed. `POST /api/v1/evidence` and `GET /api/v1/evidence/{id}` are profile-owned (foreign/unknown 404), enforce bounded Pydantic fields plus a 512 KiB pre-parse declared/chunked body cap (bounded bytearray/chunk-count, JSON 413 with optional `request_id` passthrough, no input echo) registered inside the kit rate limiter and security headers so 413 responses are accounted and hardened, and omit internal MAC fields from responses (quote returned only for `retention=excerpt`). Existing chat, note and card creation accept optional `evidence_ids` linked in the same transaction; chat turns carry pinned excerpt quotes through follow-up active-path turns and edit branches, within explicit untrusted-data delimiters with marker sequences neutralized in quote/label/handle and metadata moved inside the block, a fixed server-authored data-treatment instruction and per-item/aggregate UTF-8 byte budgets with truncation/omission markers, while sanitizing labels at read time and excluding redacted/reference-only, other-profile and off-branch rows. Orphan cleanup and the explicit delete surface are implemented in W2-OPS below; remaining follow-ups include source resolution/jump fields (the `operation_ledger.expires_at` purge window and MAC key rotation/version-ring path are implemented by the evidence hardening wave below). This slice is backend-only — composer UI, Desktop intake, MCP/remote/bridge auth and anchors/relink remain planned.
 
-**Selection-only turns, preview/approval and Find-theory (plan 115 S1, backend W2):** migration `0048_turn_metadata_and_ledger` adds nullable `chat_messages.turn_mode`/`intent` (closed TurnMode/TurnIntent CHECKs) and `approved_provider_digest`, plus `operation_ledger.result_job_id`; `POST /api/v1/evidence/preview` resolves owned selection/text or existing excerpt evidence (non-excerpt ⇒ 422 `retention_requires_excerpt`), computes the shared W1 prompt budget (selection first, per-item 4 KiB/aggregate 32 KiB, disclosed truncation/omission), provider chain availability/digest and continue-mode history disclosure/digest over the actual last-8 turned slice plus the last 3 earlier user messages' excerpt evidence, and issues a one-time transient approval token (no chat/evidence/approval DB writes, no chat-completion call; optional theory embedding/usage telemetry stays content-free). `POST /api/v1/chat/sessions/{id}/messages` accepts `mode=fresh|continue`, `intent=ask|explain|quiz|theory`, `input`, `retention`, `approval_token` and `client_operation_id`; fresh/theory/approval turns are gated, bind every canonical field (input snapshot incl. quote MAC/locator/verification, question, session/profile/user, mode/intent, provider digest, history digest, theory passage digest), revalidate sources/provider/history before atomically consuming the volatile in-memory approval store, and persist the user message (turn metadata/profile/handles `sel`/`p1..`), evidence rows/links, job and keyed-MAC operation ledger in one transaction. Find-theory runs explicit scoped course/node retrieval (profile-level embeddings preference, `ContextScope.subtree`, query ≤500 code points, ≤6 budget-included numbered passages, exclusions without oracles, locator/safe-label/verification-state, existing material→node→concept links, honest empty vs unavailable diagnostics, no web call) and approval binds the exact included set. Fresh/theory prompts are isolated (no history for fresh, no implicit retrieval/tools/embeddings/notes/registry/structure/exercise/quiz/proposals; `bound_tool_keys=frozenset()`, `native_tools=False`, tool execution skipped; skill/persona/language retained) in a canonical `<`→`\u003c`-escaped marker envelope with fixed server rules, numbered passages once, citation validation for out-of-range/zero-passage `[n]` and visible warnings. Regenerate/edit recheck persisted turn metadata/provider digest/evidence; edit of approval-bound/fresh/theory messages returns 409 `approval_required`. Settings gates `evidence_selection_enabled`, `evidence_theory_enabled` and `evidence_approval_store=volatile|disabled` return 503 `feature_disabled` while legacy continue and manual `/evidence`/notes/cards/review stay working; `RequestIdMiddleware` is outermost with request-id headers/error details, sanitized validation errors include top-level `request_id`, pre-parse 512 KiB caps cover preview/chat message bodies, approval store clears on restore (before swap and before return) and profile deletion, POSIX core dumps are disabled best-effort, and sentinel tests scan DB/backup/logs. The volatile store is single-process only (multi-worker deployments set `SA_EVIDENCE_APPROVAL_STORE=disabled`); review hardening adds canonical escaping to legacy/continue/notes/mentions/numbered-source/history prompt paths, provider-credential and quote-key fail-closed preflights, pinned provider chain into the job model call, bounded expiry sweeper plus user/logout/deletion invalidation clears, no-echo no-store validation envelopes with hidden-404 long IDs, isolated citation constraints over custom skills, material-excerpt source validation, and redacted approval-record repr; profile cascade and the W2-OPS evidence delete/orphan lifecycle below define the deletion claims (independent copies of quoted text are not erased). This slice is backend-only — composer UI, answer→card/chip rendering and Desktop intake remain planned.
+**Selection-only turns, preview/approval and Find-theory (backend W2):** migration `0048_turn_metadata_and_ledger` adds nullable `chat_messages.turn_mode`/`intent` (closed TurnMode/TurnIntent CHECKs) and `approved_provider_digest`, plus `operation_ledger.result_job_id`; `POST /api/v1/evidence/preview` resolves owned selection/text or existing excerpt evidence (non-excerpt ⇒ 422 `retention_requires_excerpt`), computes the shared W1 prompt budget (selection first, per-item 4 KiB/aggregate 32 KiB, disclosed truncation/omission), provider chain availability/digest and continue-mode history disclosure/digest over the actual last-8 turned slice plus the last 3 earlier user messages' excerpt evidence, and issues a one-time transient approval token (no chat/evidence/approval DB writes, no chat-completion call; optional theory embedding/usage telemetry stays content-free). `POST /api/v1/chat/sessions/{id}/messages` accepts `mode=fresh|continue`, `intent=ask|explain|quiz|theory`, `input`, `retention`, `approval_token` and `client_operation_id`; fresh/theory/approval turns are gated, bind every canonical field (input snapshot incl. quote MAC/locator/verification, question, session/profile/user, mode/intent, provider digest, history digest, theory passage digest), revalidate sources/provider/history before atomically consuming the volatile in-memory approval store, and persist the user message (turn metadata/profile/handles `sel`/`p1..`), evidence rows/links, job and keyed-MAC operation ledger in one transaction. Find-theory runs explicit scoped course/node retrieval (profile-level embeddings preference, `ContextScope.subtree`, query ≤500 code points, ≤6 budget-included numbered passages, exclusions without oracles, locator/safe-label/verification-state, existing material→node→concept links, honest empty vs unavailable diagnostics, no web call) and approval binds the exact included set. Fresh/theory prompts are isolated (no history for fresh, no implicit retrieval/tools/embeddings/notes/registry/structure/exercise/quiz/proposals; `bound_tool_keys=frozenset()`, `native_tools=False`, tool execution skipped; skill/persona/language retained) in a canonical `<`→`\u003c`-escaped marker envelope with fixed server rules, numbered passages once, citation validation for out-of-range/zero-passage `[n]` and visible warnings. Regenerate/edit recheck persisted turn metadata/provider digest/evidence; edit of approval-bound/fresh/theory messages returns 409 `approval_required`. Settings gates `evidence_selection_enabled`, `evidence_theory_enabled` and `evidence_approval_store=volatile|disabled` return 503 `feature_disabled` while legacy continue and manual `/evidence`/notes/cards/review stay working; `RequestIdMiddleware` is outermost with request-id headers/error details, sanitized validation errors include top-level `request_id`, pre-parse 512 KiB caps cover preview/chat message bodies, approval store clears on restore (before swap and before return) and profile deletion, POSIX core dumps are disabled best-effort, and sentinel tests scan DB/backup/logs. The volatile store is single-process only (multi-worker deployments set `SA_EVIDENCE_APPROVAL_STORE=disabled`); review hardening adds canonical escaping to legacy/continue/notes/mentions/numbered-source/history prompt paths, provider-credential and quote-key fail-closed preflights, pinned provider chain into the job model call, bounded expiry sweeper plus user/logout/deletion invalidation clears, no-echo no-store validation envelopes with hidden-404 long IDs, isolated citation constraints over custom skills, material-excerpt source validation, and redacted approval-record repr; profile cascade and the W2-OPS evidence delete/orphan lifecycle below define the deletion claims (independent copies of quoted text are not erased). This slice is backend-only — composer UI, answer→card/chip rendering and Desktop intake remain planned.
 
-**Note evidence linking for manual quote provenance (plan 115 S1, backend W3-BE):** `POST /api/v1/notes/{note_id}/evidence` appends owned evidence links to an owned note (request `{evidence_ids}` with 1–10 bounded items, normalized-duplicate rejection and closed DTO), preserving existing links/order/handles and assigning missing links deterministic ordinals after `max(ordinal)+1` with `e{ordinal}` handles; the per-note link cap is `NOTE_EVIDENCE_MAX_LINKS = 50` (409 `note_evidence_limit`, while an all-already-linked request stays 200 `created=0` even at cap). New links return 201 with requested links sorted by ordinal; repeats return 200 idempotently. Note ownership/existence is checked before evidence normalization so a malformed/foreign note resolves as hidden 404 `note_not_found` even alongside malformed evidence ids; malformed UUIDs within the 64-char bound and missing/foreign evidence resolve as hidden 404 `evidence_not_found`, while over-length items, list-shape violations and normalized duplicates are rejected by the no-store 422 validation envelope without input echo. Structured API errors (404/409 and 413 body-cap) use the W2 `{code,message,request_id}` envelope with `Cache-Control: no-store` and no input echo, and the route shares session/profile/CSRF, rate-bucket and 512 KiB pre-parse declared/chunked body-cap protections. Writes are atomic: PostgreSQL locks the note row with `SELECT … FOR UPDATE`, SQLite relies on writer serialization plus a single `IntegrityError` retry that re-reads existing links and returns idempotently, never duplicating ordinals/evidence/handles. No schema or migration change; OpenAPI and generated frontend types are regenerated. Composer UI wiring remains in W3 frontend.
+**Note evidence linking for manual quote provenance (backend W3-BE):** `POST /api/v1/notes/{note_id}/evidence` appends owned evidence links to an owned note (request `{evidence_ids}` with 1–10 bounded items, normalized-duplicate rejection and closed DTO), preserving existing links/order/handles and assigning missing links deterministic ordinals after `max(ordinal)+1` with `e{ordinal}` handles; the per-note link cap is `NOTE_EVIDENCE_MAX_LINKS = 50` (409 `note_evidence_limit`, while an all-already-linked request stays 200 `created=0` even at cap). New links return 201 with requested links sorted by ordinal; repeats return 200 idempotently. Note ownership/existence is checked before evidence normalization so a malformed/foreign note resolves as hidden 404 `note_not_found` even alongside malformed evidence ids; malformed UUIDs within the 64-char bound and missing/foreign evidence resolve as hidden 404 `evidence_not_found`, while over-length items, list-shape violations and normalized duplicates are rejected by the no-store 422 validation envelope without input echo. Structured API errors (404/409 and 413 body-cap) use the W2 `{code,message,request_id}` envelope with `Cache-Control: no-store` and no input echo, and the route shares session/profile/CSRF, rate-bucket and 512 KiB pre-parse declared/chunked body-cap protections. Writes are atomic: PostgreSQL locks the note row with `SELECT … FOR UPDATE`, SQLite relies on writer serialization plus a single `IntegrityError` retry that re-reads existing links and returns idempotently, never duplicating ordinals/evidence/handles. No schema or migration change; OpenAPI and generated frontend types are regenerated. Composer UI wiring remains in W3 frontend.
 
-**Evidence lifecycle, trash snapshots, orphan sweep and delete surface (plan 115 S1, backend W2-OPS):** note/exercise/chat trash snapshots embed the `study_evidence` rows referenced by their link tables in `payload["evidence_rows"]` (including quote/MAC until the 7-day trash TTL/purge); restore reuses same-profile evidence (without overwriting), reinserts missing rows with original id/fields including quote/MAC/retention/locator/profile, rejects cross-profile snapshot or existing-id mismatches with `TrashError`, validates link evidence ids, and keeps legacy snapshots without `evidence_rows` working. One registry (`EVIDENCE_LINK_TABLES`) covers every typed evidence-link table (`chat_message_evidence`, `note_evidence`, `card_evidence`) for reference checks and `purge_orphan_evidence(session, profile_id=None)` — deterministic id-ordered batches (500 default), one caller-owned transaction, idempotent, profile-scoped, content-free logging. Sweep candidates are locked (`FOR UPDATE` on PostgreSQL; SQLite write-lock serialization), re-checked under lock, and protected by active unexpired trash snapshots (embedded and legacy link rows, bounded malformed-safe scanning; purge/expiry releases); link writes lock evidence rows (`FOR KEY SHARE`/SQLite serialization) so concurrent link/restore commits are seen or fail cleanly, never cascade-deleted. A future link table additionally needs a migration with profile-scoped composite CASCADE FK and trash `_spec`/`_TABLE_REGISTRY` snapshot coverage. `ScanScheduler` runs it on the periodic maintenance seam via `run_orphan_evidence_sweep` wired in `main.py` (disable by omitting the callback); failures log a fixed content-free `evidence_sweep_failed` warning. `DELETE /api/v1/evidence/{id}` is profile/session/CSRF-protected, owner-only, returns hidden 404 `evidence_not_found` for malformed/foreign/unknown ids with `Cache-Control: no-store`, deletes the row (DB cascade removes typed links, including future cascade FKs), returns 204 no-store. Deletion removes stored evidence and links only — independent copies in chat markdown, note/card text, exports, backups, unexpired approval memory and existing `deleted_items` snapshots are not erased (a later restore can reinsert embedded evidence), and `operation_ledger` rows remain so replaying an old create op id returns 409 conflict rather than false success; no schema migration is needed. OpenAPI and generated frontend types are regenerated; tests `test_trash.py`, `test_evidence_lifecycle.py` and PG twin in `test_migrations_postgres.py`.
+**Evidence lifecycle, trash snapshots, orphan sweep and delete surface (backend W2-OPS):** note/exercise/chat trash snapshots embed the `study_evidence` rows referenced by their link tables in `payload["evidence_rows"]` (including quote/MAC until the 7-day trash TTL/purge); restore reuses same-profile evidence (without overwriting), reinserts missing rows with original id/fields including quote/MAC/retention/locator/profile, rejects cross-profile snapshot or existing-id mismatches with `TrashError`, validates link evidence ids, and keeps legacy snapshots without `evidence_rows` working. One registry (`EVIDENCE_LINK_TABLES`) covers every typed evidence-link table (`chat_message_evidence`, `note_evidence`, `card_evidence`) for reference checks and `purge_orphan_evidence(session, profile_id=None)` — deterministic id-ordered batches (500 default), one caller-owned transaction, idempotent, profile-scoped, content-free logging. Sweep candidates are locked (`FOR UPDATE` on PostgreSQL; SQLite write-lock serialization), re-checked under lock, and protected by active unexpired trash snapshots (embedded and legacy link rows, bounded malformed-safe scanning; purge/expiry releases); link writes lock evidence rows (`FOR KEY SHARE`/SQLite serialization) so concurrent link/restore commits are seen or fail cleanly, never cascade-deleted. A future link table additionally needs a migration with profile-scoped composite CASCADE FK and trash `_spec`/`_TABLE_REGISTRY` snapshot coverage. `ScanScheduler` runs it on the periodic maintenance seam via `run_orphan_evidence_sweep` wired in `main.py` (disable by omitting the callback); failures log a fixed content-free `evidence_sweep_failed` warning. `DELETE /api/v1/evidence/{id}` is profile/session/CSRF-protected, owner-only, returns hidden 404 `evidence_not_found` for malformed/foreign/unknown ids with `Cache-Control: no-store`, deletes the row (DB cascade removes typed links, including future cascade FKs), returns 204 no-store. Deletion removes stored evidence and links only — independent copies in chat markdown, note/card text, exports, backups, unexpired approval memory and existing `deleted_items` snapshots are not erased (a later restore can reinsert embedded evidence), and `operation_ledger` rows remain so replaying an old create op id returns 409 conflict rather than false success; no schema migration is needed. OpenAPI and generated frontend types are regenerated; tests `test_trash.py`, `test_evidence_lifecycle.py` and PG twin in `test_migrations_postgres.py`.
 
-**Save-sheet backend: retention downgrade, provenance reads and note/card write idempotency (plan 115 S1, backend W3-OPS-SAVE-SHEET):** `PATCH /api/v1/evidence/{evidence_id}/retention` is session/profile/CSRF protected, owner-only, uses the structured `{code,message,request_id}` error envelope with `Cache-Control: no-store` on success/errors and the shared 512 KiB declared/chunked body cap; malformed/foreign/unknown ids return hidden 404 `evidence_not_found`, and request validation returns the no-store sanitized 422 envelope without input echo. Transitions are idempotent and downgrade-only: same retention returns 200 unchanged; `excerpt → reference_only` clears `quote`, `quote_mac`, `mac_key_version` and `verification_state` while retaining `safe_label`, locator/locator schema version, targets and links; `excerpt/reference_only → redacted` also clears the locator (`NULL`) while retaining label/targets/links; upgrades return 409 `retention_upgrade_forbidden`. Locator clearing uses an explicit SQL `locator = NULL` update so legacy JSON-`null` locators (loaded as Python `None`) are normalized and the `redacted_locator_null` CHECK cannot be bypassed, and data-only migration `0049_normalize_evidence_locator` rewrites existing JSON-`null` locators to SQL NULL on SQLite/PostgreSQL (no DDL/schema change). Responses use public `EvidenceOut` (full quote only for `excerpt`, never `quote_mac`/`mac_key_version`); clearing applies to the active stored columns only and is irreversible by design — backups, exports, trash snapshots, independent copies and `operation_ledger` rows are not erased. Supplying optional `client_operation_id` records `operation_ledger` action `evidence.retention.update` with a keyed HMAC request MAC over canonical `{evidence_id,target_retention}` plus MAC key-version metadata; the ledger records `result_kind=evidence` and `result_id` as the evidence id, savepoint unique-race rollback/re-read, exact replay returning the current owned evidence row (including after later downgrades), changed request bytes 409 `operation_conflict`, wrong result kind/missing/cross-profile result 409 `operation_unavailable`, and unavailable secret-store/key version 503 `evidence_unavailable` fail-closed. `GET /api/v1/notes/{note_id}/evidence` and `GET /api/v1/flashcards/{card_id}/evidence` return profile-owned provenance as `{links:[{handle,ordinal,evidence}]}` ordered by ordinal/handle (empty list for owned unlinked entities) with no-store success/errors, request-id envelopes, hidden 404 `note_not_found`/`card_not_found` for malformed/foreign/unknown ids, and the shared public link serializer (`EvidenceLinkOut`, 4 KiB quote preview with `quote_truncated`/`quote_bytes`, full allowed quote via `GET /evidence/{id}`, no MAC fields, retention masking). One registry-driven owner-link helper reuses `EVIDENCE_LINK_TABLES` with registered `owner_column` values for future typed link tables. Note and card creates accept optional `client_operation_id` (1–120 chars) with actions `note.create`/`card.create` and keyed MAC over canonical create payloads including ordered `evidence_ids`, all create fields, and tags; the created resource, typed evidence links and ledger row commit in one savepoint-backed transaction (link failure rolls back all rows), exact replay returns the existing resource DTO/status 201 without duplicates/versions/links, changed request bytes 409 `operation_conflict`, result-kind/missing/cross-profile results 409 `operation_unavailable`, secret-store/key failure 503 `evidence_unavailable`, same operation id across different actions/profiles is allowed by `(profile_id, action, client_operation_id)`, and legacy callers without a client id keep their existing behavior with no ledger row. Note/card create validation 422 responses keep the legacy sanitized list shape with top-level `request_id`, no input echo and `Cache-Control: no-store`. OpenAPI and generated frontend types are regenerated. The save-sheet UI retention controls and note/card provenance chips are implemented in the W3-OPS frontend slice below.
-**Selection/composer, Find-theory preview and manual note/card/review UI (plan 115 S1, frontend W3-FE-S1):** the single app-wide `StudyChatProvider` now wraps the shell Outlet and optional chat panel in `AppShell` (`ChatPage` consumes it instead of nesting a provider); memory-only `pendingTurns` track accepted selection turns by ids and the chat panel polls/refetches missed WS events. `useTextSelection` captures mouse/keyboard selections (`mouseup`/`keyup`/`selectionchange` coalesced, cloned Range and focus restore) and the focusable `[data-selection-surface]` exposes a deterministic read-only `KeyboardSelectionDialog` (bounded to 262,144 UTF-8 bytes with explicit truncation, exact substring, 65,536-byte cap notice, focus trap/restore) plus `Menu`/`Shift+F10`/right-click action menu, roving `SelectionToolbar`, shared `selectionActions` registry consumed by toolbar/context menu/CommandPalette (last-surface cleared on route/unmount/collapse/dialog close), honest Copy reference (title + extraction version only) and Open in editor availability. `SelectionComposer` previews then approves/sends through the provider-owned non-abortable `sendSelectionTurn`: pinned excerpt, optional question, intent (ask/explain/quiz/theory), explicit target course/node via `TargetNodeSelect`, fresh lazy session (neutral title "Selection chat", reused for retries/re-preview; a cancelled composer leaves the empty session reusable by opening it) vs continue-active-chat only when course and normalized root/node match; preview abort/late-response guard, approval invalidation on every bound edit, provider/budget/history/retention disclosures, Find-theory passage list with concept/node chips or honest "No linked concept", exclusions capped at 32 with remove/restore re-preview, omission/degraded/empty/unavailable states and manual fallbacks/feature-disabled notice. W2 error matrix maps structured and legacy/ASGI wrappers (`ApiError` code/requestId/Retry-After) to localized actions: definitive codes clear approval and require new preview; 429/503 `evidence_unavailable` keep token/payload/operation id with Retry/Abandon and Retry-After hint; network/timeout/5xx are ambiguous and retry the exact payload + `client_operation_id`; editing while retryable abandons with a warning; the provider keeps at most 4 transient retry records in memory for ≤300 s (no selection/token in stores/DOM/URLs/storage/logs), clears them on success/definitive error/Abandon/TTL/profile change/logout, and surfaces non-sensitive Retry/Abandon notices after composer unmount. Manual flows use plain state/promises (no mutation cache): `ManualCardDialog` creates excerpt evidence with `client_operation_id` then `createFlashcard` with `evidence_ids` (2000-char front/back, 65,536-byte selection, retention notices, partial-failure evidence reuse, evidence-create fallback with honest notice/retry provenance, ambiguous-card Review warning, cards/cards-due invalidation); quote into an open note calls `createEvidence` → `linkNoteEvidence` → existing source-linked blockquote insertion with honest evidence-failure and link-failure fallbacks (retry link only, no duplicate quote/evidence), while standalone quote uses a single-target create-note form with the same fallbacks and ambiguous-create Notes warning. Saved transcripts render `MessageOut.evidence` chips/inspector (plain-text preview ≤4 KiB + truncation marker, locator, retention, copy reference, Make card, full quote via `GET /evidence/{id}` with 404 fallback), optional citation handle/evidence_id display and localized warning alerts; answer markdown keeps the sanitized renderer and external images render inert. Privacy/a11y/i18n tests cover no draft/token leaks, XSS/adversarial strings, dialog focus/keyboard behavior, six locales, service-worker static-only caching and `exportSessionMarkdown` public fields. OS screenshots/clipboard and device-level capture are outside app control (documented privacy note, no claim of preventing OS capture). Backend unchanged; OpenAPI/types untouched.
+**Save-sheet backend: retention downgrade, provenance reads and note/card write idempotency (backend W3-OPS-SAVE-SHEET):** `PATCH /api/v1/evidence/{evidence_id}/retention` is session/profile/CSRF protected, owner-only, uses the structured `{code,message,request_id}` error envelope with `Cache-Control: no-store` on success/errors and the shared 512 KiB declared/chunked body cap; malformed/foreign/unknown ids return hidden 404 `evidence_not_found`, and request validation returns the no-store sanitized 422 envelope without input echo. Transitions are idempotent and downgrade-only: same retention returns 200 unchanged; `excerpt → reference_only` clears `quote`, `quote_mac`, `mac_key_version` and `verification_state` while retaining `safe_label`, locator/locator schema version, targets and links; `excerpt/reference_only → redacted` also clears the locator (`NULL`) while retaining label/targets/links; upgrades return 409 `retention_upgrade_forbidden`. Locator clearing uses an explicit SQL `locator = NULL` update so legacy JSON-`null` locators (loaded as Python `None`) are normalized and the `redacted_locator_null` CHECK cannot be bypassed, and data-only migration `0049_normalize_evidence_locator` rewrites existing JSON-`null` locators to SQL NULL on SQLite/PostgreSQL (no DDL/schema change). Responses use public `EvidenceOut` (full quote only for `excerpt`, never `quote_mac`/`mac_key_version`); clearing applies to the active stored columns only and is irreversible by design — backups, exports, trash snapshots, independent copies and `operation_ledger` rows are not erased. Supplying optional `client_operation_id` records `operation_ledger` action `evidence.retention.update` with a keyed HMAC request MAC over canonical `{evidence_id,target_retention}` plus MAC key-version metadata; the ledger records `result_kind=evidence` and `result_id` as the evidence id, savepoint unique-race rollback/re-read, exact replay returning the current owned evidence row (including after later downgrades), changed request bytes 409 `operation_conflict`, wrong result kind/missing/cross-profile result 409 `operation_unavailable`, and unavailable secret-store/key version 503 `evidence_unavailable` fail-closed. `GET /api/v1/notes/{note_id}/evidence` and `GET /api/v1/flashcards/{card_id}/evidence` return profile-owned provenance as `{links:[{handle,ordinal,evidence}]}` ordered by ordinal/handle (empty list for owned unlinked entities) with no-store success/errors, request-id envelopes, hidden 404 `note_not_found`/`card_not_found` for malformed/foreign/unknown ids, and the shared public link serializer (`EvidenceLinkOut`, 4 KiB quote preview with `quote_truncated`/`quote_bytes`, full allowed quote via `GET /evidence/{id}`, no MAC fields, retention masking). One registry-driven owner-link helper reuses `EVIDENCE_LINK_TABLES` with registered `owner_column` values for future typed link tables. Note and card creates accept optional `client_operation_id` (1–120 chars) with actions `note.create`/`card.create` and keyed MAC over canonical create payloads including ordered `evidence_ids`, all create fields, and tags; the created resource, typed evidence links and ledger row commit in one savepoint-backed transaction (link failure rolls back all rows), exact replay returns the existing resource DTO/status 201 without duplicates/versions/links, changed request bytes 409 `operation_conflict`, result-kind/missing/cross-profile results 409 `operation_unavailable`, secret-store/key failure 503 `evidence_unavailable`, same operation id across different actions/profiles is allowed by `(profile_id, action, client_operation_id)`, and legacy callers without a client id keep their existing behavior with no ledger row. Note/card create validation 422 responses keep the legacy sanitized list shape with top-level `request_id`, no input echo and `Cache-Control: no-store`. OpenAPI and generated frontend types are regenerated. The save-sheet UI retention controls and note/card provenance chips are implemented in the W3-OPS frontend slice below.
+**Selection/composer, Find-theory preview and manual note/card/review UI (frontend W3-FE-S1):** the single app-wide `StudyChatProvider` now wraps the shell Outlet and optional chat panel in `AppShell` (`ChatPage` consumes it instead of nesting a provider); memory-only `pendingTurns` track accepted selection turns by ids and the chat panel polls/refetches missed WS events. `useTextSelection` captures mouse/keyboard selections (`mouseup`/`keyup`/`selectionchange` coalesced, cloned Range and focus restore) and the focusable `[data-selection-surface]` exposes a deterministic read-only `KeyboardSelectionDialog` (bounded to 262,144 UTF-8 bytes with explicit truncation, exact substring, 65,536-byte cap notice, focus trap/restore) plus `Menu`/`Shift+F10`/right-click action menu, roving `SelectionToolbar`, shared `selectionActions` registry consumed by toolbar/context menu/CommandPalette (last-surface cleared on route/unmount/collapse/dialog close), honest Copy reference (title + extraction version only) and Open in editor availability. `SelectionComposer` previews then approves/sends through the provider-owned non-abortable `sendSelectionTurn`: pinned excerpt, optional question, intent (ask/explain/quiz/theory), explicit target course/node via `TargetNodeSelect`, fresh lazy session (neutral title "Selection chat", reused for retries/re-preview; a cancelled composer leaves the empty session reusable by opening it) vs continue-active-chat only when course and normalized root/node match; preview abort/late-response guard, approval invalidation on every bound edit, provider/budget/history/retention disclosures, Find-theory passage list with concept/node chips or honest "No linked concept", exclusions capped at 32 with remove/restore re-preview, omission/degraded/empty/unavailable states and manual fallbacks/feature-disabled notice. W2 error matrix maps structured and legacy/ASGI wrappers (`ApiError` code/requestId/Retry-After) to localized actions: definitive codes clear approval and require new preview; 429/503 `evidence_unavailable` keep token/payload/operation id with Retry/Abandon and Retry-After hint; network/timeout/5xx are ambiguous and retry the exact payload + `client_operation_id`; editing while retryable abandons with a warning; the provider keeps at most 4 transient retry records in memory for ≤300 s (no selection/token in stores/DOM/URLs/storage/logs), clears them on success/definitive error/Abandon/TTL/profile change/logout, and surfaces non-sensitive Retry/Abandon notices after composer unmount. Manual flows use plain state/promises (no mutation cache): `ManualCardDialog` creates excerpt evidence with `client_operation_id` then `createFlashcard` with `evidence_ids` (2000-char front/back, 65,536-byte selection, retention notices, partial-failure evidence reuse, evidence-create fallback with honest notice/retry provenance, ambiguous-card Review warning, cards/cards-due invalidation); quote into an open note calls `createEvidence` → `linkNoteEvidence` → existing source-linked blockquote insertion with honest evidence-failure and link-failure fallbacks (retry link only, no duplicate quote/evidence), while standalone quote uses a single-target create-note form with the same fallbacks and ambiguous-create Notes warning. Saved transcripts render `MessageOut.evidence` chips/inspector (plain-text preview ≤4 KiB + truncation marker, locator, retention, copy reference, Make card, full quote via `GET /evidence/{id}` with 404 fallback), optional citation handle/evidence_id display and localized warning alerts; answer markdown keeps the sanitized renderer and external images render inert. Privacy/a11y/i18n tests cover no draft/token leaks, XSS/adversarial strings, dialog focus/keyboard behavior, six locales, service-worker static-only caching and `exportSessionMarkdown` public fields. OS screenshots/clipboard and device-level capture are outside app control (documented privacy note, no claim of preventing OS capture). Backend unchanged; OpenAPI/types untouched.
 
-**Save-sheet retention controls and note/card provenance UI (plan 115 S1, frontend W3-OPS-FE-SAVE-SHEET):** typed API wrappers add `updateEvidenceRetention` (`PATCH /api/v1/evidence/{id}/retention`, body-only `retention` plus optional `client_operation_id`, inherited profile/CSRF headers) and `getNoteEvidence`/`getCardEvidence` (`GET /notes/{id}/evidence`, `GET /flashcards/{id}/evidence`) with normalized `ApiError` code/request-id mapping (`retention_upgrade_forbidden`, `operation_conflict`, `operation_unavailable`, `evidence_unavailable`, hidden 404s). `EvidenceInspector` exposes only explicit irreversible downgrade actions for stored excerpt evidence (`Keep as reference only`, `Redact source`) and `Redact source` for reference-only evidence — never upgrades — behind a focus-trapped confirmation alert dialog with target-specific copy: reference-only clears stored quote, quote MAC and verification data while keeping source label, locator and target links, and redacted additionally clears the locator while keeping label/target links; both disclose that backups, exports, trash snapshots, independent copies, OS screenshots/recording and clipboard capture are not erased or prevented (`retentionHelp.redacted` also states no quote or locator is stored). Controls use plain local state/promises (no mutation cache), crypto `client_operation_id` reused only for retryable exact retry and never logged/rendered/in URLs, optional `AbortSignal` + mounted/generation guard on unmount, disabled pending states, localized error + request id + Retry (with `unauthorized`/`forbidden`/`payload_too_large` mappings and no fake success), a Refresh evidence action (`GET /evidence/{id}`) for definitive `retention_upgrade_forbidden` instead of blind retry, immediate masked-evidence replacement, hidden excerpt controls and a polite live-region announcement; transcript chips share the updated row. On a server-confirmed success a shared cache helper cancels in-flight evidence/link queries, writes the masked row to `['evidence', id]`, rewrites matching links in `['note-evidence']`, `['card-evidence']` and `['chat-messages']` caches, and invalidates those link families so remounts/offline views cannot serve the cleared quote/locator or stale full quote. Aborted or ambiguous (network/server/unconfirmed) PATCH outcomes fetch server truth via `GET /evidence/{id}` independently of component unmount and apply the same masked sync on success; if truth cannot be confirmed the client fails closed by removing `['evidence', id]` and purging matching note/card/chat cache links (preserving unrelated transcript fields) so offline remounts cannot render the old quote/locator/full quote; chip overrides reconcile by retention rank so local state cannot shadow a fresher downgrade. `NoteEditor` and the current review card render shared provenance chips/inspector backed by id-scoped server-state queries (`['note-evidence', id]`, `['card-evidence', id]`, no draft content in keys) with a loading placeholder, hidden empty and hidden-404 fallback, cached masked rendering on failed background refetch, discreet non-404 retry, no MAC fields, copy-reference only (Make card hidden) and full quote via existing `GET /evidence/{id}`; quote/link and card-creation actions invalidate the relevant provenance query. Six-locale strings and API/privacy/XSS/a11y/cache-remount/note/card provenance tests added. **Remaining limits:** backups, exports, trash snapshots, independent copies, OS screenshots/clipboard and device-level capture are not erased/prevented; the `operation_ledger` expiry/purge window is implemented by the plan 116 hardening wave below, while remote MCP stays deferred.
+**Save-sheet retention controls and note/card provenance UI (frontend W3-OPS-FE-SAVE-SHEET):** typed API wrappers add `updateEvidenceRetention` (`PATCH /api/v1/evidence/{id}/retention`, body-only `retention` plus optional `client_operation_id`, inherited profile/CSRF headers) and `getNoteEvidence`/`getCardEvidence` (`GET /notes/{id}/evidence`, `GET /flashcards/{id}/evidence`) with normalized `ApiError` code/request-id mapping (`retention_upgrade_forbidden`, `operation_conflict`, `operation_unavailable`, `evidence_unavailable`, hidden 404s). `EvidenceInspector` exposes only explicit irreversible downgrade actions for stored excerpt evidence (`Keep as reference only`, `Redact source`) and `Redact source` for reference-only evidence — never upgrades — behind a focus-trapped confirmation alert dialog with target-specific copy: reference-only clears stored quote, quote MAC and verification data while keeping source label, locator and target links, and redacted additionally clears the locator while keeping label/target links; both disclose that backups, exports, trash snapshots, independent copies, OS screenshots/recording and clipboard capture are not erased or prevented (`retentionHelp.redacted` also states no quote or locator is stored). Controls use plain local state/promises (no mutation cache), crypto `client_operation_id` reused only for retryable exact retry and never logged/rendered/in URLs, optional `AbortSignal` + mounted/generation guard on unmount, disabled pending states, localized error + request id + Retry (with `unauthorized`/`forbidden`/`payload_too_large` mappings and no fake success), a Refresh evidence action (`GET /evidence/{id}`) for definitive `retention_upgrade_forbidden` instead of blind retry, immediate masked-evidence replacement, hidden excerpt controls and a polite live-region announcement; transcript chips share the updated row. On a server-confirmed success a shared cache helper cancels in-flight evidence/link queries, writes the masked row to `['evidence', id]`, rewrites matching links in `['note-evidence']`, `['card-evidence']` and `['chat-messages']` caches, and invalidates those link families so remounts/offline views cannot serve the cleared quote/locator or stale full quote. Aborted or ambiguous (network/server/unconfirmed) PATCH outcomes fetch server truth via `GET /evidence/{id}` independently of component unmount and apply the same masked sync on success; if truth cannot be confirmed the client fails closed by removing `['evidence', id]` and purging matching note/card/chat cache links (preserving unrelated transcript fields) so offline remounts cannot render the old quote/locator/full quote; chip overrides reconcile by retention rank so local state cannot shadow a fresher downgrade. `NoteEditor` and the current review card render shared provenance chips/inspector backed by id-scoped server-state queries (`['note-evidence', id]`, `['card-evidence', id]`, no draft content in keys) with a loading placeholder, hidden empty and hidden-404 fallback, cached masked rendering on failed background refetch, discreet non-404 retry, no MAC fields, copy-reference only (Make card hidden) and full quote via existing `GET /evidence/{id}`; quote/link and card-creation actions invalidate the relevant provenance query. Six-locale strings and API/privacy/XSS/a11y/cache-remount/note/card provenance tests added. **Remaining limits:** backups, exports, trash snapshots, independent copies, OS screenshots/clipboard and device-level capture are not erased/prevented; the `operation_ledger` expiry/purge window is implemented by the evidence hardening wave below, while remote MCP stays deferred.
 
-**S1 hardening wave (plan 116, 2026-12-17):** H1-A/H2-A backend hardening, H1-B frontend hardening and H2-B browser E2E plus the single-link and ManualCard product fixes landed on PR #116 (branched from post-PR-#114 `48637ec8`) and merged into `main` at `011ea6d2` on 2026-12-18 (PR #116 CI passed: backend PostgreSQL dialect tests, frontend, gitleaks and Playwright e2e). At the end of plan 117, `origin/main` was `f1bc8f6b` (2026-12-18, includes merged product PR #117); the later S2 lanes merge at `a615fa74` below. Ledger: migration `0050_operation_ledger_expires_at` adds NOT NULL indexed `expires_at` (nullable → keyset backfill `created_at + 7 days` → NOT NULL → index), `SA_EVIDENCE_LEDGER_RETENTION_DAYS` 1..90/default 7 at all six write sites, periodic bounded purge (500-row batches, 20-batch cycle cap, deterministic `(expires_at, id)`, content-free `ledger_sweep_failed`); expired rows replay until purged then start fresh; backups/exports/restored copies retain rows and restore does not purge immediately (active-store operational retention, not whole-system erasure). MAC ring: `SA_EVIDENCE_MAC_ACTIVE_VERSION`/`SA_EVIDENCE_MAC_PREVIOUS_VERSIONS` validated fail-closed, per-version caches, read-only row-version verification never creates/overwrites slots, executable census queries/horizon runbook, fail-closed config rollback. Trash/lifecycle: fail-closed per-profile collection (valid node and legacy snapshots accepted; malformed/oversized evidence-bearing snapshots raise `TrashSnapshotUnreadable` with zero deletions or per-profile isolation), 10,000 per-snapshot plus 50,000 cumulative per-profile per-sweep evidence-row scan budgets keyed by `item_profile` (raised content-free before protected-set updates/deletes; global sweep isolates one profile), PostgreSQL transaction advisory lock re-acquired per transaction under the DML-only role (no new grant), 15 s sweep deadline + 20-batch cap + 2 s/5 s lock waits, SQLite 30 s busy timeout, 1 h standalone evidence grace, fixed retryable 503 `trash_busy` for all trash writers (request id only, no ids/db detail), evidence-id lock ordering. Trust: exercise-context sanitizer parity, `validate_evidence_targets` hidden-404 wiring/no echo, pinned-chain and credential fail-closed job tests including real `ChatTurnEngine` and the sanitized `WsTopic.jobs` failure payload assertion (plan 117), refresh-only logout 401 residual documented with follow-up gate, SQLite DB/WAL/SHM/backup/log and PG decoded-dump sentinel scans with positive controls, Cf/zero-width/non-contiguous marker and raw-byte canonical coverage. Frontend: independent 10 s truth-GET timeout surviving unmount and fail-closed refresh/timeout/abort, explicit frontend rank confirmed-only sync, per-QueryClient sanitized refetch overrides, sanitized retained chip snapshot with inline alert/Retry and single-link host staying mounted, provenance unavailable+Retry, DOM privacy, void-prop removal, ManualCardDialog source-course default race fix. Measured evidence: backend full gate 3,394 passed / 12 skipped on local SQLite (PG-gated twins skipped locally — CI `postgres-gated` required); ruff/format/mypy/schema inventory/data-model strict clean; frontend `pnpm verify` exit 0 (274 files; bundle entry 222.5/300 kB, initial 661.8/900 kB); full Playwright 19/19 passed (1.8 min) including selection flows with fresh unique SQLite/env isolation/trace-off/artifact-token scans.
+**S1 hardening wave (2026-12-17):** H1-A/H2-A backend hardening, H1-B frontend hardening and H2-B browser E2E plus the single-link and ManualCard product fixes landed on PR #116 (branched from post-PR-#114 `48637ec8`) and merged into `main` at `011ea6d2` on 2026-12-18 (PR #116 CI passed: backend PostgreSQL dialect tests, frontend, gitleaks and Playwright e2e). At the end of the follow-up cleanup, `origin/main` was `f1bc8f6b` (2026-12-18, includes merged product PR #117); the later S2 lanes merge at `a615fa74` below. Ledger: migration `0050_operation_ledger_expires_at` adds NOT NULL indexed `expires_at` (nullable → keyset backfill `created_at + 7 days` → NOT NULL → index), `SA_EVIDENCE_LEDGER_RETENTION_DAYS` 1..90/default 7 at all six write sites, periodic bounded purge (500-row batches, 20-batch cycle cap, deterministic `(expires_at, id)`, content-free `ledger_sweep_failed`); expired rows replay until purged then start fresh; backups/exports/restored copies retain rows and restore does not purge immediately (active-store operational retention, not whole-system erasure). MAC ring: `SA_EVIDENCE_MAC_ACTIVE_VERSION`/`SA_EVIDENCE_MAC_PREVIOUS_VERSIONS` validated fail-closed, per-version caches, read-only row-version verification never creates/overwrites slots, executable census queries/horizon runbook, fail-closed config rollback. Trash/lifecycle: fail-closed per-profile collection (valid node and legacy snapshots accepted; malformed/oversized evidence-bearing snapshots raise `TrashSnapshotUnreadable` with zero deletions or per-profile isolation), 10,000 per-snapshot plus 50,000 cumulative per-profile per-sweep evidence-row scan budgets keyed by `item_profile` (raised content-free before protected-set updates/deletes; global sweep isolates one profile), PostgreSQL transaction advisory lock re-acquired per transaction under the DML-only role (no new grant), 15 s sweep deadline + 20-batch cap + 2 s/5 s lock waits, SQLite 30 s busy timeout, 1 h standalone evidence grace, fixed retryable 503 `trash_busy` for all trash writers (request id only, no ids/db detail), evidence-id lock ordering. Trust: exercise-context sanitizer parity, `validate_evidence_targets` hidden-404 wiring/no echo, pinned-chain and credential fail-closed job tests including real `ChatTurnEngine` and the sanitized `WsTopic.jobs` failure payload assertion (follow-up cleanup), refresh-only logout 401 residual documented with follow-up gate, SQLite DB/WAL/SHM/backup/log and PG decoded-dump sentinel scans with positive controls, Cf/zero-width/non-contiguous marker and raw-byte canonical coverage. Frontend: independent 10 s truth-GET timeout surviving unmount and fail-closed refresh/timeout/abort, explicit frontend rank confirmed-only sync, per-QueryClient sanitized refetch overrides, sanitized retained chip snapshot with inline alert/Retry and single-link host staying mounted, provenance unavailable+Retry, DOM privacy, void-prop removal, ManualCardDialog source-course default race fix. Measured evidence: backend full gate 3,394 passed / 12 skipped on local SQLite (PG-gated twins skipped locally — CI `postgres-gated` required); ruff/format/mypy/schema inventory/data-model strict clean; frontend `pnpm verify` exit 0 (274 files; bundle entry 222.5/300 kB, initial 661.8/900 kB); full Playwright 19/19 passed (1.8 min) including selection flows with fresh unique SQLite/env isolation/trace-off/artifact-token scans.
 
-**S1.1 follow-up cleanup (plan 117, 2026-12-18):** implemented on the merged FE+BE integration tree `1de6b12f` (P0-FE `8e0ec30b` + P0-BE `306b5cf1`; merged as PR #118 at `6b5aa103` before the S2 lanes). Root/unassigned (`node_id: null`) selection now binds the canonical server-resolved course-root session with course-scoped pending-anchor reuse (one `createChatSession` across re-preview), mode-specific fresh/continue echo binding, latest-only stale-attempt recovery, explicit-root normalization without stuck `previewing`, and `treeReady && rootId !== null` send gating including empty-tree fail-closed send; E2E covers root/unassigned flows without the child-topic workaround. Full-quote `['evidence', id]` applies the shared per-QueryClient fail-closed override sanitizer on mounted and late/refetched responses; recorded minor defense-in-depth residual: the queryFn does not reject a response whose `data.id` differs from the requested `evidence.id`. Measured plan-117 lane evidence: P0-FE targeted Vitest 3 files/84 tests, `pnpm verify` exit 0 (274 files/2144 tests; bundle entry 292.7/300 kB near cap, initial 731.9/900 kB), selection E2E 5/5 and full Playwright 19/19; P0-BE targeted 105 passed, full backend gate 3,398 passed / 12 skipped, ruff/format/mypy and schema inventory/data-model strict clean. Plan 117 adds the four PG twins (MAC previous-version replay, trash-snapshot restore MAC verification, 15 s elapsed-deadline sweep loop, backup-restore MAC replay) alongside the SQLite suites; they skip locally without `SA_TEST_DATABASE_URL` (local skip is not a PostgreSQL pass) and require CI `postgres-gated` execution. CI's e2e job drops the redundant `Prepare e2e datastore` step and `SA_DATABASE_URL` env (Playwright creates a fresh temp SQLite DB and `run_backend.py` migrates it); standalone `run_backend.py` requires a non-empty contained `E2E_RUN_DIR` under the temp root and validates lexical then realpath containment of data/config/env/DB paths before reading them, rejecting escaped or symlinked targets. Remaining honest residuals: SIGKILL temp/state cleanup; H0/external harness and remote MCP remain deferred behind `B-REMOTE-MCP` and plans 235/240/243; local PostgreSQL/Chromium skips are never counted as passes.
+**S1.1 follow-up cleanup (2026-12-18):** implemented on the merged FE+BE integration tree `1de6b12f` (P0-FE `8e0ec30b` + P0-BE `306b5cf1`; merged as PR #118 at `6b5aa103` before the S2 lanes). Root/unassigned (`node_id: null`) selection now binds the canonical server-resolved course-root session with course-scoped pending-anchor reuse (one `createChatSession` across re-preview), mode-specific fresh/continue echo binding, latest-only stale-attempt recovery, explicit-root normalization without stuck `previewing`, and `treeReady && rootId !== null` send gating including empty-tree fail-closed send; E2E covers root/unassigned flows without the child-topic workaround. Full-quote `['evidence', id]` applies the shared per-QueryClient fail-closed override sanitizer on mounted and late/refetched responses; recorded minor defense-in-depth residual: the queryFn does not reject a response whose `data.id` differs from the requested `evidence.id`. Measured cleanup lane evidence: P0-FE targeted Vitest 3 files/84 tests, `pnpm verify` exit 0 (274 files/2144 tests; bundle entry 292.7/300 kB near cap, initial 731.9/900 kB), selection E2E 5/5 and full Playwright 19/19; P0-BE targeted 105 passed, full backend gate 3,398 passed / 12 skipped, ruff/format/mypy and schema inventory/data-model strict clean. The cleanup adds the four PG twins (MAC previous-version replay, trash-snapshot restore MAC verification, 15 s elapsed-deadline sweep loop, backup-restore MAC replay) alongside the SQLite suites; they skip locally without `SA_TEST_DATABASE_URL` (local skip is not a PostgreSQL pass) and require CI `postgres-gated` execution. CI's e2e job drops the redundant `Prepare e2e datastore` step and `SA_DATABASE_URL` env (Playwright creates a fresh temp SQLite DB and `run_backend.py` migrates it); standalone `run_backend.py` requires a non-empty contained `E2E_RUN_DIR` under the temp root and validates lexical then realpath containment of data/config/env/DB paths before reading them, rejecting escaped or symlinked targets. Remaining honest residuals: SIGKILL temp/state cleanup; H0/external harness and remote MCP remain deferred; local PostgreSQL/Chromium skips are never counted as passes.
 
-**Source-aware Study S2/S2-N source revisions and projectors (plan 118, 2026-12-18):** all five lanes merged into `main`: S2-BE-a `dd5cdde8` (PR #119; migration `0051_source_revisions`, source revisions/units schema, code projector, ingest code branch, bounded `/source` API and OpenAPI/types), S2-BE-b `c40566f3` (PR #120; strict `source_selection` preview/manual/chat-send server resolution, locator v2, retention rules, source anchors with keyed MAC columns/immutable PATCH, material trash/backup integration and explicit legacy-snapshot accepted loss), S2-FE `ccefe3b5` (PR #121; lazy read-only `SourceView`/`CodeSourceView`, source-only tab routing, `OriginalView` no-blob-fetch, source-aware selection/composer/manual flows, locator chips and six locales), S2-N-BE `2460c95a` (PR #122; stdlib notebook v4 projector/embedded isolated worker, cell-source-only ordinal `cell-NNNN` units, flag-gated `.ipynb` activation and whole-file warning) and S2-N-FE `a615fa74` (PR #123; `NotebookSourceView`, exact outputs-hidden copy, whole-file upload confirmation across entry points and Playwright `11-source`). Current `origin/main` is `a615fa74` (includes all S2 lanes). Both `SA_SOURCE_CODE_ENABLED` and `SA_SOURCE_NOTEBOOK_ENABLED` remain **default `false`** and coherently gate upload/accepted suffixes/source-sync/reingest/ingest/`/source`/selection/anchors with 503 `feature_disabled` after hidden ownership resolution (existing stored materials stay listed with an honest disabled state); code/notebook ship dark until the staged rollout below. Schema/migration details: `source_revisions` (`record`) and `source_units` (`operational`, canonical source-only `text`/`byte_length`/`source_digest`/`line_starts`/`line_count`/bounded `enrichment`) with profile-scoped composite FKs, `study_evidence.revision_id` SET NULL FK preserving `ix_study_evidence_revision_id`, nullable `document_anchors.quote_mac`/`mac_key_version` with `code_range`/`cell_range` kinds, widened `MaterialKind` (`code`, `notebook`), unit-relative byte/UTF-16/line coordinates (half-open `line_end`, `column_end` on `line_end-1`, CRLF boundary rejection), v1 `LegacyLocatorAdapter` and lossy downgrade (`kind='txt'`/`status='missing'`, source anchors deleted, MAC columns and source tables dropped, v2 evidence locators unresolved). Ingest/extraction is cell-source-only for notebooks and source-only for code with no outputs/attachments/metadata/`execution_count`/preserved IDs in `source_units.text` or any API/UI/extraction/chunks/FTS/chat/export-metadata path; the original whole notebook blob (including outputs/attachments) remains in blob storage/backups/export `blobs/` by design and is disclosed before upload. Hidden 404/no-store/no-path-log rules, notebook `cell-NNNN` snapshot-local keys, process-grade worker isolation (child-startup POSIX rlimits, no parent `preexec_fn`, bounded stdout/stdin/stderr, kill/reap in `finally`, global-2/per-profile-1 gate; honest caveat: shared process baseline does not kernel-deny network), material trash/restore preservation of source revisions/units/anchors/evidence pins plus explicit accepted loss for legacy snapshots, and full-snapshot backup inclusion with restored-unit validation/lazy re-projection are documented in `docs/dev/{security,data-model,schema-contract,deployment}.md`, `docs/user/{library,privacy-and-security}.md`, `docs/capabilities.json` and the regenerated schema inventory.
+**Source-aware Study S2/S2-N source revisions and projectors (2026-12-18):** all five lanes merged into `main`: S2-BE-a `dd5cdde8` (PR #119; migration `0051_source_revisions`, source revisions/units schema, code projector, ingest code branch, bounded `/source` API and OpenAPI/types), S2-BE-b `c40566f3` (PR #120; strict `source_selection` preview/manual/chat-send server resolution, locator v2, retention rules, source anchors with keyed MAC columns/immutable PATCH, material trash/backup integration and explicit legacy-snapshot accepted loss), S2-FE `ccefe3b5` (PR #121; lazy read-only `SourceView`/`CodeSourceView`, source-only tab routing, `OriginalView` no-blob-fetch, source-aware selection/composer/manual flows, locator chips and six locales), S2-N-BE `2460c95a` (PR #122; stdlib notebook v4 projector/embedded isolated worker, cell-source-only ordinal `cell-NNNN` units, flag-gated `.ipynb` activation and whole-file warning) and S2-N-FE `a615fa74` (PR #123; `NotebookSourceView`, exact outputs-hidden copy, whole-file upload confirmation across entry points and Playwright `11-source`). Current `origin/main` is `a615fa74` (includes all S2 lanes). Both `SA_SOURCE_CODE_ENABLED` and `SA_SOURCE_NOTEBOOK_ENABLED` remain **default `false`** and coherently gate upload/accepted suffixes/source-sync/reingest/ingest/`/source`/selection/anchors with 503 `feature_disabled` after hidden ownership resolution (existing stored materials stay listed with an honest disabled state); code/notebook ship dark until the staged rollout below. Schema/migration details: `source_revisions` (`record`) and `source_units` (`operational`, canonical source-only `text`/`byte_length`/`source_digest`/`line_starts`/`line_count`/bounded `enrichment`) with profile-scoped composite FKs, `study_evidence.revision_id` SET NULL FK preserving `ix_study_evidence_revision_id`, nullable `document_anchors.quote_mac`/`mac_key_version` with `code_range`/`cell_range` kinds, widened `MaterialKind` (`code`, `notebook`), unit-relative byte/UTF-16/line coordinates (half-open `line_end`, `column_end` on `line_end-1`, CRLF boundary rejection), v1 `LegacyLocatorAdapter` and lossy downgrade (`kind='txt'`/`status='missing'`, source anchors deleted, MAC columns and source tables dropped, v2 evidence locators unresolved). Ingest/extraction is cell-source-only for notebooks and source-only for code with no outputs/attachments/metadata/`execution_count`/preserved IDs in `source_units.text` or any API/UI/extraction/chunks/FTS/chat/export-metadata path; the original whole notebook blob (including outputs/attachments) remains in blob storage/backups/export `blobs/` by design and is disclosed before upload. Hidden 404/no-store/no-path-log rules, notebook `cell-NNNN` snapshot-local keys, process-grade worker isolation (child-startup POSIX rlimits, no parent `preexec_fn`, bounded stdout/stdin/stderr, kill/reap in `finally`, global-2/per-profile-1 gate; honest caveat: shared process baseline does not kernel-deny network), material trash/restore preservation of source revisions/units/anchors/evidence pins plus explicit accepted loss for legacy snapshots, and full-snapshot backup inclusion with restored-unit validation/lazy re-projection are documented in `docs/dev/{security,data-model,schema-contract,deployment}.md`, `docs/user/{library,privacy-and-security}.md`, `docs/capabilities.json` and the regenerated schema inventory.
 
-**S2/S2-N residual testing evidence (recorded 2026-12-18):** latest lane-recorded backend full gate 3,531 passed / 12 skipped locally (final S2-N-BE acceptance head `62908757`; ruff/format/mypy and data-model strict clean). PostgreSQL-gated source migration, trash and backup twins are authored in `test_migrations_postgres.py`/`test_backup_postgres.py` and **skip locally without `SA_TEST_DATABASE_URL` — a local skip is not a pass; CI `postgres-gated` execution is required evidence**. Frontend `pnpm verify` exit 0 on the accepted S2-N-FE fix (2,249 tests recorded at the preceding accepted fix; targeted 21 files/265 tests), Playwright full suite 23 passed including `e2e/11-source.spec.ts` (4 tests), and the measured bundle is 294.2/300 kB entry and 735.4/900 kB initial. The AST symbol outline UI is trimmed per plan 118 §2 (parse-only AST enrichment stays in the API/unit descriptor) and no production dependency or CodeMirror was added. OpenAPI/types drift was regenerated in S2-BE-a. Both flags remain false in production defaults.
+**S2/S2-N residual testing evidence (recorded 2026-12-18):** latest lane-recorded backend full gate 3,531 passed / 12 skipped locally (final S2-N-BE acceptance head `62908757`; ruff/format/mypy and data-model strict clean). PostgreSQL-gated source migration, trash and backup twins are authored in `test_migrations_postgres.py`/`test_backup_postgres.py` and **skip locally without `SA_TEST_DATABASE_URL` — a local skip is not a pass; CI `postgres-gated` execution is required evidence**. Frontend `pnpm verify` exit 0 on the accepted S2-N-FE fix (2,249 tests recorded at the preceding accepted fix; targeted 21 files/265 tests), Playwright full suite 23 passed including `e2e/11-source.spec.ts` (4 tests), and the measured bundle is 294.2/300 kB entry and 735.4/900 kB initial. The AST symbol outline UI is trimmed to the parse-only AST enrichment kept in the API/unit descriptor and no production dependency or CodeMirror was added. OpenAPI/types drift was regenerated in S2-BE-a. Both flags remain false in production defaults.
 
-**Study MCP bound server foundation (plan 258 T3.1, 2026-12-18; follow-up security/implementation review fixes):** adds auth-kit pin `484f7855`, migration `0052_mcp_bindings` (`mcp_bindings`, `mcp_grants`, `mcp_pairing_codes`, `mcp_epochs`, `mcp_replay`, `mcp_revocations`, `mcp_receipts`, `mcp_payloads`, `mcp_audit` with closed CHECKs, hashed pairing/binding tokens at rest, server-derived user/profile scope, closed scopes `study.read` exposed in H0, course/node allowlists, expiry/epoch/revocation and redacted audit), `services/mcp/{bindings,service,tool_registry}.py` and a thin stdio adapter requiring `SA_MCP_BINDING_TOKEN` (no request-selected profile arg, no oldest-profile fallback, no per-call direct SQLite; twelve read-only tools, no write/stage/propose/approve/inference/budget tools). Local API: management `/api/v1/me/mcp-clients/pair` + list/rotate/revoke/audit, exact loopback bootstrap `/api/v1/me/mcp-clients/exchange` (per-identity auth-kit rate guard + redacted denial audit, no session authority, hashed single-use code ≤5 min, opaque 48-byte token returned in JSON only), exact session `GET /api/v1/mcp-server/descriptor`, deprecated `GET /api/v1/ai/mcp` alias with headers/telemetry, and no hosted OAuth/remote MCP mounts (`SA_MCP_REMOTE_ENABLED=true` fails boot; default-off in `.env.example`). Security fixes: node-limited bindings reject `scope='course'` and filter materials/chunks/notes/concepts/hints/related nodes/breadcrumb to the allowed subtree at the service + `ContextResolver` layers, hide non-allowed courses from `list_courses`, require explicit course allowlists for course-scoped aggregate tools; `_get_course_mistakes` returns only active system `ErrorPattern` rows for the course type; `ensure_epoch_ready()` is invoked at lifespan and stdio open, fails closed on store/uninitialized/restore-marker/epoch mismatch, revokes restored bindings/grants/replay/pairing/receipt/payload artifacts and restored auth sessions/refresh families (+ user token-version bump) before serving, treats a missing epoch row as restore/unknown even without a marker, and backup restore durably invalidates the on-disk restore marker plus keeps all `/api/v1/me/mcp-clients*` routes and the MCP verifier fail-closed (typed 503, restart required) on recovery failure so the next boot forces the restore bump/revocation; exchange denial audits are retention-pruned, capped and rate-limit coalesced without raw code/thumbprint; grant/profile/token-rotation rechecks run at tool use; unexpected tool errors log only a fixed tool label + exception class and unknown audit tool names map to `mcp.unknown`. Route classes: explicit Study rules over the vendored byte-identical `contracts/api-route-classes.json` (exact `/api/v1/instance/config` public, exact `/api/v1/instance/update-check` session, empty legacy auth-exemption list so prefixes cannot leak, `/api/docs`/`/openapi.json`/`/health`/`/ready` public, bootstrap exchange/refresh exact overrides, `/me/mcp-clients*` management except exchange, navigation `shell_exempt` blobs/personas media, SPA build/no-build `/`, `/api` catch-all, configured `SA_PUBLIC_URL` fallback `SA_APP_URL` public origin, fail-closed machine verifier seam) and schema-2 extractor regeneration; docs (`ai.md`, `architecture.md`, `data-model.md`, `chat.md`, this entry) and OpenAPI/frontend types regenerated. **Merge train:** the final H0.3 Study train is T3.1 backend + T3.3s Connected clients + T3.4s shell retirement (no standalone T3.1 merge); T3.4s completed the shell retirement below so the pinned auth-kit cookie-shell contract is wired end-to-end. Measured evidence: backend ruff/format/mypy clean; data-model strict/schema inventory/extractor clean; full backend suite 3,592 passed / 12 skipped locally on SQLite (PostgreSQL 0052 upgrade/downgrade/upgrade twin added in `test_migrations_postgres.py` and skipped locally without `SA_TEST_DATABASE_URL` — CI `postgres-gated` execution is required evidence, a local skip is not a PostgreSQL pass); `pnpm check:api-types`/typecheck/lint exit 0; changelog gates exit 0.
+**Study MCP bound server foundation (2026-12-18; follow-up security/implementation review fixes):** adds auth-kit pin `484f7855`, migration `0052_mcp_bindings` (`mcp_bindings`, `mcp_grants`, `mcp_pairing_codes`, `mcp_epochs`, `mcp_replay`, `mcp_revocations`, `mcp_receipts`, `mcp_payloads`, `mcp_audit` with closed CHECKs, hashed pairing/binding tokens at rest, server-derived user/profile scope, closed scopes `study.read` exposed in H0, course/node allowlists, expiry/epoch/revocation and redacted audit), `services/mcp/{bindings,service,tool_registry}.py` and a thin stdio adapter requiring `SA_MCP_BINDING_TOKEN` (no request-selected profile arg, no oldest-profile fallback, no per-call direct SQLite; twelve read-only tools, no write/stage/propose/approve/inference/budget tools). Local API: management `/api/v1/me/mcp-clients/pair` + list/rotate/revoke/audit, exact loopback bootstrap `/api/v1/me/mcp-clients/exchange` (per-identity auth-kit rate guard + redacted denial audit, no session authority, hashed single-use code ≤5 min, opaque 48-byte token returned in JSON only), exact session `GET /api/v1/mcp-server/descriptor`, deprecated `GET /api/v1/ai/mcp` alias with headers/telemetry, and no hosted OAuth/remote MCP mounts (`SA_MCP_REMOTE_ENABLED=true` fails boot; default-off in `.env.example`). Security fixes: node-limited bindings reject `scope='course'` and filter materials/chunks/notes/concepts/hints/related nodes/breadcrumb to the allowed subtree at the service + `ContextResolver` layers, hide non-allowed courses from `list_courses`, require explicit course allowlists for course-scoped aggregate tools; `_get_course_mistakes` returns only active system `ErrorPattern` rows for the course type; `ensure_epoch_ready()` is invoked at lifespan and stdio open, fails closed on store/uninitialized/restore-marker/epoch mismatch, revokes restored bindings/grants/replay/pairing/receipt/payload artifacts and restored auth sessions/refresh families (+ user token-version bump) before serving, treats a missing epoch row as restore/unknown even without a marker, and backup restore durably invalidates the on-disk restore marker plus keeps all `/api/v1/me/mcp-clients*` routes and the MCP verifier fail-closed (typed 503, restart required) on recovery failure so the next boot forces the restore bump/revocation; exchange denial audits are retention-pruned, capped and rate-limit coalesced without raw code/thumbprint; grant/profile/token-rotation rechecks run at tool use; unexpected tool errors log only a fixed tool label + exception class and unknown audit tool names map to `mcp.unknown`. Route classes: explicit Study rules over the vendored byte-identical `contracts/api-route-classes.json` (exact `/api/v1/instance/config` public, exact `/api/v1/instance/update-check` session, empty legacy auth-exemption list so prefixes cannot leak, `/api/docs`/`/openapi.json`/`/health`/`/ready` public, bootstrap exchange/refresh exact overrides, `/me/mcp-clients*` management except exchange, navigation `shell_exempt` blobs/personas media, SPA build/no-build `/`, `/api` catch-all, configured `SA_PUBLIC_URL` fallback `SA_APP_URL` public origin, fail-closed machine verifier seam) and schema-2 extractor regeneration; docs (`ai.md`, `architecture.md`, `data-model.md`, `chat.md`, this entry) and OpenAPI/frontend types regenerated. **Merge train:** the final H0.3 Study train is T3.1 backend + T3.3s Connected clients + T3.4s shell retirement (no standalone T3.1 merge); T3.4s completed the shell retirement below so the pinned auth-kit cookie-shell contract is wired end-to-end. Measured evidence: backend ruff/format/mypy clean; data-model strict/schema inventory/extractor clean; full backend suite 3,592 passed / 12 skipped locally on SQLite (PostgreSQL 0052 upgrade/downgrade/upgrade twin added in `test_migrations_postgres.py` and skipped locally without `SA_TEST_DATABASE_URL` — CI `postgres-gated` execution is required evidence, a local skip is not a PostgreSQL pass); `pnpm check:api-types`/typecheck/lint exit 0; changelog gates exit 0.
 
-**Study shell retirement (plan 258 T3.4s, 2026-12-19; final H0.3 Study train with T3.1 backend + T3.3s Connected clients):** removed the URL query shell secret, legacy shell header and frontend `sessionStorage` shell carrier from `backend/app/shell.py`, `backend/app/auth/install.py` comments/wiring, `frontend/src/lib/api/client.ts` and `frontend/src/lib/auth-session.ts`; no shell secret/code travels in URL, query, history, storage, logs or Referer. `DesktopBridge` exposes a fresh one-time high-entropy exchange code from the auth-kit process-memory `ShellBootstrapStore` (TTL, single-use, boot-bound) via its pywebview `js_api`; the SPA asks the bridge for the code and POSTs it same-origin as JSON `{code}` to `/api/v1/auth/desktop/exchange` (cookies/CSRF preserved), and after an open-desktop restart with a still-valid access cookie (exchange 403) fetches a fresh bridge code and re-arms via `/api/v1/shell/exchange` (session + CSRF echo) before re-verifying `/auth/me`; missing bridges and wrong/expired codes fall back to the login gate. Browser/dev entrypoints (`pnpm webapp`, `pnpm dev`, `studyassistant web`) have no bridge: fresh profiles initialize authenticated desktop login/register (first user admin; real fresh-profile integration test without bridge), and an existing open desktop profile is refused clearly (open the desktop app to enable login or reset a fresh loginable profile). The refusal is a read-only preflight before migrations, startup seeds, boot-integrity writes, directory creation or instance initialization; `run-dev.sh` runs it before `alembic upgrade head`, and tests seed observable boot changes (missing task-seed row, expired trash row, removed `skill-template-scan.json`/cache dir) and assert DB byte hashes, row counts and files are unchanged; explicit fresh `SA_AUTH_MODE=open` is refused with no data/config dir created. Safe top-level loopback navigation only arms shell/marker cookies (no session) and is covered as an auth-kit primitive, not an authentication path. Auth-kit owns the cookie gate: boot-bound HttpOnly SameSite=Strict `sa_shell` + `sa_desktop_csp` marker cookies (no session authority; stale markers cleared and kept strict CSP); open desktop exchange mints session+shell+marker atomically, server/web and authenticated desktop answer 404 before any cookie/credential/CSRF check, open desktop with a valid session/refresh cookie answers 403 while valid cookies stay untouched and stale/invalid auth cookies are cleared/ignored; login/register/demo/refresh loopback responses arm shell+marker (re-login/restart re-arm), logout/logout-all clear all, authenticated desktop `/api/v1/shell/exchange` re-arm requires one-time code + valid session + CSRF echo + same-origin loopback (never mints/changes session), cookie-only/CSRF-missing re-arm is refused. Refresh keeps the exact `/api/v1/auth/refresh` bootstrap-kind refresh carve-out: scoped refresh cookie or Bearer refresh credential only (access/session cookie never authority), empty/non-JSON body accepted, server/web `Origin` matched against resolved `SA_PUBLIC_URL` fallback `SA_APP_URL` public origin (non-loopback configured base accepted, not loopback/Host bound), cross-origin/`null` rejected, desktop loopback refresh accepted; route classes/rules keep navigation `shell_exempt` `/api/v1/blobs` and `/api/v1/personas/media/` session/owner-scoped and machine/MCP routes unchanged. Tests add the `test_shell_bootstrap.py` positive/negative matrix and extend shell/security/identity/blobs/frontend auth-client suites; docs (`SECURITY.md`, `docs/dev/{security,architecture}.md`, `docs/user/{desktop-app,getting-started,troubleshooting}.md`, this entry) and `[Unreleased]` changelog updated; no remote MCP/OAuth/hosted claim. `check-data-model.sh --self --mode strict` also cleans the T3.3s `legacy` badge wording/key under D7. Security follow-up: limiter + baseline headers wrap auth-kit refusals (RequestId outermost; shell-gate/route-class/session 4xx header-hardened and rate-accounted); `StudySessionStore.rotate_if_current` CAS closes the concurrent refresh reuse race (one 200/one 423, family revoked, token-version bump); duplicate broad `shell_exempt_prefixes` removed in favor of a classifier-driven GET/HEAD-only shell-exempt guard with negative segment/POST tests; desktop-bridge guards missing/partial pywebview objects. Real pywebview-window restart remains unautomated (covered by mounted-app backend + frontend flow tests). Measured evidence: backend ruff/format/mypy clean; data-model strict/schema inventory/extractor clean; targeted backend 123 passed (15 files incl. shell/security/blobs/auth-store/contract-drift/config suites); full backend suite 3,610 passed / 1 failed (known pre-existing `test_asset_backup_restore_and_profile_erasure` flake) / 12 skipped locally on SQLite; isolated rerun of the failed test passed (`tests/test_persona_media_upload.py` 16 passed; PostgreSQL-gated tests skipped without `SA_TEST_DATABASE_URL` — a local skip is not a PostgreSQL pass); frontend `pnpm lint && pnpm typecheck && pnpm verify` exit 0 (292 files / 2,316 tests; bundle entry 296.2/300 kB, initial 737.7/900 kB); targeted vitest 79 passed (7 files: auth-session/api/desktop-bridge/render-beacon/SessionGate/desktopFolder/ConnectedClientsSection); Playwright full suite 24/24 passed (2.3m) including `e2e/12-auth-shell.spec.ts`; negative grep clean; changelog gates clean.
+**Study shell retirement (2026-12-19; final MCP train with the bound server backend + Connected clients):** removed the URL query shell secret, legacy shell header and frontend `sessionStorage` shell carrier from `backend/app/shell.py`, `backend/app/auth/install.py` comments/wiring, `frontend/src/lib/api/client.ts` and `frontend/src/lib/auth-session.ts`; no shell secret/code travels in URL, query, history, storage, logs or Referer. `DesktopBridge` exposes a fresh one-time high-entropy exchange code from the auth-kit process-memory `ShellBootstrapStore` (TTL, single-use, boot-bound) via its pywebview `js_api`; the SPA asks the bridge for the code and POSTs it same-origin as JSON `{code}` to `/api/v1/auth/desktop/exchange` (cookies/CSRF preserved), and after an open-desktop restart with a still-valid access cookie (exchange 403) fetches a fresh bridge code and re-arms via `/api/v1/shell/exchange` (session + CSRF echo) before re-verifying `/auth/me`; missing bridges and wrong/expired codes fall back to the login gate. Browser/dev entrypoints (`pnpm webapp`, `pnpm dev`, `studyassistant web`) have no bridge: fresh profiles initialize authenticated desktop login/register (first user admin; real fresh-profile integration test without bridge), and an existing open desktop profile is refused clearly (open the desktop app to enable login or reset a fresh loginable profile). The refusal is a read-only preflight before migrations, startup seeds, boot-integrity writes, directory creation or instance initialization; `run-dev.sh` runs it before `alembic upgrade head`, and tests seed observable boot changes (missing task-seed row, expired trash row, removed `skill-template-scan.json`/cache dir) and assert DB byte hashes, row counts and files are unchanged; explicit fresh `SA_AUTH_MODE=open` is refused with no data/config dir created. Safe top-level loopback navigation only arms shell/marker cookies (no session) and is covered as an auth-kit primitive, not an authentication path. Auth-kit owns the cookie gate: boot-bound HttpOnly SameSite=Strict `sa_shell` + `sa_desktop_csp` marker cookies (no session authority; stale markers cleared and kept strict CSP); open desktop exchange mints session+shell+marker atomically, server/web and authenticated desktop answer 404 before any cookie/credential/CSRF check, open desktop with a valid session/refresh cookie answers 403 while valid cookies stay untouched and stale/invalid auth cookies are cleared/ignored; login/register/demo/refresh loopback responses arm shell+marker (re-login/restart re-arm), logout/logout-all clear all, authenticated desktop `/api/v1/shell/exchange` re-arm requires one-time code + valid session + CSRF echo + same-origin loopback (never mints/changes session), cookie-only/CSRF-missing re-arm is refused. Refresh keeps the exact `/api/v1/auth/refresh` bootstrap-kind refresh carve-out: scoped refresh cookie or Bearer refresh credential only (access/session cookie never authority), empty/non-JSON body accepted, server/web `Origin` matched against resolved `SA_PUBLIC_URL` fallback `SA_APP_URL` public origin (non-loopback configured base accepted, not loopback/Host bound), cross-origin/`null` rejected, desktop loopback refresh accepted; route classes/rules keep navigation `shell_exempt` `/api/v1/blobs` and `/api/v1/personas/media/` session/owner-scoped and machine/MCP routes unchanged. Tests add the `test_shell_bootstrap.py` positive/negative matrix and extend shell/security/identity/blobs/frontend auth-client suites; docs (`SECURITY.md`, `docs/dev/{security,architecture}.md`, `docs/user/{desktop-app,getting-started,troubleshooting}.md`, this entry) and `[Unreleased]` changelog updated; no remote MCP/OAuth/hosted claim. `check-data-model.sh --self --mode strict` also cleans the Connected clients `legacy` badge wording/key under the strict data-model gate. Security follow-up: limiter + baseline headers wrap auth-kit refusals (RequestId outermost; shell-gate/route-class/session 4xx header-hardened and rate-accounted); `StudySessionStore.rotate_if_current` CAS closes the concurrent refresh reuse race (one 200/one 423, family revoked, token-version bump); duplicate broad `shell_exempt_prefixes` removed in favor of a classifier-driven GET/HEAD-only shell-exempt guard with negative segment/POST tests; desktop-bridge guards missing/partial pywebview objects. Real pywebview-window restart remains unautomated (covered by mounted-app backend + frontend flow tests). Measured evidence: backend ruff/format/mypy clean; data-model strict/schema inventory/extractor clean; targeted backend 123 passed (15 files incl. shell/security/blobs/auth-store/contract-drift/config suites); full backend suite 3,610 passed / 1 failed (known pre-existing `test_asset_backup_restore_and_profile_erasure` flake) / 12 skipped locally on SQLite; isolated rerun of the failed test passed (`tests/test_persona_media_upload.py` 16 passed; PostgreSQL-gated tests skipped without `SA_TEST_DATABASE_URL` — a local skip is not a PostgreSQL pass); frontend `pnpm lint && pnpm typecheck && pnpm verify` exit 0 (292 files / 2,316 tests; bundle entry 296.2/300 kB, initial 737.7/900 kB); targeted vitest 79 passed (7 files: auth-session/api/desktop-bridge/render-beacon/SessionGate/desktopFolder/ConnectedClientsSection); Playwright full suite 24/24 passed (2.3m) including `e2e/12-auth-shell.spec.ts`; negative grep clean; changelog gates clean.
 
-**Source privacy and accessibility review witness (plan 115 §4, plan 118 §10):** evidence recorded 2026-12-18 by the D-S2 closeout lane from the merged S2 lanes and their independent reviews; **human owner re-sign is still required before any environment flips either flag true — this is not an owner HITL sign-off and no flag is enabled (owner name/date/approval reference unrecorded pending sign-off).** Evidence owner/recording: Study source-aware S2 D-S2 closeout (agent) with independent implementation and security evaluations for each lane in the family dev repo at `implementations/study-source-aware-next/evaluations/` (outside this study-assistant checkout; the workspace path `dev/implementations/study-source-aware-next/evaluations/` uses `dev/` for the family dev repo) (`2026-12-18-s2-{be-a,be-b,fe,n-be,n-fe}-{implementation,security}.md`; accepted fix heads include S2-BE-a `ddc3221f`, S2-BE-b `2e9f0c5e`, S2-FE `c6ac581e`, S2-N-BE `62908757`, S2-N-FE `e4289de0`). Accessibility evidence: axe suites `frontend/src/features/source/sourceA11y.test.tsx`, `frontend/src/features/source/NotebookSourceView.test.tsx`, `frontend/src/components/materials/NotebookUploadWarningDialog.test.tsx` and `frontend/src/features/chat/selection/selectionA11y.test.tsx`; keyboard-only selection/focus-trap/live-region/reduced-motion and six-locale parity (`pnpm i18n`/`verify`) tests; Playwright `frontend/e2e/11-source.spec.ts` (4 tests) and full Playwright 23/23. Privacy/leak evidence: synthetic marker and isolation scans in `backend/tests/test_source_ingest.py` (extraction/chunks/FTS/search/chat/preview/`source_units.text`/database/backup), `test_notebook_projector.py`, `test_source_isolation.py` (explicit stdio/scrubbed env/no preexec/stdin-env-log sentinels, timeout/over-cap kill/reap, rlimits, semaphore), `test_source_api.py` (hidden 404/no-store/no paths), `test_source_notebook_api.py` (ordinal keys, zero-cell cold-cache confirmation and manifest-less legacy scope), `test_evidence_backup_restore.py`/`test_backup_postgres.py` and `test_trash.py`; e2e DOM/ARIA/storage/artifact marker scans and no `/blobs/{sha}` fetch for source kinds. Honest limits carried into enablement review: worker isolation is process-grade only (no kernel network deny; POSIX rlimits Linux CI only, Windows/macOS not claimed), whole-file notebook upload retains outputs/attachments in blob/backups by design with no local stripping, PG twins remain CI-only, AST outline UI is trimmed, and no execution/Desktop/MCP/repo/git/notebook-outputs/relinking is claimed. Staged enablement (§10): (1) all lanes merged with flags false — done; (2) this evidence record plus owner re-sign — owner sign-off **pending**; (3) enable `SA_SOURCE_CODE_ENABLED=true` for a stage, verify gates, then `SA_SOURCE_NOTEBOOK_ENABLED=true`; rollback disables flags, downgrades UI, then runs `alembic downgrade 0050_operation_ledger_expires_at` (lossy; back up first). The owner's name/date and approval reference are intentionally left unrecorded until the owner signs; enablement must not proceed on this agent record alone.
+**Source privacy and accessibility review witness:** evidence recorded 2026-12-18 by the D-S2 closeout lane from the merged S2 lanes and their independent reviews; **human owner re-sign is still required before any environment flips either flag true — this is not an owner HITL sign-off and no flag is enabled (owner name/date/approval reference unrecorded pending sign-off).** Evidence owner/recording: Study source-aware S2 D-S2 closeout (agent) with independent implementation and security evaluations for each lane in the family dev repo at `implementations/study-source-aware-next/evaluations/` (outside this study-assistant checkout; the workspace path `dev/implementations/study-source-aware-next/evaluations/` uses `dev/` for the family dev repo) (`2026-12-18-s2-{be-a,be-b,fe,n-be,n-fe}-{implementation,security}.md`; accepted fix heads include S2-BE-a `ddc3221f`, S2-BE-b `2e9f0c5e`, S2-FE `c6ac581e`, S2-N-BE `62908757`, S2-N-FE `e4289de0`). Accessibility evidence: axe suites `frontend/src/features/source/sourceA11y.test.tsx`, `frontend/src/features/source/NotebookSourceView.test.tsx`, `frontend/src/components/materials/NotebookUploadWarningDialog.test.tsx` and `frontend/src/features/chat/selection/selectionA11y.test.tsx`; keyboard-only selection/focus-trap/live-region/reduced-motion and six-locale parity (`pnpm i18n`/`verify`) tests; Playwright `frontend/e2e/11-source.spec.ts` (4 tests) and full Playwright 23/23. Privacy/leak evidence: synthetic marker and isolation scans in `backend/tests/test_source_ingest.py` (extraction/chunks/FTS/search/chat/preview/`source_units.text`/database/backup), `test_notebook_projector.py`, `test_source_isolation.py` (explicit stdio/scrubbed env/no preexec/stdin-env-log sentinels, timeout/over-cap kill/reap, rlimits, semaphore), `test_source_api.py` (hidden 404/no-store/no paths), `test_source_notebook_api.py` (ordinal keys, zero-cell cold-cache confirmation and manifest-less legacy scope), `test_evidence_backup_restore.py`/`test_backup_postgres.py` and `test_trash.py`; e2e DOM/ARIA/storage/artifact marker scans and no `/blobs/{sha}` fetch for source kinds. Honest limits carried into enablement review: worker isolation is process-grade only (no kernel network deny; POSIX rlimits Linux CI only, Windows/macOS not claimed), whole-file notebook upload retains outputs/attachments in blob/backups by design with no local stripping, PG twins remain CI-only, AST outline UI is trimmed, and no execution/Desktop/MCP/repo/git/notebook-outputs/relinking is claimed. Staged enablement (§10): (1) all lanes merged with flags false — done; (2) this evidence record plus owner re-sign — owner sign-off **pending**; (3) enable `SA_SOURCE_CODE_ENABLED=true` for a stage, verify gates, then `SA_SOURCE_NOTEBOOK_ENABLED=true`; rollback disables flags, downgrades UI, then runs `alembic downgrade 0050_operation_ledger_expires_at` (lossy; back up first). The owner's name/date and approval reference are intentionally left unrecorded until the owner signs; enablement must not proceed on this agent record alone.
 
 **Next programme (90–101; 90-A/90-B/90-E + 92-A/92-G landed 2026-11-10):** the November 2026
 competitive-gap round — shared kernels (90), reading loop (91), capture
@@ -413,23 +413,24 @@ notification titles, job status/type labels, task descriptions, solve step
 kinds and calendar statuses are localized from stable codes (alert bodies, job
 stages and API details stay English). Repair rounds repeat the language
 directive; streaming passes the selection explicitly; 422 responses no longer
-echo input. **D1 shipped:** each course stores an optional content language
+echo input. **Per-course content language shipped:** each course stores an optional content language
 (`NULL` inherit, `auto` force automatic, or a base tag) in `courses.language`
 (migration 0036), resolved between the per-generation override and the profile
 default, editable in Course → Settings → General and carried by
-`sa-course/v2`. **D2 shipped:** `SA_DEFAULT_CONTENT_LANGUAGE` seeds new
+`sa-course/v2`. **Default content language seed shipped:** `SA_DEFAULT_CONTENT_LANGUAGE` seeds new
 profiles' `ai_language` (kit provisioning, POST /profiles, re-provisioning);
-existing profiles are untouched and desktop ignores it. **D3 shipped (v1,
+existing profiles are untouched and desktop ignores it. **Document translation shipped (v1,
 materials):** an explicit "Translate document" action writes a new extraction
 version with `translated_from` provenance, `needs_review`, and the original
-kept in history; no hidden translation. **D4 shipped:** per-language prompt
+kept in history; no hidden translation. **Per-language prompt profiles shipped:** per-language prompt
 profiles (de/el/es/fr/zh) add a mathematics glossary, register, prose number/date and
 script conventions to fixed-language output only. Audit hardening closed
 cross-profile generation reads, seeded the kit user-creation path, restricted
 search to the current extraction, added translation integrity guards, and
-completed the review loop with an explicit "Mark reviewed" action. D5 is
-intentionally not built: it is conditional on observed per-action divergence, which has no
-evidence, and the first wave explicitly rejected the matrix.
+completed the review loop with an explicit "Mark reviewed" action. The per-action
+divergence matrix is intentionally not built: it is conditional on observed
+per-action divergence, which has no evidence, and the first wave explicitly
+rejected the matrix.
 Review hardening (`7a1aa88`, `ebd512b`) fixed desktop headerless preferences,
 422 override validation, fixed-language audit, content-first chat/editor
 policy, marker-free injection, profile defaults for flashcards/exercises/
@@ -486,7 +487,7 @@ presigned URLs or full endpoint URL. The family `app.storage` settings-map domai
 
 **Current round:** v0.13 release execution (2026-11-07 →
 2026-11-10) — the audit's S1/S2 hardening, the one-commit history
-rewrite at the `v0.12.1` boundary, the D7 family-contract rename, and
+rewrite at the `v0.12.1` boundary, the family-contract rename, and
 the **pre-0.13 datastore quarantine**: on first launch the old SQLite
 database, checkpointer, blobs and old backups move to
 `previous-datastore-<timestamp>/` with a one-time notice before onboarding —
@@ -705,7 +706,7 @@ about {weak concept}** (pre-scoped chat session), Settings Tasks tab
 **unassigned-model nudge** (embeddings/concepts consequence text). Skills
 sandbox test-run covers the mention/proposal protocol by construction (chat
 contract builders now include those constraints) |
-| **Chat-engine cutover (family AI-alignment Phase 8)** | done | The checkpointed graph engine is the only chat engine (the legacy engine and its `SA_CHAT_ENGINE` switch were removed in 2026-09-09; the graph-default soak preceded it); D2 (`interrupt` proposals) reserved. |
+| **Chat-engine cutover (family AI-alignment Phase 8)** | done | The checkpointed graph engine is the only chat engine (the legacy engine and its `SA_CHAT_ENGINE` switch were removed in 2026-09-09; the graph-default soak preceded it); `interrupt` proposals reserved. |
 | **Family chat vocabulary (ex-Phase 6)** | done | Chat turns emit the family event vocabulary (`FlowEvent` StrEnum) **natively** on `chat:{id}` — the dual-emit mapper (`app/agui/family.py`) and every legacy WS name (`stream_start`/`phase`/`stream_delta`/`assistant_message`/`turn_error`/`stream_interrupted`) are deleted (2026-10-09); builders live in `ai/flow_events.py` (frozen §5 payloads, vocabulary-wall test). `stream_interrupted`'s replacement `flow_interrupted` (terminal broadcast stop, `reason`/`partial`) shipped in assistant-ui **0.51.0** and is consumed by `chatTransport.ts`. `FlowStatusCard` (^0.18.0, shim `components/ui/flow-status.ts`) still serves the shared editor's AI helper; chat keeps `TraceTimeline` (study surface). |
 | **Chat-turn graph engine (family AI-alignment Phase 5)** | done | `app/ai/graphs/chat_turn.py` — the chat turn as a checkpointed LangGraph `StateGraph` (`retrieve → contract_guard → agent_round ⇄ → validate_repair → finalize`) mirroring `answer_streaming`: dual tool modes (native `.bind_tools` + in-memory degradation to the prompt grammar), per-kind budgets (math 2/READ 3/STATE 3/resource 5), deterministic contract repair loop; shared `ChatService` `prepare_turn_context`/`prepare_turn_contract`/`finalize_turn` helpers serve both engines so WS events, proposal cards, message rows, and the ledger are identical by construction (parity tests compare normalized event sequences over a scripted SSE model). `ChatTurnEngine` adapter consumes `astream(stream_mode=["updates", "messages"])` (messages → `delta`, updates → round flush + finalize payload, `__interrupt__` reserved for future `interrupt` proposals; v3 swap is a one-file adapter change; `_DeltaPump` mutations serialized under an RLock + teardown pending-line flush after the 2026-09-30 tail-loss fix, pinned by `tests/test_chat_turn_adapter.py`); dialect-picked checkpointer (`AsyncSqliteSaver`/`AsyncPostgresSaver`) held open in the app lifespan, `thread_id` = chat session id, boot-time prune (`SA_CHECKPOINT_TTL_DAYS`). `TaskRunner` single-call tasks untouched. See [ai.md](dev/ai.md) |
 | **Data & Cost** | done | `ai_interactions` records nullable integer `cost_micros` + `usage_source`/`estimate_method`/`price_source`/`price_version` at call time; float `cost_usd` and `models.cost_in/cost_out` migrated once to `ai_price_overrides` and dropped. The gateway resolves through the vendored `model_pricing.py`/`model_pricing_data.py`; money caps move to `monthly_cap_micros`. Settings → Data shows overview, built-in/custom prices (`/api/v1/ai/prices`) and recent calls. Tests: `test_budgets.py`, `test_cost_provenance_migration.py`, `DataTab.test.tsx`, pricing API test |
@@ -784,7 +785,7 @@ click** (`Popover.openOnHover`); ** (2026-08-23): the cheat-sheet action is a dr
 a backend node binding) |
 | Chat RAG (P7) + contracts engine | done | Migration 0005 (chat_sessions/messages, ai_interactions). Working: sessions + messages APIs; RAG turn (course-scoped chunk retrieval → prompt with numbered sources → `chat` task via gateway); **contracts engine live** (`citation_if_context`, `citations_in_range`, `max_words` — deterministic; repair loop 1 round); citations parsed to chunk/material/quote + grounded flag; every turn audited to `ai_interactions`; **token streaming over WS** (`delta` events; transport via LangChain chat models since 37A/ — OpenAI-compatible `reasoning_content` via `CaChatOpenAI`, Anthropic/Google `thinking` blocks; retry + fallback + real `usage_metadata` token accounting, see AI infrastructure row); **math tools** (`CALC` sandboxed numeric eval, `SYMPY` solve/simplify/diff/integrate/expand/factor/limit — tool lines extracted, executed, results fed back, stripped from final answer; max 2 tool rounds); **entity mentions (11A)** — session-stable handle registry (0022), resolved mentions stored per message, advisory `mentions_in_range`; **composer attachments (2026-08-21)** — "+ menu" (materials/notes/quizzes/exercises/courses/upload→*Chat uploads* folder), `attachments` on send → registry + user-message chips, READ covers Q/E; frontend chat sidebar with progressive markdown+KaTeX rendering, animated thinking dots, **per-call tool cards (2026-08-25)** — `tool_call` WS events + persisted `chat_messages.tool_calls` (0035) render every `CALC`/`SYMPY`/`READ`/`STATE`/`PLOT` as a collapsible `ToolCallCard` (name + argument, click to expand args + math result; READ shows `read N chars`, content stays model-only), **new-chat-on-open with deferred session creation (created on first send; the sidebar adopts the session in place and stays a sidepanel — 2026-08-25)**; **node-bound sessions (9D)** — create/list by `node_id`, workspace "Ask about this node" + Tutor tab; **since 2026-08-27 every node-ask opens the sidepanel pinned to the new session** (store-driven; full-page ⤡ collapse carries its session back into the panel, existing-session rows still open `/chat/$chatId`). **Turn trace + tool-call registry + streaming perf (2026-08-25)** — every assistant message persists a `trace` doc (0036): run_id, model, latency, input/output tokens, repair count, and a `rounds` timeline with per-round start/duration/phase; the WS stream carries `node_started` frames (thinking/computing/reading/plotting/repairing) and `tool_call` frames with `status`/`duration_ms` (family vocabulary since); provider reasoning is captured best-effort into `trace.thinking` (`Gateway.stream_events`; OpenAI `reasoning_content`, Anthropic `thinking_delta`, Google `thought`). Frontend: `useStreamBuffer` batches deltas to animation frames, the live bubble renders plain markdown (`StreamingBubble`, KaTeX deferred to the finalized message), `MessageBubble` is memoized, the 800 ms poll is dropped; `ToolCallCard` dispatches through `features/chat/tools/registry.tsx` (per-tool result views + duration/status chips) and a `TraceTimeline` renders the phase/tool timeline + reasoning disclosure; live `TurnTraceStatus` shows phase + elapsed during streaming. **Live reasoning stream + show/hide (2026-08-25)** — when the provider emits reasoning (`reasoning_content`/`thinking_delta`/`thought`), it streams into a collapsible `ReasoningBubble` (chevron toggle, `ca-chat-reasoning-open` preference) separate from the answer; the captured text also lands in `trace.thinking` for the `TraceTimeline` Reasoning disclosure. **Chat resource tools + shared MCP registry (2026-08-25)** — `mcp_resources.py` is a single `RESOURCE_TOOLS` registry (module-level functions) consumed by both the MCP stdio server and the chat; the chat gained `COURSES`/`NODE_OVERVIEW`/`NODE_QUIZZES`/`NODE_EXERCISES`/`NODE_NOTES` (line grammar, `here`/`T#` resolution, budget 5/turn, `tool_call` events with timing); `GET /ai/tools` lists only chat tools, `GET /ai/mcp` serves the MCP tool list + command to the new Settings → MCP server tab. All named slices landed; skills DB versioning (J5) is built — version/activate/restore/diff routes live in `api/skills.py` |
 | Quiz engine + quizgen (P4) + score page (basic) | done | Full engine + UI (see [history](dev/history.md) 2026-08-19 ×2). Tail completed this round: **MathLive equation input** (shared `MathInput`, React-delegated events); **saq/v1 export/import** (export per quiz; import with dry-run validation preview — same validators as quizgen, imported questions graded identically; provenance `saq/v1`); distractor→misconception tags now land on wrong answers/mistakes; **Scores page** (History: attempts w/ score coloring; Mistake notebook: stem excerpts + error tags). Phase 5b added **practice-mode question help** (see Exercises row). Runner on shared `FocusShell` (context breadcrumb, details meta, progress dots) + `?from=` origin-return; `GET /quiz/activities/{id}` single-object. `quiz.generate` accepts `question_types` (allowlist — quizgen blueprint + repair-loop validator enforce it; unknown type → 422) and `shuffle` (questions persisted in randomized order; single/multi options shuffled with answers + misconception tags remapped); `QuizRunner` gains a **per-attempt Shuffle toggle** (localStorage `ca-quiz-shuffle`, default off) that randomizes question order and option display order while mapping submitted choices back to stored indices — grading/analytics untouched. `numberline` question type + step input kind answered by clicking/dragging on an interactive number line (`components/answers/NumberlineAnswer`), graded by deterministic region math (`math/regions.py`: tolerance, interval containment, boundary-kind strictness, Dice partial credit); `QuestionOut.input` exposes {widget,min,max} publicly; report rows carry `question_type`+`response` for replay. `table_fill` question type — per-cell graded grids (text/numeric/equation checkers per cell, locked display cells, partial credit), public grid spec on `QuestionOut.input`, `TableFillAnswer` in the runner + practice builder. `composite` question type — 2–4 typed parts with deterministic follow-through credit (SymPy relations over prior answers, proven at generation), per-part feedback + `follow_through` flag, `CompositeAnswer` in the runner + practice builder. `graph_read` question type — server-computed curve in the stem (model authors only expression/domain/target), computed expected reading (value or nearest-point), read-a-value + click-a-point answers, `GraphReadAnswer` + plotly click hook. `code` question type — Python runs in bundled Pyodide in the webview (no server execution, offline), visible tests, in-page comparison + backend payload re-verification (`math/code.py`), `CodeAnswer` editor in the runner + practice builder. item-level Elo (`math`-adjacent `services/study/elo.py`, migration 0051 `item_stats.rating` + `concept_skill_ratings`) — practice answers update question + student cell ratings (K 32→8, exam-excluded), focused generation targets the student's rating, item analysis gains `elo_outlier` |
-| Exercises & tutor (P5/P5b) | done | **Exercise kinds (B3)**: `exercises.kind` registry — `multi_step`, `card_*` (flashcards, 0026), structural `matching`/`ordering`/`categorize`/`fill_blank` (deterministic), **AI-rubric `explain`/`error_spot`/`correct_solution`** (deterministic-first, `grade.freeform` skill, rationale feedback, AI-graded badges); kind picker in GenerateDialog; engines chain/exact/struct/fsrs/rubric. Migration 0007 (exercises, exercise_steps, exercise_sessions, step_attempts) + 0008 (quiz_help_events, chat_sessions.context). Exercise CRUD + steps; sessions (socratic toggle); step answers checked via equivalence chain w/ error classification; **hint ladder 1–5 with leak guard G11** (`no_answer_reveal` proves no hint math answer-equivalent; repair loop max 2; level 5 lifts the guard); ladder never skips (server-enforced); every hint audited; independence score at completion; session transcript endpoint.: player on shared `FocusShell` (context breadcrumb, details meta, step progress) + `?from=` origin-return; `GET /exercises/{id}` single-object. **Phase 5 remainder this round**: `exgen` task + pipeline (LLM exercise generator — validators parse every expected answer via the chain, invalid drafts rejected after repair loop); **similar exercises (D7)** — isomorphic variants with answers proven non-equivalent to source; **error-pattern drills (D8)** seeded with the G10 calculus taxonomy (8 patterns), counts from the mistake notebook; **Generalized drills**: `error_patterns` DB table (0031, code-seeded per `course_type` — G10 under `math`), course-scoped pattern resolution + counts (`GET /exercises/drills/patterns?course_id=`), deterministic detectors (`sign_slip`, `dropped_factor` proven by the equivalence chain at grade time — no LLM), `pattern.discover` skill proposing new patterns from recent wrong answers (HITL approve/dismiss → `POST /exercises/drills/patterns`), subject-agnostic drill prompt; DrillsCard shows Seeded/Discovered + *Find more patterns*; **P5b quiz-question help** — practice attempts get the hint ladder per question (levels 1–4 pre-submit, 5 post-submit, no-skip), exam mode refused server-side, help events stored (quiz_help_events) and copied onto answers.help_events, "ask about this question" opens a chat session bound to the attempt running under the chat no-answer wrapper (contract-extended with expected_candidates + forbidden_texts for choice questions) until the question is answered. Bug fixed en route: solveset stage wrongly equated expressions sharing root {0} — now equations-only. Frontend: exercise player, generate/similar/drills UI, quiz runner hint cards + ask button (practice only), shared chat store (sidebar opens on a bound session). exercise generation is reachable from the unified Practice tab via the `practice`-task builder (one exercise per chosen kind); engines unchanged. `numberline` step input kind checked by deterministic region grading (`math/regions.py`). drills + generic error_spot are proven error-spotting exercises (equivalence-chain proof of exactly one wrong line; detector-seeded flaws for `sign_slip`/`dropped_factor`); pick + chain-graded correction (`requires_fix`), legacy pick responses still deterministic; patterns endpoint gained `spotted` counts (DrillsCard chip) |
+| Exercises & tutor (P5/P5b) | done | **Exercise kinds (B3)**: `exercises.kind` registry — `multi_step`, `card_*` (flashcards, 0026), structural `matching`/`ordering`/`categorize`/`fill_blank` (deterministic), **AI-rubric `explain`/`error_spot`/`correct_solution`** (deterministic-first, `grade.freeform` skill, rationale feedback, AI-graded badges); kind picker in GenerateDialog; engines chain/exact/struct/fsrs/rubric. Migration 0007 (exercises, exercise_steps, exercise_sessions, step_attempts) + 0008 (quiz_help_events, chat_sessions.context). Exercise CRUD + steps; sessions (socratic toggle); step answers checked via equivalence chain w/ error classification; **hint ladder 1–5 with leak guard G11** (`no_answer_reveal` proves no hint math answer-equivalent; repair loop max 2; level 5 lifts the guard); ladder never skips (server-enforced); every hint audited; independence score at completion; session transcript endpoint.: player on shared `FocusShell` (context breadcrumb, details meta, step progress) + `?from=` origin-return; `GET /exercises/{id}` single-object. **Phase 5 remainder this round**: `exgen` task + pipeline (LLM exercise generator — validators parse every expected answer via the chain, invalid drafts rejected after repair loop); **similar exercises** — isomorphic variants with answers proven non-equivalent to source; **error-pattern drills** seeded with the G10 calculus taxonomy (8 patterns), counts from the mistake notebook; **Generalized drills**: `error_patterns` DB table (0031, code-seeded per `course_type` — G10 under `math`), course-scoped pattern resolution + counts (`GET /exercises/drills/patterns?course_id=`), deterministic detectors (`sign_slip`, `dropped_factor` proven by the equivalence chain at grade time — no LLM), `pattern.discover` skill proposing new patterns from recent wrong answers (HITL approve/dismiss → `POST /exercises/drills/patterns`), subject-agnostic drill prompt; DrillsCard shows Seeded/Discovered + *Find more patterns*; **P5b quiz-question help** — practice attempts get the hint ladder per question (levels 1–4 pre-submit, 5 post-submit, no-skip), exam mode refused server-side, help events stored (quiz_help_events) and copied onto answers.help_events, "ask about this question" opens a chat session bound to the attempt running under the chat no-answer wrapper (contract-extended with expected_candidates + forbidden_texts for choice questions) until the question is answered. Bug fixed en route: solveset stage wrongly equated expressions sharing root {0} — now equations-only. Frontend: exercise player, generate/similar/drills UI, quiz runner hint cards + ask button (practice only), shared chat store (sidebar opens on a bound session). exercise generation is reachable from the unified Practice tab via the `practice`-task builder (one exercise per chosen kind); engines unchanged. `numberline` step input kind checked by deterministic region grading (`math/regions.py`). drills + generic error_spot are proven error-spotting exercises (equivalence-chain proof of exactly one wrong line; detector-seeded flaws for `sign_slip`/`dropped_factor`); pick + chain-graded correction (`requires_fix`), legacy pick responses still deterministic; patterns endpoint gained `spotted` counts (DrillsCard chip) |
 | Notes, handwriting, flashcards (P2/P8) | done | Slice 1 done. Migration 0009: notes (blocks body + search_text, owner binding, pinned), note_drawings (strokes kept as source of truth + content-addressed PNG + re-runnable OCR w/ version counter), flashcards, fsrs_states, review_log. Notes API + UI (markdown editor, search incl. OCR'd handwriting via search_text, handwriting canvas **inside the shared MarkdownEditor** — pen-button modal + host-injected `DrawingAdapter` (`create`/`update`/`reocr`/`remove`, 2026-08-22), **rewritten as an infinite canvas (2026-08-28)**: unbounded logical space with wheel-zoom-to-cursor, middle/Space/hand pan, floating zoom bar (−/%,+,Fit,1:1), fullscreen dialog toggle, crop-on-save (bbox + 24 px pad; `view` metadata column 0046 restores exact 100% scale on re-edit), natural-size image rendering, toolbar Σ/diagram insert buttons, `notes_ocr` vision task → markdown (LaTeX for any math), re-transcribe; **drawing OCR runs as a background `drawing_ocr` job — saves/re-OCR are instant, a *Transcribing…* placeholder resolves over the `jobs:{id}` WS topic (`useDrawingOcrSync`), failures are retriable jobs, vision payloads are capped (`ocr_image_max_edge`, Settings → Search & OCR) and WebP-re-encoded**); **inline AI helper (2026-08-22): the shared editor's ✨ button → `AiHelperPopover` (transform presets + free-form prompt + Context/Course-material chips, streamed preview, human-gated insert; **presets are always enabled — with no selection they transform the whole note** (scope pill Selection/Whole note, "Replace note" whole-document insert in review; 2026-09-05); **review is tabbed Diff/Formatted/Raw** — gitlens-style side-by-side `TextDiffView` (`-`/`+` gutters, `+N −M` stats, expandable unchanged-line folds highlighting each changed block, word-level intra-line highlights, source line numbers, prev/next change navigation, virtualized rows; 2026-09-05), markdown preview, editable raw, plus a compact left Original pane on wide panels; streamed deltas coalesced so streaming never blocks the UI; 2026-09-05; **movable + resizable floating window** — grip to move, edge/corner handles to resize, always clamped inside the window so action buttons stay visible, 2026-08-22)** — NoteEditor passes course/node context; **drawing delete (2026-08-22)**: ⋯ menu (inline + unreferenced cards) has a confirmed **Delete drawing** → `DELETE /notes/{id}/drawings/{did}` — inline refs dropped from the body, OCR text out of search; **list rows are uniform entity items (2026-08-21): grid/list toggle, kebab + right-click Rename/Delete (deleteNote finally wired into the UI)**; **selection parity with the Materials tab (2026-08-22): rectangular marquee via the shared `MarqueeSurface` (with the Materials tab), no "N selected" banner, bulk Move to node…/Delete in the multi-select context menu**. **Multi-item drag (2026-08-22): note rows are draggable — a selected-note drag carries the whole selection, dropping onto a sidebar node moves every dragged note**. **Crash-safe editing (2026-08-21): debounced autosave + retry + status chip, localStorage draft mirror + recovery banner, unmount/beforeunload flush, `base_updated_at` 409 stale-write guard w/ reload-or-keep-mine UI. Version history (0027): server-side coalesced pre-write snapshots (≥10 min / `force_version`, cap 50), History dialog w/ preview + undoable Restore + Save-version-now.** Flashcards: `flashcards` task generation (basic/cloze/reverse; validators incl. cloze-deletion + duplicate-front rejection vs existing cards; repair loop; audited) from notes / material extractions / mistake notebook; manual cards; **stored as `card_*`-kind exercises since (migration 0026 — table dropped, `/flashcards` API unchanged)**; FSRS-4.5 scheduler in pure Python (`app/scheduling/fsrs.py`, desired retention 0.9); due queue + review flow (Again/Hard/Good/Easy → interval, review_log). Frontend notes UI lives in the workspace (NotesTab list + `NoteEditorDrawer` overlay via `?note=` param) with a standalone `/note/{id}` page; command palette note-title search. Slice 2: **Anki.apkg import/export** (hand-rolled `app/pipelines/anki.py` — no anki dependency; round-trip tested; cloze `{{c1::}}` detection; import → `source=anki_import` cards); **C18 handwriting input** on text/numeric/equation quiz answers (write mode → DrawCanvas → `POST /quiz/recognize` via notes_ocr → "interpreted as" candidate chips — OCR proposes, the student confirms; strokes + input_mode stored on the answer; grading only ever sees confirmed LaTeX); **AI note actions** (P9: summarize/cleanup/explain/expand, contract-bound, audited as note_action; AI dropdown + editable result drafts w/ append+close); **chat "latest notes" context slot** (latest 3 notes incl. drawing OCR appended as uncited background context); "Make flashcards" button on notes. ** (2026-08-21): lossless body round-trip — blocks store verbatim text, boundary-aware rejoin (legacy-compatible), autosave never rewrites the editor (caret/multilines/undo survive); drawings render once (inline ⋯ menu: edit via PUT strokes+PNG / run OCR / copy; OCR-off clears stale text; canvas footer = OCR toggle + Save drawing); "OCR" vocabulary + extraction-only prompt; undo/redo buttons; editor body scrolls under a pinned toolbar.** The shared `MarkdownEditor` runs on Tiptap 3 (the 8C rich-editing upgrade); the extraction editor adopted it in. |
 | Analytics/diagnostics (P7 first slice) | in progress | Migration 0010: concept_skill_stats, daily_rollups, item_stats, study_goals. `services/platform/metrics.py` = single source of truth (doc 10 definitions): weakness matrix (concepts×skills, sample-size aware — <3 answers flagged not-enough-data), error-pattern profile (totals + 7d trend), speed–accuracy quadrants (fluent/rushing/effortful/struggling vs expected time), item analysis (p-correct, avg-time ratio, distractor selection; n≥20 + p outside [0.1,0.95] auto-flags question `review`), streak/daily-history/XP/level, due-card counts, recommendations engine (review > weak cells [conceptual→read, else drill] > strong-but-stale challenge; each with evidence numbers; exam attempts excluded from mastery). API: /analytics/overview, /diagnostics, /recommendations, /items, /goal (PUT), /materialize (writes rollup tables + question flags). Frontend: **Today screen** (streak, goal ring w/ editable daily goal, due reviews, next-best-action cards with evidence + one-tap actions, 90-day heatmap), **Scores page → 4 tabs** (History, Diagnostics w/ matrix heatmap + error tags + quadrants, Tips, Mistakes). Slice 2: **weak-area sessions (H4)** — quiz generate accepts topic+skill focus (FOCUS TOPIC / SKILL FOCUS directives in the quizgen prompt; topic-scoped retrieval; title carries topic); Today drill/challenge buttons generate a targeted quiz and jump straight in. **Backup/restore (I6)** — `GET /backup/export` = consistent sqlite snapshot (backup API, converted to rollback-journal so archives are portable) + all blobs + manifest (`ca-backup/v1`); `POST /backup/restore` validates zip+manifest+integrity+alembic history, replaces DB (WAL sidecars removed) + blobs, re-runs migrations, reseeds; Settings→Data tab. **Automatic backups (2026-08-21)**: BackupScheduler (startup + interval), post-write archive validation, 14+8 daily/weekly retention, optional sync-folder copy, boot integrity check w/ auto-recovery + quarantine, `GET /backup/status` · `PUT /backup/settings` · `POST /backup/create` · `POST /backup/{name}/restore` · `DELETE /backup/{name}`, Automatic-backups card in Settings→Data. **Print export (I16 first cut)** — print CSS (rail/buttons hidden) + Print on quiz rows. Remainder: rollups on quiz-finish (`/analytics/materialize` is still a manual call); mastery coloring shipped on the concept graph and the tree's progress ring is live |
 
@@ -859,3 +860,1437 @@ post-mortems are the only home for some invariants (e.g. the chat turn-lock
 scope and the stream tail-loss flush); read them before touching those paths.
 Release notes stay in
 [CHANGELOG.md](https://github.com/neuronection/study-assistant/blob/main/CHANGELOG.md).
+
+## Feature build ledger (moved from user/features.md, 2026-12-22)
+
+P0/P1/P2 refer to the product plan (vision tiers). "—" means not started; see
+`docs/STATUS.md` for phase placement of the gaps.
+
+## Ingestion & library
+
+- ✅ Upload PDFs (text layer via PyMuPDF; scanned via OCR task), images, Markdown,
+  plain text; content-hash dedup **per course** (re-upload to the same course =
+  cache hit; the same file in two courses = two materials, one blob on disk) —
+  B1/B2/B3/B8; **every material belongs to exactly one course (no global library;
+  uploads require a course)** — Phase 8A; **uploads accept `node_id`**
+  (assignment ride-along in the same request, dedupe hits still assigned)
+- ✅ Versioned extractions; originals kept forever in the content-addressed blob
+  store; `GET /api/v1/blobs/{sha}` serves them — B4
+- ✅ Side-by-side original ⇄ extraction QA editor (**rich Tiptap editor since
+   — tables, links and LaTeX math round-trip byte-identically behind the
+   fidelity guards; supersedes the old textarea**); saving
+  creates a new version, re-chunks, re-syncs search, re-embeds — B7
+- ✅ **Text-file viewer vocabulary (2026-09-05)**: text/Markdown materials open
+  with **Formatted / Raw text / Description** tabs instead of
+  Extraction/Original/Side-by-side (redundant for authored files) — Formatted
+  is the rendered extraction, Raw text shows the markdown source, Description
+  shows the material's **description** (new nullable `materials.description`,
+  set at creation or via `PATCH /materials/{id}`). Edit mode splits into
+  **Content / Description** tabs (Save persists both), and the new text/Markdown
+  file dialog has the same tab pair
+- ✅ **Save as material**: one explicit verb turns the
+  QA-edited extraction into a standalone md material (provenance `derived`,
+  own blob, standard ingest); it also lands where the original lives — the
+  source's node assignments are copied and, when derived from a node
+  workspace, the opened node is linked too (merged, no duplicates);
+  content-hash dedup applies — an identical existing material is returned
+  instead (`deduped`, left untouched); the original is never modified.
+  **Filesystem-style naming: the derived material is named after
+  its source (`report.pdf` → `report.md`) — the source's own title doesn't
+  collide; any *other* material with the same name in the target folder does,
+  and gets a zero-padded counter (`report_01.md`, `report_02.md`).**
+  **Batch verb: right-click one/many selected files in the Library
+  or a node's Materials tab → Save as material / Save N as materials — one
+  `POST /materials/derive` request, per-source outcomes (`created` / `deduped`
+  / `skipped: no extraction`), sources without an extraction never block the
+  batch; listings carry `has_extraction` so the menu item gates precisely.**
+  **Drawings come along: the derived material copies the
+  source's drawings and remaps `sa-drawing://` ids so it is self-contained.**
+- ✅ **Material drawings**: text/markdown materials own
+  drawings exactly like notes — `material_drawings` + `sa-drawing://` refs in
+  the extraction markdown. The extraction QA editor gets the **pen button**
+  (shared `DrawingAdapter`), drawings render inline in the reading view, OCR
+  joins search + AI context, and **Export .md** downloads the material with
+  drawings embedded as base64 images (self-contained single file); strokes stay
+  editable while the file lives in the app. The **new text/markdown file dialog
+  has the pen too** — drawings buffer in memory (placeholder refs, data-URI
+  previews) and are committed with the create (create material → POST drawings →
+  remap refs → save extraction); nothing is created until the user clicks Create.
+  **The dialog stays open after Create**: Save writes again without closing (new
+  drawings committed by the next Save), Done closes it (2026-08-22).
+- ✅ **Infinite drawing canvas**: the handwriting canvas is
+  unbounded — **scroll zooms toward the cursor**, **middle-drag / Space-drag /
+  hand tool pans**, and a floating bottom bar has zoom −/%, +, **Fit drawing**
+  and **1:1** (actual size); the canvas dialog (note editor + chat drawing)
+  toggles **fullscreen**. Saves are **cropped to the strokes' bounding box +
+  small padding** and store the exported region as `view` metadata
+  (`note_drawings`/`material_drawings`, 0046), so **re-editing restores the
+  exact 100% scale** and notes render drawings at natural size instead of
+  stretching them.
+- ✅ Virtual folders — **one folder tree per course** (nested, rename/move/delete-
+  reparent within the course); Library page scopes by the selected workspace course
+  and shows course chips in "All courses" mode — Phase 8A
+- ✅ LLM index cards (summary, topics, key terms, difficulty, reading time) — B5
+- ✅ Hybrid search: FTS5 BM25 + sqlite-vec cosine fused with RRF; FTS-only fallback
+  when embeddings unassigned — B6; **typo-tolerant fuzzy tier** (trigram index +
+  per-token verification; `services/search/` engine shared by library search, command
+  palette, notes search and AI/RAG retrieval) + optional `course_id` scoping
+- ✅ Job queue with progress streamed over WebSocket — B8
+- ✅ Linked material folders (B15) as **symlink-style folder nodes** (L1): stat-first scans → new extraction versions, missing-file handling, content
+  copied into the blob store; a source appears in the course tree with live
+  browsing (virtual subdirectories), pending badge + explicit per-file/all
+  ingest, dangling-target detection with re-link, rescan + reveal-on-disk,
+  unlink keeps materials — never writes to a target
+- ✅ File-manager context menus: pane (paste / new folder / new text·md file /
+  upload / add linked folder / new course), materials (open / linked
+  locations / cut / copy / assign-to-node / rename / delete with purge),
+  folders (open / cut / paste-into / linked locations / rename / delete),
+  links (open / rescan / reveal / rename / unlink); inline rename on tiles
+- ✅ **In-tab folder browsing (2026-09-15)**: the course
+  Materials tab drills into folders in place via `?tab=materials&folder=<id>`
+  (back/forward + deep links), showing the folder's **full contents** —
+  subfolders + materials from the standard library endpoints (shared
+  `MaterialBrowser` component with the Library), breadcrumbs with a Materials
+  root crumb, honest stale-id fallback, dock opening for folder materials,
+  and Open / Open-in-library / Assign-to-node menus; linked-source folders
+  browse over `browseSource` with subdirectory state, one-click ingest of
+  pending files, and an "Open in library" crumb-row button in every browse mode
+- ✅ **Needs placement (2026-09-15)**: `GET
+  /courses/{id}/materials/unassigned` lists ready course materials visible at
+  no node (direct link absent **and** not a member of any linked folder; cap
+  40) — the course Materials tab shows a collapsible "Needs placement" strip
+  and the Library course view lists them, each with an Assign… action reusing
+  the node picker; the unassigned helper (via-folder counts
+  as placed) is the shared compose wiring per the coordination note
+- ✅ **Placement suggestions (2026-09-15)**: deterministic
+  suggest-for-all in the needs-placement panel — `POST
+  /courses/{id}/placement-suggestions` ranks candidate nodes by token
+  overlap (material title + index-card topics/key-terms vs node
+  titles/summaries/objectives/concepts; Jaccard + containment bonus, ≤3
+  candidates each), renders evidence chips (`matched_on` tokens as tooltip)
+  and places only on click — no LLM, works offline
+- ✅ **Placement references**: library items show a small
+  `Link2`+count badge when placed in the course tree (materials: direct
+  `material_links` only; folders: the folder's own `material_folder_links`) —
+  counts ride the list responses (`MaterialOut.link_count`,
+  `FolderOut.node_link_count`, one grouped query each); right-click
+  **Linked locations** (single selection) opens a read-only dialog listing
+  each placement with breadcrumb, Auto/via-folder chips and rationale,
+  deduped by node (direct wins), rows navigating to the node workspace;
+  folders expose `GET /folders/{id}/links` (mirrors the material endpoint;
+  the whole-subtree view stays in `delete-info`)
+- ✅ **File-browser interaction grammar**:
+  click / Ctrl-toggle / Shift-range / rubber-band marquee selection in the
+  library; **single click selects, double-click (or Enter) opens** everywhere
+  the grammar applies (library pane, workspace tabs);
+  cut/copy/paste + Ctrl+X/C/V/Delete/Esc; drag-to-folder **move** with a
+  multi-id payload (`application/x-sa-item`); **duplicate material** (copy
+  shares the blob, deep-copies the latest extraction + chunks + FTS + index
+  card, re-queues embeddings, fresh study state, no node links, "… (copy)"
+  title); **assign-to-node** dialog for material selections; the workspace tabs
+  (Materials/Notes/Practice) get the same selection with **placement verbs** —
+  bulk unassign/assign, bulk delete (trash-undo where snapshots exist) and
+  **move-to-node** for notes/quizzes/exercises
+- ✅ Inline text/Markdown file creation (`POST /materials/text`) through the
+  normal ingest pipeline
+- ✅ Native-style folder picker for link targets (manual path + server-side real
+  filesystem browsing via `GET /fs/dirs`)
+- ✅ **Interactive mindmaps**: `mindmap`-kind extractions render as a
+  pan/zoom `markmap` canvas (`MindmapCanvas`) instead of plain markdown; branches
+  are selectable with a per-node action menu (ask / quiz / exercises /
+  flashcards / study guide / write note / add-as-section / add child / edit /
+  delete); the whole-map toolbar offers AI edit, **add root node**, **quiz/ask
+  about the whole map**, and **History** — the extraction version list with a
+  readonly preview and one-click **restore** (restore = new version, so it is
+  itself undoable); the AI-edit preview shows the real interactive map
+- ✅ **Unified material display**: one `MaterialRow`/`MaterialTile`/
+  `MaterialList` family in `components/materials/` renders materials everywhere
+  (library grid + list, workspace rows with drag/unassign, picker with
+  assigned-lock and selection states, generate dialog) — status pill, read-state
+  + progress, AI badge, rationale tooltip in one place
+- ✅ **DOCX/PPTX/EPUB/HTML ingest (B10)**: office/web documents convert
+  to markdown extractions at ingest (headings/tables/links/images; slide +
+  speaker-note fidelity for decks; spine order for EPUBs), embedded images get
+  their own `material_images` rows with async `image_ocr` transcription joining
+  search/AI context, and unsupported types are refused at upload (422) — 47-A; audio/video (B13) lands with
+  the lecture-ingest slice
+- ✅ **Lecture audio/video ingest (B13)**: `.mp3/.m4a/.wav/.ogg/.opus/.mpga`
+  and `.webm/.mp4/.mpeg` recordings transcribe through the provider **transcribe**
+  task into normal markdown materials (searchable, quotable, quiz-generatable)
+  with a metadata header and `transcribed` provenance; duration/bitrate are read
+  at upload (mutagen) and oversized recordings warn before the provider sees the
+  bytes; re-ingest re-transcribes into a new version
+- — Perceptual-hash image dedup (B9), preprocessing (B11),
+  version diffing (B12), watched import inbox
+
+- ✅ **Material tags & ⭐ favorites (migration 0057)**:
+  tag chips (add/remove inline) and a star toggle on the material header; the
+  Library gains a starred-only filter, tag filter chips and **Star/Unstar in
+  the material context menu** (single + multi-select); both fields round-trip
+  in course bundles
+- ✅ **Import from URL**: paste a page URL (Library
+  "New…" menu or command palette) → it is fetched, converted to markdown with
+  a provenance header, and lands as a standard searchable/READ-able material
+  in the chosen course — with optional node assignment and an honest error
+  when the page is unreachable
+
+## Courses & structure
+
+- ✅ **Folder→node mirroring (2026-09-15)**: a library folder tree
+  becomes a node subtree — `POST /nodes/{id}/mirror-folder` reuses
+  title-matched child nodes (case-insensitive, idempotent reruns) or creates
+  them, folder-links each mirrored folder (its files attach implicitly,
+  including files added later), caps at node depth 4 and reports deeper
+  levels as `skipped_folders`; NodeWorkspace materials-tab folder menu
+  "Mirror folder structure into nodes" shows created/reused + skipped counts
+- ✅ Course workspace selector in the nav rail (**2026-08-26 consolidation**): one
+  **course hub** under a logo header (approved matte PNG mark + wordmark, links home) — a
+  popover switcher ("Select a course" placeholder when nothing is picked; rows with
+  color-letter tile, subject + material count; fuzzy search box when >5 courses;
+  All-courses row inside the listbox; Courses footer link) whose entries set the
+  current course **and open its workspace**, plus a 2×2 shortcut grid (**Workspace /
+  Materials / Notes / Practice**, `?tab=` deep links with active state) when a course
+  is active, and a compact Create-course CTA when none exist; the flat nav below is
+  Home · Courses · Tutor · Library · Scores — scoping Flashcards/Scores lists +
+  generation + chat sessions + diagnostics/recommendations; study pages show a
+  create-course-first gate when no course exists
+- ✅ **Course-required study content**: every creation endpoint
+  (notes, quiz/exercise/flashcard generate + create, drills, caq/qpkg/inbox
+  imports, Anki import) requires a course — the frontend sends the workspace
+  course, falls back to the single existing course, shows a required course
+  picker in create/import dialogs, or an *open a course first* hint on one-click
+  actions; legacy unbound content was migrated into a per-profile "Unsorted"
+  course server-side
+- ✅ **Scratchpad + Promote-to-course (2026-09-06)**: a
+  per-profile hidden `origin=scratch` course (0053) is the home for
+  exploration — notes, files, chat uploads and tutor chats work in it, hidden
+  from the Courses page/rail until it has content (Home "Explore a topic"
+  card), and excluded from exam forecasts and profile-wide recommendations
+  (streaks still count). Right-clicking a scratch node offers **Promote to
+  course…**: the subtree (nodes, notes, files, chat bindings) moves into a new
+  real course, scratch-exclusive content moves with it, concept coverage is
+  honestly dropped
+- ✅ **Course genesis (2026-09-06)**: Home **Generate a
+  course from a topic** → three-step dialog (topic+level → editable 2-level
+  outline → generation options). `POST /courses/genesis/draft` drafts via the
+  `outline` task with deterministic validators; `POST /courses/genesis` creates
+  the course (`origin=genesis`, node `ai_hint` = objectives), enforces the
+  genesis task budget (`genesis_task_cap` profile preference, default 60) and
+  enqueues one cancellable **`genesis` job** that generates per chapter:
+  `lesson` compose + 5-question quiz + 10 flashcards, per-task failure
+  isolation (a failed task never blocks the rest)
+- ✅ **`lesson` compose kind**: expository lesson
+  (definitions → explanation → worked example → pitfalls) teaching from model
+  knowledge when the node has no material; one-live-artifact per node,
+  revision-aware regeneration that keeps the user's edits; also selectable in
+  the compose builder like any other kind
+- ✅ **Compose coverage honesty (2026-09-16)**: AI-composed
+  documents now report how much of the scope's material they actually drew on —
+  deterministic coverage accounting over the retrieval manifest (≥ 8 materials
+  with < 50 % covered triggers one diversified second retrieval round before
+  giving up), recorded in the material's provenance; the GenerateDialog result
+  names the shortfall ("Built from 8 of 14 materials — 6 weren't retrieved.")
+  and shows a review warning when coverage stays thin (`needs_review` — also
+  finally surfaced for formula sheets); regenerating with better coverage
+  clears the flag
+- ✅ **Compose orphan-material awareness (2026-09-16)**: the compose
+  builder (node/subtree scope) lists unplaced course materials ("N materials
+  in this course are not placed at any topic yet.") with an opt-in checkbox to
+  also draw on them (`include_unassigned`, default off) and a link to the
+  course Materials tab for placing them; the coverage note includes them when
+  checked
+- ✅ **Validated practice sets (2026-09-16)**: composed
+  practice sets are now authored as structured items and **every answer is
+  checked server-side before saving** (SymPy equivalence for equations,
+  distractors can't duplicate the answer, numeric values must parse — the
+  quizgen validation machinery, extracted and shared); broken generations are
+  repaired or refused (422), never saved with a provably wrong key. The
+  document reads exactly as before (problems + answers section), and the
+  structured items are stored in the material's provenance for future
+  interactive practice
+- ✅ **Per-extension documentation (2026-10-19)**: every
+  bundled connector now explains itself in-app. The **Web sources**,
+  **Discovery** and **Connectors** cards carry a **Docs** action opening a
+  documentation dialog with a sidebar (Overview / Setup / Usage /
+  Troubleshooting — and Security for MCP servers, including the
+  external-process disclosure verbatim), so the connectors' behavior,
+  limits and sharp edges are readable where you configure them
+- ✅ **Custom MCP connectors (2026-09-16)**: bring your
+  own source. Register an external MCP server (stdio, Streamable HTTP or
+  SSE — auth tokens in the OS keyring) in **Settings → Tools →
+  Integrations**, refresh to list its tools, and assign each tool a
+  contract: **Discovery** tools appear as providers in the Discover dialog
+  and behind chat DISCOVER; **Parser** tools (keyed by a URL pattern like
+  `coursera.org/learn/*`) work inside Import & parse like any built-in
+  parser. Servers launch on demand with per-call timeouts, stay disabled
+  until you explicitly enable tools, every invocation is audited, all
+  external output is validated app-side (invalid rows dropped, contract
+  violations fail honestly), and per-server errors show right on the card
+  — never a silent empty result
+- ✅ **Chat discovery & attach proposals (2026-09-16)**: ask the chatbot to "find me a video on integration by parts"
+  — the new **DISCOVER** tool searches across web, YouTube and site presets
+  (with per-result provider badges) and can even be invoked as
+  **`DISCOVER here`** to search for the current chapter/topic without typing
+  a query (built deterministically from the node's title, summary, hint and
+  concepts; falls back to the course, and is honestly refused when there is
+  no course context). Results appear as citation chips — never saved or
+  imported on their own. When the model finds something worth keeping it can
+  propose **attach_link** {url, title, node}: approving creates a real link
+  reference at the chosen topic (deduped on the normalized URL), previewed on
+  the proposal card — approval is the only path from chat to material
+- ✅ **Connected sources: one adapter family (2026-10-22)**: every source provider rides one reconciliation seam. Beside
+  RSS/Atom, YouTube and site searches, the Web sources card now connects
+  **WebDAV/Nextcloud** (app password, PROPFIND/ETag change detection, and a
+  backup destination with upload/restore), **Google Drive** (OAuth2 with a
+  loopback/PKCE browser flow, changes-API cursor, Google Docs/Slides/Sheets
+  exported through the existing converter pipeline), **Dropbox** and
+  **OneDrive** (same OAuth seam), a local **Zotero** collection (citation-
+  complete link suggestions plus attachments) and local **Anki** decks
+  (union-merged review logs recomputed deterministically into FSRS due
+  states). Providers are catalog data: adding one is a catalog row plus an
+  adapter class, never a migration. Sources report the family status
+  vocabulary (`ok | degraded | failing | stale`, with needs-setup/reconnect
+  conditions), and every item still lands as a suggestion — never an
+  automatic import. RSS media enclosures become audio/video suggestions that
+  accept through the existing transcribe path.
+- ✅ **External web sources (2026-09-16)**: standing
+  web sources that surface new material on their own — **RSS/Atom feeds**
+  (feedparser over httpx with etag/last-modified resume), **YouTube channels
+  and playlists** (yt-dlp flat extract, no downloads) and **site-filtered
+  searches** (the slice-C search provider with a `site:` filter) — scanned on
+  a schedule (per source, 15-minute politeness floor, 6 h default) by a
+  deterministic scheduler: every new item lands as a **suggestion** in the
+  Discover dialog (never a material, never auto-imported, zero LLM calls);
+  a URL already saved or dismissed is never re-surfaced. Per-source enable
+  toggle, manual **Scan now**, honest error badges (a dead feed shows its
+  last error), overlap guard so slow scans never stack, and untrusted
+  feed/yt-dlp metadata is HTML-stripped and http(s)-validated before
+  storage. Settings → Tools → Web sources hosts the
+  **Web sources** card with add/edit dialog (provider, URL, label, course,
+  interval, per-provider options); sources are course-owned config that rides
+  `sa-course/v2` bundles with fresh cursors on import
+- ✅ **Suggestions: keep track + Discover UI (2026-09-16)**: found
+  material no longer vanishes. Every discovery result row is annotated with its
+  tracking state ("Saved" / "Dismissed"), and the new **Discover dialog** (in
+  the create menu of the course Materials tab and the Library) searches across
+  the enabled providers with per-row verbs — **Open** external, **Attach as
+  link** (slice A, placed at the current node), **Import & parse** (slice B job
+  with live polling), **Save for later**, **Dismiss** — plus a **Saved &
+  dismissed** section listing every tracked suggestion with status chips,
+  restore, re-pointable attach, open-material shortcuts and **Forget**.
+  Suggestions are one row per normalized URL per profile
+  (`material_suggestions`, migration 0062): attaching or importing links the
+  row to its material, deleting that material reverts the row to `suggested`,
+  deleting the course removes its rows (scratchpad rows survive), and Settings
+  → Providers gains the **Discovery** card (web / YouTube toggles + site
+  presets with kind and enable flags, honestly gated on a configured search
+  provider)
+- ✅ **Discovery provider registry (2026-09-16)**: one
+  normalized search across pluggable providers — Web (the existing Tavily/
+  SearXNG integration), **YouTube** (yt-dlp flat search, typed `video` with
+  duration/channel), and site-filtered presets (**Khan Academy** ships
+  built-in; no first-party Coursera/Udemy — a user may add their own site or
+  an MCP connector later). `POST /discovery/search` returns normalized rows
+  (kind from a closed vocabulary: video/course/article/exercise/other) with
+  per-provider errors surfaced honestly — partial results render, silence
+  doesn't; nothing is ever persisted by a search
+- ✅ **Parser registry & YouTube transcripts (2026-09-16)**:
+  the "Import & parse" verb on link references is now real — an ordered
+  parser registry (YouTube → direct file → HTML) runs as a cancellable
+  background job: YouTube URLs gain a **searchable, timestamped transcript**
+  (`[mm:ss]` anchors, manual captions preferred over auto-generated, the
+  material's language first) plus channel/duration metadata; direct file URLs
+  (`.pdf`, `.md`, `.docx`, `.mp3`, …) download into the standard upload path
+  and land like any upload; plain pages parse via the same HTML conversion as
+  the URL importer. No captions? The reference card says so honestly and
+  offers **Transcribe audio instead** (yt-dlp audio download into the
+  existing transcription pipeline). Re-parsing creates a new version —
+  restorable from history. Extractor breakage (a known YouTube reality) fails
+  loudly with a "try updating yt-dlp" hint, never a silent empty transcript
+- ✅ **Async compose with progress and cancel (2026-09-16)**: the compose builder no longer blocks for the whole generation —
+  it submits a cancellable compose job and shows live progress with a cancel
+  button; the dialog polls the new single-job status endpoint and lands on the
+  same result view (coverage note, review warning, open document). Large
+  documents can no longer hold the UI for minutes; the sync endpoint remains
+  for chat approvals
+- ✅ **Link materials — attach a URL as a reference (2026-09-16)**: a new `link` material kind keeps a web resource as a real,
+  first-class material — placeable, taggable, ⭐, searchable metadata — with
+  zero ingest. The URL-import dialog gains an **Attach as reference** mode
+  (default) beside **Import & parse**, the node workspace create menu gains
+  "Import from URL" (placing at the current node), and link materials render
+  a compact reference card (title, domain, open-external, "Import & parse")
+  instead of extraction views. Per-course dedupe is database-enforced on a
+  normalized URL (`youtu.be/x` ≡ `youtube.com/watch?v=x`, tracking params
+  stripped) — re-attaching the same link surfaces the existing material
+- ✅ **Web research tools**: configurable web search
+  providers (Settings → Tools → Web search — an ordered list of Tavily,
+  SearXNG, Brave, Exa, Serper or Google PSE rows, API keys in the keyring,
+  the first enabled provider that answers wins) unlock the tutor's **SEARCH** (2/turn) and **FETCH**
+  (1/turn) tools — results render as source-domain chips, retrieved content is
+  never stored, and an advisory contract nudges citation when search was used.
+  Genesis gains a **Ground the outline in web sources** toggle; grounded
+  courses carry a "Drafted with sources:" footer
+- ✅ **Quiz-me chat mode**: a per-session **Quiz-me**
+  toggle swaps the tutor into assessing mode — it asks one question at a time
+  via the `QUIZ` tool (choices or free text/math) and the **server grades
+  deterministically** (choice match / math equivalence chain / accepted text
+  variants); the expected answer never enters any model-visible payload, the
+  card shows the verdict + expected answer, and the tutor follows up. Graded
+  verdicts **credit the daily answer count** (migration 0056:
+  `quizme_answers` — counted beside quiz answers in streaks/goals/XP; no
+  synthetic Answer row)
+- ✅ **Study planner (2026-09-06)**: a root-only
+  **Planner** tab per course + a **This week's plan** strip on Home (next 7
+  days across courses). `plan_items` (0054) are user-owned rows
+  (study/practice/review/milestone, due dates, check-off); **Generate plan**
+  deterministically paces the course's untouched nodes across the days before
+  the exam date (spacing arithmetic, no scheduler), adds weak-concept practice
+  items from the diagnostics cells and weekly review milestones — all as
+  **draft suggestions** the user keeps or discards individually; re-generate
+  never touches done or manual items. Items drag between days (or +1-day
+  button), feed streaks honestly, and join the Home surface
+- ✅ Course CRUD; **unified node tree (9A)** — one `tree_nodes` tree per course
+  (undeletable root = course level, ≤4 levels, merge-delete); reorder/move with
+  reparenting — A1 (soft-delete/undo still missing); **deleting a course purges
+  everything in it** (materials + extractions, folders, the node tree, notes,
+  quizzes, exercises, flashcards, chat sessions, search index entries) — Phase 8A
+- ✅ **Scoped material assignment (A13)**: a material can be assigned at course,
+  any node of its own course (`material_links` on `node_id`; cross-course
+  placement refused at the DB level); unlink ≠ delete; the tree carries node-level
+  materials too — Phase 8A
+- ✅ **Folder assignment**: a library folder (virtual or
+  linked-source) can be assigned to a node like a material — membership is
+  resolved at read time (new files join automatically), flows into workspace/
+  tree/AI context/organizer, unassign/delete guards keep it honest. Picker
+  folder toggles, workspace badge + Assigned-folders strip, library
+  *Assign folder to node…*, via-folder chips on material detail (2026-08-22)
+- ✅ AI outline: draft from material index cards → review/edit → commit; allocations
+  with rationale + confidence; manual assign/unassign via the catalog picker — A6/A7
+- ✅ Read-status per profile (unread/reading/studied + progress) — B16
+- ✅ **Unified NodeWorkspace (9B/9C/9D)**: one scaffold for the course root
+  (`/courses/{id}`) and every node (`/courses/{id}/n/{nodeId}`, old `/chapters/`
+  URLs redirect) — routable tabs Overview · Materials · Notes · Concepts · Practice ·
+  Tutor · Settings (root only), underline-style with icons and live content counts (plus a due-cards badge on
+  Practice); flashcards live in Practice's **Flashcards segment** (`?tab=cards`
+  deep-links there); breadcrumb + course accent; depth-aware **Study here** (opens the
+  **study launcher** — quiz, exercises, flashcards, study guide, summary sheet,
+  practice set, error recap, mindmap, or write-a-note, each pre-scoped to the node)
+  and **Ask about this node** (chat bound to the
+  node, opened in the side panel); children as cards with quick actions; generation defaults to the current
+  node with a this-node/whole-course picker; per-node concept coverage management;
+  node-scoped tutor sessions; scope chips on placed rows; palette node actions;
+  **structure sidebar** (collapsible whole-course tree with per-node content
+  counts + study telemetry — progress ring for studied materials, due-card badge —
+  current-node focus, auto-expand to the current node, expand/collapse all,
+  virtualized above 40 visible rows, hidden below md + header toggle; persisted
+  open/expanded state; fuzzy node filter; keyboard navigation; tree editing:
+  right-click Add child/Rename/Delete with **undo toast** (snapshot restore),
+  inline forms, **panel-wide right-click (non-row areas incl. chrome)
+  targets the active node**,
+  drag-to-reparent **with before/after/into drop edges**; the
+  workspace **Overview action bar** hosts node creation on every node
+  (**2026-08-23**: the root Structure card and the inner Subsections "Add child"
+  button are retired — inner nodes get **Add child**, the root gets **AI outline +
+  Add node**, inline title form below the bar; **2026-09-01**: a brand-new course
+  root shows a three-step getting-started card instead of the action bar); material
+  rows drag onto sidebar nodes to assign; **Study…** in the row's context menu
+  opens the entity action menu scoped to that node — ask / quiz / exercises /
+  flashcards / study guide / write note, with generation prefilled to the node
+  and chat sessions bound to it); node **scope chips and
+  assigned-to chips deep-link** into the node workspace; the
+  embedded outline tree is retired — the root overview keeps a compact Structure
+  card (AI outline + add node); material
+  assignment via a **catalog picker** (folder-tree browsing, fuzzy filter,
+  multi-select incl. whole-subfolder/linked-source ingest-and-select, batch assign)
+  ("Quiz me on X", "Open X")
+- ✅ **Practice lives where you explore (follow-up)**: no flat global
+  Quiz/Exercises pages — the workspace **Practice tab** is the home for both
+  (rolled-up node lists with scope chips, question counts, difficulty chips,
+  quiz export/.qpkg/print rows, per-exercise *similar*, generate quiz/exercise
+  with the this-node/whole-course picker, course-prebound quiz import dialog,
+  error-pattern drills bound to the workspace course); full-page runner
+  (`/quiz/{id}`) and player (`/exercises/{id}`) remain focus modes; `/quiz` +
+  `/exercises` list URLs redirect to Courses; the command palette fuzzy-searches
+  quiz/exercise titles straight into the runner/player
+- ✅ **Outline tree: collapse + virtualization**: per-node chevron collapse on
+  nodes with children; visible rows flatten depth-first and render plainly up to
+  40 rows, above that `@tanstack/react-virtual` windows them (dynamic row
+  measurement, DnD intact)
+- ✅ **Notes live where you explore (follow-up)**: no flat global Notes
+  page — the workspace Notes tab is the notes surface (search incl. OCR'd
+  handwriting, tag filter chips, cursor pagination, node roll-up), note rows and
+  create/draft actions open a **docked editor panel beside the workspace**
+  (`?note=<id>` search param — back/✕ close it) with a course▸node
+  breadcrumb; a standalone full-page editor lives at `/note/{id}` (old `/notes/…`
+  URLs redirect; `/notes` → Courses); the command palette fuzzy-searches note
+  titles (`note: …` results) and its quick-note action opens the full-page editor
+- ✅ **Concepts & knowledge graph (A9, Phase 8D)**: AI concept extraction from
+  material index cards + outline → review → commit (validated); course Concepts
+  tab with aliases, per-node coverage chips and relations; **per-node coverage
+  management (9C)** — cover/uncover concepts at any node from its workspace;
+  **concept-graph canvas** — additive List ⇄ Graph view
+  (persisted per course, list stays below-lg/reduced-motion/a11y surface):
+  hand-rolled seeded force-directed canvas (no new deps, deterministic),
+  nodes sized by coverage and colored by a server-computed mastery bucket
+  (strong/shaky/weak/none — `concept_skill_stats` joined by concept_id with
+  exact-name fallback), edges = relations; click opens the concept sheet;
+  declutters above 150 concepts to top-K by degree
+- ✅ **AI node organizer (A10 first cut, Phase 8E, node-based since 9A; reworked)**: node Review with honest findings (gaps,
+  ordering, orphaned material, missing coverage) — **persisted as dated `node_review`
+  materials** (same-day reruns update that day's report; the Overview tab shows
+  a clickable review history); one-page **cheat sheets persisted as materials**
+  (AI badge, editable via extraction edit, node-linked) — the Overview **cheat-sheet
+  button is a menu**: no sheet → *Generate cheat sheet…*, sheet exists → *Open
+  existing* / *Regenerate cheat sheet…*, both opening the **compose builder
+  pre-locked to cheat sheet** (materials/notes/concepts/instructions context
+  controls, result previewed inline); AI-drafted node notes
+  (tagged `ai-draft`, editable) with **find-existing dedup** (no duplicate per
+  click). Organizer artifacts ride the **one-live-artifact rule**: cheat sheet
+  regenerate = new extraction version on the same material with the current
+  content (incl. manual edits) as revision context — generated via the compose
+  pipeline (`POST /materials/compose kind=cheat_sheet`); the same rule guards the
+  GenerateDialog compose kinds — an existing artifact at the placement node
+  shows a banner (Open existing / Regenerate) and silent duplicates are
+  refused with 409; `node_review` is excluded from AI retrieval (meta-content
+  must not leak into quiz/tutor context) while cheat sheets participate
+- ✅ **AI task layer & context engine (Phase 10)**: one uniform **generate dialog**
+  for quiz/exercise/flashcards/practice — task parameters, scope picker (this node /
+  node + children / whole course), **material context as removable chips**
+  (in-scope materials included by default; *Add material…* / *Exclude from
+  context…* open the library picker), **notes attached via a searchable note
+  picker** (no checkbox lists — long lists never render), focus-concept selection,
+  a one-time instruction field, and a live **context preview** ("exactly what will
+  be sent" — no LLM call). Per-node
+  **AI instructions** (`ai_hint`, editable in the workspace overview, root =
+  course-level) are inherited down the tree into every AI task. Backend:
+  ContextResolver (hybrid chunk retrieval, manifest, budgets) + TaskRunner
+  (uniform skill resolution / repair loop / audit) — see ai.md
+- — Course metadata beyond title/subject (A2), material groups (A4), favorites
+  (A5)
+
+## Media player and transcript timeline
+
+- ✅ **Audio/video transcript timeline (first cut)**: audio and video
+  materials render a player with a timestamped transcript list, click-to-seek,
+  transcript search, active-segment follow, 0.75–2× speed, inline transcript
+  editing (text and speaker), split/merge with a rebuilt extraction, `?t=` deep links and **Study this
+  lecture** (opens the compose builder scoped to the lecture material). Manual
+  segment creation is supported through the API; when no timestamped
+  transcript exists, the existing extraction is seeded as one full-duration
+  segment. Timestamped incremental STT and merge/split remain.
+
+## Lecture recording
+
+- ✅ **Record a lecture (first cut)**: Materials → New → **Record
+  lecture** starts a consent-gated, foreground-only `MediaRecorder` session.
+  Audio is uploaded in ordered, sha-checked parts; pause/resume and cancel are
+  live, an unfinished session can be listed, and **Stop** concatenates the
+  ordered parts into a normal audio/video material and queues ingest. Parts are
+  persisted in the offline journal, uploaded idempotently by sequence,
+  gap-checked on finalize and bounded by a hard part/size quota. A relaunch
+  shows a global **Unfinished lecture recording** banner that reopens the
+  recorder to resume the saved parts and finalize the session. Finalize validates
+  the WebM/Ogg/MP4 container and refuses to publish an unplayable file.
+  Finalize queues **lecture_transcribe**: provider timestamps become
+  `media_segments` (fallback sentence windows when the provider has none), and
+  the transcript replaces the extraction. With no STT model the audio stays
+  ready with an honest “transcription unavailable” state. **Transcript only**
+  sessions hide and purge audio after the 7-day retention window, keeping the
+  transcript.
+
+## Lecture moments
+
+- ✅ **Mark a moment (first cut)**: while listening to an audio/video
+  material, **Mark moment** writes a `time_range` anchor at the current
+  timestamp with an optional note and the active transcript quote. Moments
+  list below the player, seek back on click, can be turned into a basic card,
+  quoted into a note, added to today’s plan, selected in bulk for a card
+  batch, and are deletable. This reuses the
+  same `document_anchors` contract as text highlights; lecture recording,
+  live transcription and “make card / quote into note” remain.
+
+## Global audio player
+
+- ✅ **Route-persistent audio (first cut)**: audio materials hand
+  playback to one app-shell player, so the recording keeps playing while you
+  navigate. The mini-player shows title, progress, seek, speed and close;
+  position/speed survive a reload, Media Session metadata is set when the
+  browser supports it, a sleep timer stops playback, and the player can
+  download the current audio into the browser cache for offline playback.
+  Downloads are kept per user and profile and fetched through the signed-in
+  API path; signing out removes them, while switching study profiles stops
+  playback and keeps the previous study profile's downloads. Video remains
+  inline. Offline downloads remain.
+
+## Study coach on Home
+
+- ✅ **Study coach (first cut)**: Home shows up to two deterministic
+  next-step cards from existing state — add your first file, review due cards,
+  practise before an exam, generate practice, or connect an AI provider. Each
+  card has one deep-linked CTA and a dismiss button; dismissed rules stay gone
+  (`sa-coach-dismissed`) and clicks/dismissals feed the first-party counters.
+  The `?` shortcuts dialog also has a searchable **Find a feature** map
+  grouped by Capture · Read · Practise · Review · Organise · Configure, with
+  deep links and quick-capture/import actions. First-use tips appear once on
+  the Library, Review and Practice surfaces and stay dismissed per tip
+  (`sa-tip.<id>`).
+
+## Usage insights
+
+- ✅ **First-party activation counters**: Settings → General →
+  **Usage insights** shows the milestones and feature events recorded for your
+  profile, with JSON export and clear. On the desktop app they are stored on
+  this device; on a web/server instance they are stored in that instance's
+  database for your profile. They are never sent to a third party, and the
+  event props are a closed feature/step vocabulary plus a bounded number — no
+  content, query text or file names. Onboarding completion, first review,
+  first quiz and first capture are recorded once per user/profile. Clearing
+  removes the stored rows and the matching first-event markers.
+
+## Spoken tutor replies
+
+- ✅ **Speak tutor replies (first cut)**: Settings → General has
+  **Speak tutor replies aloud**. The newest completed assistant message
+  auto-plays through the existing read-aloud engine (provider voice or browser
+  voice). Starting dictation cancels read-aloud for barge-in. Full voice
+  quiz-me and streamed sentence-level speech remain.
+
+## Daily audio brief
+
+- ✅ **Scheduled daily brief (first cut)**: Settings → General stores
+  an enable flag, local time and 5/10/20-minute length; the existing scan
+  scheduler creates one review-aware audio brief per profile per day after the
+  selected time, for the most recently created non-scratch course. The Home
+  **Daily brief** card opens the rendered material or lets you create today’s
+  brief immediately. Duplicate renders are skipped; no course means no brief.
+  Notification delivery and the exact study-state fingerprint remain.
+
+## Voice & audio settings
+
+- ✅ **Voice capability card (first cut)**: Settings → General shows
+  whether speech-to-text and text-to-speech models are assigned, whether the
+  browser provides speech synthesis and whether a microphone is available,
+  with a direct link to the AI task assignments, a **Test voice** action and a
+  **Browser voice** picker, a persisted **Speaking speed**, and an audio-input
+  count hint. If no speech-to-text model is assigned, the chat composer shows
+  an unavailable note with an **Assign a speech-to-text model** button instead
+  of a dead mic. It reports honest fallbacks, not dead controls.
+
+## Narrated topic briefs
+
+- ✅ **Narrate this topic (first cut)**: a node Overview action builds
+  a deterministic script from the node title, due-card count, weak
+  spots and its indexed material summaries, records it as a typed `audio_brief` artifact, and renders it in
+  the background through the existing TTS gateway. With no TTS model assigned,
+  the script material is still created and the UI honestly offers browser
+  voice; the artifact records `renderer=browser`. Generated audio/script is a
+  normal material in the library. One live brief per node, regenerate in
+  place, failed/stale retry and delete. Not yet: full review-aware due/weak
+  selection, chapters/global player, daily briefs or voice tutoring.
+
+## Studio
+
+- ✅ **Slide decks and handouts (first cut)**: `/studio` and the
+  sidebar **Studio** turn a course material with extracted text into a
+  deterministic 20-slide deck or A4 handout; headings become sections and
+  paragraphs become bullets. The typed spec prints at 16:9 or A4 through the
+  browser/desktop print dialog, and the generated markdown is saved back into
+  the course library as a normal material. Reordering/rich layout editing,
+  research briefs and templates remain.
+
+## Problem Desk
+
+- ✅ **Verified single-problem solving (first cut)**: route `/solve` and
+  sidebar **Solve** (also Home card, palette and mobile More) accept typed
+  (MathLive), pasted or photographed math; the classifier picks
+  simplify/evaluate/solve/differentiate/integrate/factor/expand. Steps are
+  deterministic and machine-checked (equivalence, derivative, antiderivative,
+  substitution); failed or unsupported results show no invented answer. Three
+  deterministic variants can be checked server-side, and a verified solve can
+  be kept as a scratchpad note. History is profile-scoped. Limits/graphs,
+  handwriting, crop editing and full graph exploration remain.
+
+## Quizzes
+
+- ✅ **Exam papers (bank first cut)**: Practice → **Exam papers**
+  assembles a multi-section paper from the course question bank with a live
+  marks total and deterministic seeded selection, snapshots the questions into
+  an exam activity, runs it in the existing timed exam mode (no hints; feedback
+  deferred), and reports marks per section and lost-mark topics with grade
+  bands. Print paper/key reuse the quiz print surface. Document-backed past
+  papers, self-marking, calibration and the palette/flag review screen remain.
+- ✅ Types: single, multi (partial credit), true/false, type-in text, numeric
+  (tolerance), equation (MathLive input), **numberline**
+  C1/C2/C6 (block-format stems render markdown+math)
+- ✅ **Number-line answers (C21)**: the `numberline` question type and
+  exercise-step kind answer by clicking/dragging on an interactive number line —
+  place points, shade one or more intervals (open/closed endpoints toggled per
+  end, draggable), replayed exactly after grading and carried in the attempt
+  report for review. Grading is deterministic region math (`math/regions.py`):
+  point tolerance, interval containment, boundary-kind strictness, Dice-style
+  partial credit for partial shading (see math-verification.md). Generators may
+  propose numberline questions (validators enforce the payload schema + domain
+  bounds; repair loop); `saq/v1` round-trips them
+- ✅ **Table / matrix completion (C19)**: the `table_fill` question
+  type answers a grid cell by cell — headers + row labels, pre-filled `"locked"`
+  cells shown read-only, fillable cells typed per their declared kind
+  (text = normalized match + accept list, numeric = tolerance, equation =
+  SymPy equivalence). Grading is per-cell deterministic with partial credit =
+  fraction of correct cells; generators propose tables (validators: alignment,
+  kinds, parseable values, ≥1 fillable cell; repair loop) and `saq/v1`
+  round-trips them; the filled grid replays in the attempt report
+- ✅ **Composite questions with follow-through credit (C16)**: the
+  `composite` type is one multi-part problem (2–4 ordered parts, each
+  text/numeric/equation). Each part grades deterministically; when a part
+  declares a `follow_through` relation (a SymPy expression over the prior
+  parts' answers, symbols `a`/`b`/`c`), a later part answered correctly **from
+  your earlier answer** earns credit flagged *follow-through* even when the
+  earlier part was wrong. Validators prove at generation time that the relation
+  is parseable, only references prior parts, reproduces the declared value from
+  the declared answers, and still evaluates from a perturbed answer (repair
+  loop); `saq/v1` round-trips the parts; the per-part feedback
+  ("(a): incorrect, (b): correct (follow-through)") renders in the runner and
+  the response rides the attempt report
+- ✅ **Graph-reading answers (C5)**: the `graph_read` type renders a
+  **server-computed curve** in the stem (deterministic SymPy evaluation over a
+  domain — never model-authored numbers) and asks the student to read it:
+  *read-a-value* (numeric answer with tolerance, e.g. "What is f(2)?") or
+  *click-a-point* (click the chart, graded by nearest data point — plotly click
+  events). The model authors only the expression, domain and target x; the
+  expected value/tolerance/data-point index are **computed by the backend** and
+  validators prove any declared value matches the computed data. The chart
+  rides the stem as a standard `chart` block; the response (reading or clicked
+  point) replays via the attempt report
+- ✅ **Code-execution questions (C14)**: the `code` type
+  runs the student's Python **in Pyodide (CPython → WASM) inside the
+  webview** — no server-side execution path exists at all, identical in desktop
+  and web modes, offline-capable (the runtime is bundled as a lazy chunk).
+  Visible test cases (call expression → expected JSON value / stdout); the
+  runner executes the code once, evaluates each call with stdout capture, and
+  compares in-page (number tolerance, string normalization); the submitted
+  per-case payload is **re-verified by the backend** against the stored tests
+  (partial credit = passing cases). Generators may propose code questions
+  (validators: 1–10 tests, call + expected per test, reference solution
+  required; the reference solution stays server-side and is never exported to
+  `caq`). Known limits: Pyodide stdlib + bundled packages only; no hard
+  execution timeout without cross-origin isolation (infinite loops freeze the
+  tab — documented)
+- ✅ Generation: count/difficulty controls, course/node scope; deterministic
+  validators enforce the full metadata taxonomy (concepts, skill, bloom, difficulty,
+  expected time, misconceptions) — questions enter the bank tagged or flagged
+  `review` — C7/C12/H4b
+- ✅ Deterministic grading via the equivalence chain; distractors ≠ answer checked at
+  generation — C8/G9
+- ✅ Instant feedback with explanation; misconception tags land on wrong answers and
+  the mistake notebook — C9/C13 (partial)
+- ✅ Attempts (practice/exam modes server-side), finish, score, report — H2 (partial)
+- ✅ Practice-mode per-question help (P5b): hint ladder levels 1–4 while the answer
+  is open, level 5 (full solution) after submit; no-skip enforced; exam attempts
+  refused help server-side; "ask about this question" opens a chat session bound to
+  the attempt that runs under the no-answer-reveal wrapper until the question is
+  answered; help events land on the answer transcript — C9b
+- ✅ `saq/v1` export/import with dry-run validation preview — C22/C23 (single-file
+  tier)
+- ✅ `qpkg` package export/import: zip with sha256 manifest, integrity-checked,
+  same validators — C22/C23 tier 2 (assets/ split form pending)
+- ✅ **Course bundles (`sa-course/v1`)**: `GET /courses/{id}/export`
+  → zip (manifest + course.json + tree + concepts/links/coverage + materials w/
+  latest extraction + index cards + node links + notes w/ drawings + quizzes +
+  exercises incl. `card_*` kinds + course-scope skill overrides + content-addressed
+  blobs); **never exports personal data** (attempts/answers/mistakes, analytics,
+  chats, scheduling, read-status). `POST /courses/import` with `dry_run`
+  validation preview (counts + warnings) then import-as-copy with full id
+  remapping (tree paths rebuilt via TreeService, concept/question refs remapped,
+  extractions written directly with chunks + FTS rebuild, no re-OCR; title
+  collision → " (imported)"); Courses page: per-card **Export** link +
+  **Import course** with confirm dialog → navigates to the new workspace;
+  each course card also shows its **description** when one is set
+- ✅ Single-artifact export: note **Print** (standalone page w/
+  `?print=1` auto-print; global print CSS hides chrome) and **Export .md**
+  (self-contained download — `sa-drawing://N` refs inlined as base64 data URIs)
+- ✅ **Split-view study mode (per-pane close; shared
+  header)**: `SplitStudyPane` overlay — material (MaterialDetailBody
+  tabs) left, `NoteEditor` right (rides autosave), both panes headed by one
+  shared `StudyPaneHeader` band (title + meta chips + tabs + verbs + overflow +
+  close; the note side hosts tag chips and the autosave "Save now" chip, the
+  pane title band and duplicate "Study — {title}" header are retired), drag
+  divider persisted per course
+  (30–70 %, `ca-study-split:{course}`), ≥lg only (drawer fallback below);
+  URL-addressable `?material=<id>&study=<noteId|new>` on both workspace routes;
+  **per-pane close** — the note header ✕ drops only `study` (the material
+  drawer remains; `onRequestClose` flushes a dirty autosave first), pane ✕/Esc
+  closes everything; **visible divider** with grip dots, arrow-key
+  resize (±5, persisted) and double-click 50/50 reset; **empty-note
+  quick-start strip** (quote bridge / math+mermaid syntax, dismissed on first
+  content); **Take
+  notes** in the material drawer/page header;
+  **header declutter** — all materials switch views via a compact
+  "Switch view" dropdown (Formatted/Raw text for text files;
+  Extraction/Original/Side-by-side for scans), Description renders in an ⓘ
+  header popover (only when set), and one ⋯ More-material-actions overflow
+  holds Export .md / Print / Save as material / History (hidden without an
+  extraction; mindmaps skip History) while the extraction toolbar keeps only
+  version meta + read-aloud + edit
+  creates a note on the material's node; **Study alongside** on a note panel
+  picks a material (catalog picker, select mode) for the reverse direction;
+  the **material/notes panels expand to the full-page route** (material →
+  `/library/<id>`, note → `/note/<id>`, carrying `from=` so back returns to
+  the workspace);
+  **selection → Quote-into-note bridge** (floating affordance on text
+  selection in the reader → blockquote + `sa-material://` source link inserted
+  at the tiptap cursor via `insertQuote` API)
+- ✅ **Docked right-rail panels (2026-09-17)**: opening a material or
+  note in the workspace (`?material=` / `?note=`) renders a **docked,
+  non-modal side panel** — a flex sibling of the main content (no backdrop, no
+  dialog semantics, main area stays interactive) — instead of the old modal
+  drawer; the **tutor chat and the file panel dock side by side**
+  (`main | file | chat`), each with a persisted resizable width
+  (`ca-file-width` / `ca-chat-width`); `lib/dock-store.ts` owns the rail
+  geometry with a deterministic squeeze policy — panels clamp chat-first,
+  then file, and when both minimums cannot fit the chat rail **defers**
+  (hidden while a file is docked; the rail's chat button closes the file and
+  opens chat). The split-study view and the note focus page keep their
+  overlay/full-screen forms.- ✅ Import inbox: watched-by-scan directory; files staged + validated, committed
+  files renamed `.imported`, invalid → `.rejected` + error report; AUTHORING.md +
+  schema.json written for agent self-service — doc 11
+- ✅ "Author with AI" prompt builder: topic/count/types/difficulty → copyable
+  prompt embedding the schema and every validator rule — doc 11 authoring kit
+- ✅ Score page: History tab + mistake notebook — H2b first cut
+- ✅ **Adaptive difficulty via item-level Elo (C11)**: every graded
+  practice answer updates a deterministic Elo pair — the question's rating
+  (seeded from its declared difficulty, `item_stats.rating`) and the student's
+  rating for each concept×skill cell it touches (`concept_skill_ratings`); K
+  declines from 32 to 8 with attempt count, exam attempts are excluded
+  server-side. Consumers: focused quiz generation targets the student's cell
+  rating (concept/skill focus without an explicit difficulty derives the
+  target difficulty from the rating), and item analysis flags
+  `elo_outlier` questions whose live rating drifts ≥200 points from their
+  declared-difficulty seed after ≥10 attempts — too-hard/too-easy detection
+  for the bank. Low-attempt questions keep wide uncertainty (no flag, and
+  targeting falls back to the requested difficulty)
+- ✅ Quiz time limits (C10 completion): `activities.time_limit_sec` +
+  server-computed `attempts.deadline_at`; generate picker (none/30/60/90/120/custom)
+  and a Practice-tab ⋯ Time limit editor; countdown chip in the runner
+  (server-offset corrected), auto-submit at the deadline mark with an honest
+  summary, post-deadline answers rejected `attempt_closed`, lazy sweep on read.
+  Cloze/match/order (C3) and essay rubrics (C17) remain open (item analysis
+  C15 shipped as first cut, see analytics)
+
+## Exercises & tutor
+
+- ✅ LLM exercise generation (`exgen` task): topic/difficulty/step-count in, a
+  validated multi-step exercise out — every expected answer parses via the
+  equivalence chain or the draft is rejected
+- ✅ Similar-exercise generator: isomorphic variants on demand (same step
+  structure, answers proven non-equivalent to the source)
+- ✅ Error-pattern drills generalized: patterns are DB-backed
+  and course-type-scoped (`error_patterns`; G10 calculus taxonomy seeds under
+  `math`), counts are scoped to the open course, `sign_slip`/`dropped_factor` are
+  detected deterministically by the equivalence chain at grade time, and the AI
+  proposes new patterns from recent wrong answers via approve/dismiss HITL cards
+  (`pattern.discover`) — G10
+- ✅ **Error-spotting exercises, deterministic-first (C20)**:
+  drills are now proven `error_spot` exercises — the generator returns both the
+  flawed and the fully-correct solution with per-line math answers, and
+  validators prove via the equivalence chain that exactly one line is wrong
+  (flawed ≢ correct at the flaw, every other line equivalent, both versions'
+  answers parse) before anything is banked; when the pattern has a code detector
+  (`sign_slip`/`dropped_factor`) the flawed answer must additionally carry
+  exactly the detector's signature (negation / a seeded factor multiple) —
+   deterministic-first seeding. Grading is deterministic: picking the
+  flawed line is exact; drills require typing the corrected line's answer,
+  graded by the equivalence chain against the true line (right pick + wrong/missing
+  fix = incorrect with precise feedback; legacy pick-only responses still grade).
+  The DrillsCard shows a per-pattern **spotted** count (correct picks on drills,
+  tracked separately from your own mistakes); every error_spot generation —
+  generic or drill — carries the same proof. Lines input gains the correction
+  field (`requires_fix` on the step input) — C20
+- ✅ Multi-step exercises with expected answers per step; session transcript
+  endpoint (every answer + hint visible in order)
+- ✅ 5-level hint ladder (clarify → nudge → strategy → partial → full); levels never
+  skip (server-enforced)
+- ✅ Hint-leak guard: deterministic answer-equivalence check on every hint below
+  level 5, with repair loop — G11 (audit trail kept)
+- ✅ Socratic mode toggle (guiding questions)
+- ✅ Error classification per step (misread / procedural / conceptual; taxonomy
+  seed)
+- ✅ Independence score per session
+- ✅ Interactive widget blocks in exercises: a generated
+  step's prompt can carry a chart (Plotly), interactive geometry (JSXGraph), a
+  checklist, slider, choice, equation input or numberline; the player renders them
+  and submits their state, which lands on the step attempt — G3/G5/C5/C6 (partial)
+- — Multiple solution paths
+
+## Tutor chat
+
+- ✅ **Chat as a working actor**: the tutor proposes and
+  the student clicks — **14 approval-gated proposal actions** (up to three per
+  reply), including **edit/append for notes and materials reviewed as a diff**
+  (formatted `MarkdownDiffView` review with a Raw source toggle, server-captured
+  staleness snapshots — the model never authors diffs), **a visible target row**
+  (kind + file/note name + course-tree breadcrumb on every create/edit/append
+  card), **context-aware generation** (material/note ids,
+  instructions, question types — unoffered ids trigger a repair round),
+  flashcard/material/concept creation, organize moves/tags/exam-date and
+  planner proposals. New read tools: **`FIND`** (course-scoped hybrid search
+  whose hits become READ-able handles) and insight resources
+  `NODE_CONCEPTS`/`NODE_FLASHCARDS`/`MISTAKES`/`PLAN`/`DUE` — the tutor can
+  now see error patterns, plan items, due cards and readiness
+- ✅ **Chat surface on the shared library core**: the sidebar and full-page chat are assembled from
+  `@neuronection/assistant-ui` chat modules — `ChatPanel` (page/sidebar
+  hosts), `ChatTranscript` (log semantics, stick-to-bottom + jump pill,
+  turn-completion announcements), `ChatMessage` + `MessageVariantSwitcher`
+  (bubbles, copy/edit/regenerate actions, `‹n/N›` variants), `MarkdownSurface`
+  (math/KaTeX, tables, mermaid, copyable code; mention links via the `a`
+  override), `ChatReasoning` (collapsible thinking, preference persisted),
+  `ChatComposer` (IME-safe submit — composition never sends), `ChatBranchTree`
+  (commit-graph rail) and `ChatSessionList` (fuzzy search, date groups).
+  App-side remain the WS→family-event adapter (`chatTransport.ts`, run-id
+  gated), widget/plotly/geo block renderers, TraceTimeline, tool cards with
+  calculator views, attach/equation/draw/screenshot dialogs and the .md export
+  — zero backend changes
+- ✅ **Reading-view header cleanup (2026-09-07, UI modernization)**: the
+  material page's top action row now holds **Ask AI / Take notes / Export .md /
+  reading status** together — Ask AI moved up out of the extraction toolbar —
+  and the **unread / reading / studied** pill trio became a **compact
+  reading-status dropdown** (status dot + label + check-marked menu). The
+  extraction toolbar slims to **read-aloud ▶, Edit (pencil) and a ⋯ More
+  actions menu** holding the less-frequent verbs (**Print, Save as material,
+  History**) — and the plain reading view regained its **Print** action (the
+  print preview previously lived only on mindmap materials). Menu
+  primitives come from the family library via the `popover-menu` shim
+  (`Menu`/`MenuCheckboxItem` compound joins `PopoverMenu`)
+- ✅ **Ask AI from the reading view**: the material
+  reading header gains an **Ask AI** popover (attached-material chip, suggested
+  question chips — explain / summarize / key terms / worked example / quiz me —
+  and free text; chips fill the input, **one explicit Ask click sends**), and
+  selecting a passage shows a floating toolbar with **Ask AI about this**
+  (selection quoted as a capped blockquote above your question) plus
+  quote-into-note in split view. Every ask opens the sidepanel chat pinned to
+  **one session per material** (lazily created, titled after the material,
+  scoped to its node) with the material attached — grounding rides message
+  attachments + the READ tool, never pasted ids; the quiz-me chip flips the
+  session into quiz-me mode first. The sidepanel and the file panel
+  **coexist side by side**: `lib/dock-store.ts` clamps their widths against
+  the viewport (chat yields first, then the file panel) and hides the chat
+  rail when both minimums cannot fit — the rail's chat button then closes the
+  file and opens chat; the remaining FocusShell overlay consumers (note focus
+  page, split-study fallback) still inset by the live chat width, and the
+  chat entrance/resize are 200 ms reduced-motion-safe animations
+- ✅ **First-ask visibility fix (2026-09-07 follow-up)**: a pendingSend queued
+  before the sidepanel mounts (the Ask AI / selection-ask path) is consumed on
+  mount with a session adoption, so the provider's mount reset no longer wipes
+  the in-flight turn — the thinking card, streamed reply and turn-final
+  refetch now render from the very first ask (previously the request and the
+  response only appeared after the next manual send). Browser-locked by e2e
+  `05-ask` S6/S7 (paced mock provider, real-LLM turn length; S7 covers asking
+  while the sidepanel is already open on another session), and the send path
+  waits for the provider to catch up with the store's pinned ask session
+  before sending
+- ✅ **Multi-material Ask AI from the library (2026-09-07, follow-up)**:
+  selecting one or more materials and right-clicking offers **Ask AI about N
+  materials…** — a dialog with the selection as attachment chips, the five
+  predefined question chips (multi-aware phrasings) and free text; one
+  course-scoped session per selection tuple (reused on re-ask), every material
+  attached as READ-grounded context (capped at 10, matching the backend), and
+  the quiz-me chip switches the session into quiz-me mode before sending.
+  Locked by e2e `05-ask` S8 + dialog/util/store vitest suites
+- ✅ **Full-page chat fixes (2026-09-07 live-testing follow-up)**: the first
+  send on the full-page tutor no longer loses the live turn — `/chat` became a
+  layout route (index + `$chatId` children) so creating a session and
+  navigating to `/chat/$chatId` no longer remounts the surface and orphans the
+  in-flight stream (the thinking card, streamed text and stop button now
+  render from send to finalize); `useActiveChatSession` bridges the
+  just-created session from the chat store while the sessions refetch is in
+  flight, and the AppShell effect that closes the sidepanel on `/chat` only
+  fires when the sidepanel is actually open (it used to wipe the pinned
+  session mid-bridge). A new e2e spec (02-chat S5) and a ChatPage streaming
+  integration test lock the behavior. Styling rides the library: the `page`
+  variant is now a full-bleed shell with a centered conversation column and
+  assistant bubbles are muted/borderless (assistant-ui 0.26.0), and the app
+  bridges its palette onto the `--as-*` tokens in the new
+  `frontend/src/theme.css` — chat (and every library surface) now follows the
+  app's dark theme
+- ✅ Sidebar chat with saved sessions; token streaming over WS with live math
+  rendering, animated thinking dots, auto-growing
+  composer with starter prompts — F1
+- ✅ **Tool-call cards**: every tool the tutor runs (`CALC`/`SYMPY`/`READ`/`STATE`/`PLOT`)
+  appears as a collapsible card naming the tool and its argument — click to inspect the
+  full argument and (for math) the exact result; persisted on the message so history
+  shows it too — F4
+- ✅ **Response trace & per-tool timing**: every answer shows how long the turn
+  took, how many tools ran, and the model; expand a timeline of thinking/computing/reading/
+  plotting/repairing phases and each tool call with its own duration, token counts, and
+  (when the model exposes it) its reasoning — while streaming, a live status line shows the
+  current phase and an elapsed timer; long math-heavy answers stream smoothly (no UI freeze)
+- ✅ **Live thinking process (reasoning stream)**: when the model reasons out loud
+  (OpenAI o-series `reasoning_content`, Claude extended thinking, Gemini `thought`), the inner
+  stream appears in a collapsible **Thinking** bubble as it's generated — toggle it with the
+  chevron (your choice is remembered), and it stays inspectable in the answer's trace
+- ✅ **Browse your data in chat**: the tutor can list your courses and browse a
+  node's quizzes, exercises and notes (`COURSES` / `NODE_OVERVIEW` / `NODE_QUIZZES` /
+  `NODE_EXERCISES` / `NODE_NOTES`), read-only — the same tools external agents get via the
+  MCP server (documented under Settings → Tools → Integrations; see
+  [Add an MCP connector](user/add-an-mcp-connector.md))
+- ✅ **Attach menu (+)**: reference courses, materials, notes, quizzes,
+  exercises, **course-tree nodes** (flattened tree with
+  summary/breadcrumb meta; picks send `kind:'node'` attachments the tutor can
+  READ and target) and **file upload** through the chat (saved to the
+  course library's *Chat uploads* folder and ingested); attachments become
+  mention handles the tutor can READ — incl. full quiz/exercise content.
+  Uploads are filed per conversation (`Chat uploads/<session> (#id)`, renamed
+  with the session; drawings/screenshots enumerated per folder — uploading
+  creates the chat if it doesn't exist yet). Quick actions above the tabs:
+  equation editor, drawing canvas, screenshot crop (C); course-less
+  chats resolve a fallback upload target — the **Unsorted** course, else the
+  single active course — and hide uploads/drawing/screenshot
+  only when no course exists
+- ✅ RAG over course-scoped material with `[n]` citations resolving to
+  material/quote; "not from your material" marker on uncited answers — F3
+  (hallucination guard first cut)
+- ✅ Math tools (CALC + SYMPY) with verified results fed back — F4
+- ✅ **Plot tool + interactive widgets (F)**: `PLOT` renders a deterministic
+  chart in the chat (SymPy-sampled, not model-authored), and the tutor can hand the
+  student a checklist/slider/choice/numberline (` ```widget ` fences) whose state is
+  read back on the next turn via the `STATE` tool — G3/F4 (plot) + generative UI
+- ✅ Full audit to `ai_interactions` — audit-all-AI principle
+- ✅ **Dictation**: a 🎤 button in the composer records your
+  voice (pulsing red strip with timer + live level meter; Cancel to discard),
+  transcribes it through the speech-to-text model assigned to the `transcribe`
+  task, and drops the text into the draft at the caret
+- — Auto-context slots beyond course scope (F2 partial), modes (F5), region ask
+  (F6), pin-to-notes (F7)
+
+## Platform & engineering
+
+- ✅ **Skeleton loading + keyboard help**: spinner-only
+  loading is gone from the high-traffic surfaces — the Library pane (grid/list
+  shaped, per mode), course Materials-tab browse, the NodeWorkspace gate,
+  Review's card, the chat session list and Home's stat cards/strips render
+  layout-matched shimmer skeletons (`MaterialBrowserSkeleton` shared by both
+  browse surfaces) instead of popping in; inline verbs keep their spinners.
+  Primitives are the family library's `skeleton` module (`aria-hidden`
+  decorations, CSS-only sweep via `--as-*` tokens, static under
+  `prefers-reduced-motion`), consumed through the `ui/skeleton` shim; loading
+  regions carry `aria-busy`. A **`?` keyboard-shortcuts overlay**
+  (`components/layout/ShortcutsDialog.tsx` over the honest
+  `lib/shortcuts.ts` inventory — palette, capture, review 1–4/space, library
+  cut/copy/paste/delete, Esc, split-divider arrows — rendered through the
+  family library's `ShortcutList` and searchable `CommandList` feature map in
+  one dialog) opens from a rail button under the palette entry and never fires
+  while typing (input/textarea/contenteditable guard)
+- ✅ **Index-card hover previews**: hovering (or
+  keyboard-focusing) a material tile, row or Library search hit opens a rich
+  preview card — clamped AI summary, ≤6 topic chips, reading-minutes +
+  difficulty — fetched lazily from the existing detail endpoint only on
+  open (cached under the standard `['material', id]` key; no list-payload
+  growth, no N+1) with an honest "No AI summary yet" state when no card
+  exists. Touch devices are suppressed (`pointer: coarse` — taps never
+  trigger fetches). The family library's `hover-card` primitive (Radix,
+  focus-openable, Escape/blur close, 150/100 ms grace defaults) is composed
+  app-side in `MaterialHoverCard`; GenerateDialog context chips are a
+  recorded residual
+- ✅ **Token refresh**: soft two-layer ambient+key
+  elevation tokens (library `--as-shadow-1..3` refined; the app's dark-mode
+  harsh 0.4-alpha overrides softened), all 27 hardcoded Tailwind shadow
+  utilities across dialog/capture/panel surfaces replaced by token shadows,
+  `--as-success` deepened to WCAG-AA for white text, and a library contrast
+  gate (OKLCH→sRGB→WCAG ratio for all text token pairs) preventing silent
+  a11y regressions
+- ✅ **Formatted diff parity**: the extraction History
+  dialog's version compare and the drawing re-OCR transcript review render
+  **`MarkdownDiffView` formatted by default** (math/tables/headings
+  rendered, unchanged blocks folded) with a Formatted | Raw toggle keeping
+  the source-precise line diff one click away — matching the chat-proposal
+  review contract. The history dialog composes both sides client-side
+  (base via the version endpoint, `current` via the cached detail query);
+  the backend diff endpoint and its stats are unchanged, and pairs over the
+  100 000-char/side cap fall back to the raw diff with an honest note
+- ✅ **"Study now" guided session**: a Home cockpit card
+  ("Study now" + honest preview counts from the new read-only
+  `GET /study/next` aggregate — due cards, open plan rows, weak topics,
+  goal/streak; all-clear + disabled at zero) enters **`/study/session`**: a
+  skippable phase ribbon (Review → Plan → Practice) where Review embeds the
+  course-agnostic `ReviewQueue`, Plan embeds triage rows (Done / +1-day
+  snooze over the existing plan endpoints), and Practice lists weak
+  concept×skill cells (exam-nearest-course scoping rule pinned in the ADR)
+  opening the standard prefilled GenerateDialog — the flow never auto-fires
+  generation and never double-logs time (embedded surfaces keep logging
+  their own `study_sessions`). The wrap-up shows counts, logged time and
+  goal progress with a `SuccessBurst` on goal-met
+- ✅ **Capture shell**: the **command palette**
+  (`Ctrl/Cmd+K` — navigation, creates, jumps to any note/quiz/exercise,
+  `?`-prefixed full-text search, ranked by the library fuzzy module) gains
+  quick-capture, snap-a-region-into-note and import-from-URL actions, and
+  **`Ctrl/Cmd+Shift+K` opens a quick-capture sheet** that saves a markdown
+  note to the scratchpad with an undo toast; Home shows recent captures.
+  Shared motion presets (`lib/motion.ts`) animate the surfaces and collapse
+  under reduced motion
+- ✅ Desktop shell (`python -m studyassistant`), WebKitGTK validated; browser dev
+  mode — I1
+- ✅ Providers/models/tasks Settings with keyring keys, discovery, vision gating,
+  presets incl. Ollama, and per-capability **default models** with per-task override
+  (inherit-or-custom) — I3/I7 (wizard polish pending); **account-scoped personal
+  AI overrides** keyed by `users.id` across a user's profiles in **Settings →
+  AI** (Providers · Models · Tasks; preset-only, no personal embeddings) with
+  admin-only **Settings → Instance AI** (`/settings?tab=ai-admin`) for
+  instance-wide defaults, custom/local endpoints, shared embeddings and budgets;
+  resolution order system default → system task → user default → user task →
+  course default → course task, with embeddings system-only; **per-course
+  task-model overrides** via the workspace root's Settings tab → Tasks subtab
+  (course title + description in the General subtab; embeddings hidden and
+  personal-vs-instance inherited labels shown); **decision models**:
+  a *Decision models* group with four `decision:*` slots (primary + fallback)
+  in the same Tasks subtab, decision-capable models marked in Providers, and
+  one-click setup that can fill the decision slots alongside chat/vision/stt
+  (a privacy notice shows at the Decision group — decision models run in the
+  cloud)
+- ✅ **Settings in a two-pane shell** (family-uniform, 2026-09-20): the assistant-ui
+  `SettingsShell` renders a sticky rail (icon + label + description per entry,
+  collapsing to a chip row on narrow windows); URLs address both levels
+  (`/settings?tab=ai&section=models` personal, `/settings?tab=ai-admin&section=models`
+  instance AI; admin tabs are hidden and direct URLs refused for non-admins)
+- ✅ Light/dark/system theme; **UI languages en/el/de/es** — Settings → General switcher,
+  instant apply, locale-aware date/number formatting, completeness-gated picker
+  (`docs/user/language.md`) — I4/I8
+- ✅ CI mirroring the full verification suites (ruff, mypy strict, pytest; eslint,
+  tsc, vitest, build + migrations) — I13
+- ✅ Translation-readiness audit: test scans all `t()` literals against the
+  catalog (plural-aware) — I8
+- ✅ Backup/restore (see Progress & analytics) — I6
+- ✅ Onboarding: one-tap sample course with real, searchable material — I9 first cut
+- ✅ Study profiles in the schema from day 1 + switcher UI (create/switch from
+  the account menu; per-profile data via header scoping; delete-with-content
+  refused) — A12
+- ✅ English UI, all strings keyed — I8
+- ✅ Skills & prompt library (doc 08): code-seeded system skills, editable in a
+  full editor (Jinja templates, contract panel, scope picker, versions +
+  activate/restore, sandbox test-run, export/import pack); resolved
+  system→course-type→course; every ai_interactions row logs its skill_version
+  for reproducibility — J5
+- ✅ Packaging: PyInstaller bundle bundling the SPA, Debian `.deb` build and
+  AppImage AppDir build — I23
+- ✅ Command palette (I5): Ctrl+K fuzzy-searches titles (notes,
+  quizzes, exercises, courses, node actions) **plus a `?`-prefixed
+  content mode** hitting the hybrid search API — snippet results deep-link to
+  the material page
+- ✅ **Job retry + task-activity rail button (2026-08-27)**: `GET /jobs` (+`/summary`,
+  status/type filters) lists recent jobs with labels, errors and material ids;
+  `POST /jobs/{id}/retry` and `POST /jobs/retry-failed` requeue failed jobs (only
+  types with a registered handler; chat turns excluded). The rail's activity button
+  shows a red failure badge, opens a panel with failed/active/done sections,
+  per-item ⭯ retry, a **Retry all N** bulk action, live 2s polling while open —
+  plus a full **`/jobs` page** (View all tasks): URL-persisted status tabs with
+  counts (`?status=`), a type filter from `GET /jobs/types`, Completed/Started/
+  Created sorting with direction toggle, status·stage chips showing where a job
+  stopped, click-to-expand full errors and deep links to the failed material —
+  see *Task activity* usage page. Library context menus gain **Re-ingest …
+  (OCR again)** (single/multi, `POST /materials/{id}/reingest`) and **Retry failed
+  AI tasks for this file** when that material has failed retriable jobs.
+- ✅ **Extraction modes**: re-ingest now accepts an
+  extraction **mode** — `POST /materials/{id}/reingest` body
+  `{"mode": "auto" | "text" | "ocr"}` (`ReingestOptionsIn`): `text` = use the
+  PDF's own text layer even when thin (extractor `pymupdf:forced`), `ocr` =
+  force the vision model over every rasterized page (extractor `ocr:forced`),
+  `auto` = the smart per-page choice. Applicability is
+  server-computed and exposed per material (`MaterialOut.reextract_modes`,
+  computed from kind: pdf gets all three, images get auto/ocr, everything
+  else auto only) — non-applicable modes are refused with a 422 naming the
+  allowed ones. Cancel-safe: OCR loops check the cancel flag between pages, so
+  a long forced-OCR run aborts mid-flight instead of after completion.
+- ✅ **Per-page hybrid auto extraction**: `auto` no
+  longer trusts a text layer on a whole-document average (the old
+  50-chars/page rule). Each page is scored deterministically (`pdf_pages.py`)
+  — thin text (below the page floor), garbled glyph pages (`(cid:NNN)`
+  markers, U+FFFD replacement chars over 1% of the page), and
+  figure-dominated pages (image covering ≥ half the page with little text)
+  are routed to the vision model; healthy pages keep their extracted text;
+  results are spliced in page order. Mixed documents extract as `hybrid`
+  (visible in version meta), all-text as `pymupdf`, all-OCR as `ocr`. If no
+  vision model is assigned, `auto` degrades to plain text **only when the
+  document has a text spine** (extractor `pymupdf:degraded`, honestly
+  labeled); a fully-scanned document without a provider still fails with the
+  honest "OCR task unassigned" message. Huffman-garbage sub-layers
+  (≥50 chars/page of `(cid:…)` runs) that the old heuristic trusted now
+  correctly re-OCR.
+- ✅ **OCR prompt governance + page context**: page-OCR
+  runs through the seeded **`ocr.page` skill** — the gateway resolves the
+  active skill version once per ingest job and threads it as the system
+  prompt (byte-identical to the previous hardcoded constant; falling back to
+  that constant when the skill row is missing). Editing the skill in
+  Settings → Tools → Skills immediately changes page OCR (it is a normal versioned
+  skill now — the duplicate constant in `gateway_ocr.py` is gone, one source).
+  The document title rides along as page context
+  (`Transcribe this page. Document: {title}`) so short pages (captions,
+  formulas alone on a page) are transcribed with framing. Handwriting/
+  drawing OCR keeps its own `notes.transcribe` skill and path.
+- ✅ **Viewer block copy actions + math-viewer fidelity**:
+- ✅ **AI block fixer**: broken mermaid/math blocks in the
+  editor show a ✨ **Fix with AI** affordance (on the failed block and inside both
+  edit dialogs). A tier-0 deterministic repairer fixes known extractor mermaid
+  sins instantly (quoting unquoted labels with parens/colons — validated by
+  `mermaid.parse` before proposing); harder breakages go to the model as
+  `fix_mermaid`/`fix_math` transform presets with the renderer's parse error
+  attached, and a free-form **Ask AI** box lets the user steer or re-run the fix
+  with their own instruction (combined with the repair directive in the prompt).
+  Every proposal is reviewed as a diff and gated by the real renderer —
+  Apply stays disabled until the fixed source parses; nothing is applied without
+  the user's click
+- ✅ **Selection-aware AI helper**: the ✨ helper captures
+  **any selection shape** — plain text, a single diagram/formula node, or mixed
+  text+blocks spans — by serializing the selection *slice* to markdown
+  (tiptap-markdown serializer over `doc.cut(from, to)`, so node selections and
+  atom blocks are included naturally). The idle popover shows a compact
+  **selection summary chip** (collapsed by default, expandable to a ≤280-char
+  preview + line count; per-kind counts: diagrams · formulas · code blocks ·
+  tables · images · paragraphs), and the scope pill upgrades to
+  "Selection — diagram" / "Selection — mixed (N blocks)". A **Try to fix** entry
+  appears when the selection contains math/mermaid: it self-diagnoses via the
+  renderer gate, runs the tier-0 repair + `fix_*` preset flow in the
+  popover (no dialog round-trip), and its result lands in the same review diff.
+  Single math/mermaid-node selections are **gated like the fix flow**: if the
+  result still contains the same block kind it must parse before Apply
+  (failure shows the renderer error and an explicit "Insert as markdown
+  anyway" escape hatch); cross-kind results apply as explicitly-labeled
+  markdown ("Applies as markdown"). Apply replaces the captured range in one
+  undo step via the existing markdown replace path — every transform (not only
+  fixes) reviews as a diff.
+  every rendered-block surface (`BlockRenderer` — chat transcript, reading view,
+  note history, quiz stems/explanations, flashcard review, exercise hints, cheat
+  sheets) gains a hover/focus-revealed ⋯ **Copy options** menu composed app-side on
+  the family library's `ActionMenu` — per block type: math → Copy LaTeX / Copy as
+  Markdown (`$…$` or `$$…$$`), code → Copy as fenced block (the existing direct copy
+  button stays), text → Copy markdown, diagram → mermaid source, chart → figure
+  JSON, table → GFM markdown table, geo → JSXGraph script. Suppressed where a menu
+  would misfire or print: inside clickable answer rows (quiz choices, math-trainer
+  chips, error-spot lines, matching/ordering labels) and on the flashcard print
+  sheet (`actions={false}`). Promotion-shaped for the library (presentational,
+  labels via i18next at call sites) under the two-app rule. **Fidelity:** display
+  math the extractor stored with `$$` sharing lines with content (broken in any
+  remark renderer) is canonicalized viewer-side before parsing
+  (`normalizeMathFences` — the editor's own text-level scanning rules), so
+  multi-line `$$…$$` renders display like the editor and single-line `$$…$$` alone
+  on a line renders display-style; stored markdown is never rewritten. **Mermaid:**
+  diagram renders are serialized (a module-level queue — concurrent renders, e.g.
+  many flowcharts mounting at once under StrictMode, previously cascaded failures
+  via a global temp-DOM sweep when one diagram failed) and failures clean up only
+  their own temp container, so one invalid diagram can no longer break the others;
+  genuinely invalid mermaid shows its raw source in both editor and reader
+- — Onboarding wizard (I9 polish)
+
+## Progress & analytics (Phase 7 — in progress)
+
+- ✅ Today screen: streak, daily goal ring (editable goal), due-review count,
+  next-best-action cards (review/drill/read/challenge) with evidence lines and
+  one-tap actions, 90-day consistency heatmap — H10/H11/I21 first cut
+- ✅ Study time tracking: `study_sessions` rows auto-opened by focus surfaces
+  (quiz runner, exercise player, note editor, material reading drawer) with a
+  one-minute heartbeat and a server-side resume window so remounts fold into one
+  row; Study-time card (today/this week) on Home; heatmap colors fold in study
+  time — H3 study-time promise
+- ✅ Focus timer (I18): floating AppShell pill — 25/5, 50/10 or custom presets,
+  pause/resume/give-up, break offer on completion; focus blocks log
+  `study_sessions` rows (`source=timer`) with the active route's course/node
+  context
+- ✅ Minutes-or-questions goals (H10): daily goal gains a unit
+  (answers | minutes); streak counts any qualifying day — ≥1 answer/card review
+  or ≥5 minutes of tracked study time
+- ✅ Review nudges: Home strip (due cards + overdue tasks → /review, hidden at
+  zero) and opt-in browser notifications (Settings → General; ≤1 summary per
+  30 min while the app is open; feature-detected with honest fallbacks) —
+
+- ✅ Cloud calendars: bind a course to Google, Microsoft
+  365, Nextcloud, iCloud, Fastmail, generic CalDAV or a read-only ICS feed;
+  the bind form renders from catalog setup fields (no provider hardcoding) and
+  lists the account's calendars to pick one; exam/deadline/milestone plan
+  items project as all-day events; optional two-way sync accepts only
+  study-event categories; credentials live in the OS keyring, never the
+  database — Settings → Tools → Connectors → Cloud calendars
+- ✅ Planner week view + ICS: List⇄Week toggle (Mon–Sun grid, today highlight,
+  drag-between-days, overdue/done styling) and a server-rendered
+  `GET /courses/{id}/plan.ics` calendar export with stable UIDs (re-import
+  updates, never duplicates) incl. the exam date as an all-day event
+- ✅ Notification center: 🔔 bell in the sidebar footer over a computed
+  `GET /notifications` aggregate — due-card count, today/overdue plan rows,
+  exam countdowns; grouped popover deep-links to the review queue / planner;
+  count-dot clears via a localStorage seen-marker (nothing persisted
+  server-side)
+- ✅ Global Review queue: cross-course due API (`GET /review/due`, grouped by
+  course) behind a first-class `/review` page — rail entry with a live due-count
+  badge, per-card course chips, keyboard 1–4 rating, progress bar, and honest
+  all-clear state; the per-course Practice cards segment embeds the same
+  course-agnostic `ReviewQueue` (one review implementation, two scopes) — H3
+  dashboard promise
+- ✅ Diagnostics: concepts×skills weakness matrix (sample-size aware), error-pattern
+  profile with 7-day trend, speed–accuracy quadrants — doc 10 §3.3
+- ✅ Recommendations v1 with evidence lines (read/drill/review/challenge),
+  exam attempts excluded from mastery signals — doc 10 §3.5/§5
+- ✅ Item analysis: p-correct, avg-time ratio, distractor selection; n≥20 outliers
+  auto-flag questions `review` — C15 first cut
+- ✅ XP/level accrual (calm: numbers only, no dark patterns)
+- ✅ Weak-area sessions: one tap on a drill/challenge recommendation generates a
+  topic+skill-focused quiz (difficulty banded) and opens it — H4
+- ✅ Backup/restore: full-archive zip (consistent DB snapshot + all originals +
+  manifest), validated restore with migration replay — I6
+- ✅ Automatic backups: scheduler (startup run + every N hours,
+  default 24), daily/weekly retention (14+8 default), post-write archive
+  validation (integrity-checked before counted), **optional sync-folder copy**
+  for off-machine redundancy, **boot integrity check with automatic recovery**
+  from the newest valid backup (corrupt file quarantined, event surfaced in
+  Settings → Data), Settings → Data card (toggle, interval, retention, sync
+  picker, Back up now, list with restore-by-name/delete; runtime overrides in
+  `backup-settings.json`, env defaults `SA_AUTO_BACKUP` etc.)
+- ✅ Trash (materials + topics): deleting a **material** snapshots the row + extractions + links +
+  study state + images/drawings + index card (blobs survive — restore is
+  row-only, rebuilds chunks/FTS, drops dangling placements, dedupe-merges when
+  the file was re-added) and deleting a **topic** moves the whole subtree to
+  the trash (content placements re-point to the parent while trashed; restore
+  rebuilds structure + links + coverage + placements under the nearest
+  surviving ancestor with honest depth/skip reporting): deleting a note/quiz/exercise/chat snapshots
+  the full subtree (children, drawings w/ embedded PNGs, review history,
+  attempts) into `deleted_items` (7-day TTL, purged at boot + on demand) —
+  **Undo strip** on every trashed delete, Trash card in Settings → Data with
+  restore (original ids, id-collision-safe remap) and delete-forever; course
+  deletion refuses to run without `confirmed_backup` — the guarded path
+  creates a fresh full backup before purging
+- ✅ Print export via print CSS (quiz list) — superseded by the **print/PDF
+  engine**: dedicated print surfaces with a shared
+  `PrintDoc` shell + print stylesheet (KaTeX renders natively; no headless
+  renderer) — quiz **exam paper** and **answer key** (`?print=paper|key` from
+  the quiz row menu, server-authoritative `GET /quiz/activities/{id}/answer-key`),
+  **flashcard cut-out sheets** (front/back fold cards over the due set), a
+  **Print** action on the extraction reading view (KaTeX/Mermaid render via
+  `MarkdownSurface`), and a **Planner week sheet**. `?autoprint=1`-style
+  surfaces open the dialog automatically; in the desktop shell `window.print()`
+  opens the GTK print dialog (export-to-PDF included), and the documented
+  fallback is printing from webapp mode. See `docs/user/printing.md`
+- ✅ **Read-aloud TTS**: ▶ buttons on the extraction
+  reading view, the note editor, chat assistant messages, and lessons
+  (ai-composed materials) — zero-config **browser `speechSynthesis` first**
+  (gated on actual voice availability after the `voiceschanged` settle, so
+  voiceless WebKitGTK hides the buttons honestly) with the provider `tts`
+  task as the natural-voice option when assigned; playback bar with stop +
+  speed; math is read via a deterministic LaTeX strip-and-speak helper (no
+  model round-trip); provider audio is ephemeral and ledgered per char count
+- ✅ **Exam planner v1 (migration 0029)**: per-course `exam_date`
+  (course settings popover on the root; PATCH clears with null); `GET
+  /analytics/exams` — courses with an exam ≤30 days out get countdown,
+  engagement coverage (nodes with studied material, notes, quizzes or
+  exercises / total), **pace line** (remaining ÷ days, off-track when >1.5
+  nodes/day) and the first untouched node; **exam card on Today** with
+  coverage bar, red when off track, one-tap jump into the most-behind node
+- ✅ **Course formula sheet**: `formula_sheet` compose kind
+  **deterministic collector** first (math spans from course notes incl.
+  drawing OCR + latest material extractions, whitespace-normalized dedupe,
+  trivial arithmetic dropped, grouped by source node, cap 40/node; 422 when
+  the course has no formulas yet), LLM only organizes/titles/hints; output
+  validated by **stripping every formula not in the collected set**
+  (no invented formulas, guaranteed) with a `needs_review` provenance flag
+  when >20 % was stripped; launched from the study launcher at the course
+  root
+- — Mastery rings/tree (I19/I20), confidence calibration (P2), exam coverage,
+  cost dashboard (H7), CSV export (H9)
+
+## Notes, handwriting, flashcards (Phase 6 — in progress)
+
+- ✅ Notes: markdown+LaTeX notes (Tiptap rich editor) with live preview, pinned,
+  attachable to courses; editing happens
+  in-context (workspace drawer / standalone `/note/{id}` page) — see Courses &
+  structure
+- ✅ Crash-safe editing: debounced autosave (1.5 s idle / 10 s max
+  latency, 5 s retry on failure) with a truthful Unsaved/Saving…/Saved indicator;
+  localStorage draft mirror + restore banner recovers text lost to a crash;
+  closing/navigating away flushes pending edits; stale-write guard — a PATCH with
+  `base_updated_at` older than the stored note returns 409 and the editor offers
+  *reload theirs / keep mine*
+- ✅ Note version history (migration 0027): every body change snapshots
+  the pre-write state **server-side, coalesced** (≥10 min apart unless
+  `force_version`) — cap 50/note, causes *autosave / manual / restore*;
+  History dialog with rendered preview, one-click Restore (itself undoable) and
+  Save-version-now; versions cascade with the note
+- ✅ Canvas v2 + **inline drawing blocks**: DrawCanvas with
+  pen/eraser (stroke-hit erase), 4 inks, 3 widths, undo/redo, guarded clear,
+  pressure-sensitive widths, variable height (grows with content, DPR-aware);
+  drawings embed **inside the note body** as `![drawing](sa-drawing://N)` —
+  a tiptap image NodeView renders the PNG + collapsible OCR text with a
+  per-drawing ⋯ menu (edit / run OCR again / copy OCR text); the canvas footer
+  is [OCR toggle · default on] + Save-drawing, which inserts at the cursor;
+  referenced drawings render only inline, cards below the editor are the
+  fallback for unreferenced ones; body
+  blocks gain `{"type":"drawing"}` (parsed/validated server-side, 422 on unknown
+  ids); BlockRenderer `drawing` case (resolver prop); ContextResolver renders
+  drawing OCR **in position** (fenced), unreferenced drawings appended
+- ✅ Uniform entity actions on list rows: grid/list toggle, kebab + right-click
+  Rename/Delete (shared `EntityItems` component with quizzes, exercises, chats
+  and materials)
+- ✅ Handwriting → markdown: draw on the canvas → subject-agnostic OCR (`notes_ocr`
+  vision task, LaTeX for any math present) → editable markdown; strokes kept forever
+  as the source of truth, OCR re-runnable with version counter —
+  E3/E6 (first cut; menu + edit + toggle in that menu; delete in the drawing menu 2026-08-22);
+  **re-OCR shows an old-vs-new transcript diff (2026-09-05)**: the previous
+  transcript is captured at re-run, and when the new text arrives the inline
+  transcript renders a side-by-side `TextDiffView` (`-`/`+` lines, auto-open,
+  "changed" badge, Show-plain dismiss) instead of silently replacing the text
+- ✅ Note search including OCR'd handwriting — E8 (first cut via search_text)
+- ✅ **Snap a screen region into a note**: a 📸 note-editor toolbar
+  button and a "Snap a region into note" palette action open the region-crop
+  engine (extracted from the chat composer) — pick a window/screen, drag a
+  rectangle, review the capture in a preview popover (Insert/Cancel), and
+  Insert stores it as a strokeless snapshot drawing (OCR honestly skipped) and
+  drops the `sa-drawing://N` ref at the cursor with an Undo toast; with no
+  note editor open the shot lands in a new note in the current course, else
+  the scratchpad
+- ✅ Flashcards: basic/cloze/reverse; AI generation from notes / material /
+  mistake notebook with validators + duplicate rejection; manual cards held to
+  the same rules — E7 (generation half). **Storage is exercise-kinded since
+  migration 0026**: cards are `card_*`-kind exercises (front = step prompt, back in
+  `expected`), FSRS/review rows point at the exercise — one practice model
+  under the hood; the flashcards UI/API surface is unchanged
+- ✅ FSRS spaced repetition (FSRS-4.5, pure Python): due queue, Again/Hard/Good/
+  Easy scheduling, full review log — E7 (scheduling half)
+- ✅ Anki import (.apkg → cards, cloze detected, round-trip) and export
+  (.apkg built from scratch, opens in Anki) — E7
+- ✅ Handwriting input on quiz answers (C18): type ⇄ write toggle,
+  "interpreted as" confirmation chips, strokes stored on the answer, graded by
+  the equivalence chain — OCR proposes, the student confirms
+- ✅ AI note actions: summarize / clean up / explain / expand (contract-bound,
+  audited) — E5
+- ✅ Chat auto-context: latest notes (incl. OCR'd handwriting) as background
+  context — F2 (notes slot active)
+- ✅ Rich-editor upgrade beyond notes: extraction QA editing uses
+  the shared Tiptap `MarkdownEditor` (tables/links/math guarded);
+  the notes link-parse fix landed with it
+- ✅ **Inline AI helper in the rich editor**: a ✨ toolbar
+  button (in notes, the extraction QA editor and the new text/markdown file
+  dialog) opens a popover with transform presets (explain / answer / compact /
+  expand / rewrite / simplify / grammar / structure / bullets / format-as-
+  markdown / translate), a free-form prompt box, a Context chip (selection +
+  surrounding text) and a Course-material chip (grounds the prompt in the
+  course), a streamed live preview with Stop, and human-gated insertion
+  (replace selection / insert at cursor / insert below / regenerate / discard) —
+  **transform presets are always enabled: with no selection they run on the
+  whole note** (the popover header + a scope pill — Selection / Whole note —
+  state what will be transformed, and the review view offers **Replace note**
+  via a whole-document replace), and the Context chip falls back to the whole
+  note when nothing is selected; **the review view is a tabbed comparison**
+  (2026-09-05): **Diff** (default for transforms — a gitlens-style side-by-side
+  `TextDiffView` with `-`/`+` gutters, `+N −M` stats, expandable
+  "unchanged lines" folds that highlight each changed block, **word-level
+  intra-line highlighting** (exact changed words marked inside changed lines),
+  **source line numbers**, **prev/next change navigation** with a change
+  counter, fold re-collapse, and **virtualized rendering** for long diffs),
+  **Formatted**
+  (markdown preview) and **Raw** (editable plain text); with a selection and a
+  wide panel, a compact scrollable **Original pane** sits left of the result
+  for the Formatted/Raw views; streaming output is coalesced (50 ms) so token
+  floods never block the UI; math, diagrams, tables and drawing refs survive
+  insertion byte-faithfully; the
+  popover is a **movable, resizable floating window** (grip bar to move, edge/
+  corner handles to resize) that stays inside the app window so its buttons are
+  never clipped
+- ✅ **Dictation in the rich editor**: a 🎤 toolbar button
+  (everywhere the shared editor appears — notes, extraction QA editor, new
+  text/markdown file dialog) records a voice clip (timer + live level meter,
+  Cancel to discard), transcribes it through the `transcribe` speech-to-text
+  task, and inserts the text at the cursor
+- — Pin-to-notes (F7)

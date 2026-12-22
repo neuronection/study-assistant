@@ -233,7 +233,7 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
 - **material_study_state**: id, material_id + profile_id unique, status
   (unread/reading/studied), progress, last_opened_at
 
-### Source revisions and projections (plan 118)
+### Source revisions and projections
 
 - **source_revisions** (0051, lifecycle `record`): id, profile_id, material_id
   (composite `(material_id, profile_id)` CASCADE FK to `materials(id, profile_id)`),
@@ -492,7 +492,7 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
   result), idempotency_key/lock_key/heartbeat_at/cancel_requested (0011
   retrieval action runtime), timestamps
 
-### Evidence retention (plan 115 S1)
+### Evidence retention
 
 - **operation_ledger** (lifecycle class `operational`): id, profile_id
   (CASCADE), action, client_operation_id, request_digest, request_mac_version,
@@ -519,7 +519,7 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
   window (`EVIDENCE_STANDALONE_GRACE_SECONDS = 3600`, validated non-negative
   integer; linked/trash-protected rows keep priority), so fresh unreferenced
   evidence is deliberately retained for that hour.
-- **Source-aware evidence (plan 118):** `study_evidence.revision_id` is a
+- **Source-aware evidence:** `study_evidence.revision_id` is a
   single-column SET NULL FK to `source_revisions.id` (0051; preserves
   `ix_study_evidence_revision_id`); source `excerpt` evidence stores quote,
   locator schema v2 (`coordinate_space:"source"` with unit-relative line/byte/
@@ -585,7 +585,7 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
 
 ## Migration notes
 
-- **0054_study_ai_user_scope (plan 243):** adds `providers.scope`
+- **0054_study_ai_user_scope:** adds `providers.scope`
   (`system`|`user`, check-constrained with `user_id` nullability and a
   `users.id` FK), deterministic `provider:<id>` /
   `user:<user_id>:provider:<id>` keyring refs (backfilling system rows to
@@ -608,7 +608,7 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   database/`CREATEDB`; see `docs/dev/deployment.md` for the split-role restore
   caveat) in `test_ai_user_scope_secrets_backup.py` and
   `test_backup_postgres.py`.
-- **0053_study_proposals (plan 243 H1A):** adds `study_proposals` and
+- **0053_study_proposals:** adds `study_proposals` and
   `study_proposal_evidence` for external-harness note/card proposals with closed
   kind/status/created-via/result/stale vocabularies, binding-scoped
   `(binding_id, client_operation_id)` idempotency, request/evidence digests,
@@ -623,7 +623,7 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   deletion (no terminal purge/redaction; accepted residual). Downgrade drops the link
   table then proposals; SQLite and PostgreSQL-gated round-trips are covered in
   `test_study_proposals_migration.py` and `test_migrations_postgres.py`.
-- **0055_study_stage_receipts (plan 243 H1B):** adds the operational
+- **0055_study_stage_receipts:** adds the operational
   `context_receipts` metadata table (profile/binding composite ownership,
   closed `status`/`expire_reason`/`intent`/`selection_kind`/`retention` CHECKs,
   portable SQLite/PostgreSQL UUIDv4 `operation_id` CHECK, claim nonce/session
@@ -657,7 +657,7 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   skip is not a pass; CI `postgres-gated` is required). The volatile
   `StageSelectionStore` is app-process memory only (not a table, file or
   backup payload).
-- **0052_mcp_bindings (plan 258 T3.1):** adds product-owned `mcp_bindings`,
+- **0052_mcp_bindings:** adds product-owned `mcp_bindings`,
   `mcp_grants`, `mcp_pairing_codes`, `mcp_epochs`, `mcp_replay`,
   `mcp_revocations`, `mcp_receipts`, `mcp_payloads` and `mcp_audit` with
   closed CHECKs for scopes (`study.read|study.stage|study.propose`; H0 exposed
@@ -677,7 +677,7 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   SQLite and PostgreSQL-gated upgrade/downgrade/upgrade twins
   (`test_mcp_bindings.py`, `test_migrations_postgres.py`; local PG skip is not
   a pass, CI `postgres-gated` is required evidence).
-- **0051_source_revisions (plan 118):** adds `source_revisions` (`record`) and
+- **0051_source_revisions:** adds `source_revisions` (`record`) and
   `source_units` (`operational`), `materials UNIQUE (id, profile_id)` plus the
   widened `materials.kind` CHECK (`code`, `notebook`), clears pre-existing/
   unparseable `study_evidence.revision_id` values before adding
@@ -947,7 +947,7 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   equivalent of PG `UNIQUE NULLS NOT DISTINCT`, so global-scope versions cannot
   duplicate. Lifecycle classes are declared per table in
   `contracts/data-model.lifecycle.txt` (`record | operational | transient`,
-  D6-gated); `deleted_items` is the single tombstone (`operational`), no table
+  lifecycle-gated); `deleted_items` is the single tombstone (`operational`), no table
   carries other soft-delete columns, and hard delete is purge-only/cascade-
   complete (`tests/test_purge_cascade.py`). The revision is guarded for the
   0073 rebuild interaction (a fresh chain already lands the new shape) and its

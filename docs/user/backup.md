@@ -73,7 +73,7 @@ override them and are stored in `backup-settings.json` in the data dir):
 
 ## Notes
 
-- **Staged selections (plan 243 H1B).** A selection staged by a connected
+- **Staged selections.** A selection staged by a connected
   client for the `/selections` claim UI lives only in the running app's memory
   for 10 minutes and is **not** included in automatic backups, manual exports,
   `scripts/backup.sh` archives, files under the data folder or logs — even

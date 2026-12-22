@@ -78,12 +78,12 @@ disposable PostgreSQL 16+pgvector server: `test_migrations_postgres.py`,
 `test_backup_postgres.py`, `test_evidence_trust_api.py`,
 `test_vector_backends_postgres.py` and `test_search_postgres.py` skip at module
 level when it is unset (a local exit-0 skip is never a pass claim; the CI
-`postgres-gated` job is the required evidence). The plan 116 backend hardening
+`postgres-gated` job is the required evidence). The backend hardening wave
 keeps SQLite executions beside PG twins for migration `0050`
 (upgrade/backfill/downgrade with >500 rows), ledger backup/restore expiry,
 trash advisory-lock/lock-timeout/simulated `57014` statement-timeout/
 snapshot-restore-deadlock behavior with the DML-only role fixture, the MAC
-census, and the decoded `pg_dump` approval-token sentinel. Plan 117 adds four
+census, and the decoded `pg_dump` approval-token sentinel. The follow-up cleanup adds four
 service-level PG twins alongside the SQLite suites:
 `test_mac_ring_previous_version_replay_service_postgres`,
 `test_mac_ring_previous_version_verifies_after_trash_snapshot_restore_postgres`,
@@ -175,7 +175,7 @@ real backend booted by the suite:
   provenance, reference-only/redacted retention with reload masking, and
   fail-closed truth/PATCH failure + Retry with a single-link leak scan; it sets
   `use_embeddings=false` and uses a deterministic mock-provider branch keyed by
-  the untrusted-evidence marker/handle. Plan 117 closed the root/unassigned
+  the untrusted-evidence marker/handle. The follow-up cleanup closed the root/unassigned
   (`node_id: null`) selection path: fresh-session creation accepts and binds the
   canonical course-root session node with course-scoped pending-anchor reuse
   (one `createChatSession` across re-preview), send stays disabled until
@@ -193,7 +193,7 @@ real backend booted by the suite:
   a fresh non-symlink DB, matching dirs/URL, no pinned key env and
   `SA_APP_ENV=test`; `run_backend.py` runs migrations itself (no separate
   Alembic step). CI's e2e job is self-contained: the redundant `Prepare e2e
-  datastore` step and its `SA_DATABASE_URL` env were removed in plan 117
+  datastore` step and its `SA_DATABASE_URL` env were removed in the follow-up cleanup
   because Playwright creates its own fresh temp SQLite DB and `run_backend.py`
   migrates. `run_backend.py` requires a non-empty `E2E_RUN_DIR` under the temp
   root (`tempfile.gettempdir()` and Node `os.tmpdir()` honor `TMPDIR`;

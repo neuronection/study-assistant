@@ -166,7 +166,7 @@ stats (`new`, `updated`, `missing`, plus Anki's `merged`/`recomputed`/
 
 ## Client proposal review
 
-`/api/v1/proposals` is session-only (plan 243 H1A): `GET` lists pending or
+`/api/v1/proposals` is session-only: `GET` lists pending or
 decided external-harness note/card proposals for the bound profile with optional
 `status`/`kind`/`course_id`/`node_id`, `limit` (1–100, default 50) and opaque
 `cursor` (response `next_cursor` drives the next page; the `/proposals` UI
@@ -205,7 +205,7 @@ previews before approval, and scrubs proposal list/detail evidence caches
 fail-closed on retention downgrade or unconfirmed truth. Proposal tools remain
 plain-dict in MCP pending family-contract envelope alignment; see [ai.md](ai.md).
 
-## Staged selections (plan 243 H1B)
+## Staged selections
 
 `/api/v1/staged-selections` is session-only and profile-scoped: `GET` lists
 metadata (`status=pending|all|staged|claimed|consumed|discarded|expired|revoked`,

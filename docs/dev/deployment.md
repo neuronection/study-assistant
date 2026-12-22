@@ -312,7 +312,7 @@ boot; changing it requires a restart and affects only profiles created after.
 
 ### Evidence selection and Find-theory gates
 
-Plan 115 S1 W2 backs selection-only turns and explicit Find-theory with a
+The evidence selection layer backs selection-only turns and explicit Find-theory with a
 **volatile in-memory approval store** (`evidence_approvals` on `app.state`):
 tokens live for 300 s (plus a 300 s tombstone), only token hashes are held,
 and there is no approval table. Synthetic sentinel tests assert the raw token
@@ -384,7 +384,7 @@ profile-scoped, no-store provenance reads (hidden 404 for
 malformed/foreign/unknown owners) sharing the 4 KiB quote-preview public link
 shape and never exposing MAC fields.
 
-### Stage selection flag, topology and ops runbook (plan 243 H1B)
+### Stage selection flag, topology and ops runbook
 
 Study's local stage-selection surface is **default off** and single-writer
 app-process only. The durable `instance_settings.mcp_stage_enabled` row
@@ -491,8 +491,8 @@ return 503 `feature_disabled` after hidden ownership 404 resolution; existing
 stored materials remain listed with the honest disabled UI state. Ownership is
 resolved first so malformed/foreign ids remain hidden 404.
 
-Staged enablement (plan 118 §10): (1) all lanes merged with flags false — done;
-(2) the plan-115 §4 privacy + accessibility review witness is recorded in
+Staged enablement: (1) all lanes merged with flags false — done;
+(2) the source privacy + accessibility review witness is recorded in
 [`STATUS.md`](../STATUS.md) with linked axe/keyboard/Playwright/leak-marker
 evidence **and owner re-sign remains required before any flip**; (3) enable
 `SA_SOURCE_CODE_ENABLED=true` for a stage, verify post-merge gates, then enable
@@ -549,7 +549,7 @@ deny); see [security.md](security.md).
   `SA_EVIDENCE_MAC_PREVIOUS_VERSIONS` (comma-separated). Invalid configuration
   (malformed, duplicate, or active repeated in previous) fails boot. Keep old
   versions readable until the three active census queries in
-  [security.md](security.md#rotating-evidence-mac-keys-plan-116) (ledger,
+  [security.md](security.md#rotating-evidence-mac-keys) (ledger,
   evidence and active trash payloads) all return zero **and** the trash (7-day)
   / backup-retention / external-restore horizons have aged out, or the operator
   explicitly accepts fail-closed replay and stale approvals for restored old
@@ -613,7 +613,7 @@ deny); see [security.md](security.md).
 - **Verification limits.** PostgreSQL-specific lock/timeout/deadline, DML-only
   role, migration `0050`, backup/restore, MAC previous-version replay/restore
   and sentinel-dump tests skip locally when `SA_TEST_DATABASE_URL` is unset; a
-  local skip is not a PostgreSQL pass. Plan 117 adds service-level PG twins for
+  local skip is not a PostgreSQL pass. The follow-up cleanup adds service-level PG twins for
   MAC previous-version replay, trash-snapshot restore MAC verification, the
   15 s elapsed-deadline sweep loop and backup-restore MAC replay alongside the
   existing SQLite suites; the CI `postgres-gated` job with disposable

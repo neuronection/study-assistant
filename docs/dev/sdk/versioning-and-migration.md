@@ -36,7 +36,7 @@ one line each:
 - drift is a gate failure (`--check`, wired into `verify-wiring.sh`),
   not a merge conflict to resolve by hand;
 - the vendored `SearchError` taxonomy maps onto the charter codes
-  app-side (the D4 projection) precisely so the canonical enum can keep
+  app-side (the error-taxonomy projection) precisely so the canonical enum can keep
   its wire contract — converging the enum itself is a charter-owner
   decision, recorded in the charter's `legacyMappingNote`, never taken
   in a product commit.
