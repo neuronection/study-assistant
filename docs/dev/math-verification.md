@@ -9,7 +9,7 @@ mathematical answers, hints, or distractors goes through the same chain.
 validation, and the hint-leak guard. A student answer is *correct* if **any** stage
 proves equivalence with the expected answer:
 
-```
+```text
 1. parse        LaTeX normalization (\frac, \sqrt[n], \cdot, \times, \left/\right,
                 \lvert/\rvert, \, \quad) → |…| → SymPy Abs; `A=b` equations parsed as
                 `A−b`; `,`/`;`-separated systems → SymPy FiniteSet; implicit
@@ -61,7 +61,7 @@ below ladder level 5 can never contain the answer.**
 4. Any match = violation → the hint is regenerated with the violation explained
    (max 2 repair rounds) before the student ever sees it.
 
-The guard covers exercise hints, quiz-question hints (P5b practice mode), and chat
+The guard covers exercise hints, quiz-question hints (practice mode), and chat
 sessions bound to an open quiz attempt. Level 5 (full worked solution) is the
 designed reveal point — there the guard lifts.
 
@@ -186,7 +186,7 @@ every graded number is computed in code:
 - **Grading**: value mode = numeric tolerance against the computed value;
   point mode = exact nearest-sample index from the plotly click. No LLM in any
   grading path; image-region hotspot/label variants (arbitrary diagrams) are
-  deferred until an image-authoring surface exists (plan as-built note).
+  deferred until an image-authoring surface exists.
 
 ## Problem Desk verified steps (`app/services/solve/`)
 

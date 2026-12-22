@@ -17,6 +17,7 @@ is the authoritative rule list. If you only want to *use* the app, read the
 | If you are… | Read |
 |---|---|
 | New to the codebase | [architecture.md](architecture.md), then [development.md](development.md) |
+| Contributing or opening a PR | [contributing.md](contributing.md) |
 | Setting up and running it locally | [development.md](development.md) |
 | Writing or fixing tests | [testing.md](testing.md) |
 | Changing the database schema | [data-model.md](data-model.md) and [migrations.md](migrations.md) |
@@ -36,6 +37,7 @@ is the authoritative rule list. If you only want to *use* the app, read the
 | Page | Covers |
 |---|---|
 | [architecture.md](architecture.md) | Runtime topology, backend and frontend layout, startup, storage, security posture |
+| [contributing.md](contributing.md) | Contributor setup, verification suite, house rules, UI components and PR flow |
 | [development.md](development.md) | Prerequisites, bootstrap, run modes, commands, worktrees, verification gates |
 | [testing.md](testing.md) | pytest (xdist, fixtures, isolated keyring), vitest, Playwright e2e, golden evals |
 | [visual-tour.md](visual-tour.md) | Regenerating the README GIF, screenshot gallery and tour manifest from the demo instance |

@@ -13,7 +13,7 @@ is a CI gate). This page is the prose narrative; that page is the guarantee.
 
 ## Entity map
 
-```
+```text
 profiles ─┬─ courses ─── tree_nodes (self-FK parent, ≤4 levels, root = course level)
             │      └─ material_links (node_id) ── materials
             ├─ material_folders (self-FK; one tree per course)
@@ -320,7 +320,7 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
   partial_credit, feedback blocks, graded_by (deterministic | symPy | config),
   time_ms, retries, error_tags, help_events (hint refs filled at answer time)
 - **quiz_help_events**: id, attempt_id, question_id, level (1–5), markdown,
-  violations? — the P5b hint-ladder transcript; gates no-skip + level-5 reveal
+  violations? — the quiz-question hint-ladder transcript; gates no-skip + level-5 reveal
 - **mistakes**: id, profile_id, question_id, error_tags, created_at, resolved_at?
 
 ### Exercises & tutor
@@ -399,7 +399,7 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
 - **review_log**: id, card_id (→ exercises.id), rating (1–4), interval_days, elapsed_days,
   reviewed_at
 
-### Analytics (Phase 7)
+### Analytics
 - **concept_skill_stats**: id, profile_id, concept (tag string — the string axis),
   concept_id? (nullable FK-free dual-write to `concepts`), skill, n, accuracy,
   avg_time_ratio, last_seen_at, weakness_score — unique (profile, concept, skill);
@@ -411,7 +411,7 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
   flags the question `review`
 - **study_goals**: profile_id PK, answers_per_day (default 20)
 
-### Skills & prompt library (Phase 7, doc 08)
+### Skills & prompt library
 - **course_types**: id, key (unique), name, description — seeded
   (math/science/language/programming/generic), user-extensible; `courses.course_type_id`
 - **skills**: id, task, key (unique, e.g. `tutor.hint`), name, description, is_system —
@@ -581,7 +581,7 @@ depth-first ordering uses `sort_path`; both are derived data rebuildable from
 
 staged_imports (qpkg tier), settings, mastery_estimates (mastery signals are
 computed in `services/platform/metrics.py` meanwhile). `study_sessions` is built —
-see the 0059 note below. Phase 9B+ (UI work) adds no schema.
+see the 0059 note below. UI work adds no schema.
 
 ## Migration notes
 
@@ -936,12 +936,12 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   [migrations.md](migrations.md).
 
 - **0075**: scope & lifecycle law. `material_groups` and
-  `materials.group_id` are **deleted** — the table shipped as a P0 plan row
-  (01 A4) with no CRUD/UI; grouping is served by node placement
+  `materials.group_id` are **deleted** — the table shipped as an unused schema row
+  with no CRUD/UI; grouping is served by node placement
   (`material_links`) + material folders, and a future group feature arrives
-  with its own plan. `skill_versions.scope_ref` is retyped `Integer` →
-  `Uuid(as_uuid=False)` (its values are `courses.id`/`course_types.id`; C
-  retyped every reader but missed the column, which would reject UUID text on
+  with its own design. `skill_versions.scope_ref` is retyped `Integer` →
+  `Uuid(as_uuid=False)` (its values are `courses.id`/`course_types.id`; every
+  reader was retyped but the column was missed, which would reject UUID text on
   PostgreSQL). Nullable-unique law: `skill_versions` gains a partial unique
   index `(skill_id, scope_type, version) WHERE scope_ref IS NULL`, the SQLite
   equivalent of PG `UNIQUE NULLS NOT DISTINCT`, so global-scope versions cannot
@@ -1023,14 +1023,14 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   preservation across the batch rebuilds
   (`tests/test_vocab_checks_migration.py`).
 
-- **0069 (Phase 3)**: decision models — `models` gains
+- **0069**: decision models — `models` gains
   nullable `decision_transport` (VARCHAR(20), the transport seam,
   `systemone` today), and the four `decision:*` slot rows are seeded into
   `default_task_assignments` (insert-if-absent; boot seeding is
   idempotent too). Downgrade drops the column and deletes the four slot
   rows; round-trip + idempotence pinned in
   `tests/test_decision_transport_migration.py`. No data migration (study
-  had no legacy decision code — greenfield per §13.8).
+  had no legacy decision code — greenfield.
 
 - **S3 Postgres twins (2026-09-24, no revision numbers):** the
   existing migrations were made dialect-aware in place (no backwards
@@ -1201,7 +1201,7 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
 - **0020**: `course_id` NOT NULL on notes/activities/exercises/
   flashcards; course-less rows moved into the per-profile "Unsorted" course at
   its root node (auto-created if missing). Creation endpoints require a course.
-- **0019 (Phase 9A)**: chapters/sections collapse into `tree_nodes`
+- **0019**: chapters/sections collapse into `tree_nodes`
   (chapters → depth 1–2 preserving nesting; sections → children of their chapter's
   node; every course gains a root). `material_links.owner_type/owner_id` → `node_id`
   + `course_id` under the composite FK; activities/exercises/flashcards
@@ -1209,7 +1209,7 @@ see the 0059 note below. Phase 9B+ (UI work) adds no schema.
   'section' → `node_id` placement; `section_concepts` → `node_concepts`;
   chat_sessions gain `node_id`. Old tables/columns dropped — no dual source of
   truth. Downgrade intentionally unsupported (structural rewrite).
-- **0014 (Phase 8A)**: `section_materials` → `material_links` (data
+- **0014**: `section_materials` → `material_links` (data
   preserved, owner_type='section'); `materials.course_id` and
   `material_folders.course_id`/`material_sources.course_id` became required.
   Course-less materials/sources and unassignable folders migrated into an

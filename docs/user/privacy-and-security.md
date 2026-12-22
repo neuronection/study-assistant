@@ -21,7 +21,7 @@ data root is configured by the operator, not by a signed-in user:
 | Automatic backups | `backups/` |
 
 Deleting that folder resets the app; deleted materials and topics go to the
-in-app **trash** first. See [Backups, trash & restore](backup.md).
+in-app **trash** first. See [In-app backups, trash & restore](backup.md).
 
 Account-profile avatar images also live in `blobs/` (content-addressed) and are
 served only to the signed-in account. Replacing or removing your avatar, or

@@ -1,9 +1,9 @@
-# Backup, restore & migration — Study Assistant (self-host)
+# Self-host backup, restore & migration
 
 Cross-VM mechanics live in the canonical runbook:
 [`neuronection/self-host` → docs/migration.md](https://github.com/neuronection/self-host/blob/main/docs/migration.md).
-(The desktop app's data-folder backup is a different story — see
-`docs/user/backup.md`.)
+The in-app data-folder backup for the desktop and web app is a different story —
+see [In-app backups, trash & restore](backup.md).
 
 > **Operations:** install, update, roll back and restore with the [operations guide](operations.md).
 

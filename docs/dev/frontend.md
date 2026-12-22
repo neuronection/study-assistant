@@ -190,7 +190,7 @@ settings action app-side. Never place it in `toolbarEnd`. Shims: `command-list`,
 
 ## Feature layout
 
-```
+```text
 frontend/src/
 ├── app/          router + providers
 ├── features/     home, library, courses, chat, quiz, practice, exercises,

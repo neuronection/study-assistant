@@ -89,3 +89,7 @@ For problems and fixes, see
 [Extension troubleshooting](extension-troubleshooting.md). To suggest
 material from feeds and channels instead of running code, see
 [Manage web sources](manage-web-sources.md).
+
+See also: the [Extension SDK overview](../dev/sdk/overview.md) for the
+connector model and authoring contract, and
+[Study extensions on the Neuronection hub](https://neuronection.com/en/extensions/study/).

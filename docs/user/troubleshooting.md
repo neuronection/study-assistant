@@ -106,7 +106,7 @@ Instance AI → Tasks; shared embeddings are instance-wide.
   new machine, then restore the backup into it.
 - If the database is ever found corrupt at startup, the app quarantines it and
   restores the newest valid backup automatically; the recovery is reported in
-  Settings → Data. See [Backups, trash & restore](backup.md).
+  Settings → Data. See [In-app backups, trash & restore](backup.md).
 
 ## A deleted item is missing
 

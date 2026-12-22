@@ -300,7 +300,7 @@ desktop app): manage the instance's users, sessions and admin rights.
 - **Automatic backups** — enable/disable, set the interval, and set how many
   daily and weekly backups to keep. Optionally copy each backup to a sync
   folder for off-machine redundancy. You can also create a backup on demand,
-  download one, or restore a stored backup. See [Backups, trash & restore](backup.md).
+  download one, or restore a stored backup. See [In-app backups, trash & restore](backup.md).
 - **Export & import** — download a full archive, or restore from an uploaded
   one.
 - **Trash** — deleted materials and topics sit here before they are purged;

@@ -41,11 +41,14 @@ tour below. For a task-oriented map of what the app can do, see the
 | [Manage web sources](manage-web-sources.md) | Feeds, YouTube and site searches that suggest material |
 | [Language](language.md) | English, Ελληνικά, Deutsch, Español |
 | [Printing & PDF export](printing.md) | Print any view, math included |
-| [Backups, trash & restore](backup.md) | Automatic backups, the trash, restoring |
+| [In-app backups, trash & restore](backup.md) | In-app backups in the data folder, the 7-day trash, restoring |
+| [Self-host backup, restore & migration](backup-and-migration.md) | Server backups, off-host targets, restore order and cross-VM migration |
 | [Desktop app](desktop-app.md) | The native window and how it differs from the browser |
 | [Privacy and security](privacy-and-security.md) | Where your data lives and how it is protected |
 | [Extension troubleshooting](extension-troubleshooting.md) | Search providers, web sources, MCP connectors |
 | [Troubleshooting](troubleshooting.md) | Common problems and fixes |
+| [FAQ](faq.md) | Answers to common questions about data, backups, AI and extensions |
+| [Glossary](glossary.md) | Key terms used across Study Assistant |
 | [Visual tour](../SCREENSHOTS.md) | The screenshot gallery — every main screen, generated from the demo instance |
 
 ## The five-minute version
@@ -68,6 +71,7 @@ tour below. For a task-oriented map of what the app can do, see the
 
 - Bugs and feature requests:
   [GitHub Issues](https://github.com/neuronection/study-assistant/issues)
+- Common questions: [FAQ](faq.md) and [Glossary](glossary.md)
 - Project status and known limitations:
   [STATUS.md](../STATUS.md)
 - Developers and self-hosters: [developer guide](../dev/README.md)

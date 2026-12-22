@@ -65,7 +65,7 @@ Questions that fail are importable only flagged `review`; the preview marks them
 
 ### API
 
-```
+```text
 POST /api/v1/quiz/import?dry_run=true|false   body: caq document
 GET  /api/v1/quiz/activities/{id}/export      → .caq.json download
 ```
@@ -138,7 +138,7 @@ bundle carries them. **Round-trip pin**: exporting an imported v2 course and
 re-importing it on a fresh machine produces a byte-identical bundle
 (manifest `created_at` excepted).
 
-```
+```text
 GET  /api/v1/courses/{id}/export[?include_history=true][&include_note_versions=true]
                                               → sa-course/v2 zip download (v2 only)
 POST /api/v1/courses/import?dry_run=true|false  body: zip (v1 + v2) → {imported:{postprocess_job_ids}}
@@ -178,7 +178,7 @@ by construction.
 
 ### API
 
-```
+```text
 POST /api/v1/skills/export            {keys: [key…]}            → pack JSON
 POST /api/v1/skills/packs/import?dry_run=true                  → staged preview
 POST /api/v1/skills/packs/import?dry_run=false&resolutions={"key":"replace"|"rename"|"skip"}
