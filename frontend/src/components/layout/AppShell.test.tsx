@@ -268,6 +268,38 @@ describe('AppShell rail', () => {
     }
   })
 
+  test('narrow non-settings viewports expose a mobile header with the account menu', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(max-width: 767px)',
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      })),
+    )
+    try {
+      renderShell()
+      const header = await screen.findByTestId('mobile-account-header')
+      expect(within(header).getByRole('link', { name: /Study Assistant/i })).toHaveAttribute(
+        'href',
+        '/',
+      )
+      const trigger = within(header).getByRole('button', { name: 'Account menu' })
+      await userEvent.click(trigger)
+      expect(await screen.findByRole('menuitem', { name: 'Profile' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Notifications' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   test('course switcher lists courses and picking one activates the course and navigates', async () => {
     renderShell()
     const switcher = await screen.findByRole('button', { name: 'Current course' })

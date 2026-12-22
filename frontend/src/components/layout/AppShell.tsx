@@ -120,7 +120,7 @@ import { offlineJournal } from '@/lib/offline/journal'
 
 import { cn } from '@/lib/utils'
 import { storageKeys } from '@/lib/constants'
-import { useIsShortViewport } from '@/lib/use-media-query'
+import { useIsShortViewport, useMediaQuery } from '@/lib/use-media-query'
 import { PRIMARY_NAV, resolveActiveId } from '@/config/nav'
 
 const DESTINATIONS: Array<{
@@ -349,7 +349,7 @@ function AppLogo() {
   return (
     <Link
       to="/"
-      className="focus-visible:outline-ring hover:bg-subtle flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1"
+      className="focus-visible:outline-ring hover:bg-subtle flex shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1"
       aria-label={t('nav.home')}
     >
       <svg
@@ -378,7 +378,7 @@ function AppLogo() {
         <path d="M24 13.6v5.9" stroke="#fff" strokeOpacity="0.9" strokeWidth="1.4" strokeLinecap="round" />
         <circle cx="24" cy="20.5" r="1.2" fill="#fff" />
       </svg>
-      <span className="text-base font-semibold">{t('app.name')}</span>
+      <span className="whitespace-nowrap text-base font-semibold">{t('app.name')}</span>
     </Link>
   )
 }
@@ -489,6 +489,7 @@ function AppShellInner() {
     setLectureDraft(loadLectureDraft())
   }, [])
   const shortViewport = useIsShortViewport()
+  const mobileViewport = useMediaQuery('(max-width: 767px)')
   const dueCount = useDueCount()
   const pendingProposals = usePendingProposalCount()
   // User-menu state: the signed-in identity (module state, fixed by the
@@ -711,7 +712,7 @@ function AppShellInner() {
   const accountMenu = (
     <UserMenu
       className="w-full"
-      triggerClassName="w-full rounded-md"
+      triggerClassName="w-full min-w-0 rounded-md"
       switcher={
         <ProfileSwitcherMenu
           profiles={profileList}
@@ -781,7 +782,7 @@ function AppShellInner() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="border-border bg-surface flex items-center gap-3 border-b px-4 py-2">
             <AppLogo />
-            <div className="ms-auto w-full max-w-xs">{accountMenu}</div>
+            <div className="ms-auto min-w-0 w-full max-w-xs flex-1">{accountMenu}</div>
           </header>
           <main id="main-content" className="min-h-0 flex-1 overflow-y-auto">
             <Suspense
@@ -922,6 +923,15 @@ function AppShellInner() {
         />
       </aside>
       <main className="flex-1 overflow-y-auto pb-20 md:pb-0">
+        {mobileViewport ? (
+          <header
+            data-testid="mobile-account-header"
+            className="border-border bg-surface sticky top-0 z-20 flex items-center gap-3 border-b px-3 py-2"
+          >
+            <AppLogo />
+            <div className="ms-auto min-w-0 max-w-xs flex-1">{accountMenu}</div>
+          </header>
+        ) : null}
         <Suspense
           fallback={
             <div className="mx-auto max-w-4xl space-y-3 p-8" aria-busy="true">

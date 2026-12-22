@@ -2079,6 +2079,7 @@
       "sessionsTitle": "Sesiones",
       "sessionsDescription": "Todos los dispositivos con sesión iniciada en su cuenta. Al cerrar una sesión, se revoca el acceso de inmediato.",
       "sessionsLoading": "Cargando sesiones…",
+      "sessionsRetry": "Reintentar",
       "sessionsEmpty": "No hay sesiones para mostrar.",
       "sessionCurrent": "este dispositivo",
       "sessionCreated": "Inicio de sesión: {{when}}",
