@@ -34,7 +34,7 @@ Release history from before the public launch lives in the
 
 ### Changed
 
-- **Installer artifacts re-synced from the family contract.** The generated bootstrap, `installer.json` docs link (`/en/docs/study/`), release workflow checkout pin (v7.0.1) and checksum manifest now match the canonical installer contract.
+- **Installer artifacts re-synced from the family contract.** The generated bootstrap, `installer.json` docs link (`/en/docs/study/`), release workflow checkout pin (v7.0.1), checksum manifest and installer self-test expectations now match the canonical installer contract.
 
 - **Generated schema inventory is Markdown-only without raw HTML (plan 261).** `backend/app/domain/schema_inventory.py` now joins foreign keys, indexes, CHECKs, closed-set/JSON-column cells and the `CHECKs:` structural assembly with the plain-text `; ` separator instead of `<br>`; the regenerated block in `docs/dev/schema-contract.md` keeps one table row per model table, deterministic ordering, pipe escaping and the inventory markers, and `backend/tests/test_schema_contract.py` now fails if the rendered inventory contains any raw HTML tag token. No model, schema, migration or runtime change.
 

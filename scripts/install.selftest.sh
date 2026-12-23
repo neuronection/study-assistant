@@ -121,7 +121,7 @@ assert cfg["readyPath"] == "/ready", "study exposes its readiness probe"
 assert cfg["setupMode"] == "first user = admin", cfg["setupMode"]
 assert cfg["defaultPort"] == 8091, cfg["defaultPort"]  # family default (8090/8091/8092)
 assert cfg["healthPath"] == "/api/v1/health", "study's health endpoint is /api/v1/health"
-assert cfg["docsUrl"] == "https://neuronection.com/docs/study", cfg["docsUrl"]
+assert cfg["docsUrl"] == "https://neuronection.com/en/docs/study/", cfg["docsUrl"]
 assert cfg["installUrl"] == "https://neuronection.com/install/study.sh", cfg["installUrl"]
 assert cfg["contractVersion"] == "2"
 assert cfg["envFile"] == ".env", cfg["envFile"]
@@ -381,7 +381,7 @@ assert_contains "summary names the URL" "$CASE_OUT" ":$FREE_PORT"
 assert_contains "summary names the image pin" "$CASE_OUT" "$PIN_DIGEST"
 assert_contains "first-admin setup note" "$CASE_OUT" "first user becomes the admin"
 assert_contains "summary names the readiness endpoint" "$CASE_OUT" "Ready:"
-assert_contains "summary links the canonical docs" "$CASE_OUT" "https://neuronection.com/docs/study"
+assert_contains "summary links the canonical docs" "$CASE_OUT" "https://neuronection.com/en/docs/study/"
 assert_contains "stack starts with study's up_stack --no-build" "$RUN_CALLS" "up -d --no-build"
 ENV_SHA="$(sha256sum "$SB/.env" | awk '{print $1}')"
 harness_run "$SB" install.sh
