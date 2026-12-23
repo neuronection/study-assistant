@@ -101,7 +101,7 @@ config_extra() {
     PUBLIC_URL_ENV="SA_PUBLIC_URL"
     [ -n "${HEALTH_PATH:-}" ] || HEALTH_PATH="/api/v1/health"
     [ -n "${IMAGE_ENV:-}" ] || IMAGE_ENV="STUDY_IMAGE"
-    [ -n "${DOCS_URL:-}" ] || DOCS_URL="https://neuronection.com/docs/study"
+    [ -n "${DOCS_URL:-}" ] || DOCS_URL="https://neuronection.com/en/docs/study/"
     case "${DEFAULT_PORT:-}" in ''|*[!0-9]*) DEFAULT_PORT=8091 ;; esac
     return 0
 }

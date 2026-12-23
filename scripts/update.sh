@@ -69,10 +69,10 @@ IMAGE_ENV="$(json_field installer.json imageEnv)"
 IMAGE_KEYS=""
 HEALTH_PATH="$(json_field installer.json healthPath)"
 [ -n "$HEALTH_PATH" ] || HEALTH_PATH="/api/v1/health"
-# readyPath null = not shipped at this release — print no Ready line, never probe.
+# wait_ready probes installer.json readyPath; skipped when readyPath is null.
 READY_PATH="$(json_field installer.json readyPath)"
 DOCS_URL="$(json_field installer.json docsUrl)"
-[ -n "$DOCS_URL" ] || DOCS_URL="https://neuronection.com/docs/study"
+[ -n "$DOCS_URL" ] || DOCS_URL="https://neuronection.com/en/docs/study/"
 # shellcheck disable=SC2034
 SETUP_MODE="$(json_field installer.json setupMode)"
 PREVIOUS_TREE="${PREVIOUS_TREE:-}"
