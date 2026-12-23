@@ -20,7 +20,7 @@
   "readyPath": "/ready",
   "setupMode": "first user = admin",
   "minRamGb": 4,
-  "docsUrl": "https://neuronection.com/docs/study",
+  "docsUrl": "https://neuronection.com/en/docs/study/",
   "installUrl": "https://neuronection.com/install/study.sh",
   "contractVersion": "2",
   "installFlags": [
