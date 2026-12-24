@@ -427,7 +427,7 @@ jobs:
       # latest: `releases/latest/download/study-bootstrap.sh` must never
       # resolve to a release whose assets are still uploading (the final
       # `release` job is the one that takes the latest alias).
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: |
             dist/study-compose-*.tar.gz
@@ -509,7 +509,7 @@ jobs:
           else
             printf 'See CHANGELOG.md for the full change list.\n' > release-notes.md
           fi
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: release/*
           body_path: release-notes.md
