@@ -82,6 +82,15 @@ guides for the work you do.
 - **Studio** — turn a chapter into a printable slide deck or handout and keep
   it in the library: [Studio](studio.md).
 
+## Lecture recording
+
+Record a lecture from the app with your device microphone. Audio stays on your
+device first, and transcription runs through the speech-to-text model assigned
+to the **Transcribe** task; check the recording state and recover unfinished
+recordings from the app. See [Library: uploading](library.md#uploading) for
+lecture recordings imported as materials and [Dictation](notes.md#dictation)
+for microphone dictation in the editor.
+
 ## The AI assistant
 
 - **Tutor chat** — grounded answers with citations, research tools and
